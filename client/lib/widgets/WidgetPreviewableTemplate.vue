@@ -54,7 +54,9 @@ const tagsData = computed(() => {
     return widgetContext.state.dependencyValues[props.tagsKey];
 });
 const renderedContent = computed(() => {
-    let text = widgetContext.state.combinedValue;
+    const value = widgetContext.state.combinedValue;
+    // A field with no value previews as empty text. A number or array value previews as its string form.
+    let text = value == null ? "" : String(value);
     if (tagsData.value) {
         text = text.replace(/\$(\w+)/g, (match, varName) => {
             return get(tagsData.value, varName, "");
