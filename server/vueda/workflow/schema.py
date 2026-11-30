@@ -14,13 +14,16 @@ __all__ = (
 )
 
 from django.conf import settings
+from django.http import Http404
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from vueda.core.open_api import conditional_open_api_example
 from vueda.core.open_api import conditional_open_api_request
 from vueda.core.open_api import conditional_open_api_response
 from vueda.core.open_api import conditional_open_api_types
-from vueda.workflow import open_api_tracebacks
+from vueda.core.open_api import error_example_description
+from vueda.core.open_api import error_example_value
 from vueda.workflow.serializers import StateSerializer
 from vueda.workflow.serializers import TransitionSerializer
 
@@ -102,11 +105,8 @@ LIST_403_EXAMPLES = [
     conditional_open_api_example(
         "ListWorkflowPermissionDeniedExample",
         summary="Permission denied",
-        description="uri: /routes/vueda.workflow/workflows/",
-        value={
-            "detail": "You do not have permission to perform this action.",
-            "serverStack": open_api_tracebacks.WORKFLOW_DENIED,
-        },
+        description=error_example_description("/routes/vueda.workflow/workflows/"),
+        value=error_example_value(PermissionDenied()),
     ),
 ]
 
@@ -157,11 +157,8 @@ RETRIEVE_403_EXAMPLES = [
     conditional_open_api_example(
         "GetWorkflowPermissionDeniedExample",
         summary="Permission denied",
-        description="uri: /routes/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/",
-        value={
-            "detail": "You do not have permission to perform this action.",
-            "serverStack": open_api_tracebacks.WORKFLOW_DENIED,
-        },
+        description=error_example_description("/routes/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/"),
+        value=error_example_value(PermissionDenied()),
     ),
 ]
 
@@ -169,8 +166,8 @@ RETRIEVE_404_EXAMPLES = [
     conditional_open_api_example(
         "InvalidWorkflowExample",
         summary="Invalid workflow",
-        description="uri: /routes/vueda.workflow/workflows&ZeroWidthSpace;/store/invalidmodel/",
-        value={"detail": "No Workflow matches the given query.", "serverStack": open_api_tracebacks.WORKFLOW_INVALID},
+        description=error_example_description("/routes/vueda.workflow/workflows&ZeroWidthSpace;/store/invalidmodel/"),
+        value=error_example_value(Http404("No ContentType matches the given query.")),
     ),
 ]
 
@@ -196,11 +193,10 @@ OBJECT_STATE_403_EXAMPLES = [
     conditional_open_api_example(
         "GetObjectStateInvalidExample",
         summary="Permission Denied",
-        description="uri: /routes" + "/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/object-state/1/",
-        value={
-            "detail": "You do not have permission to perform this action.",
-            "serverStack": open_api_tracebacks.WORKFLOW_DENIED,
-        },
+        description=error_example_description(
+            "/routes" + "/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/object-state/1/"
+        ),
+        value=error_example_value(PermissionDenied()),
     ),
 ]
 
@@ -208,17 +204,18 @@ OBJECT_STATE_404_EXAMPLES = [
     conditional_open_api_example(
         "GetObjectStateInvalidWorkflowExample",
         summary="Invalid workflow",
-        description="uri: /routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/invalidmodel/object-state/1/",
-        value={"detail": "No Workflow matches the given query.", "serverStack": open_api_tracebacks.WORKFLOW_INVALID},
+        description=error_example_description(
+            "/routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/invalidmodel/object-state/1/"
+        ),
+        value=error_example_value(Http404("No ContentType matches the given query.")),
     ),
     conditional_open_api_example(
         "GetObjectStateInvalidCustomerOrderExample",
         summary="invalid object pk",
-        description="uri: /routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/customerorder/object-state/1/",
-        value={
-            "detail": "No CustomerOrder matches the given query.",
-            "serverStack": open_api_tracebacks.CUSTOMER_ORDER_INVALID,
-        },
+        description=error_example_description(
+            "/routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/customerorder/object-state/1/"
+        ),
+        value=error_example_value(Http404("No CustomerOrder matches the given query.")),
     ),
 ]
 
@@ -237,11 +234,10 @@ OBJECT_TRANSITIONS_403_EXAMPLES = [
     conditional_open_api_example(
         "ListObjectTransitionsDeniedExample",
         summary="Permission denied",
-        description="uri: /routes/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/",
-        value={
-            "detail": "You do not have permission to perform this action.",
-            "serverStack": open_api_tracebacks.WORKFLOW_DENIED,
-        },
+        description=error_example_description(
+            "/routes/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/object-transitions/1/"
+        ),
+        value=error_example_value(PermissionDenied()),
     ),
 ]
 
@@ -249,19 +245,18 @@ OBJECT_TRANSITIONS_404_EXAMPLES = [
     conditional_open_api_example(
         "ListObjectTransitionsInvalidWorkflowExample",
         summary="Invalid workflow",
-        description="uri: /routes/vueda.workflow"
-        + "/workflows&ZeroWidthSpace;/store/invalidmodel/object-transitions/1/",
-        value={"detail": "No Workflow matches the given query.", "serverStack": open_api_tracebacks.WORKFLOW_INVALID},
+        description=error_example_description(
+            "/routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/invalidmodel/object-transitions/1/"
+        ),
+        value=error_example_value(Http404("No ContentType matches the given query.")),
     ),
     conditional_open_api_example(
         "ListObjectTransitionsInvalidCustomerOrderExample",
         summary="Invalid object pk",
-        description="uri: /routes/vueda.workflow"
-        + "/workflows&ZeroWidthSpace;/store/customerorder/object-transitions/1/",
-        value={
-            "detail": "No CustomerOrder matches the given query.",
-            "serverStack": open_api_tracebacks.CUSTOMER_ORDER_INVALID,
-        },
+        description=error_example_description(
+            "/routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/customerorder/object-transitions/1/"
+        ),
+        value=error_example_value(Http404("No CustomerOrder matches the given query.")),
     ),
 ]
 
@@ -318,11 +313,10 @@ EXECUTE_TRANSITION_403_EXAMPLES = [
     conditional_open_api_example(
         "ExecuteTransitionWorkflowPermissionDeniedExample",
         summary="Permission denied",
-        description="uri: /routes/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/",
-        value={
-            "detail": "You do not have permission to perform this action.",
-            "serverStack": open_api_tracebacks.WORKFLOW_DENIED,
-        },
+        description=error_example_description(
+            "/routes/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/execute-transition/1/"
+        ),
+        value=error_example_value(PermissionDenied()),
     ),
 ]
 
@@ -330,22 +324,42 @@ EXECUTE_TRANSITION_404_EXAMPLES = [
     conditional_open_api_example(
         "ExecuteTransitionInvalidWorkflowExample",
         summary="Invalid workflow",
-        description="uri: /routes/vueda.workflow"
-        + "/workflows&ZeroWidthSpace;/store/invalidmodel/object-transitions/1/",
-        value={"detail": "No Workflow matches the given query.", "serverStack": open_api_tracebacks.WORKFLOW_INVALID},
+        description=error_example_description(
+            "/routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/invalidmodel/execute-transition/1/"
+        ),
+        value=error_example_value(Http404("No ContentType matches the given query.")),
     ),
     conditional_open_api_example(
         "ExecuteTransitionInvalidCustomerOrderExample",
         summary="Invalid object pk",
-        description="uri: /routes/vueda.workflow"
-        + "/workflows&ZeroWidthSpace;/store/customerorder/object-transitions/1/",
-        value={
-            "detail": "No CustomerOrder matches the given query.",
-            "serverStack": open_api_tracebacks.CUSTOMER_ORDER_INVALID,
-        },
+        description=error_example_description(
+            "/routes/vueda.workflow" + "/workflows&ZeroWidthSpace;/store/customerorder/execute-transition/1/"
+        ),
+        value=error_example_value(Http404("No CustomerOrder matches the given query.")),
     ),
 ]
 
+BULK_EXECUTE_TRANSITION_403_EXAMPLES = [
+    conditional_open_api_example(
+        "BulkExecuteTransitionWorkflowPermissionDeniedExample",
+        summary="Permission denied",
+        description=error_example_description(
+            "/routes/vueda.workflow/workflows&ZeroWidthSpace;/store/customer/execute-transition/"
+        ),
+        value=error_example_value(PermissionDenied()),
+    ),
+]
+
+BULK_EXECUTE_TRANSITION_404_EXAMPLES = [
+    conditional_open_api_example(
+        "BulkExecuteTransitionInvalidWorkflowExample",
+        summary="Invalid workflow",
+        description=error_example_description(
+            "/routes/vueda.workflow/workflows&ZeroWidthSpace;/store/invalidmodel/execute-transition/"
+        ),
+        value=error_example_value(Http404("No ContentType matches the given query.")),
+    ),
+]
 
 try:
     from vueda.core.open_api import VuedaAutoSchema
@@ -382,14 +396,18 @@ else:
                     description="Each object's result, keyed by object id.",
                     examples=BULK_EXECUTE_TRANSITION_EXAMPLES,
                 )
+                examples_403 = BULK_EXECUTE_TRANSITION_403_EXAMPLES
+                examples_404 = BULK_EXECUTE_TRANSITION_404_EXAMPLES
             else:
                 ok = conditional_open_api_response(TransitionResultSerializer, examples=EXECUTE_TRANSITION_EXAMPLES)
+                examples_403 = EXECUTE_TRANSITION_403_EXAMPLES
+                examples_404 = EXECUTE_TRANSITION_404_EXAMPLES
             return {
                 200: ok,
                 # A validation error: a missing transition_code, or per-object errors keyed by object id.
                 400: conditional_open_api_types().OBJECT,
-                403: conditional_open_api_response(WorkflowErrorSerializer, examples=EXECUTE_TRANSITION_403_EXAMPLES),
-                404: conditional_open_api_response(WorkflowErrorSerializer, examples=EXECUTE_TRANSITION_404_EXAMPLES),
+                403: conditional_open_api_response(WorkflowErrorSerializer, examples=examples_403),
+                404: conditional_open_api_response(WorkflowErrorSerializer, examples=examples_404),
             }
 
     EXECUTE_TRANSITION_ACTION_KWARGS = {"schema": ExecuteTransitionAutoSchema}
