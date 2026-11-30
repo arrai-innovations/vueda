@@ -1,3 +1,4 @@
+import writeLocksModelInfo from "../../../../../server/tests/fixtures/write-locks-model-info.json";
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
 import flushPromises from "flush-promises";
 import omit from "lodash-es/omit.js";
@@ -643,92 +644,80 @@ describe("lib/use/useFormModel.js", () => {
         }
     });
     describe("fields and expands locked for one write action", () => {
-        // Model info for a timesheet whose serializer locks `employee` for update and `supervisor`
-        // for create, with an expand of each.
-        const relation = (name, readOnlyActions) => ({
-            name,
-            label: name,
-            typeSerializer: "PrimaryKeyRelatedField",
-            typeModel: "ForeignKey",
-            many: false,
-            choices: true,
-            readOnly: false,
-            required: false,
-            readOnlyActions,
-        });
-        const expand = (name, readOnlyActions) => ({
-            name,
-            readOnly: false,
-            many: false,
-            appLabel: "empl",
-            model: "employee",
-            readOnlyActions,
-            f: {
-                number: {
-                    name: "number",
-                    typeSerializer: "CharField",
-                    typeModel: "CharField",
-                    many: false,
-                    readOnly: false,
-                },
-            },
-        });
-        const lockedModelInfo = {
-            pk: "id",
-            fields: {
-                id: { name: "id", typeSerializer: "IntegerField", typeModel: "AutoField", readOnly: true, pk: true },
-                employee: relation("employee", ["update", "partial_update"]),
-                supervisor: relation("supervisor", ["create"]),
-            },
-            expand: [expand("employee", ["update", "partial_update"]), expand("supervisor", ["create"])],
-            actions: [],
-        };
-
         /**
-         * Build form state from the config that the real model config store builds for a view.
+         * Build form state for the timesheet in `write-locks-model-info.json`, through the real model info and model
+         * config stores.
+         *
+         * A server test checks the fixture against the real model info response. The fixture leaves out each
+         * expand's `f`, so this adds one field to each expand for the inline to render.
          *
          * @param {string} view - The form's view.
+         * @param {string[]} fields - The form's fields.
          * @param {string[]} configExpand - The model config's `expand`.
-         * @returns {Promise<object>} The form state.
+         * @returns {Promise<{state: object, config: object}>} The form state and the model config that it read.
          */
-        async function buildLockedForm(view, configExpand = []) {
-            vi.doMock("@vueda/stores/storeModelInfo.js", () => ({
-                storeModelInfo: () => ({ fetchModelInfo: vi.fn().mockResolvedValue(lockedModelInfo) }),
-            }));
+        async function buildLockedForm(view, fields, configExpand = []) {
+            const serverData = {
+                ...writeLocksModelInfo,
+                model_actions: [],
+                model_expands: writeLocksModelInfo.model_expands.map((expand) => ({
+                    ...expand,
+                    f: {
+                        id: { type_serializer: "IntegerField", type_model: "AutoField", read_only: true, pk: true },
+                        name: { type_serializer: "CharField", type_model: "CharField", read_only: false },
+                    },
+                })),
+            };
+            vi.doMock("@vueda/utils/fetchSupport.js", () => ({ fetchHelper: vi.fn().mockResolvedValue(serverData) }));
+            vi.doMock("@vueda/utils/urls.js", () => ({ getUrl: () => "/info/" }));
+            vi.doMock("@vueda/utils/connectionHostname.js", () => ({ httpOrHttpsHostname: "http://test" }));
             const { createPinia, setActivePinia } = await import("pinia");
             setActivePinia(createPinia());
             const { storeModelConfig } = await import("@vueda/stores/storeModelConfig.js");
             const store = storeModelConfig();
-            store.setConfig({ app: "foo", model: "bar" }, { expand: configExpand });
-            modelConfig.config = await store.getConfig({ app: "foo", model: "bar", view });
+            const args = { app: "timesheet", model: "timesheet" };
+            store.setConfig(args, { expand: configExpand });
+            modelConfig.config = await store.getConfig({ ...args, view });
 
             const { useFormModel } = await import("@vueda/use/useFormModel.js");
             const props = makeBaseProps({
+                ...args,
                 view,
-                fields: ["employee", "supervisor"],
+                fields,
                 expand: undefined,
                 fieldDetails: undefined,
                 expandDetails: undefined,
             });
             const state = await withSetup(() => useFormModel(props));
             await flushPromises();
-            return state;
+            return { state, config: modelConfig.config };
         }
 
-        scopedIt("renders an update-locked field read-only on the update form", async () => {
+        scopedIt("renders an update-locked field read-only on the update form, and does not submit it", async () => {
             const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
-            const state = await buildLockedForm("update");
+            const { state, config } = await buildLockedForm("update", ["employee", "supervisor"]);
 
             expect(state.widgetComponents.employee).toBe(availableWidgets.WidgetReadOnly);
             expect(state.fieldProps.employee.readOnly).toBe(true);
             expect(state.fieldProps.supervisor.readOnly).toBe(false);
+            expect(config.submitFields).not.toContain("employee");
+            expect(config.submitFields).toContain("supervisor");
+        });
+
+        scopedIt("leaves a create-locked field out of the create form's default fields", async () => {
+            const { config } = await buildLockedForm("create", undefined);
+
+            expect(config.displayFields).not.toContain("supervisor");
+            expect(config.submitFields).not.toContain("supervisor");
+            expect(config.displayFields).toContain("employee");
+            expect(config.submitFields).toContain("employee");
         });
 
         scopedIt("renders the inline of an update-locked expand read-only on the update form", async () => {
             const { availableFields } = await import("@vueda/utils/formLookups.js");
 
-            const state = await buildLockedForm("update", ["employee", "supervisor"]);
+            const { state } = await buildLockedForm("update", ["employee", "supervisor"], ["employee", "supervisor"]);
 
             expect(state.fieldComponents.employee).toBe(availableFields.FieldSetSingularStackedInline);
             expect(state.fieldProps.employee.readOnly).toBe(true);
@@ -738,12 +727,34 @@ describe("lib/use/useFormModel.js", () => {
         scopedIt("renders the inline of a create-locked expand read-only on the create form", async () => {
             const { availableFields } = await import("@vueda/utils/formLookups.js");
 
-            const state = await buildLockedForm("create", ["employee", "supervisor"]);
+            const { state } = await buildLockedForm("create", ["employee", "supervisor"], ["employee", "supervisor"]);
 
             expect(state.fieldComponents.supervisor).toBe(availableFields.FieldSetSingularStackedInline);
             expect(state.fieldProps.supervisor.readOnly).toBe(true);
             expect(state.fieldProps.employee.readOnly).toBe(false);
         });
+
+        // `manager` expands `supervisor` through `source`, and `timesheet_entries` is a to-many expand. Both share
+        // the create lock. `approver` unlocks the `editable=False` `approved_by`, and no action locks it.
+        for (const [view, locked] of [
+            ["create", true],
+            ["update", false],
+        ]) {
+            scopedIt(
+                `renders the manager and timesheet entry inlines with readOnly ${locked} on the ${view} form`,
+                async () => {
+                    const { availableFields } = await import("@vueda/utils/formLookups.js");
+                    const expand = ["manager", "timesheet_entries", "approver"];
+
+                    const { state } = await buildLockedForm(view, expand, expand);
+
+                    expect(state.fieldComponents.timesheet_entries).toBe(availableFields.FieldSetStackedInline);
+                    expect(state.fieldProps.manager.readOnly).toBe(locked);
+                    expect(state.fieldProps.timesheet_entries.readOnly).toBe(locked);
+                    expect(state.fieldProps.approver.readOnly).toBe(false);
+                },
+            );
+        }
     });
     describe("reverse foreign key", () => {
         const relationDetail = (typeModel, extra = {}) => ({
