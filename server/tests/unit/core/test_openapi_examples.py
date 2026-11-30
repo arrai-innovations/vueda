@@ -74,7 +74,7 @@ def test_error_examples_match_the_responses(openapi_document, api_client, django
                 examples = body.get("content", {}).get("application/json", {}).get("examples", {})
                 for name, example in examples.items():
                     if (
-                        "`serverStack` shows the value that a server sends when `DEBUG` is off"
+                        "Every error response carries `serverStack`, and its value depends on `DEBUG`."
                         not in (example["description"])
                     ):
                         failures.append(f"{method.upper()} {path} {status} {name}: no serverStack note.")
