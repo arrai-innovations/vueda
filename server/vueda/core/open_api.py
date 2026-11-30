@@ -210,13 +210,14 @@ def error_example_description(uri):
     Return the description for an error example that ``uri`` answers with.
 
     The first line is ``uri:`` followed by ``uri``. A test requests that uri and compares the
-    response with the example's value. The second paragraph tells the reader that every error
-    response carries ``serverStack``, that its value depends on ``DEBUG``, and that the example
-    shows the value with ``DEBUG`` off.
+    response with the example's value. The second paragraph tells the reader that this response
+    carries ``serverStack``, that its value depends on ``DEBUG``, and that the example shows the
+    value with ``DEBUG`` off. It speaks only for this response: a ``409`` confirmation body on the
+    same endpoint carries no ``serverStack``.
     """
     return (
         f"uri: {uri}\n\n"
-        "Every error response carries `serverStack`, and its value depends on `DEBUG`. This example "
+        "This response carries `serverStack`, and its value depends on `DEBUG`. This example "
         "shows it with `DEBUG` off: the exception class and message on one line. With `DEBUG` on, or "
         "with the `IN_TESTS` setting on, it holds the full traceback instead."
     )
