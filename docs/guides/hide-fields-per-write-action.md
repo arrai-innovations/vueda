@@ -57,7 +57,7 @@ Registering the pair with {@api py:function:vueda.info.registration.register} wo
 
 When the context has no view, the mixin excludes no fields. Every field keeps its declared writability. This covers code that builds the serializer without a context.
 
-A {@term Serializer-Only Registration} made with {@api py:function:vueda.info.registration.register_serializer} is also allowed. The serializer has no ViewSet of its own, so it receives no `create` or `update` request for the exclusions to restrict. Model info builds it either without a view or with the model info endpoint's own ViewSet in context. That ViewSet's `retrieve` action matches neither exclusion list, so neither way locks a field.
+A {@term Serializer-Only Registration} made with {@api py:function:vueda.info.registration.register_serializer} is also allowed. The serializer has no ViewSet of its own, so it receives no `create` or `update` request for the exclusions to restrict. Model info builds it either without a view or with the model info endpoint's own ViewSet in context. That ViewSet's `retrieve` action matches neither exclusion list, so neither way locks a field. Model info reports no `read_only_actions` for the serializer's fields or expands.
 
 ### Views That Are Not ViewSets
 
@@ -157,31 +157,36 @@ class TimesheetSerializer(ExcludeFieldsSerializerMixin, VuedaSerializer):
 
 `validate()` runs only after every field passes field validation, so a request with other field errors reports those first.
 
-## Hide the Field in Client Forms (Optional)
+## Excluded Fields in Client Forms
 
-The exclusions do not change {@term Model Info}. Model info describes the {@term Canonical Serializer} through its own endpoint's view, whose action matches neither list, so model info reports excluded fields as writable. [Canonical Registration and Model Discovery](../core-concepts/canonical-registration-and-discovery.md#how-model-info-uses-the-registry) describes how model info reads the registered serializer.
+{@term Model Info} reports each excluded field with `read_only_actions`, which lists the write actions that cannot set the field. It reports the same key on the `model_expands` entry of each expand that the exclusions lock. [Server-Client Metadata Contract](../core-concepts/server-client-metadata-contract.md#metadata-sections) describes the key.
 
-The default create and update forms therefore render and submit excluded fields, and the server drops the values. To leave a field out of one form, set that view's `displayFields` and `submitFields` with {@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig}:
+The default create and update forms read `read_only_actions`:
+
+- The create form leaves out each `exclude_create_fields` entry. It does not show the field or submit it.
+- The update form shows each `exclude_update_fields` entry with its read-only widget. It does not submit the field.
+- When a form's `expand` names an expand that its action locks, the form renders the expand's inline and the inline's rows read-only.
+
+The list and read views show these fields as they show any other field. The forms only change what the user sees and what the client sends. The server enforces the exclusions on every write, whatever the request body holds.
+
+To leave an `exclude_update_fields` entry out of the update form entirely, set that view's `displayFields` with {@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig}:
 
 ```js
 storeModelConfig().setConfig({ app: "timesheet", model: "timesheet" }, null, {
-    create: {
-        displayFields: ["period_start", "period_end", "employee"],
-        submitFields: ["period_start", "period_end", "employee"],
-    },
     update: {
         displayFields: ["period_start", "period_end", "supervisor"],
-        submitFields: ["period_start", "period_end", "supervisor"],
     },
 });
 ```
 
-[Configure `list`/`read`/`create`/`update` Views](configure-crud-views.md#choose-each-views-field-lists) describes the {@term View Field Lists} and how each view uses them.
+Field lists, `fieldDetails`, and `expandDetails` that you set with `setConfig` take precedence over these defaults. A field list that you set can name a locked field. The form still shows that field read-only, because the view's default `fieldDetails` marks it `readOnly`. [Configure `list`/`read`/`create`/`update` Views](configure-crud-views.md#choose-each-views-field-lists) describes the {@term View Field Lists} and how each view uses them.
 
 ## Test Checklist
 
 - A `create` that sends a value for each `exclude_create_fields` entry succeeds and saves the model default.
 - An `update` and a `partial_update` that send a value for each `exclude_update_fields` entry succeed and keep the stored value.
+- The model info response lists `read_only_actions` on each excluded field, and on each expand of an excluded field.
+- The default create form leaves out each `exclude_create_fields` entry. The default update form shows each `exclude_update_fields` entry read-only.
 - `manage.py check` reports no `vueda_core.E007`, `E008`, or `E021` errors.
 - `manage.py spectacular`, or your schema generation step, succeeds.
 
