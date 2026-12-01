@@ -150,3 +150,5 @@ These guardrails also apply to docstrings, JSDoc, and other comments that feed t
 
 - Use "domain.invalid" for email addresses.
 - Use "+1800555[0100-0199] for phone numbers.
+- Run server tests as users who hold only the permissions that each test needs. "Test conventions" in
+  `server/tests/README.md` states when a server test may use a superuser.
