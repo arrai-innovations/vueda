@@ -6,6 +6,8 @@ from tests.inline.viewsets import InlineParentContactViewSet
 from tests.inline.viewsets import InlineParentDeclaredContactViewSet
 from tests.inline.viewsets import InlineParentLinesViewSet
 from tests.inline.viewsets import InlineParentMemoViewSet
+from tests.inline.viewsets import InlineParentNoteDefaultViewSet
+from tests.inline.viewsets import InlineParentNoteNullableViewSet
 from tests.inline.viewsets import InlineParentNoteViewSet
 from tests.inline.viewsets import InlineParentNotNullContactViewSet
 from tests.inline.viewsets import InlineParentTagsViewSet
@@ -18,6 +20,8 @@ inline_router = VuedaRouter()
 inline_router.register("parents_lines", InlineParentLinesViewSet, basename="inline.parent-lines")
 inline_router.register("parents_tags", InlineParentTagsViewSet, basename="inline.parent-tags")
 inline_router.register("parents_note", InlineParentNoteViewSet, basename="inline.parent-note")
+inline_router.register("parents_note_default", InlineParentNoteDefaultViewSet, basename="inline.parent-note-default")
+inline_router.register("parents_note_nullable", InlineParentNoteNullableViewSet, basename="inline.parent-note-nullable")
 inline_router.register("parents_memo", InlineParentMemoViewSet, basename="inline.parent-memo")
 inline_router.register("parents_badge", InlineParentBadgeViewSet, basename="inline.parent-badge")
 inline_router.register("parents_contact", InlineParentContactViewSet, basename="inline.parent-contact")

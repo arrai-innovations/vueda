@@ -370,7 +370,7 @@
             "action": "delete an unsaved row",
             "saved": null,
             "request": {
-                "e": [],
+                "e": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "New parent",
@@ -379,6 +379,80 @@
             },
             "result": {
                 "name": "New parent",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "reverse one-to-one: delete an unsaved row (update)",
+            "relation": "note",
+            "kind": "reverse one-to-one",
+            "inline": "singular",
+            "view": "update",
+            "action": "delete an unsaved row",
+            "saved": {
+                "name": "Parent",
+                "note": null
+            },
+            "request": {
+                "e": ["note"],
+                "f": ["name", "note", "id"],
+                "body": {
+                    "name": "Renamed",
+                    "note": null,
+                    "id": "9000"
+                }
+            },
+            "result": {
+                "name": "Renamed",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "reverse one-to-one: leave the inline empty (create)",
+            "relation": "note",
+            "kind": "reverse one-to-one",
+            "inline": "singular",
+            "view": "create",
+            "action": "leave the inline empty",
+            "saved": null,
+            "request": {
+                "e": ["note"],
+                "f": ["name", "note", "id"],
+                "body": {
+                    "name": "New parent",
+                    "note": null
+                }
+            },
+            "result": {
+                "name": "New parent",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "reverse one-to-one: leave the inline empty (update)",
+            "relation": "note",
+            "kind": "reverse one-to-one",
+            "inline": "singular",
+            "view": "update",
+            "action": "leave the inline empty",
+            "saved": {
+                "name": "Parent",
+                "note": null
+            },
+            "request": {
+                "e": ["note"],
+                "f": ["name", "note", "id"],
+                "body": {
+                    "name": "Renamed",
+                    "note": null,
+                    "id": "9000"
+                }
+            },
+            "result": {
+                "name": "Renamed",
                 "linked": [],
                 "rows": []
             }
@@ -477,7 +551,7 @@
             "action": "delete an unsaved row",
             "saved": null,
             "request": {
-                "e": [],
+                "e": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "New parent",
@@ -486,6 +560,80 @@
             },
             "result": {
                 "name": "New parent",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "forward foreign key: delete an unsaved row (update)",
+            "relation": "contact",
+            "kind": "forward foreign key",
+            "inline": "singular",
+            "view": "update",
+            "action": "delete an unsaved row",
+            "saved": {
+                "name": "Parent",
+                "contact": null
+            },
+            "request": {
+                "e": ["contact"],
+                "f": ["name", "contact", "id"],
+                "body": {
+                    "name": "Renamed",
+                    "contact": null,
+                    "id": "9000"
+                }
+            },
+            "result": {
+                "name": "Renamed",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "forward foreign key: leave the inline empty (create)",
+            "relation": "contact",
+            "kind": "forward foreign key",
+            "inline": "singular",
+            "view": "create",
+            "action": "leave the inline empty",
+            "saved": null,
+            "request": {
+                "e": ["contact"],
+                "f": ["name", "contact", "id"],
+                "body": {
+                    "name": "New parent",
+                    "contact": null
+                }
+            },
+            "result": {
+                "name": "New parent",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "forward foreign key: leave the inline empty (update)",
+            "relation": "contact",
+            "kind": "forward foreign key",
+            "inline": "singular",
+            "view": "update",
+            "action": "leave the inline empty",
+            "saved": {
+                "name": "Parent",
+                "contact": null
+            },
+            "request": {
+                "e": ["contact"],
+                "f": ["name", "contact", "id"],
+                "body": {
+                    "name": "Renamed",
+                    "contact": null,
+                    "id": "9000"
+                }
+            },
+            "result": {
+                "name": "Renamed",
                 "linked": [],
                 "rows": []
             }
@@ -584,7 +732,7 @@
             "action": "delete an unsaved row",
             "saved": null,
             "request": {
-                "e": [],
+                "e": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "New parent",
@@ -593,6 +741,80 @@
             },
             "result": {
                 "name": "New parent",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "forward one-to-one: delete an unsaved row (update)",
+            "relation": "address",
+            "kind": "forward one-to-one",
+            "inline": "singular",
+            "view": "update",
+            "action": "delete an unsaved row",
+            "saved": {
+                "name": "Parent",
+                "address": null
+            },
+            "request": {
+                "e": ["address"],
+                "f": ["name", "address", "id"],
+                "body": {
+                    "name": "Renamed",
+                    "address": null,
+                    "id": "9000"
+                }
+            },
+            "result": {
+                "name": "Renamed",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "forward one-to-one: leave the inline empty (create)",
+            "relation": "address",
+            "kind": "forward one-to-one",
+            "inline": "singular",
+            "view": "create",
+            "action": "leave the inline empty",
+            "saved": null,
+            "request": {
+                "e": ["address"],
+                "f": ["name", "address", "id"],
+                "body": {
+                    "name": "New parent",
+                    "address": null
+                }
+            },
+            "result": {
+                "name": "New parent",
+                "linked": [],
+                "rows": []
+            }
+        },
+        {
+            "name": "forward one-to-one: leave the inline empty (update)",
+            "relation": "address",
+            "kind": "forward one-to-one",
+            "inline": "singular",
+            "view": "update",
+            "action": "leave the inline empty",
+            "saved": {
+                "name": "Parent",
+                "address": null
+            },
+            "request": {
+                "e": ["address"],
+                "f": ["name", "address", "id"],
+                "body": {
+                    "name": "Renamed",
+                    "address": null,
+                    "id": "9000"
+                }
+            },
+            "result": {
+                "name": "Renamed",
                 "linked": [],
                 "rows": []
             }

@@ -33,6 +33,16 @@ class InlineParentNoteViewSet(VuedaViewSet):
     serializer_class = serializers.InlineParentNoteSerializer
 
 
+class InlineParentNoteDefaultViewSet(VuedaViewSet):
+    queryset = models.InlineParent.objects.all()
+    serializer_class = serializers.InlineParentNoteDefaultSerializer
+
+
+class InlineParentNoteNullableViewSet(VuedaViewSet):
+    queryset = models.InlineParent.objects.all()
+    serializer_class = serializers.InlineParentNoteNullableSerializer
+
+
 class InlineParentMemoViewSet(VuedaViewSet):
     queryset = models.InlineParent.objects.all()
     serializer_class = serializers.InlineParentMemoSerializer

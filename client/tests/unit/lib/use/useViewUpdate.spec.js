@@ -334,14 +334,12 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(fields).toEqual(["id", "name"]);
         });
 
-        scopedIt("EXPAND_PARAM filters expand fields by non-null form values", () => {
-            mockModelConfig.config.expand = ["details", "tags"];
-            mockFormContext.state.values = { details: { id: 1 }, tags: null };
+        scopedIt("EXPAND_PARAM keeps an expand whose value is null and drops one without a value", () => {
+            mockModelConfig.config.expand = ["details", "contact", "tags"];
+            mockFormContext.state.values = { details: { id: 1 }, contact: null };
             useViewUpdate(props);
             const objectCall = useObject.mock.calls[0][0];
-            const expand = objectCall.props.params[EXPAND_PARAM];
-            expect(expand).toContain("details");
-            expect(expand).not.toContain("tags");
+            expect(objectCall.props.params[EXPAND_PARAM]).toEqual(["details", "contact"]);
         });
     });
 

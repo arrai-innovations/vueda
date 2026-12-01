@@ -54,6 +54,9 @@ class InlineBadgeSerializer(VuedaSerializer):
 # `Meta.read_only_fields`, so a body that sends it without `e` is ignored. Its plain primary key field would
 # otherwise be required and reject `null`. The expand still writes the relation, because `read_only_fields` does not
 # lock an expand.
+#
+# The `note` relation has two more parent serializers, so a test can send each `note` request through every way to
+# declare its plain field: DRF's default field, and a field that `Meta.extra_kwargs` makes optional and nullable.
 
 
 class InlineParentLinesSerializer(VuedaSerializer):
@@ -77,6 +80,27 @@ class InlineParentNoteSerializer(VuedaSerializer):
         model = models.InlineParent
         fields = ["id", "name", "note"] + VuedaSerializer.Meta.fields
         read_only_fields = ["note"]
+        expandable_fields = {"note": (InlineNoteSerializer, {})}
+        expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
+
+
+class InlineParentNoteDefaultSerializer(VuedaSerializer):
+    """Leaves ``note`` to DRF's default, a primary key field that is required and rejects ``null``."""
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.InlineParent
+        fields = ["id", "name", "note"] + VuedaSerializer.Meta.fields
+        expandable_fields = {"note": (InlineNoteSerializer, {})}
+        expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
+
+
+class InlineParentNoteNullableSerializer(VuedaSerializer):
+    """Makes the ``note`` primary key field optional and nullable through ``Meta.extra_kwargs``."""
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.InlineParent
+        fields = ["id", "name", "note"] + VuedaSerializer.Meta.fields
+        extra_kwargs = {"note": {"required": False, "allow_null": True}}
         expandable_fields = {"note": (InlineNoteSerializer, {})}
         expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
 
