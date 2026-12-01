@@ -7,6 +7,7 @@ __all__ = (
     "VuedaValidationError",
     "compute_warnings_digest",
     "debug_stack_exception_handler",
+    "exception_summary",
     "gate_warnings",
     "page_not_found",
 )
@@ -44,6 +45,17 @@ django_requests_logger = logging.getLogger("django.request")
 
 ACKNOWLEDGE_WARNINGS_HEADER = "Acknowledge-Warnings"
 """Request header carrying the warnings digest the client acknowledges."""
+
+
+def exception_summary(exc):
+    """
+    Return the ``serverStack`` value that an error response carries when ``DEBUG`` is off.
+
+    The value is the exception's class path and message on one line, followed by a newline. It
+    holds no traceback frames. When ``DEBUG`` or the ``IN_TESTS`` setting is on, the response
+    carries the full traceback instead. The exception need not have been raised.
+    """
+    return "".join(format_exception_only(type(exc), exc))
 
 
 def debug_stack_exception_handler(exc, context):
@@ -107,7 +119,7 @@ def debug_stack_exception_handler(exc, context):
     if settings.DEBUG or getattr(settings, "IN_TESTS", False):
         response.data["serverStack"] = "".join(format_exception(type(exc), exc, exc.__traceback__))
     else:
-        response.data["serverStack"] = "".join(format_exception_only(type(exc), exc))
+        response.data["serverStack"] = exception_summary(exc)
     return response
 
 
