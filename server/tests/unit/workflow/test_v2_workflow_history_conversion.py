@@ -287,7 +287,7 @@ def converted_order(legacy_apps, django_user_model):
     In v2, the order was created in "new" and later moved to "packed". Only the legacy table recorded
     that, so the event table starts without it.
     """
-    actor = django_user_model.objects.create_superuser(
+    actor = django_user_model.objects.create_user(
         email="legacy-actor@domain.invalid", name="Legacy Actor", password="password"
     )
     order_state, _ = store_models.OrderState.objects.get_or_create(code="new", defaults={"name": "New"})
@@ -321,15 +321,15 @@ def converted_order(legacy_apps, django_user_model):
 
 
 class TestHistoryList:
-    def test_a_converted_state_change_appears_in_the_objects_history(self, converted_order, api_client):
+    def test_a_converted_state_change_appears_in_the_objects_history(self, converted_order, client_with_permissions):
         order, actor, new, packed = (
             converted_order.order,
             converted_order.actor,
             converted_order.new,
             converted_order.packed,
         )
-        api_client.force_authenticate(actor)
-        response = api_client.get(reverse("store.customerorder-history-list", kwargs={"pk": order.pk}))
+        client = client_with_permissions("store.read_customerorder")
+        response = client.get(reverse("store.customerorder-history-list", kwargs={"pk": order.pk}))
         assert response.status_code == HTTPStatus.OK
         state_groups = [
             group for group in response.data["results"] if [event["relation"] for event in group["events"]] == ["state"]
@@ -350,11 +350,13 @@ class TestHistoryList:
 
 class TestWorkflowStateHistory:
     @pytest.mark.django_db(databases=("default", "db_logging"))
-    def test_converted_state_changes_appear_in_the_workflow_state_history(self, converted_order, api_client, settings):
+    def test_converted_state_changes_appear_in_the_workflow_state_history(
+        self, converted_order, client_with_permissions, settings
+    ):
         settings.ROOT_URLCONF = "tests.unit.history.urls_workflow_state_history"
-        api_client.force_authenticate(converted_order.actor)
+        client = client_with_permissions("store.read_customerorder")
 
-        response = api_client.get(
+        response = client.get(
             reverse(
                 "workflow-state-history",
                 kwargs={"app_label": "store", "model": "customerorder", "object_id": converted_order.order.pk},

@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
@@ -188,7 +187,7 @@ def migration_dependencies(migration_dir, name):
 @pytest.mark.xdist_group(name="management_command_tests")
 @pytest.mark.django_db(transaction=True)
 class TestMakeVuedaMigrations(BaseTestMigrations):
-    def test_interleaved_group_and_workflow_changes_round_trip_in_the_order_made(self, settings):
+    def test_interleaved_group_and_workflow_changes_round_trip_in_the_order_made(self, user_with_permissions, settings):
         """#727: create group A, grant it a state permission, rename it to B, grant B another state permission.
 
         The four changes become four migrations: group, workflow, group, workflow, each depending on the one
@@ -198,7 +197,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
         content_type = ContentType.objects.get_for_model(EnabledWithoutWorkflow)
         read = Permission.objects.get(content_type=content_type, codename="read_enabledwithoutworkflow")
         update = Permission.objects.get(content_type=content_type, codename="update_enabledwithoutworkflow")
-        admin = get_user_model().objects.create_superuser(email="admin@domain.invalid", password="pw", name="Admin")
+        group_editor = user_with_permissions("auth.create_group", "auth.update_group")
         group_names = ("Interleaved A", "Interleaved B")
 
         with (
@@ -214,12 +213,12 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             erring_last_before = max(path.stem for path in erring_before if path.stem[0].isdigit())
             before_changes = permission_snapshot(group_names, "interleaved")
 
-            group_a = save_group_permission(admin, read, "Interleaved A")
+            group_a = save_group_permission(group_editor, read, "Interleaved A")
             workflow = Workflow.objects.create(code="interleaved", name="Interleaved", content_type=content_type)
             draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
             InitialState.objects.create(workflow=workflow, state=draft)
             StatePermission.objects.create(state=draft, permission=update, group=group_a, grant_or_deny=True)
-            group_b = save_group_permission(admin, read, "Interleaved B", group=group_a)
+            group_b = save_group_permission(group_editor, read, "Interleaved B", group=group_a)
             approved = State.objects.create(workflow=workflow, code="approved", name="Approved")
             StatePermission.objects.create(state=approved, permission=update, group=group_b, grant_or_deny=True)
             after_changes = permission_snapshot(group_names, "interleaved")
@@ -308,7 +307,9 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             assert generated_again != deleted
             assert apps_with_pending_changes() == set()
 
-    def test_changed_data_follows_the_formatter_settings_of_each_migrations_directory(self, settings):
+    def test_changed_data_follows_the_formatter_settings_of_each_migrations_directory(
+        self, user_with_permissions, settings
+    ):
         """The formatter reads the settings that apply to each migration's own path.
 
         Only the changed_data assignment is checked, so the rest of the file cannot match. A formatter keeps the
@@ -317,7 +318,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
         """
         content_type = ContentType.objects.get_for_model(EnabledWithoutWorkflow)
         read = Permission.objects.get(content_type=content_type, codename="read_enabledwithoutworkflow")
-        admin = get_user_model().objects.create_superuser(email="admin@domain.invalid", password="pw", name="Admin")
+        group_editor = user_with_permissions("auth.create_group", "auth.update_group")
 
         with (
             self.temporary_migration_module(settings, app_label="employee") as employee_dir,
@@ -330,7 +331,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
                 (Path(directory).parent / "pyproject.toml").write_text('[tool.ruff.format]\nquote-style = "single"\n')
             employee_before = set(Path(employee_dir).glob("*.py"))
             erring_before = set(Path(erring_dir).glob("*.py"))
-            save_group_permission(admin, read, "Formatted Readers")
+            save_group_permission(group_editor, read, "Formatted Readers")
             workflow = Workflow.objects.create(code="formatted", name="Formatted", content_type=content_type)
             draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
             InitialState.objects.create(workflow=workflow, state=draft)
@@ -353,7 +354,9 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
                 assert re.search(r",\s*\]$", changed_data_source), (name, changed_data_source)
                 assert quoted_key in changed_data_source, (name, changed_data_source)
 
-    def test_a_new_migration_follows_earlier_ones_with_the_old_and_the_new_name_formats(self, settings):
+    def test_a_new_migration_follows_earlier_ones_with_the_old_and_the_new_name_formats(
+        self, user_with_permissions, settings
+    ):
         """Projects keep the migrations that the old commands wrote, so the next run must follow both formats.
 
         The first pair of migrations is turned into the old format: a name that ends in a date, the old marker
@@ -367,7 +370,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             Permission.objects.get(content_type=content_type, codename=f"{action}_enabledwithoutworkflow")
             for action in ("read", "update", "list")
         )
-        admin = get_user_model().objects.create_superuser(email="admin@domain.invalid", password="pw", name="Admin")
+        group_editor = user_with_permissions("auth.create_group", "auth.update_group")
         group_names = ("Formats Group",)
 
         with (
@@ -384,7 +387,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             before_changes = (permission_snapshot(group_names, "formats"), workflow_snapshot("formats"))
 
             # The first pair, rewritten into the format that the old commands used.
-            save_group_permission(admin, read, "Formats Group")
+            save_group_permission(group_editor, read, "Formats Group")
             workflow = Workflow.objects.create(code="formats", name="Formats", content_type=content_type)
             draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
             InitialState.objects.create(workflow=workflow, state=draft)
@@ -417,7 +420,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
 
             # The second pair, in the new format.
             # Without a group id, the page grants the permission to the existing group with that name.
-            save_group_permission(admin, update, "Formats Group")
+            save_group_permission(group_editor, update, "Formats Group")
             State.objects.create(workflow=Workflow.objects.get(code="formats"), code="review", name="Review")
             call_command("makevuedamigrations", stdout=io.StringIO())
             (second_group,) = new_migration_names(employee_dir, after_old[0])
@@ -426,7 +429,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             after_second = set(Path(employee_dir).glob("*.py")), set(Path(erring_dir).glob("*.py"))
 
             # The third pair follows both formats.
-            save_group_permission(admin, list_, "Formats Group")
+            save_group_permission(group_editor, list_, "Formats Group")
             State.objects.create(workflow=Workflow.objects.get(code="formats"), code="done", name="Done")
             after_changes = (permission_snapshot(group_names, "formats"), workflow_snapshot("formats"))
             call_command("makevuedamigrations", stdout=io.StringIO())
@@ -505,7 +508,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             call_command("migrate", "erring", second, verbosity=0)
             assert workflow_snapshot("changing") == after_second
 
-    def test_edits_to_every_kind_of_workflow_row_and_group_permission_round_trip(self, settings):
+    def test_edits_to_every_kind_of_workflow_row_and_group_permission_round_trip(self, user_with_permissions, settings):
         """Each kind of workflow row is edited after its first migration, and a group loses a permission.
 
         The second pair of migrations replays a changed workflow permission, state permission (its grant and its
@@ -517,7 +520,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             Permission.objects.get(content_type=content_type, codename=f"{action}_enabledwithoutworkflow")
             for action in ("read", "update", "list", "delete")
         )
-        admin = get_user_model().objects.create_superuser(email="admin@domain.invalid", password="pw", name="Admin")
+        group_editor = user_with_permissions("auth.create_group", "auth.update_group", "auth.delete_permission")
         group_names = ("Edited Reviewers", "Edited Approvers")
 
         with (
@@ -531,8 +534,8 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             erring_last_before = max(path.stem for path in Path(erring_dir).glob("0*.py"))
             before_changes = (permission_snapshot(group_names, "edited"), workflow_rows_snapshot("edited"))
 
-            reviewers = save_group_permission(admin, read, "Edited Reviewers")
-            save_group_permission(admin, list_, "Edited Reviewers")
+            reviewers = save_group_permission(group_editor, read, "Edited Reviewers")
+            save_group_permission(group_editor, list_, "Edited Reviewers")
             workflow = Workflow.objects.create(code="edited", name="Edited", content_type=content_type)
             workflow_permission = WorkflowPermission.objects.create(workflow=workflow, permission=read)
             draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
@@ -556,8 +559,8 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
 
             # The group is renamed before the state permission that names it changes, so the replay needs both
             # names in the order made.
-            approvers = save_group_permission(admin, read, "Edited Approvers", group=reviewers)
-            remove_group_permission(admin, list_, approvers)
+            approvers = save_group_permission(group_editor, read, "Edited Approvers", group=reviewers)
+            remove_group_permission(group_editor, list_, approvers)
             workflow_permission.permission = list_
             workflow_permission.save()
             state_permission.refresh_from_db()
@@ -590,7 +593,9 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             call_command("migrate", "erring", second_workflows[-1], verbosity=0)
             assert (permission_snapshot(group_names, "edited"), workflow_rows_snapshot("edited")) == after_second
 
-    def test_rows_moved_to_another_state_transition_permission_or_group_round_trip(self, settings):
+    def test_rows_moved_to_another_state_transition_permission_or_group_round_trip(
+        self, user_with_permissions, settings
+    ):
         """Rows that point at a state, transition, permission, or group are moved to another one.
 
         A moved row's change names it by its old and new targets. Replaying the change finds the row by the
@@ -602,7 +607,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             Permission.objects.get(content_type=content_type, codename=f"{action}_enabledwithoutworkflow")
             for action in ("read", "update", "delete")
         )
-        admin = get_user_model().objects.create_superuser(email="admin@domain.invalid", password="pw", name="Admin")
+        group_editor = user_with_permissions("auth.create_group", "auth.update_group")
         group_names = ("Moving Reviewers", "Moving Approvers")
 
         with (
@@ -616,8 +621,8 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             erring_last_before = max(path.stem for path in Path(erring_dir).glob("0*.py"))
             before_changes = (permission_snapshot(group_names, "moving"), workflow_rows_snapshot("moving"))
 
-            reviewers = save_group_permission(admin, read, "Moving Reviewers")
-            approvers = save_group_permission(admin, read, "Moving Approvers")
+            reviewers = save_group_permission(group_editor, read, "Moving Reviewers")
+            approvers = save_group_permission(group_editor, read, "Moving Approvers")
             workflow = Workflow.objects.create(code="moving", name="Moving", content_type=content_type)
             draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
             approved = State.objects.create(workflow=workflow, code="approved", name="Approved")
@@ -666,7 +671,9 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             call_command("migrate", "erring", second_workflows[-1], verbosity=0)
             assert (permission_snapshot(group_names, "moving"), workflow_rows_snapshot("moving")) == after_second
 
-    def test_group_migrations_create_their_groups_and_change_records_in_another_environment(self, settings):
+    def test_group_migrations_create_their_groups_and_change_records_in_another_environment(
+        self, user_with_permissions, settings
+    ):
         """Another environment has neither the groups nor the GroupChange rows that the developer's database has.
 
         Applying the group migrations there creates the group, renames it, grants its permissions, and records
@@ -677,7 +684,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             Permission.objects.get(content_type=content_type, codename=f"{action}_enabledwithoutworkflow")
             for action in ("read", "list")
         )
-        admin = get_user_model().objects.create_superuser(email="admin@domain.invalid", password="pw", name="Admin")
+        group_editor = user_with_permissions("auth.create_group", "auth.update_group")
         group_names = ("Fresh Readers", "Fresh Listers")
 
         with self.temporary_migration_module(settings, app_label="employee") as employee_dir:
@@ -686,8 +693,8 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             )
             employee_before = set(Path(employee_dir).glob("*.py"))
             employee_last_before = max(path.stem for path in employee_before if path.stem[0].isdigit())
-            readers = save_group_permission(admin, read, "Fresh Readers")
-            save_group_permission(admin, list_, "Fresh Listers", group=readers)
+            readers = save_group_permission(group_editor, read, "Fresh Readers")
+            save_group_permission(group_editor, list_, "Fresh Listers", group=readers)
             after_changes = permission_snapshot(group_names, "")
             call_command("makevuedamigrations", stdout=io.StringIO())
             (group_migration,) = new_migration_names(employee_dir, employee_before)
@@ -763,12 +770,12 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             call_command("migrate", "erring", taken_over, verbosity=0)
             assert workflow_snapshot("parcel_delivery") == after_changes
 
-    def test_migrations_with_copied_code_round_trip(self, settings, monkeypatch):
+    def test_migrations_with_copied_code_round_trip(self, user_with_permissions, settings, monkeypatch):
         """Projects get migrations that copy the functions they run, rather than import them from VUEDA."""
         monkeypatch.setattr(MakeVuedaMigrationsCommand, "_import_instead", False)
         content_type = ContentType.objects.get_for_model(EnabledWithoutWorkflow)
         read = Permission.objects.get(content_type=content_type, codename="read_enabledwithoutworkflow")
-        admin = get_user_model().objects.create_superuser(email="admin@domain.invalid", password="pw", name="Admin")
+        group_editor = user_with_permissions("auth.create_group", "auth.update_group")
         group_names = ("Copied Readers",)
 
         with (
@@ -784,7 +791,7 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             erring_last_before = max(path.stem for path in erring_before if path.stem[0].isdigit())
             before_changes = permission_snapshot(group_names, "copied")
 
-            save_group_permission(admin, read, "Copied Readers")
+            save_group_permission(group_editor, read, "Copied Readers")
             workflow = Workflow.objects.create(code="copied", name="Copied", content_type=content_type)
             draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
             InitialState.objects.create(workflow=workflow, state=draft)
