@@ -1,6 +1,6 @@
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
 import { DETAIL_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
-import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
+import { ConfirmationRequiredError, FormValidationError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import flushPromises from "flush-promises";
 import { reactive, ref } from "vue";
 
@@ -784,5 +784,119 @@ describe("lib/use/useObjectForm.js", () => {
         expect(routerPush).toHaveBeenCalled();
         // Both rounds of warnings rendered into the form; no duplicate generic error alongside them.
         expect(mockLoadingError.setError).not.toHaveBeenCalled();
+    });
+    describe("server feedback for rows marked for deletion", () => {
+        const rows = () => [
+            { id: 1, q: "a" },
+            { id: 2, q: "b" },
+            { id: 3, q: "c" },
+            { id: 4, q: "d" },
+        ];
+        const props = () => reactive({ app: "app", model: "model", verboseName: "model", redirectAfter: "list" });
+
+        // A real form whose update answers with each response in turn. The update records each body it sends.
+        const buildRowsScenario = async (responses) => {
+            const { useForm } = await import("@vueda/use/useForm.js");
+            const instanceObject = {
+                state: reactive({ pkKey: "id", pk: 7, object: {}, errored: false, error: null }),
+                create: vi.fn().mockResolvedValue(),
+                update: vi.fn(() => {
+                    const error = responses.shift() ?? null;
+                    instanceObject.state.errored = !!error;
+                    instanceObject.state.error = error;
+                    return Promise.resolve();
+                }),
+                clearError: vi.fn(() => {
+                    instanceObject.state.errored = false;
+                    instanceObject.state.error = null;
+                }),
+            };
+            const { formContext, objectForm } = await withSetup(() => {
+                const formContext = useForm(reactive({ initialValues: { name: "n", rows: rows() } }));
+                return { formContext, objectForm: useObjectForm({ props: props(), formContext, instanceObject }) };
+            });
+            // No field components register here, so the form tracks no modified fields. Let the save proceed.
+            objectForm.onSubmitNotAnyModified = async () => false;
+            return { formContext, objectForm, instanceObject };
+        };
+
+        scopedIt("shows a 400 error on the displayed row below a marked row", async () => {
+            const { formContext, objectForm, instanceObject } = await buildRowsScenario([
+                new FormValidationError({ rows: [{}, { q: ["bad"] }] }),
+            ]);
+            formContext.ignore("rows[0]");
+
+            await objectForm.submit();
+
+            expect(instanceObject.update.mock.calls[0][0].object.rows.map((row) => row.id)).toEqual([2, 3, 4]);
+            expect(Object.keys(formContext.state.errors)).toEqual(["rows[2].q"]);
+            expect(formContext.state.errors["rows[2].q"].server).toEqual(["bad"]);
+        });
+
+        scopedIt("skips every marked row at or above the error's row", async () => {
+            const { formContext, objectForm } = await buildRowsScenario([
+                new FormValidationError({ rows: [{}, { q: ["bad"] }] }),
+            ]);
+            formContext.ignore("rows[0]");
+            formContext.ignore("rows[2]");
+
+            await objectForm.submit();
+
+            expect(Object.keys(formContext.state.errors)).toEqual(["rows[3].q"]);
+        });
+
+        scopedIt("keeps each server path when no row is marked", async () => {
+            const { formContext, objectForm } = await buildRowsScenario([
+                new FormValidationError({ name: ["bad name"], rows: [{}, { q: ["bad"] }] }),
+            ]);
+
+            await objectForm.submit();
+
+            expect(Object.keys(formContext.state.errors).sort()).toEqual(["name", "rows[1].q"]);
+        });
+
+        scopedIt("shows a 409 warning on the displayed row in the form and in the confirmation", async () => {
+            const warning = new ConfirmationRequiredError(
+                { confirmation_required: true, digest: "d1", warnings: { "rows[1].q": ["unusual"] } },
+                {},
+            );
+            const { formContext, objectForm } = await buildRowsScenario([warning]);
+            formContext.ignore("rows[0]");
+            objectForm.confirmation.register();
+
+            const submitPromise = objectForm.submit();
+            await flushPromises();
+
+            expect(objectForm.confirmation.open).toBe(true);
+            expect(objectForm.confirmation.messages).toEqual({ "rows[2].q": ["unusual"] });
+            expect(Object.keys(formContext.state.messages)).toEqual(["rows[2].q"]);
+
+            objectForm.confirmation.cancel();
+            await submitPromise;
+        });
+
+        scopedIt("maps the confirmed retry's errors by the rows marked when the request was built", async () => {
+            const { formContext, objectForm, instanceObject } = await buildRowsScenario([
+                new ConfirmationRequiredError(
+                    { confirmation_required: true, digest: "d1", warnings: { name: ["unusual"] } },
+                    {},
+                ),
+                new FormValidationError({ rows: [{}, { q: ["bad"] }] }),
+            ]);
+            formContext.ignore("rows[0]");
+            objectForm.confirmation.register();
+
+            const submitPromise = objectForm.submit();
+            await flushPromises();
+            // The user unmarks the row while the dialog is open. The retry still sends the body without it.
+            formContext.removeIgnore("rows[0]");
+            objectForm.confirmation.confirm();
+            await submitPromise;
+
+            expect(instanceObject.update).toHaveBeenCalledTimes(2);
+            expect(instanceObject.update.mock.calls[1][0].object.rows.map((row) => row.id)).toEqual([2, 3, 4]);
+            expect(formContext.state.errors["rows[2].q"].server).toEqual(["bad"]);
+            expect(formContext.state.errors["rows[1].q"]).toBeUndefined();
+        });
     });
 });

@@ -11,6 +11,7 @@ import { memoizedStartCase } from "@vueda/utils/case.js";
 import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
+import { ignoredArrayItems, toDisplayedPaths } from "@vueda/utils/submittedPaths.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import omit from "lodash-es/omit.js";
 import pick from "lodash-es/pick.js";
@@ -515,7 +516,9 @@ export function useObjectForm({ props, formContext, instanceObject }) {
     // (server 409: valid but unacknowledged warnings) it asks the confirmation hook and, if the user
     // confirms, retries once with the warnings digest acknowledged. A changed warning set yields a
     // new digest and re-prompts, so this terminates on either a clean save, a real error, or a cancel.
-    const performAndHandle = async (createOrUpdate, args, isUpdate, generation) => {
+    // `ignoredItems` lists the array items that the request left out, as the form held them when it built
+    // the request. The retry sends the same body, so it passes the same list.
+    const performAndHandle = async (createOrUpdate, args, isUpdate, generation, ignoredItems) => {
         request = createOrUpdate(args);
         await request;
         if (generation !== targetGeneration) {
@@ -526,6 +529,13 @@ export function useObjectForm({ props, formContext, instanceObject }) {
             return;
         }
         const error = instanceObject.state.error;
+        // The server names a list item by its index in the submitted list. The form shows the ignored items
+        // too, so each index moves past the ignored items before any hook reads the feedback. A bulk 409 keys
+        // its warnings by object id and has no list indexes to map.
+        if (error instanceof ServerFeedbackError && !error.bulk) {
+            error.errors = toDisplayedPaths(error.errors, ignoredItems);
+            error.messages = toDisplayedPaths(error.messages, ignoredItems);
+        }
         // Only enter the confirmation flow when we have a digest to acknowledge with. A 409 without
         // one (e.g. a project with a custom EXCEPTION_HANDLER that drops it) would otherwise retry
         // without the header, be gated again, and loop forever; fall through to the error path instead.
@@ -548,6 +558,7 @@ export function useObjectForm({ props, formContext, instanceObject }) {
                     { ...args, acknowledgeWarnings: error.digest },
                     isUpdate,
                     generation,
+                    ignoredItems,
                 );
             } else {
                 state.submitErrored = true;
@@ -609,6 +620,7 @@ export function useObjectForm({ props, formContext, instanceObject }) {
             const isUpdate = !!instanceObject.state.pk;
             const createOrUpdate = isUpdate ? instanceObject.update : instanceObject.create;
             const formValues = objectFormSubmitValues(formContext, props.submitFields);
+            const ignoredItems = ignoredArrayItems(formContext.state.ignored);
             const { pk } = instanceObject.state;
             // The request URL carries the instance's `pk`, the lookup value that the route names. The body carries
             // the form values and, when the caller passes it, the primary key, last, so the body names the object that
@@ -618,7 +630,7 @@ export function useObjectForm({ props, formContext, instanceObject }) {
             const args = isUpdate
                 ? { object: { ...formValues, ...primaryKeyEntry }, pk }
                 : { object: { ...formValues } };
-            await performAndHandle(createOrUpdate, args, isUpdate, generation);
+            await performAndHandle(createOrUpdate, args, isUpdate, generation, ignoredItems);
         } catch (e) {
             // errors here are outside the normal course for expected errors
             if (generation === targetGeneration) {
