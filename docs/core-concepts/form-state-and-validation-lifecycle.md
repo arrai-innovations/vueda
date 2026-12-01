@@ -102,6 +102,8 @@ A field's `blur()` calls `clearServerErrors` with the field's [`clearServerError
 
 For an array item path such as `items[2]`, VUEDA removes the item and closes the gap. Ignoring `items[2]` in a five-item array leaves four items. The other items stay, including falsy values such as `0`, `""`, `false`, and `null`.
 
+The server names a list item by its index in the list that it received. Before `useObjectForm` passes a `400` or `409` to its hooks, it maps each index in the feedback paths to the item's index in `values`. It uses the items that the form ignored when it built the request. Marking or clearing a row during the save therefore does not move the feedback. A custom submit flow that calls `handleServerFormValidationError` gets the server's indexes. To map them, call [`ignoredArrayItems`]{@api js:function:@arrai-innovations/vueda/utils/submittedPaths#ignoredArrayItems} when you build the request. Then pass the feedback through [`toDisplayedPaths`]{@api js:function:@arrai-innovations/vueda/utils/submittedPaths#toDisplayedPaths}.
+
 An ignored field is never required and never counts as modified. `useObjectForm`'s default pre-submit check also skips errors on ignored paths and their children. It finds children by a `.` separator only, so ignoring `items` skips `items.name` but not `items[0].quantity`.
 
 `submitAsNull(path)` makes `submittingValues` hold `null` at that path. The path keeps its value in `values`, so the widgets that show it do not change. [`removeSubmitAsNull(path)`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.removeSubmitAsNull} sends the value again. The form writes `null` only at a path that has a value.
