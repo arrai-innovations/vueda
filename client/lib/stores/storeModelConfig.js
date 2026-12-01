@@ -606,6 +606,91 @@ const mergeDeepProperties = (
 };
 
 /**
+ * Starts a build for one key and registers it as the key's running build.
+ *
+ * The build copies the overrides when it starts. It writes `builtConfigs` and removes its running
+ * entry only while that entry is still this build. A build that `setConfig` replaces or
+ * `clearAuthScoped` removes still resolves or rejects for its own caller.
+ *
+ * @param {*} store - The model config store.
+ * @param {{app: string, model: string, view: string|null}} args - The model and view to build.
+ * @returns {import('@vueda/utils/fetchSupport.js').MaybeCancellablePromise<ModelConfig>}
+ */
+const startBuild = (store, args) => {
+    const { view } = args;
+    const genericKey = getAppModelDotName(args);
+    const specificKey = view ? getAppModelViewDotName(args) : null;
+    const builtKey = specificKey || genericKey;
+    const generation = store.authScopeGeneration;
+
+    let promiseCancel = null;
+    let build = null;
+    const isCurrentBuild = () => store.initialized[builtKey] === build;
+
+    build = (async () => {
+        // copy the overrides before the first await, so a later setConfig does not change this build
+        const customGenericConfig = cloneDeep(store.genericConfigs[genericKey] || {});
+        const customSpecificConfig = specificKey ? cloneDeep(store.specificConfigs[specificKey]) || {} : {};
+        const modelInfoStore = storeModelInfo();
+        const modelInfoPromise = modelInfoStore.fetchModelInfo(args);
+        if (modelInfoPromise.cancel) {
+            promiseCancel = modelInfoPromise.cancel.bind(modelInfoPromise);
+        }
+        const modelInfo = await modelInfoPromise;
+        if (store.authScopeGeneration !== generation) {
+            // the authenticated user changed while this build was in flight: the model info it
+            // is built from was filtered for the previous principal, so nothing is cached and
+            // the caller is rejected rather than handed a config built for someone else.
+            throw new AuthScopeInvalidatedError("storeModelConfig.getConfig", builtKey);
+        }
+        const [defaultGenericConfig, defaultSpecificConfigs] = getDefaultFromModelInfo(modelInfo);
+        const defaultSpecificConfig = defaultSpecificConfigs[view] || {};
+
+        const builtConfig = mergeSimpleProperties(
+            defaultGenericConfig,
+            customGenericConfig,
+            defaultSpecificConfig,
+            customSpecificConfig,
+            { fetchFollowsDisplay: fetchFollowsDisplayViews.includes(view) },
+        );
+        validateSubmitFields(builtConfig, args);
+        validateExpandConfig(builtConfig, defaultGenericConfig, args);
+
+        mergeDeepProperties(
+            builtConfig,
+            defaultGenericConfig,
+            customGenericConfig,
+            defaultSpecificConfig,
+            customSpecificConfig,
+        );
+
+        flattenExpansionDetails(
+            builtConfig,
+            defaultGenericConfig,
+            customGenericConfig,
+            defaultSpecificConfig,
+            customSpecificConfig,
+        );
+
+        if (isCurrentBuild()) {
+            store.builtConfigs[builtKey] = builtConfig;
+            delete store.initialized[builtKey];
+        }
+        return builtConfig;
+    })();
+    build.cancel = () => {
+        promiseCancel?.();
+        if (isCurrentBuild()) {
+            delete store.initialized[builtKey];
+        }
+    };
+    store.initialized[builtKey] = build;
+    store.buildArgs[builtKey] = args;
+
+    return build;
+};
+
+/**
  * A store for model configuration.
  */
 export const storeModelConfig = defineStore("modelConfig", {
@@ -626,19 +711,28 @@ export const storeModelConfig = defineStore("modelConfig", {
         /**
          * Finished configs that `getConfig` built from model info and both kinds of overrides. The key
          * is the app, model, and view dot name, or the app and model dot name when no view was given.
+         * When `setConfig` rebuilds a key, the finished config stays here until the rebuild replaces it.
          *
          * @type {{[builtKey: string]: ModelConfig}}
          */
         builtConfigs: {},
         /**
-         * The in-flight `getConfig` builds. The key is the app, model, and view dot name. When no view
+         * The running and failed builds. The key is the app, model, and view dot name. When no view
          * was given, the key is the app and model dot name. A build that succeeds or is cancelled
          * removes its entry. A build that fails keeps its rejected promise here until `setConfig` for
-         * the model or `clearAuthScoped` removes it. Each promise has a `cancel` method.
+         * the model replaces it with a new build, or `clearAuthScoped` removes it. Each promise has a `cancel` method.
          *
          * @type {{[builtKey: string]: import('@vueda/utils/fetchSupport.js').MaybeCancellablePromise<ModelConfig>}}
          */
         initialized: {},
+        /**
+         * The `getConfig` arguments of the latest build for each key. The key is the app, model, and
+         * view dot name. When no view was given, the key is the app and model dot name. `setConfig`
+         * rebuilds a key with these arguments.
+         *
+         * @type {{[builtKey: string]: {app: string, model: string, view: string|null}}}
+         */
+        buildArgs: {},
         /**
          * Incremented by `clearAuthScoped`. Builds capture it before awaiting and discard their
          * result if it changed while the build was in flight.
@@ -652,9 +746,8 @@ export const storeModelConfig = defineStore("modelConfig", {
          * Drops the built configs, because they are derived from permission-filtered model info.
          *
          * `genericConfigs` and `specificConfigs` are integrator input, not server data, so they
-         * survive. In-flight builds are cancelled first, the same way `setConfig` cancels the builds
-         * its overrides invalidate; this is that cancellation generalized from one model to all of
-         * them.
+         * survive. Running builds are cancelled first. Nothing is rebuilt; the next `getConfig` for
+         * each key starts a new build.
          *
          * Keys are deleted in place so `toRef` handles consumers hold into `builtConfigs` keep
          * reading the live container. Never replace a container here (that is what `$reset` does,
@@ -669,9 +762,17 @@ export const storeModelConfig = defineStore("modelConfig", {
             }
             trimReactiveObject(this.initialized, {});
             trimReactiveObject(this.builtConfigs, {});
+            trimReactiveObject(this.buildArgs, {});
         },
         /**
-         * Stores generic and view-specific model config overrides.
+         * Stores generic and view-specific model config overrides, and rebuilds the model's configs.
+         *
+         * Each config of this model that is built, building, or failed gets a new build that uses the
+         * new overrides. A built config stays in `builtConfigs` until its new build replaces it. A
+         * running build is cancelled; it still resolves for its own caller, and it caches nothing.
+         * Configs of other models are left as they are. When no config of the model is built, building,
+         * or failed, this only stores the overrides.
+         *
          * @param {{app: string, model: string}} params - The app and model identifiers.
          * @param {string} params.app - Django app label.
          * @param {string} params.model - Model name.
@@ -713,28 +814,33 @@ export const storeModelConfig = defineStore("modelConfig", {
 
             // the generic key, or a view key built from it; a bare prefix would also match other models
             const isThisModel = (key) => key === genericKey || key.startsWith(`${genericKey}-`);
-
-            // Cancel in-flight requests for this model
-            for (const key of Object.keys(this.initialized)) {
-                if (isThisModel(key) && !this.builtConfigs[key]) {
-                    this.initialized[key]?.cancel?.();
+            const keys = new Set(
+                [...Object.keys(this.builtConfigs), ...Object.keys(this.initialized)].filter(isThisModel),
+            );
+            for (const key of keys) {
+                const replaced = this.initialized[key];
+                const args = this.buildArgs[key];
+                if (!args) {
+                    // no build recorded its arguments, so the next getConfig builds this key
+                    replaced?.cancel?.();
                     delete this.initialized[key];
-                }
-            }
-
-            for (const key of Object.keys(this.builtConfigs)) {
-                // if the builtConfig is for this app/model, we need to rebuild delete it
-                if (isThisModel(key)) {
                     delete this.builtConfigs[key];
+                    continue;
                 }
+                const rebuild = startBuild(this, args);
+                replaced?.cancel?.();
+                // nothing awaits this build here. a failure stays in `initialized`, so the next
+                // getConfig for the key rejects with it, and a mounted useModelConfig reports it.
+                rebuild.catch(() => {});
             }
         },
         /**
          * Builds the merged config for a model, or for one of its views, and caches it.
          *
          * The build fetches model info, derives default configs from it, then merges the generic and
-         * view-specific overrides on top. A cached config or an in-flight build for the same key is
-         * returned instead of starting a new build.
+         * view-specific overrides on top. A running build for the same key is returned instead of
+         * starting a new build. Otherwise, a cached config for the key is returned. While `setConfig`
+         * rebuilds a key, this returns the rebuild.
          *
          * @param {object} params - The model and view to build the config for.
          * @param {string} params.app - Django app label.
@@ -750,89 +856,16 @@ export const storeModelConfig = defineStore("modelConfig", {
                 return Promise.reject(new Error("getConfig requires app and model"));
             }
             const args = { app, model, view };
-            const genericKey = getAppModelDotName(args);
-            const specificKey = view ? getAppModelViewDotName(args) : null;
-            const builtKey = specificKey || genericKey;
-            const generation = this.authScopeGeneration;
-            // if we have a cached builtConfig, return it
-            if (builtKey in this.builtConfigs) {
-                return Promise.resolve(this.builtConfigs[builtKey]);
-            }
-            // if we are building already for this key, return the promise
+            const builtKey = view ? getAppModelViewDotName(args) : getAppModelDotName(args);
+            // a running build comes first: during a setConfig rebuild, the cached config is stale
             if (builtKey in this.initialized) {
                 // initialized values are already promises, wrapping will clobber the cancel method
                 return this.initialized[builtKey];
             }
-
-            let promiseCancel = null;
-            let build = null;
-            // setConfig and clearAuthScoped drop this build's entry when they supersede it; a
-            // superseded build still answers its own caller, but must not cache its result or
-            // remove the entry of the build that replaced it.
-            const isCurrentBuild = () => this.initialized[builtKey] === build;
-
-            // otherwise, build the config and cache the promise
-            build = (async () => {
-                // clone each to avoid mutation of original configs
-                const customGenericConfig = cloneDeep(this.genericConfigs[genericKey] || {});
-                const customSpecificConfig = specificKey ? cloneDeep(this.specificConfigs[specificKey]) || {} : {};
-                // capture custom before async call so in-flight builds aren't updated by subsequent setConfig calls
-                const modelInfoStore = storeModelInfo();
-                const modelInfoPromise = modelInfoStore.fetchModelInfo(args);
-                if (modelInfoPromise.cancel) {
-                    promiseCancel = modelInfoPromise.cancel.bind(modelInfoPromise);
-                }
-                const modelInfo = await modelInfoPromise;
-                if (this.authScopeGeneration !== generation) {
-                    // the authenticated user changed while this build was in flight: the model info it
-                    // is built from was filtered for the previous principal, so nothing is cached and
-                    // the caller is rejected rather than handed a config built for someone else.
-                    throw new AuthScopeInvalidatedError("storeModelConfig.getConfig", builtKey);
-                }
-                const [defaultGenericConfig, defaultSpecificConfigs] = getDefaultFromModelInfo(modelInfo);
-                const defaultSpecificConfig = defaultSpecificConfigs[view] || {};
-
-                const builtConfig = mergeSimpleProperties(
-                    defaultGenericConfig,
-                    customGenericConfig,
-                    defaultSpecificConfig,
-                    customSpecificConfig,
-                    { fetchFollowsDisplay: fetchFollowsDisplayViews.includes(view) },
-                );
-                validateSubmitFields(builtConfig, args);
-                validateExpandConfig(builtConfig, defaultGenericConfig, args);
-
-                mergeDeepProperties(
-                    builtConfig,
-                    defaultGenericConfig,
-                    customGenericConfig,
-                    defaultSpecificConfig,
-                    customSpecificConfig,
-                );
-
-                flattenExpansionDetails(
-                    builtConfig,
-                    defaultGenericConfig,
-                    customGenericConfig,
-                    defaultSpecificConfig,
-                    customSpecificConfig,
-                );
-
-                if (isCurrentBuild()) {
-                    this.builtConfigs[builtKey] = builtConfig;
-                    delete this.initialized[builtKey];
-                }
-                return builtConfig;
-            })();
-            build.cancel = () => {
-                promiseCancel?.();
-                if (isCurrentBuild()) {
-                    delete this.initialized[builtKey];
-                }
-            };
-            this.initialized[builtKey] = build;
-
-            return build;
+            if (builtKey in this.builtConfigs) {
+                return Promise.resolve(this.builtConfigs[builtKey]);
+            }
+            return startBuild(this, args);
         },
     },
 });

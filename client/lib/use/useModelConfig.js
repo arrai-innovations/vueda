@@ -11,7 +11,7 @@ import { useModelInfo } from "@vueda/use/useModelInfo.js";
 import { getActionName } from "@vueda/utils/actionMap.js";
 import { getAppModelDotName, getAppModelViewDotName } from "@vueda/utils/case.js";
 import { AuthScopeInvalidatedError } from "@vueda/utils/errors.js";
-import { effectScope, reactive, readonly, ref, toRef, watch } from "vue";
+import { computed, effectScope, reactive, readonly, ref, toRef, watch } from "vue";
 
 /**
  * A view-specific configuration object for making use of a model client-side.
@@ -129,6 +129,56 @@ export function useModelConfig(app, model, view) {
             effectScope: es,
         });
 
+        /**
+         * The config request of the current watch run.
+         *
+         * @type {{args: {app: string, model: string, view: string|null}, key: string, current: boolean, pending: boolean}|null}
+         */
+        let request = null;
+        // the key of `request`, as a ref, so the rebuild watch below can read the store entry for it
+        const requestKey = ref(null);
+
+        /**
+         * Awaits the config for a request and points `config` at the built config.
+         *
+         * @param {{args: object, key: string, current: boolean, pending: boolean}} req
+         * @returns {Promise<void>}
+         */
+        const follow = (req) => {
+            req.pending = true;
+            return modelConfigStore
+                .getConfig(req.args)
+                .then(() => {
+                    if (!req.current) {
+                        return;
+                    }
+                    if (!(req.key in modelConfigStore.builtConfigs)) {
+                        // setConfig replaced this build while it ran, and the replaced build cached
+                        //  nothing. follow the replacement; `config` keeps what it reads until then
+                        return follow(req);
+                    }
+                    // assigned only once the key exists, so the handle starts out reading a config
+                    returnObject.config = toRef(modelConfigStore.builtConfigs, req.key);
+                })
+                .finally(() => {
+                    req.pending = false;
+                });
+        };
+
+        /**
+         * @param {{current: boolean}} req
+         * @param {Error} e
+         * @returns {void}
+         */
+        const report = (req, e) => {
+            if (!req.current || e instanceof AuthScopeInvalidatedError) {
+                // the authenticated user changed mid-build; the identity watch rebuilds
+                return;
+            }
+            loadingError.setError(e);
+            console.error("useModelConfig: error fetching config", e);
+        };
+
         watch(
             [
                 isActive,
@@ -139,9 +189,13 @@ export function useModelConfig(app, model, view) {
                 () => userStore.identityGeneration,
             ],
             ([active, app, model, view], _, onCleanup) => {
-                let current = true;
+                let req = null;
                 onCleanup(() => {
-                    current = false;
+                    if (req) {
+                        req.current = false;
+                    }
+                    request = null;
+                    requestKey.value = null;
                     // a superseded build no longer clears loading when it settles, so clear it here. a
                     //  rerun that starts a build sets it again before anything renders, and one that
                     //  starts none (inactive, or app or model cleared) is not left loading
@@ -158,26 +212,13 @@ export function useModelConfig(app, model, view) {
                     const actionName = getActionName(view);
                     const args = { app, model, view: actionName };
                     const key = actionName ? getAppModelViewDotName(args) : getAppModelDotName(args);
-                    modelConfigStore
-                        .getConfig(args)
-                        .then(() => {
-                            if (!current) {
-                                return;
-                            }
-                            // WARNING: by assigning after awaiting, we KNOW the key is there, so there is no
-                            //  reactivity issues not working when the key is not there initially
-                            returnObject.config = toRef(modelConfigStore.builtConfigs, key);
-                        })
-                        .catch((e) => {
-                            if (!current || e instanceof AuthScopeInvalidatedError) {
-                                // the authenticated user changed mid-build; the identity watch rebuilds
-                                return;
-                            }
-                            loadingError.setError(e);
-                            console.error("useModelConfig: error fetching config", e);
-                        })
+                    req = { args, key, current: true, pending: false };
+                    request = req;
+                    requestKey.value = key;
+                    follow(req)
+                        .catch((e) => report(req, e))
                         .finally(() => {
-                            if (current) {
+                            if (req.current) {
                                 loadingError.clearLoading();
                             }
                         });
@@ -185,6 +226,27 @@ export function useModelConfig(app, model, view) {
             },
             { immediate: true },
         );
+
+        // setConfig starts a new build for each config of the model. `config` keeps reading the current
+        //  built config until the new build replaces it, so this watch only reports how the build ends.
+        //  `follow` handles a build that this composable is already awaiting.
+        // the source is a computed because watch attaches its own error handler to a promise that a
+        //  getter source returns, and that handler rethrows a failed build as an unhandled rejection
+        const runningBuild = computed(() => requestKey.value && modelConfigStore.initialized[requestKey.value]);
+        watch(runningBuild, (build) => {
+            const req = request;
+            if (!build || !req || req.pending) {
+                return;
+            }
+            follow(req).then(
+                () => {
+                    if (req.current) {
+                        loadingError.clearError();
+                    }
+                },
+                (e) => report(req, e),
+            );
+        });
 
         return readonly(returnObject);
     });
