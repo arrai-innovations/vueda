@@ -44,6 +44,7 @@ skills/vueda-mockups/assets
 skills/vueda-mockups/snapshots
 skills/vueda-mockups/page.html
 skills/vueda-mockups/gallery.html
+skills/vueda-mockups/scripts/parts.json
 
 # changelog fragment template (Jinja, not Markdown)
 changelog.d/template.md
