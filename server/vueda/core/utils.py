@@ -1,4 +1,4 @@
-"""Shared utilities for template rendering, system user lookup, and fake requests and views."""
+"""Shared utilities for template rendering, system user lookup, primary key text, and fake requests and views."""
 
 __all__ = (
     "ActionView",
@@ -6,6 +6,7 @@ __all__ = (
     "get_system_user",
     "implemented_builtin_actions",
     "render_template",
+    "serialized_pk",
 )
 
 from string import Template
@@ -34,6 +35,18 @@ def get_system_user() -> "User":
 
 
 BUILTIN_ACTIONS = ("list", "retrieve", "create", "update", "partial_update", "destroy")
+
+
+def serialized_pk(instance) -> str:
+    """
+    Return the primary key of ``instance`` as the text that a serialized row holds.
+
+    The client names each object by this text in a bulk request's ``pks`` body. Errors and warnings
+    that name an object use it too, so the client can show each message beside its object. A
+    composite primary key is its JSON array string, such as ``'["1", "42"]'``. Any other primary
+    key is its string form, such as ``"4"``.
+    """
+    return instance._meta.pk.value_to_string(instance)
 
 
 def implemented_builtin_actions(viewset) -> tuple[str, ...]:

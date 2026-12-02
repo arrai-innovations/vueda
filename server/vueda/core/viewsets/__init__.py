@@ -69,6 +69,7 @@ from vueda.core.permissions import permitted_extra_action_methods
 from vueda.core.serializers import GenericForeignKeySerializer
 from vueda.core.serializers import PrimaryKeyListSerializer
 from vueda.core.serializers import ensure_flex_fields_applied
+from vueda.core.utils import serialized_pk
 from vueda.core.utils import sort_by_dot_count_alphabetically
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.actions import build_action_groups
@@ -203,14 +204,15 @@ class WarningConfirmationMixin:
         ``action`` is the action name string (``"destroy"``, ``"activate"``, or ``"deactivate"``)
         and ``objs`` is a queryset of the affected instances for a bulk request. Return the
         per-object ``{object_id: {field: [messages]}}`` shape, one entry per warned object keyed
-        by ``str(pk)``, so the client can attribute each warning back to its object.
+        by :func:`~vueda.core.utils.serialized_pk`, so the client can attribute each warning back to
+        its object.
 
         The default calls ``get_warnings_for_object(action, obj)`` once per instance in ``objs``
-        and keys each non-empty result by ``str(obj.pk)``. Override ``get_warnings_for_object``
+        and keys each non-empty result by ``serialized_pk(obj)``. Override ``get_warnings_for_object``
         instead unless bulk needs its own logic (for example a single bulk-optimized query rather
         than one check per instance).
         """
-        return {str(obj.pk): warnings for obj in objs if (warnings := self.get_warnings_for_object(action, obj))}
+        return {serialized_pk(obj): warnings for obj in objs if (warnings := self.get_warnings_for_object(action, obj))}
 
     def _gate_warnings(self, serializer):
         get_warnings = getattr(serializer, "get_warnings", None)
@@ -1735,7 +1737,8 @@ class DeactivateActionViewSetMixin:
     A ViewSet mixin that allows you to deactivate a model inheriting from `ActivatableBaseModel`.
 
     A single-object request names its row by the lookup value in the URL. A validation error for it
-    is keyed by the row's ``str(pk)``, the key that bulk errors and warnings use.
+    is keyed by :func:`~vueda.core.utils.serialized_pk`, the primary key text that a bulk request
+    sends for the same row.
 
     A bulk request names its rows in a ``pks`` body. ``VuedaViewSet.get_bulk_queryset`` converts
     the keys and applies the row-level and object permission checks for ``update``, the checks that
@@ -1758,7 +1761,7 @@ class DeactivateActionViewSetMixin:
                 )
             if not instance.is_active:
                 raise VuedaValidationError(
-                    {str(instance.pk): [f"This {instance.__class__.__name__} is already deactivated"]}
+                    {serialized_pk(instance): [f"This {instance.__class__.__name__} is already deactivated"]}
                 )
             gate_warnings(request, self.get_warnings_for_object("deactivate", instance))
             instance.is_active = False
@@ -1804,7 +1807,7 @@ class DeactivateActionViewSetMixin:
 
             if instance.is_active:
                 raise VuedaValidationError(
-                    {str(instance.pk): [f"This {instance.__class__.__name__} is already activated"]}
+                    {serialized_pk(instance): [f"This {instance.__class__.__name__} is already activated"]}
                 )
 
             gate_warnings(request, self.get_warnings_for_object("activate", instance))

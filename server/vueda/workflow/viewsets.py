@@ -21,6 +21,7 @@ from vueda.core.open_api import conditional_extend_schema_decorator
 from vueda.core.open_api import conditional_extend_schema_func
 from vueda.core.open_api import conditional_extend_schema_view_decorator
 from vueda.core.open_api import conditional_open_api_response
+from vueda.core.utils import serialized_pk
 from vueda.history.revision import object_revision
 from vueda.workflow import schema as workflow_schema
 from vueda.workflow.exceptions import InvalidTransitionError
@@ -263,16 +264,16 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                 raise VuedaValidationError({"object_ids": ["Must be a list of primary keys."]})
 
             model_class = self.get_workflow().content_type.model_class()
-            # Key every dict below off the resolved instance's own pk (cast to str), not the raw
-            # request value. object_ids is client-supplied JSON, which may mix numeric and string
-            # types (or the same ids typed differently across a gate/retry round trip); either of
-            # those would corrupt gate_warnings' digest -- mixed key types make
-            # json.dumps(sort_keys=True) raise TypeError, and same-value-different-type keys sort
-            # differently (numeric vs lexicographic), changing the digest for identical warnings.
-            # The resolved pk is authoritative and always the same type, so this is stable regardless
-            # of what the request sent.
+            # Key every dict below by the resolved instance's serialized_pk, not the raw request
+            # value. object_ids is client-supplied JSON, which may mix numeric and string types (or
+            # the same ids typed differently across a gate/retry round trip); either of those would
+            # corrupt gate_warnings' digest -- mixed key types make json.dumps(sort_keys=True) raise
+            # TypeError, and same-value-different-type keys sort differently (numeric vs
+            # lexicographic), changing the digest for identical warnings. serialized_pk is always a
+            # string, so the key is stable regardless of what the request sent, and it is the key
+            # that bulk errors and warnings use everywhere else.
             id_instances = [
-                (str(instance.pk), instance)
+                (serialized_pk(instance), instance)
                 for instance in (self._get_readable_object(model_class, object_id) for object_id in object_ids)
             ]
 

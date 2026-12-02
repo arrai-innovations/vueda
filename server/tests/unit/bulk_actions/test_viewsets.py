@@ -14,6 +14,7 @@ from tests.bulk_actions.models import UUIDKeyGadget
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
+from vueda.core.viewsets import WarningConfirmationMixin
 
 
 def create_integer_gadget(index, **kwargs):
@@ -158,6 +159,36 @@ class TestBulkActionsAcceptEveryPrimaryKeyType:
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
         assert errors(response) == {str(gadget_key): [f"This {model.__name__} is already deactivated"]}
+
+    @pytest.mark.parametrize(
+        ("action", "is_active", "state"), [("deactivate", False, "deactivated"), ("activate", True, "activated")]
+    )
+    def test_single_object_error_names_the_key_that_a_bulk_request_sends(
+        self, superuser_client, key_type, action, is_active, state
+    ):
+        model, create, _missing = KEY_TYPES[key_type]
+        _gadget, gadget_key = create(1, is_active=is_active)
+
+        single = superuser_client.patch(detail_url(model, action, gadget_key), format="json")
+        bulk = send_bulk(superuser_client, model, action, [gadget_key])
+
+        assert single.status_code == HTTPStatus.BAD_REQUEST, response_body(single)
+        assert errors(single) == {str(gadget_key): [f"This {model.__name__} is already {state}"]}
+        assert errors(single) == errors(bulk)
+
+    def test_bulk_warnings_name_the_key_that_the_request_sends(self, superuser_client, key_type, monkeypatch):
+        model, create, _missing = KEY_TYPES[key_type]
+        _gadget, gadget_key = create(1)
+        monkeypatch.setattr(
+            WarningConfirmationMixin,
+            "get_warnings_for_object",
+            lambda _self, _action, _obj: {"non_field_errors": ["Check this gadget."]},
+        )
+
+        response = send_bulk(superuser_client, model, "deactivate", [gadget_key])
+
+        assert response.status_code == HTTPStatus.CONFLICT, response_body(response)
+        assert response.json()["warnings"] == {str(gadget_key): {"non_field_errors": ["Check this gadget."]}}
 
 
 @pytest.mark.django_db
