@@ -222,7 +222,8 @@ export class FormValidationError extends ServerFeedbackError {
             }
             acc[normalizedPath].push(get(data, path));
             return acc;
-        }, {});
+            // A map without a prototype, so a field named "__proto__", such as a primary key, stays an ordinary key.
+        }, Object.create(null));
     }
 
     /**

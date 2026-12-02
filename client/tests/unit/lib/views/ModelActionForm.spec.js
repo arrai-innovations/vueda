@@ -811,6 +811,16 @@ describe("lib/views/ModelActionForm.vue", () => {
             expect(notice.text()).toBe("Already in the Active state.");
             expect(notice.attributes("data-severity")).toBe("info");
         });
+
+        scopedIt("shows no notice for an object whose key names an Object.prototype member", () => {
+            // Without pkNotices, the default map must not find "constructor" or "toString" on its prototype.
+            const { wrapper } = mountModelActionForm({
+                fetchState: { objectsInOrder: [{ id: "constructor" }, { id: "toString" }] },
+            });
+
+            expect(wrapper.findAll('[data-qa="action-form-list-item"]')).toHaveLength(2);
+            expect(wrapper.find('[data-qa="action-form-list-item-notice"]').exists()).toBe(false);
+        });
     });
 
     describe("Warning confirmation dialog", () => {

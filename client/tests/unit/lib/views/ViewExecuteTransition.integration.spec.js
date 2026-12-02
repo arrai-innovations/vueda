@@ -40,6 +40,9 @@ vi.mock("@vueda/shell/page-title/PageActions.vue", () => ({
     }),
 }));
 
+const toast = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() }));
+vi.mock("@arrai-innovations/vue-sonner", () => ({ toast }));
+
 const executeTransition = vi.fn();
 vi.mock("@vueda/stores/storeWorkflow.js", () => ({ storeWorkflow: () => ({ executeTransition }) }));
 
@@ -68,6 +71,9 @@ beforeEach(async () => {
     );
     executeTransition.mockReset();
     executeTransition.mockImplementation(() => Promise.resolve({}));
+    for (const method of Object.values(toast)) {
+        method.mockReset();
+    }
 });
 
 /**
@@ -210,6 +216,69 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             );
             const confirm = wrapper.get('[data-qa="action-form-buttons"] button[type="submit"]');
             expect(confirm.attributes("disabled")).toBeDefined();
+        });
+    });
+    describe("A confirm that saves nothing", () => {
+        const dryRunBody = {
+            target_state: { code: "submitted", name: "Submitted" },
+            objects: {
+                4: { state: { code: "draft", name: "Draft" } },
+                5: { state: { code: "draft", name: "Draft" } },
+            },
+        };
+        // Another request submitted PO-1049 after the page opened, so the confirm refuses it and saves nothing.
+        const confirmBody = {
+            target_state: { code: "submitted", name: "Submitted" },
+            objects: {
+                4: { state: { code: "draft", name: "Draft" } },
+                5: {
+                    state: { code: "submitted", name: "Submitted" },
+                    errors: ["Already in the Submitted state."],
+                    already_in_target_state: true,
+                },
+            },
+        };
+
+        beforeEach(() => {
+            executeTransition.mockImplementation((app, model, pk, code, router, url, dryRun) => {
+                if (dryRun) {
+                    return Promise.resolve(dryRunBody);
+                }
+                // The store leaves an already-there object out of the form errors, so the error holds none.
+                const error = new FormValidationError({}, new Response(null, { status: 400 }));
+                error.responseData = confirmBody;
+                return Promise.reject(error);
+            });
+        });
+
+        scopedIt("warns that nothing was saved and names the record that moved", async () => {
+            const wrapper = await mountTransition(["4", "5"]);
+            expect(toast.warning).not.toHaveBeenCalled();
+
+            await wrapper.get("form").trigger("submit");
+            await flushPromises();
+
+            expect(toast.warning).toHaveBeenCalledTimes(1);
+            expect(toast.warning).toHaveBeenCalledWith("Nothing Saved", {
+                description: "PO-1049 changed after the page opened, so nothing was saved. The page now skips it.",
+                duration: 15000,
+            });
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(toast.error).not.toHaveBeenCalled();
+            const confirm = wrapper.get('[data-qa="action-form-buttons"] button[type="submit"]');
+            expect(confirm.text()).toBe("Submit for approval (1 of 2)");
+        });
+
+        scopedIt("does not warn again for a record that an earlier run already refused", async () => {
+            const wrapper = await mountTransition(["4", "5"]);
+            await wrapper.get("form").trigger("submit");
+            await flushPromises();
+            toast.warning.mockClear();
+
+            await wrapper.get("form").trigger("submit");
+            await flushPromises();
+
+            expect(toast.warning).not.toHaveBeenCalled();
         });
     });
 });

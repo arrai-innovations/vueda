@@ -227,7 +227,8 @@ const refusalsByPk = (data) => {
     if (!data?.objects) {
         return data;
     }
-    const byPk = {};
+    // A map without a prototype, so a key such as "__proto__" stays an ordinary key.
+    const byPk = Object.create(null);
     for (const [pk, entry] of Object.entries(data.objects)) {
         if (entry?.errors && !entry.already_in_target_state) {
             byPk[pk] = entry.errors;

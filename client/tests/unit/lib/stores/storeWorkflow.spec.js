@@ -583,6 +583,27 @@ describe("lib/stores/storeWorkflow.js", () => {
         expect(error.responseData).toBe(responseData);
     });
 
+    scopedIt("executeTransition keeps a refusal whose primary key is __proto__ as an ordinary key", async () => {
+        mockedFetchHelper.mockRejectedValue(new Error("boom"));
+        const store = storeWorkflow();
+
+        await store.executeTransition("app", "model", ["__proto__", "2"], "pack").catch(() => {});
+
+        const errorResolver = mockedFetchHelper.mock.calls[0][6];
+        // JSON.parse keeps "__proto__" as an own key, as it does for a real response body.
+        const responseData = JSON.parse(
+            '{"target_state": {"code": "packed", "name": "Packed"}, "objects": {' +
+                '"__proto__": {"state": null, "errors": ["Not available."]}, ' +
+                '"2": {"state": {"code": "new", "name": "New"}}}}',
+        );
+
+        const error = errorResolver({ status: 400 }, responseData);
+
+        const protoKey = "__proto__";
+        expect(Object.keys(error.errors)).toEqual([protoKey]);
+        expect(Object.getOwnPropertyDescriptor(error.errors, protoKey).value).toEqual(["Not available."]);
+    });
+
     scopedIt("executeTransition keeps a bulk 400 without objects keyed by field", async () => {
         mockedFetchHelper.mockRejectedValue(new Error("boom"));
         const store = storeWorkflow();

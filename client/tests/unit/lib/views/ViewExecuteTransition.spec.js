@@ -66,7 +66,8 @@ const ModelActionFormStub = defineComponent({
         "pkNotices",
         "bannerDescription",
     ],
-    setup(props, { attrs, slots }) {
+    setup(props, { attrs, slots, expose }) {
+        expose({ objectsMap: new Map() });
         return () =>
             h(
                 "div",
@@ -653,7 +654,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             });
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
-                "Moves the selected invoices to Approved. They are now in Draft or Void.",
+                "Moves the selected invoices from Draft or Void to Approved.",
             );
         });
 
@@ -889,7 +890,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
-                "All of the selected invoices are already in Approved.",
+                "All of the selected invoices are already in the Approved state.",
             );
         });
 
@@ -919,7 +920,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
-                "The selected invoice is already in Approved.",
+                "The selected invoice is already in the Approved state.",
             );
         });
 

@@ -199,12 +199,13 @@ const props = defineProps({
         default: () => [],
     },
     /**
-     * Information messages keyed by primary key. Each message shows under its selected object, in the info color,
+     * Information messages keyed by primary key. Each message shows under its selected object, as information,
      * for a fact that needs no action, such as an object that is already in a transition's target state.
      */
     pkNotices: {
         type: Object,
-        default: () => ({}),
+        // A map without a prototype, so a key such as "constructor" finds no notice.
+        default: () => Object.create(null),
     },
 });
 
@@ -356,6 +357,14 @@ const resolveWarningGroups = (warnings, bulk) => {
     }
     return groups;
 };
+
+defineExpose({
+    /**
+     * The selected records that the form has fetched, keyed by primary key as a string. A host reads a record's
+     * `formatted_name` from it to name the record in its own messages. A record that is not fetched yet has no entry.
+     */
+    objectsMap,
+});
 </script>
 
 <template>
@@ -499,6 +508,13 @@ const resolveWarningGroups = (warnings, bulk) => {
                                                 <slot name="link-item" v-bind="linkItemSlotProps" />
                                             </template>
                                         </widget-read-only>
+                                        <!-- Inside the field, so the notice sits below the name, where a refusal error sits. -->
+                                        <field-message
+                                            v-if="pkNotices[targetPk]"
+                                            severity="info"
+                                            :messages="[pkNotices[targetPk]]"
+                                            data-qa="action-form-list-item-notice"
+                                        />
                                     </form-field>
                                     <span
                                         v-if="!objectsMap.get(targetPk)?.formatted_name"
@@ -507,12 +523,6 @@ const resolveWarningGroups = (warnings, bulk) => {
                                     >
                                         {{ targetPk }}
                                     </span>
-                                    <field-message
-                                        v-if="pkNotices[targetPk]"
-                                        severity="info"
-                                        :messages="[pkNotices[targetPk]]"
-                                        data-qa="action-form-list-item-notice"
-                                    />
                                 </li>
                             </ul>
                         </slot>

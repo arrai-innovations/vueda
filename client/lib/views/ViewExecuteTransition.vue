@@ -1,4 +1,5 @@
 <script setup>
+import { toast } from "@arrai-innovations/vue-sonner";
 import Button from "@vueda/controls/button/Button.vue";
 import PageActions from "@vueda/shell/page-title/PageActions.vue";
 import { storeWorkflow } from "@vueda/stores/storeWorkflow.js";
@@ -29,9 +30,13 @@ import { useRouter } from "vue-router";
  * such as an object that changed state after the page opened. The page skips refused objects instead
  * of blocking the confirm button. The selected count and the button label count only the objects that
  * can move, and the request sends only those. An object that is already in the transition's target
- * state shows the server's message in the info color. Every other refused object shows its message as
+ * state shows the server's message as information. Every other refused object shows its message as
  * an error. The confirm button is disabled when no selected object can move. A project can replace
  * the banner text with the `banner-description` attribute.
+ *
+ * A bulk confirm runs all or nothing. When the server refuses an object that the dry run accepted, such
+ * as an object that another request moved after the page opened, nothing is saved. The page then shows
+ * a warning toast that says nothing was saved and names those objects, and it skips them from then on.
  *
  * A transition confirmation submits no form values: `run-action` forwards only the dry-run and
  * warning-acknowledgement arguments to `storeWorkflow.executeTransition`. A project supplying
@@ -156,9 +161,12 @@ const pkNotices = computed(() => {
 // The model's name as the form's own copy writes it, so the banner and the confirm prompt name it the same way.
 const modelVerboseName = computed(() => getModelVerboseName(modelConfig.info, props.model, bulk.value));
 const stateListFormat = new Intl.ListFormat("en", { type: "disjunction" });
-// The banner names where the transition moves the objects that it runs on, and where they are now. Skipped objects
-// do not move, so their states stay out, and so do the states of objects that are not selected. Until a run reports
-// the states, the form keeps its default description.
+const nameListFormat = new Intl.ListFormat("en", { type: "conjunction" });
+// The form, which knows the formatted names of the selected objects.
+const transitionForm = ref(null);
+// The banner names the states that the moving objects are in now, and the state that the transition moves them to.
+// Skipped objects do not move, so their states stay out, and so do the states of objects that are not selected. Until
+// a run reports the states, the form keeps its default description.
 const bannerDescription = computed(() => {
     const context = stateContext.value;
     if (!context?.targetState) {
@@ -173,8 +181,8 @@ const bannerDescription = computed(() => {
         const allAlreadyThere = refusals.length > 0 && refusals.every((refusal) => refusal.alreadyInTargetState);
         if (allAlreadyThere) {
             return bulk.value
-                ? `All of the selected ${name} are already in ${target}.`
-                : `The selected ${name} is already in ${target}.`;
+                ? `All of the selected ${name} are already in the ${target} state.`
+                : `The selected ${name} is already in the ${target} state.`;
         }
         return bulk.value
             ? `None of the selected ${name} can move to ${target}.`
@@ -188,10 +196,7 @@ const bannerDescription = computed(() => {
         return `Moves ${subject} to ${target}.`;
     }
     const sourceNames = [...new Set(sourceStates.map((state) => state.name))];
-    if (sourceNames.length === 1) {
-        return `Moves ${subject} from ${sourceNames[0]} to ${target}.`;
-    }
-    return `Moves ${subject} to ${target}. They are now in ${stateListFormat.format(sourceNames)}.`;
+    return `Moves ${subject} from ${stateListFormat.format(sourceNames)} to ${target}.`;
 });
 
 /**
@@ -225,6 +230,31 @@ const recordOutcome = (body, dryRun) => {
     // A confirm may report objects without the target; a dry run reports its own or clears it.
     const targetState = dryRun ? body?.target_state : (body?.target_state ?? stateContext.value?.targetState);
     stateContext.value = objects && targetState ? { targetState, states } : null;
+};
+
+/**
+ * Warns that a refused confirm saved nothing, and names the objects that it newly refused.
+ *
+ * A confirm sends only objects that no earlier run refused, so each refusal is for an object that changed after the
+ * page opened. Without this warning, the page would change only the button label and the notices, and a user could
+ * take that for success. A refusal marked `locked` adds no name, because it shows its own error and stays selected.
+ *
+ * @param {string[]} newlyRefusedPks - The primary keys that this confirm refused for the first time.
+ * @private
+ */
+const warnNothingSaved = (newlyRefusedPks) => {
+    if (newlyRefusedPks.length === 0) {
+        return;
+    }
+    const objectsMap = transitionForm.value?.objectsMap;
+    const names = newlyRefusedPks.map((pk) => objectsMap?.get(pk)?.formatted_name || pk);
+    const one = names.length === 1;
+    toast.warning("Nothing Saved", {
+        description:
+            `${nameListFormat.format(names)} changed after the page opened, so nothing was saved. ` +
+            `The page now skips ${one ? "it" : "them"}.`,
+        duration: 15000,
+    });
 };
 
 /**
@@ -274,7 +304,11 @@ const runAction = ({ dryRun = false, acknowledgeWarnings } = {}) => {
         },
         (error) => {
             if (generation === outcomeGeneration) {
+                const earlier = new Set(skippedPks.value);
                 recordOutcome(error?.responseData, dryRun);
+                if (!dryRun) {
+                    warnNothingSaved(skippedPks.value.filter((pk) => !earlier.has(pk)));
+                }
             }
         },
     );
@@ -293,6 +327,7 @@ const theme = useTheme("ViewExecuteTransition", props);
             </slot>
         </page-actions>
         <model-action-form
+            ref="transitionForm"
             :action="action"
             :action-verbose-name="transitionVerboseName"
             :app="app"
