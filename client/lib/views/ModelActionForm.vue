@@ -111,8 +111,9 @@ const props = defineProps({
      * Reactive fetch state of the loaded rows that `pk` names, keyed by primary key. Without it, the form loads those
      * rows itself. A model with a custom lookup field loads them through the `lookup` filter. For such a model, a bulk
      * request sends the loaded rows' primary keys, and the form shows the loading and error state of its own request.
-     * Any other model loads them through the `id` filter. Those rows give the chips their labels, and the request sends
-     * the `pk` values. When the rows load without an error, a `pk` value with no loaded row blocks the confirm button.
+     * When the rows of a model with a custom lookup field load without an error, a `pk` value that no loaded row holds
+     * blocks the confirm button. Any other model loads them through the `id` filter. Those rows give the chips their
+     * labels, and the request sends the `pk` values, so a `pk` value that the rows leave out does not block the action.
      */
     fetchState: {
         type: Object,

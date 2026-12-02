@@ -31,7 +31,7 @@ const records = [
     { id: 5, formatted_name: "PO-1045" },
 ];
 
-async function renderConfirmation({ objects = records, slots = {}, hostFetches = true } = {}) {
+async function renderConfirmation({ action = "destroy", objects = records, slots = {}, hostFetches = true } = {}) {
     let form;
     const fetchState = hostFetches
         ? reactive({
@@ -54,7 +54,7 @@ async function renderConfirmation({ objects = records, slots = {}, hostFetches =
                         {
                             app: "catalog",
                             model: "order",
-                            action: "destroy",
+                            action,
                             pk: ["4", "5"],
                             enableDryRun: false,
                             ...(fetchState ? { fetchState } : {}),
@@ -97,43 +97,24 @@ describe("lib/views/ModelActionForm.vue", () => {
             }
         });
 
-        const missingRecordMessage =
-            "5 was not found. It may have been deleted or renamed, or you may not have access to it.";
-
-        scopedIt(
-            "names a selected record that the lookup does not return as a form error and blocks confirm",
-            async () => {
-                global.fetch = vi.fn(
-                    async () => new Response(JSON.stringify({ results: [records[0]], totalPages: 1 }), { status: 200 }),
-                );
-                const { wrapper, form } = await renderConfirmation({ hostFetches: false });
-                try {
-                    await flushPromises();
-                    const [url] = global.fetch.mock.calls[0];
-                    expect(new URL(String(url), "http://domain.invalid").searchParams.get("id")).toBe("4,5");
-                    expect(form.state.errors.non_field_errors).toEqual({ missing_objects: missingRecordMessage });
-                    expect(wrapper.text().split(missingRecordMessage)).toHaveLength(2);
-                    const confirm = wrapper.get('[data-qa="action-form-buttons"] button[type="submit"]');
-                    expect(confirm.attributes("disabled")).toBeDefined();
-                } finally {
-                    wrapper.unmount();
-                }
-            },
-        );
-
-        scopedIt("keeps the missing record error through a form reset and removes it on unmount", async () => {
+        scopedIt("keeps confirm enabled for a selected record that the lookup does not return", async () => {
+            // A list queryset can be narrower than the detail queryset. The request sends the route value, so the
+            // record that the lookup leaves out still has a target.
             global.fetch = vi.fn(
                 async () => new Response(JSON.stringify({ results: [records[0]], totalPages: 1 }), { status: 200 }),
             );
-            const { wrapper, form } = await renderConfirmation({ hostFetches: false });
-            await flushPromises();
-            form.reset();
-            await flushPromises();
-            expect(form.state.errors.non_field_errors).toEqual({ missing_objects: missingRecordMessage });
-            expect(wrapper.text()).toContain(missingRecordMessage);
-
-            wrapper.unmount();
-            expect(form.state.errors.non_field_errors).toBeUndefined();
+            const { wrapper, form } = await renderConfirmation({ action: "submit", hostFetches: false });
+            try {
+                await flushPromises();
+                const [url] = global.fetch.mock.calls[0];
+                expect(new URL(String(url), "http://domain.invalid").searchParams.get("id")).toBe("4,5");
+                expect(form.state.errors.non_field_errors).toBeUndefined();
+                expect(wrapper.text()).not.toContain("was not found");
+                const confirm = wrapper.get('[data-qa="action-form-buttons"] button[type="submit"]');
+                expect(confirm.attributes("disabled")).toBeUndefined();
+            } finally {
+                wrapper.unmount();
+            }
         });
 
         scopedIt("keeps the IDs and the selection when the lookup fails", async () => {

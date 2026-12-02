@@ -34,6 +34,7 @@ const records = [
 ];
 
 async function renderConfirmation() {
+    let form;
     const router = createRouter({
         history: createMemoryHistory(),
         routes: [{ path: "/", component: { template: "<div />" } }],
@@ -42,7 +43,7 @@ async function renderConfirmation() {
     const wrapper = mount(
         defineComponent({
             setup() {
-                useForm({});
+                form = useForm({});
                 return () =>
                     h(ModelActionForm, {
                         app: "catalog",
@@ -56,7 +57,7 @@ async function renderConfirmation() {
         { attachTo: document.body, global: { plugins: [router], stubs: { LinkModelView: RecordLink } } },
     );
     await flushPromises();
-    return wrapper;
+    return { wrapper, form };
 }
 
 describe("lib/views/ModelActionForm.vue for a model with a custom lookup field", () => {
@@ -72,7 +73,7 @@ describe("lib/views/ModelActionForm.vue for a model with a custom lookup field",
         global.fetch = vi.fn(
             async () => new Response(JSON.stringify({ results: records, totalPages: 1 }), { status: 200 }),
         );
-        const wrapper = await renderConfirmation();
+        const { wrapper } = await renderConfirmation();
         try {
             await flushPromises();
             const [url] = global.fetch.mock.calls[0];
@@ -104,7 +105,7 @@ describe("lib/views/ModelActionForm.vue for a model with a custom lookup field",
                 status: 409,
             });
         });
-        const wrapper = await renderConfirmation();
+        const { wrapper } = await renderConfirmation();
         try {
             await flushPromises();
             await wrapper.get('[data-qa="action-form-buttons"] button[type="submit"]').trigger("click");
@@ -123,7 +124,7 @@ describe("lib/views/ModelActionForm.vue for a model with a custom lookup field",
         global.fetch = vi.fn(
             async () => new Response(JSON.stringify({ results: unnamed, totalPages: 1 }), { status: 200 }),
         );
-        const wrapper = await renderConfirmation();
+        const { wrapper } = await renderConfirmation();
         try {
             await flushPromises();
             const labels = wrapper.findAll('[data-qa="action-form-list-item-pk"]').map((label) => label.text());
@@ -133,11 +134,45 @@ describe("lib/views/ModelActionForm.vue for a model with a custom lookup field",
         }
     });
 
+    const missingRecordMessage =
+        "SAGE-5 was not found. It may have been deleted or renamed, or you may not have access to it.";
+
+    scopedIt("names a record that the row request does not return as a form error and blocks confirm", async () => {
+        global.fetch = vi.fn(
+            async () => new Response(JSON.stringify({ results: [records[0]], totalPages: 1 }), { status: 200 }),
+        );
+        const { wrapper, form } = await renderConfirmation();
+        try {
+            await flushPromises();
+            expect(form.state.errors.non_field_errors).toEqual({ missing_objects: missingRecordMessage });
+            expect(wrapper.text().split(missingRecordMessage)).toHaveLength(2);
+            const confirm = wrapper.get('[data-qa="action-form-buttons"] button[type="submit"]');
+            expect(confirm.attributes("disabled")).toBeDefined();
+        } finally {
+            wrapper.unmount();
+        }
+    });
+
+    scopedIt("keeps the missing record error through a form reset and removes it on unmount", async () => {
+        global.fetch = vi.fn(
+            async () => new Response(JSON.stringify({ results: [records[0]], totalPages: 1 }), { status: 200 }),
+        );
+        const { wrapper, form } = await renderConfirmation();
+        await flushPromises();
+        form.reset();
+        await flushPromises();
+        expect(form.state.errors.non_field_errors).toEqual({ missing_objects: missingRecordMessage });
+        expect(wrapper.text()).toContain(missingRecordMessage);
+
+        wrapper.unmount();
+        expect(form.state.errors.non_field_errors).toBeUndefined();
+    });
+
     scopedIt("shows the error of a failed row request and blocks confirm", async () => {
         global.fetch = vi.fn(
             async () => new Response(JSON.stringify({ lookup: ["Invalid query parameter."] }), { status: 400 }),
         );
-        const wrapper = await renderConfirmation();
+        const { wrapper } = await renderConfirmation();
         try {
             await flushPromises();
             expect(wrapper.text()).toContain("There was an error while");

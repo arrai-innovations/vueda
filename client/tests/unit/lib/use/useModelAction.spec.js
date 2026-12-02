@@ -343,6 +343,28 @@ describe("lib/use/useModelAction.js", () => {
         expect(modelAction.state.pks.value).toEqual(["[1, 42]"]);
     });
 
+    scopedIt("runs on a route value that the rows leave out for a model with the default lookup", async () => {
+        // A list queryset can be narrower than the detail queryset, so the rows can leave out a value that the
+        // detail route serves. The request sends the route value, so the action still has its target.
+        const modelAction = await withSetup(() =>
+            useModelAction(
+                reactive({
+                    app: "app",
+                    model: "person",
+                    action: "archive",
+                    pk: "5",
+                    fetchState: reactive({ loading: false, errored: false, ...createFetchState([]) }),
+                }),
+            ),
+        );
+
+        expect(modelAction.state.missingLookupValues.value).toEqual([]);
+        expect(modelAction.state.missingMessage.value).toBe("");
+        expect(modelAction.state.readyToDryRun.value).toBe(true);
+        await modelAction.runAction({});
+        expect(mocks.instanceObject.executeAction).toHaveBeenCalledTimes(1);
+    });
+
     describe("Model naming", () => {
         scopedIt("names the model by its verbose name when the slug differs", async () => {
             modelConfig.info = { verboseName: "purchase order", verboseNamePlural: "purchase orders" };

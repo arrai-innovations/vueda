@@ -78,9 +78,11 @@ import { useRoute, useRouter } from "vue-router";
  * @property {import('vue').ComputedRef<boolean>} bulk - Whether `pk` names more than one object.
  * @property {import('vue').ComputedRef<number>} pkCount - Number of objects that `pk` names.
  * @property {import('vue').ComputedRef<Map<string, object>>} objectsMap - Selected objects by string primary key.
- * @property {import('vue').ComputedRef<string[]>} missingLookupValues - The `pk` values that no loaded row holds, once
- *  `fetchState` has loaded without an error and before a real run starts. A row is missing when someone deleted it or
- *  changed its lookup value, or when the user may not read it. The action cannot run while any value is missing.
+ * @property {import('vue').ComputedRef<string[]>} missingLookupValues - For a model with a custom lookup field, the
+ *  `pk` values that no loaded row holds, once `fetchState` has loaded without an error and before a real run starts.
+ *  The primary keys that the action sends come from those rows, so the action cannot run while any value is missing.
+ *  A row is missing when someone deleted it or changed its lookup value, or when the user may not read it. For any
+ *  other model, the list is empty, because the action sends the `pk` values themselves.
  * @property {import('vue').ComputedRef<string>} missingMessage - The message that names `missingLookupValues`. It is
  *  empty when no value is missing.
  *
@@ -187,10 +189,12 @@ export function useModelAction(props) {
     const objectsMap = computed(() => props.fetchState?.objectsMap || new Map());
     const bulk = computed(() => lookupValues.value.length > 1);
     const pkCount = computed(() => lookupValues.value.length);
-    // The rows of a real run leave the list once the run succeeds, so the check stops when a real run starts.
-    // A real run sets `lastRunPks`, and a change of target clears it.
+    // Only a model with a custom lookup field reads its primary keys from the loaded rows, so only for such a model
+    // does a missing row leave the action without a target. The rows of a real run leave the list once the run
+    // succeeds, so the check stops when a real run starts.
     const missingLookupValues = computed(() => {
         if (
+            !hasCustomLookupField(modelConfig.info) ||
             !props.fetchState ||
             props.fetchState.loading !== false ||
             props.fetchState.errored ||
