@@ -238,6 +238,7 @@ An adapter is a Vue component. `ViewList` passes it the cell's slot props, with 
 - [`formatted`]{@api vue:component:ObjectsGridBodyCell:slot:value.formatted}: in a `ViewList` cell, the same value as `value`.
 - [`obj`]{@api vue:component:ObjectsGridBodyCell:slot:value.obj}: the row object. [`relatedObj`]{@api vue:component:ObjectsGridBodyCell:slot:value.relatedObj} and [`calculatedObj`]{@api vue:component:ObjectsGridBodyCell:slot:value.calculatedObj} hold the row's related and calculated objects.
 - [`pk`]{@api vue:component:ObjectsGridBodyCell:slot:value.pk}: the row's primary key. A foreign key's target pk is in `value`.
+- [`lookupValue`]{@api vue:component:ObjectsGridBodyCell:slot:value.lookupValue}: the row's lookup value, the value that addresses the row in links and routes. A link to the row passes it as the `pk` prop of {@api vue:component:LinkModelView}. It is the primary key unless the model's viewset sets a custom `lookup_field`.
 - [`field`]{@api vue:component:ObjectsGridBodyCell:slot:value.field}: the column's field descriptor.
 - `rowIndex`, `columnIndex`, `rowCount`, `columnCount`, `isTableLayout`, and `isCardLayout`: the cell's position and the current layout.
 - `pkKey`, `modelInfo`, and `modelConfig`: the model's pk field name, its {@term Model Info}, and its {@term Model Config}.

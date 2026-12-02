@@ -30,7 +30,7 @@ import { useViewList } from "@vueda/use/useViewList.js";
 import { getCRUDName } from "@vueda/utils/case.js";
 import { availableColumns } from "@vueda/utils/columnLookups.js";
 import { DEFAULT_PAGE_SIZE, DEFAULT_PAGE_SIZE_OPTIONS } from "@vueda/utils/constants.js";
-import { lookupValueOf } from "@vueda/utils/lookupValues.js";
+import { lookupFieldOf, lookupValueOf } from "@vueda/utils/lookupValues.js";
 import omit from "lodash-es/omit.js";
 import { computed, onMounted, reactive, readonly, ref, toRef, toRefs, useSlots } from "vue";
 import { useRoute } from "vue-router";
@@ -527,6 +527,7 @@ onMounted(() => {
             :loading="list.loading"
             :objects-in-order="list.instanceList.state.objectsInOrder"
             :pk-key="list.pkKey"
+            :lookup-key="lookupFieldOf(modelConfig.info)"
             :related-objects="list.instanceList.state.relatedObjects"
             :table-breakpoint="tableBreakpoint"
             :theme-override="themeOverride"

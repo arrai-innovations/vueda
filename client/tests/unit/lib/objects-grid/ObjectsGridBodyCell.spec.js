@@ -89,4 +89,17 @@ describe("lib/objects-grid/ObjectsGridBodyCell.vue", () => {
         expect(captured.pk).toBe("u1");
         expect(captured.pkKey).toBe("uuid");
     });
+
+    scopedIt("passes the lookup value that lookupKey names, and the primary key without lookupKey", () => {
+        mockedUseObjectGridCell.mockReturnValue({
+            formattedComputed: vue.computed(() => "formatted"),
+            valueComputed: vue.computed(() => "value"),
+        });
+        const { captured } = mountComponent({ lookupKey: "sage_id", obj: { id: 4, sage_id: "SAGE-4" } });
+        expect(captured.lookupValue).toBe("SAGE-4");
+        expect(captured.pk).toBe(4);
+
+        const { captured: withoutLookupKey } = mountComponent({ obj: { id: 4, sage_id: "SAGE-4" } });
+        expect(withoutLookupKey.lookupValue).toBe(4);
+    });
 });
