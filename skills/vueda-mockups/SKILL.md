@@ -145,4 +145,5 @@ VUEDA changes the snapshots when the kit is rebuilt.
   [issue 595](https://github.com/arrai-innovations/vueda/issues/595).
 - Each widget in the row cells of `view-update-inline-rows.html` carries
   leftover attributes, such as `rowindex`, `pkkey`, and `docreate`. They have
-  no effect on the page, and you can delete them.
+  no effect on the page, and you can delete them. See
+  [issue 783](https://github.com/arrai-innovations/vueda/issues/783).
