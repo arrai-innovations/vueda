@@ -10,6 +10,7 @@ import FieldMessage from "@vueda/shell/field/FieldMessage.vue";
 import FieldSeparator from "@vueda/shell/field/FieldSeparator.vue";
 import FieldSet from "@vueda/shell/field/FieldSet.vue";
 import FieldTitle from "@vueda/shell/field/FieldTitle.vue";
+import { defineComponent, h } from "vue";
 
 describe("lib/shell/field/Field.vue", () => {
     describe("Field", () => {
@@ -238,12 +239,46 @@ describe("lib/shell/field/Field.vue", () => {
             expect(el.classes()).toContain("text-warning");
         });
 
-        scopedIt("uses role=status and text-info for info severity", () => {
-            const wrapper = mount(FieldMessage, { props: { messages: ["Already done"], severity: "info" } });
+        scopedIt("uses role=status, muted text, and the info icon for info severity", () => {
+            const InfoIcon = defineComponent(
+                (_props, { attrs }) =>
+                    () =>
+                        h("i", { "data-qa": "info-icon", ...attrs }),
+            );
+            const wrapper = mount(FieldMessage, {
+                props: {
+                    messages: ["Already done"],
+                    severity: "info",
+                    iconOverride: { FieldMessage: { info: { component: InfoIcon } } },
+                },
+            });
             const el = wrapper.get('[data-slot="field-message"]');
             expect(el.attributes("role")).toBe("status");
             expect(el.attributes("data-severity")).toBe("info");
-            expect(el.classes()).toContain("text-info");
+            expect(el.classes()).toContain("text-muted-foreground");
+            expect(el.classes()).not.toContain("text-info");
+            const icon = el.get('[data-slot="field-message-icon"]');
+            expect(icon.attributes("data-qa")).toBe("info-icon");
+            expect(icon.attributes("aria-hidden")).toBe("true");
+            expect(wrapper.text()).toBe("Already done");
+        });
+
+        scopedIt("renders no icon for error or warning severity", () => {
+            const InfoIcon = defineComponent(
+                (_props, { attrs }) =>
+                    () =>
+                        h("i", { "data-qa": "info-icon", ...attrs }),
+            );
+            for (const severity of ["error", "warning"]) {
+                const wrapper = mount(FieldMessage, {
+                    props: {
+                        messages: ["x"],
+                        severity,
+                        iconOverride: { FieldMessage: { info: { component: InfoIcon } } },
+                    },
+                });
+                expect(wrapper.find('[data-slot="field-message-icon"]').exists()).toBe(false);
+            }
         });
 
         scopedIt("merges custom class", () => {

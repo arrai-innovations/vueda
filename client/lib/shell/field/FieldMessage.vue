@@ -1,5 +1,6 @@
 <script setup>
 import "@vueda/theme/vueda-tailwind/shell/FieldMessage.theme.js";
+import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { computed, reactive, toRef } from "vue";
 
@@ -7,11 +8,13 @@ import { computed, reactive, toRef } from "vue";
  * Displays field messages (errors, warnings, or information) from a slot or an array of
  * strings, arrays of strings (e.g. multiple server messages under one error
  * code), or objects with a `message` property, deduplicating and rendering
- * a list when multiple messages are present.
+ * a list when multiple messages are present. An info message starts with the `info` icon
+ * from the icon registry.
  */
 defineOptions({});
 
 const props = defineProps({
+    ...ICON_OVERRIDE_PROPS,
     ...THEME_OVERRIDE_PROPS,
     /**
      * Additional CSS classes to apply to the root element.
@@ -24,8 +27,8 @@ const props = defineProps({
      */
     messages: { type: Array, default: undefined },
     /**
-     * Controls color and ARIA role. `"error"` marks a problem to fix, `"warning"` a problem to review, and `"info"` a
-     * fact that needs no action.
+     * Controls color, icon, and ARIA role. `"error"` marks a problem to fix, and `"warning"` marks a problem to review.
+     * `"info"` marks a fact that needs no action. It renders in muted text after the `info` icon.
      */
     severity: {
         type: String,
@@ -35,6 +38,8 @@ const props = defineProps({
 });
 
 const theme = useTheme("FieldMessage", props, reactive({ severity: toRef(props, "severity") }));
+const icon = useIcons("FieldMessage", props);
+const severityIcon = computed(() => (props.severity === "info" ? icon("info") : null));
 
 const content = computed(() => {
     if (!props.messages || props.messages.length === 0) {
@@ -69,6 +74,14 @@ const content = computed(() => {
         :class="[theme('root'), props.class]"
         :style="theme.hideStyle?.value"
     >
+        <component
+            :is="severityIcon.component"
+            v-if="severityIcon"
+            v-bind="severityIcon.props"
+            :class="theme('icon')"
+            aria-hidden="true"
+            data-slot="field-message-icon"
+        />
         <slot v-if="$slots.default" />
 
         <template v-else-if="typeof content === 'string'">

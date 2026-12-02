@@ -14,14 +14,23 @@ patchTheme({
     FieldMessage: {
         /**
          * The validation, warning, or information message attached to a field. It maps error severity to destructive
-         * text, info severity to info text, and warning severity to warning text.
+         * text and warning severity to warning text. Info severity uses muted text, so the message does not read as a
+         * link. It also lays out the info icon and the text in a row.
          */
         root: ({ severity }) => ({
             class: [
                 "text-[length:var(--vueda-text-supporting)] leading-[1.4] font-medium",
-                { error: "text-destructive", info: "text-info" }[severity] ?? "text-warning",
+                { error: "text-destructive", info: "flex items-start gap-1.5 text-muted-foreground" }[severity] ??
+                    "text-warning",
             ],
         }),
+        /**
+         * The icon before an info message. It keeps the icon at its natural size and lines it up with the first line
+         * of text.
+         */
+        icon: {
+            class: "mt-[0.2em] shrink-0",
+        },
         /**
          * The list wrapper for multiple field messages. It keeps grouped validation details compact and indented under
          * the field message block.
