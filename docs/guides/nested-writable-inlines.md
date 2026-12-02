@@ -152,6 +152,8 @@ When the field is not required, the row offers removal in one of two ways:
 - **Unsaved row:** a Delete button clears the field at once. The inline then shows its Create button.
 - **Saved row:** a "Delete on save" toggle button marks the row. The row stays visible, and the form submits the field as `null` (see [Ignored Fields and Submitting Values](../core-concepts/form-state-and-validation-lifecycle.md#ignored-fields-and-submitting-values)). Press the toggle again to submit the row's values instead. Saving the parent removes the related object.
 
+A singular inline can also hold no object, after the user deletes its unsaved row or before the user adds one. The form then submits the field as `null` and names the relation in `e`. On create, the parent saves without a related object. On update, the parent had no related object, because a saved one shows its row with the toggle, so the parent keeps none. The nested serializer reads the `null`, and the relation's plain field does not. The save works with DRF's default field, with a field that `Meta.extra_kwargs` makes optional and nullable, and with a read-only field.
+
 A singular inline has no "Delete?" checkbox. To replace its toggle, fill the [`destroy-toggle`]{@api vue:component:FieldSetStackedInlineRow:slot:destroy-toggle} slot. The slot props include `action`, `pressed`, and an `onUpdate:pressed` handler that marks or clears the row.
 
 To replace the checkbox, fill the `destroy-checkbox` slot of either layout ([stacked]{@api vue:component:FieldSetStackedInlineRow:slot:destroy-checkbox}, [tabular]{@api vue:component:FieldSetTabularInline:slot:destroy-checkbox}). The slot props include `action`, `rowIndex`, `modelValue`, and an `onUpdate:modelValue` handler that marks or clears the row.

@@ -64,9 +64,14 @@ def superuser_client(api_client, monkeypatch):
 
 
 def save_parent_and_related(relation, saved):
-    """Create the parent and the related rows that ``saved`` describes, with the primary keys that it gives."""
+    """Create the parent and the related rows that ``saved`` describes, with the primary keys that it gives.
+
+    A ``None`` value for the relation saves the parent without a related row.
+    """
     parent = models.InlineParent.objects.create(id=PARENT_PK, name=saved["name"])
     value = saved[relation]
+    if value is None:
+        return parent
     if relation == "lines":
         for row in value:
             models.InlineLine.objects.create(parent=parent, **row)
@@ -96,18 +101,17 @@ def query_string(request):
     return f"?{urlencode(params)}" if params else ""
 
 
-@pytest.mark.django_db
-@pytest.mark.parametrize("scenario", FIXTURE["scenarios"], ids=lambda scenario: scenario["name"])
-def test_inline_save_request(superuser_client, scenario):
+def assert_scenario_saves(client, scenario, route):
+    """Send the scenario's request through the parent route ``route`` and check the rows that the save leaves."""
     relation, request = scenario["relation"], scenario["request"]
     if scenario["view"] == "update":
         save_parent_and_related(relation, scenario["saved"])
-        url = reverse(f"inline.parent-{relation}-detail", kwargs={"pk": PARENT_PK}) + query_string(request)
-        response = superuser_client.put(url, data=request["body"], format="json")
+        url = reverse(f"{route}-detail", kwargs={"pk": PARENT_PK}) + query_string(request)
+        response = client.put(url, data=request["body"], format="json")
         expected_status = status.HTTP_200_OK
     else:
-        url = reverse(f"inline.parent-{relation}-list") + query_string(request)
-        response = superuser_client.post(url, data=request["body"], format="json")
+        url = reverse(f"{route}-list") + query_string(request)
+        response = client.post(url, data=request["body"], format="json")
         expected_status = status.HTTP_201_CREATED
 
     assert response.status_code == expected_status, response_body(response)
@@ -117,6 +121,31 @@ def test_inline_save_request(superuser_client, scenario):
         "linked": linked_names(parent, relation),
         "rows": sorted(RELATED_MODELS[relation].objects.values_list("name", flat=True)),
     } == scenario["result"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("scenario", FIXTURE["scenarios"], ids=lambda scenario: scenario["name"])
+def test_inline_save_request(superuser_client, scenario):
+    assert_scenario_saves(superuser_client, scenario, f"inline.parent-{scenario['relation']}")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("route", ["inline.parent-note-default", "inline.parent-note-nullable"])
+@pytest.mark.parametrize(
+    "scenario",
+    [scenario for scenario in FIXTURE["scenarios"] if scenario["relation"] == "note"],
+    ids=lambda scenario: scenario["name"],
+)
+def test_reverse_one_to_one_request_saves_for_each_plain_field(superuser_client, scenario, route):
+    """
+    Each reverse one-to-one request saves whichever way the serializer declares the relation's plain field.
+
+    ``test_inline_save_request`` sends these requests through a serializer that lists ``note`` in
+    ``Meta.read_only_fields``. This test sends them through DRF's default field, which is required and rejects
+    ``null``, and through a field that ``Meta.extra_kwargs`` makes optional and nullable. Each request that holds
+    ``note`` names it in ``e``, so the nested serializer reads it and the plain field never does.
+    """
+    assert_scenario_saves(superuser_client, scenario, route)
 
 
 @pytest.mark.django_db

@@ -118,7 +118,7 @@ const parentModelInfo = (scenario) => ({
 /**
  * Builds the view's model config through the model config store. The overrides name the relation in `expand` and the
  * form's fields in `fields`. The default field lists leave out a field whose plain field is read-only, such as `note`,
- * even when the view expands it. Issue #680 covers that gap.
+ * even when the view expands it.
  */
 async function buildParentConfig(scenario) {
     fetchModelInfo.mockResolvedValue(parentModelInfo(scenario));
@@ -232,6 +232,12 @@ const actions = {
         await button(wrapper, "Delete").trigger("click");
         await flushPromises();
         // Removing the only change leaves nothing to save, so the parent's name changes too.
+        await typeInto(wrapper, "name", scenario.view === "create" ? "New parent" : "Renamed");
+    },
+    "leave the inline empty": async (wrapper, scenario) => {
+        // The inline shows its Create button and no row.
+        button(wrapper, "Create");
+        expect(wrapper.find(`input[name="${rowPath(scenario, 0)}.name"]`).exists()).toBe(false);
         await typeInto(wrapper, "name", scenario.view === "create" ? "New parent" : "Renamed");
     },
     "mark a saved row for removal": async (wrapper, scenario) => {
