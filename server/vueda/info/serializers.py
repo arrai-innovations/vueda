@@ -2270,8 +2270,8 @@ class ModelInfoFilterSetChoicesSerializer(ModelInfoChoicesSerializer):
                                         "value": error_example_value(
                                             Http404(
                                                 "Invalid filter 'invalid_filter'. Valid filters are condition, "
-                                                "disabled, distributor, id, last_ordered, name, name_icontains, "
-                                                "quantity, special_care, tangible_type."
+                                                "disabled, distributor, id, last_ordered, lookup, name, "
+                                                "name_icontains, quantity, special_care, tangible_type."
                                             )
                                         ),
                                     },
