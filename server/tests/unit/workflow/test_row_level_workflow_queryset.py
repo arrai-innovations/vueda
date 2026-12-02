@@ -149,6 +149,7 @@ class TestSuperuserStateRules:
 
     def test_a_state_deny_on_the_superusers_group_hides_no_rows(self):
         group, _ = Group.objects.get_or_create(name="Superuser state deny group")
+        # A superuser, because this test checks superuser behavior.
         superuser = get_user_model().objects.create_user(
             email="superuser-state-deny@domain.invalid",
             name="Superuser State Deny",

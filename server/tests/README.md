@@ -131,6 +131,15 @@ rely on. Then run the suite with `-n2 --dist loadgroup` to check that the group 
 - Change settings with the pytest `settings` fixture, not `override_settings`.
 - Use `domain.invalid` for email addresses.
 - Use `+1800555` followed by `0100` to `0199` for phone numbers.
+- Run a test as a user who holds only the permissions that its requests need. A superuser passes most of VUEDA's
+  permission checks, so a test that runs as one cannot fail when a permission check is wrong. The
+  `user_with_permissions` and `client_with_permissions` fixtures in `conftest.py` create such a user. A
+  `users_to_create` entry of `BaseTestUserMixin` can name its permissions under `"permissions"`. All three take names
+  in the form `<app_label>.<codename>`, such as `store.update_customer`. They fail the test on a name that matches no
+  permission.
+- Use a superuser in two cases only. Either the test checks superuser behavior, or the user is only the actor behind
+  data that the test reads. In the second case, no permission check may run on that user. Beside the superuser, add a
+  comment that names the case.
 - Test viewset behavior with real requests through the `api_client` fixture.
   `test_get_queryset_limits_to_authenticated_user` in `unit/users/test_viewsets.py` is an example.
 - Command output that a test reads has no color. Django colors a management command's output only when it writes to

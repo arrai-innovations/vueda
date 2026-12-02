@@ -38,6 +38,7 @@ class TestRowLevelPermissions(BaseTestAssertResponseMixin, BaseTestGroupMixin, B
     }
 
     users_to_create: ClassVar[dict] = {
+        # A superuser, because the parametrized cases check which rows a superuser sees.
         "test_super_user@domain.invalid": {
             "name": "Test Super User",
             "password": "testpass",

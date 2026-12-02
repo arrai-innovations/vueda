@@ -179,6 +179,95 @@ def api_client():
     return APIClient()
 
 
+def resolve_permissions(names):
+    """
+    Return the ``Permission`` row for each name in ``names``, in the order of ``names``.
+
+    Each name has the form that ``has_perm`` reads, ``<app_label>.<codename>``, such as
+    ``store.update_customer``. Raises ``ValueError`` for a name that is not in that form. Raises
+    ``Permission.DoesNotExist`` with a message that lists every name that matches no row, so a
+    misspelled name fails the test instead of passing as a denial.
+    """
+    pairs = []
+    for name in names:
+        app_label, dot, codename = name.partition(".")
+        if not dot or not app_label or not codename:
+            raise ValueError(f"Permission name {name!r} is not in the form <app_label>.<codename>.")
+        pairs.append((app_label, codename))
+    if not pairs:
+        return []
+
+    query = Q()
+    for app_label, codename in pairs:
+        query |= Q(content_type__app_label=app_label, codename=codename)
+    found = {
+        (permission.content_type.app_label, permission.codename): permission
+        for permission in Permission.objects.filter(query).select_related("content_type")
+    }
+
+    missing = [f"{app_label}.{codename}" for app_label, codename in pairs if (app_label, codename) not in found]
+    if missing:
+        raise Permission.DoesNotExist(f"No permission named {', '.join(missing)}.")
+    return [found[pair] for pair in pairs]
+
+
+@pytest.fixture
+def user_with_permissions(db):
+    """
+    Return a function that creates an active user who holds only the named permissions.
+
+    The function takes permission names in the form ``<app_label>.<codename>``, such as
+    ``store.update_customer``. It raises ``ValueError`` for a name that is not in that form. It
+    raises ``Permission.DoesNotExist`` for a name that matches no permission. The optional
+    ``groups`` argument takes the names of existing groups to add the user to. The user then also
+    holds the permissions of those groups. Each call creates a new user with a unique
+    ``domain.invalid`` email address.
+
+    The function grants every permission before it returns the user. Django caches a user's
+    permissions on the user object at the first ``has_perm`` call, so a grant after that call
+    would not reach the cached object.
+    """
+    created = 0
+
+    def create(*permission_names, groups=(), name="Test user"):
+        nonlocal created
+        permissions = resolve_permissions(permission_names)
+        created += 1
+        user = get_user_model().objects.create_user(
+            email=f"user-{created}@domain.invalid",
+            name=name,
+            is_active=True,
+        )
+        user.user_permissions.set(permissions)
+        for group_name in groups:
+            user.groups.add(Group.objects.get(name=group_name))
+        return user
+
+    return create
+
+
+@pytest.fixture
+def client_with_permissions(user_with_permissions):
+    """
+    Return a function that creates a user who holds only the named permissions and returns an API client.
+
+    The function takes permission names in the form ``<app_label>.<codename>``, such as
+    ``store.update_customer``. It also takes the optional ``groups`` argument, which takes the names
+    of existing groups to add the user to, and the optional ``name`` argument, which sets the user's
+    name. The user also holds the permissions of any groups that ``groups`` names. The function
+    creates that user and returns a new ``APIClient`` that is authenticated as the user. A test that
+    also needs the user object can call ``user_with_permissions`` and then
+    ``api_client.force_authenticate(user)``.
+    """
+
+    def create(*permission_names, **kwargs):
+        client = APIClient()
+        client.force_authenticate(user_with_permissions(*permission_names, **kwargs))
+        return client
+
+    return create
+
+
 @pytest.fixture(autouse=True, scope="function")
 def clear_cache():
     """Empty the cache before each test, so rate-limit counts and cooldowns from one test never reach another."""
@@ -512,6 +601,10 @@ class BaseTestUserMixin:
                 self.groups  # noqa
             self._users = {}
             for email, user_data in self.users_to_create.items():
+                # "permissions" is optional. Its names take the form <app_label>.<codename>, which
+                # resolve_permissions reads. The call runs before this user is created, so a misspelled
+                # name fails the test before the user exists.
+                permissions = resolve_permissions(user_data.get("permissions", ()))
                 user, _ = get_user_model().objects.get_or_create(
                     email=email,
                     defaults={
@@ -526,6 +619,8 @@ class BaseTestUserMixin:
                 for group_name in user_data.get("groups", ()):
                     group = Group.objects.get(name=group_name)
                     user.groups.add(group)
+                if permissions:
+                    user.user_permissions.add(*permissions)
                 self._users[email] = user
         return self._users
 
