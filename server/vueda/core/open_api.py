@@ -20,6 +20,8 @@ __all__ = (
     "conditional_open_api_response",
     "conditional_open_api_types",
     "conditional_open_api_webhook",
+    "error_example_description",
+    "error_example_value",
     "get_components_by_ref",
     "recursive_replace_refs",
     "replace_refs_with_schema",
@@ -29,12 +31,16 @@ import copy
 from http.client import responses
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db import models
+from django.http import Http404
 from rest_flex_fields2.config import WILDCARD_VALUES
+from rest_framework import exceptions
 from rest_framework import serializers
 from rest_framework.generics import GenericAPIView
 from rest_framework.views import APIView
 
+from vueda.core.exceptions import exception_summary
 from vueda.core.models import BaseModelMeta
 from vueda.core.utils import unwrap_expandable_field
 
@@ -197,6 +203,46 @@ def conditional_open_api_example(*args, **kwargs):
         return
 
     return OpenApiExample(*args, **kwargs)
+
+
+def error_example_description(uri):
+    """
+    Return the description for an error example that ``uri`` answers with.
+
+    The first line is ``uri:`` followed by ``uri``. A test requests that uri and compares the
+    response with the example's value. The second paragraph tells the reader that this response
+    carries ``serverStack``, that its value depends on ``DEBUG``, and that the example shows the
+    value with ``DEBUG`` off. It speaks only for this response: a ``409`` confirmation body on the
+    same endpoint carries no ``serverStack``.
+    """
+    return (
+        f"uri: {uri}\n\n"
+        "This response carries `serverStack`, and its value depends on `DEBUG`. This example "
+        "shows it with `DEBUG` off: the exception class and message on one line. With `DEBUG` on, or "
+        "with the `IN_TESTS` setting on, it holds the full traceback instead."
+    )
+
+
+def error_example_value(exc):
+    """
+    Return the error body that a server with ``DEBUG`` off sends for ``exc``, for an OpenAPI example.
+
+    ``detail`` is the message that DRF's exception handler sends for the exception. ``serverStack``
+    is the value that :func:`vueda.core.exceptions.exception_summary` returns. The body is built
+    from the exception each time this function runs, so it follows any change to the exception's
+    class or message. Pass an ``APIException`` with a string ``detail``, a Django ``Http404``, or a Django
+    ``PermissionDenied``.
+    """
+    # Convert the Django exceptions the way rest_framework.views.exception_handler does. Calling the
+    # handler itself would run its set_rollback(), which marks any open atomic block for rollback
+    # while the schema module is imported.
+    if isinstance(exc, Http404):
+        api_exc = exceptions.NotFound(*exc.args)
+    elif isinstance(exc, DjangoPermissionDenied):
+        api_exc = exceptions.PermissionDenied(*exc.args)
+    else:
+        api_exc = exc
+    return {"detail": str(api_exc.detail), "serverStack": exception_summary(exc)}
 
 
 def conditional_open_api_parameter(*args, **kwargs):

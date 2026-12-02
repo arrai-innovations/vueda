@@ -27,6 +27,7 @@ from django.core.validators import StepValueValidator
 from django.db import connection
 from django.db.models.constants import LOOKUP_SEP
 from django.forms.utils import pretty_name
+from django.http import Http404
 from django.utils.functional import cached_property
 from django.utils.translation import gettext
 from django_filters.fields import ChoiceIterator
@@ -35,11 +36,14 @@ from django_filters.filters import AllValuesMultipleFilter
 from rest_flex_fields2.serializers import FlexFieldsSerializerMixin
 from rest_framework import serializers
 from rest_framework import viewsets  # noqa F401
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import _UnvalidatedField
 
 from vueda.core.formatted_name import FORMATTED_NAME
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.open_api import conditional_extend_schema_field_decorator
+from vueda.core.open_api import error_example_description
+from vueda.core.open_api import error_example_value
 from vueda.core.open_api import route_path
 from vueda.core.ordering import expand_ordering_pk
 from vueda.core.ordering import ordering_fields_entry_name
@@ -58,7 +62,6 @@ from vueda.core.serializers import VuedaExpandableFieldsSerializerMixin
 from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.utils import implemented_builtin_actions
-from vueda.info import open_api_tracebacks
 from vueda.info.field_resolution import resolve_serializer_field_model_field
 from vueda.info.field_resolution import serializer_primary_key_field_name
 from vueda.info.registration import get_lookup_field
@@ -1922,11 +1925,8 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                                 "examples": {
                                     "ListModelsPermissionDeniedExample": {
                                         "summary": "Permission denied",
-                                        "description": "uri: /routes/vueda.info/model_info/",
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_DENIED,
-                                        },
+                                        "description": error_example_description("/routes/vueda.info/model_info/"),
+                                        "value": error_example_value(PermissionDenied()),
                                     },
                                 },
                             }
@@ -1959,13 +1959,10 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                                 "examples": {
                                     "GetModelPermissionDeniedExample": {
                                         "summary": "Permission denied",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/"
                                         ),
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_DENIED,
-                                        },
+                                        "value": error_example_value(PermissionDenied()),
                                     },
                                 },
                             }
@@ -1994,11 +1991,12 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                                 "examples": {
                                     "InvalidGetModelInfoContentTypeExample": {
                                         "summary": "Invalid content type",
-                                        "description": "uri: /routes/vueda.info/model_info/store/pets/",
-                                        "value": {
-                                            "detail": 'Unable to find the content type "store.pets".',
-                                            "serverStack": open_api_tracebacks.INFO_INVALID_CONTENT_TYPE,
-                                        },
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info/store/pets/"
+                                        ),
+                                        "value": error_example_value(
+                                            Http404('Unable to find the content type "store.pets".')
+                                        ),
                                     },
                                 },
                             }
@@ -2092,14 +2090,11 @@ class ModelInfoChoicesSerializer(
                                 "examples": {
                                     "ListModelInfoChoicesPermissionDeniedExample": {
                                         "summary": "Permission denied",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
                                             "/store/product/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_DENIED,
-                                        },
+                                        "value": error_example_value(PermissionDenied()),
                                     },
                                 },
                             }
@@ -2128,26 +2123,25 @@ class ModelInfoChoicesSerializer(
                                 "examples": {
                                     "InvalidListModelInfoChoicesContentTypeExample": {
                                         "summary": "Invalid content type",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
                                             "/store/pets/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": 'Unable to find the content type "store.pets".',
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_CONTENT_TYPE,
-                                        },
+                                        "value": error_example_value(
+                                            Http404('Unable to find the content type "store.pets".')
+                                        ),
                                     },
                                     "InvalidListModelInfoChoicesFieldExample": {
                                         "summary": "Invalid field",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
                                             "/store/customer/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": "Invalid field 'tangible_type'. Valid fields with choices "
-                                            "are user.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_FIELD,
-                                        },
+                                        "value": error_example_value(
+                                            Http404(
+                                                "Invalid field 'tangible_type'. Valid fields with choices are user."
+                                            )
+                                        ),
                                     },
                                 },
                             }
@@ -2226,14 +2220,11 @@ class ModelInfoFilterSetChoicesSerializer(ModelInfoChoicesSerializer):
                                 "examples": {
                                     "ListModelInfoFilterChoicesPermissionDeniedExample": {
                                         "summary": "Permission denied",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
                                             "/store/product/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_DENIED,
-                                        },
+                                        "value": error_example_value(PermissionDenied()),
                                     },
                                 },
                             }
@@ -2262,26 +2253,27 @@ class ModelInfoFilterSetChoicesSerializer(ModelInfoChoicesSerializer):
                                 "examples": {
                                     "InvalidListModelInfoFilterChoicesContentTypeExample": {
                                         "summary": "Invalid content type",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
                                             "/store/pets/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": 'Unable to find the content type "store.pets".',
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_CONTENT_TYPE,
-                                        },
+                                        "value": error_example_value(
+                                            Http404('Unable to find the content type "store.pets".')
+                                        ),
                                     },
                                     "InvalidListModelInfoFilterChoicesFieldExample": {
                                         "summary": "Invalid field",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
-                                            "/store/customer/tangible_type/"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
+                                            "/store/product/invalid_filter/"
                                         ),
-                                        "value": {
-                                            "detail": "Invalid field 'tangible_type'. Valid fields with choices "
-                                            "are user.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_FIELD,
-                                        },
+                                        "value": error_example_value(
+                                            Http404(
+                                                "Invalid filter 'invalid_filter'. Valid filters are condition, "
+                                                "disabled, distributor, id, last_ordered, name, name_icontains, "
+                                                "quantity, special_care, tangible_type."
+                                            )
+                                        ),
                                     },
                                 },
                             }

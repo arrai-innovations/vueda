@@ -152,12 +152,15 @@ Theme keys: {@api theme-key:Field}, {@api theme-key:FieldLabel}, {@api theme-key
 
 ## Field feedback
 
-`FieldMessage` shows a field's messages below the control. Its [`severity`]{@api vue:component:FieldMessage:prop:severity} prop sets the color and the ARIA role:
+`FieldMessage` shows a field's messages below the control. Its [`severity`]{@api vue:component:FieldMessage:prop:severity} prop sets the color, the icon, and the ARIA role:
 
-| `severity`        | Color                        | Role     |
-| ----------------- | ---------------------------- | -------- |
-| `error` (default) | {@api css-token:destructive} | `alert`  |
-| `warning`         | {@api css-token:warning}     | `status` |
+| `severity`        | Color                             | Icon   | Role     |
+| ----------------- | --------------------------------- | ------ | -------- |
+| `error` (default) | {@api css-token:destructive}      | none   | `alert`  |
+| `warning`         | {@api css-token:warning}          | none   | `status` |
+| `info`            | {@api css-token:muted-foreground} | `info` | `status` |
+
+An `info` message states a fact that needs no action. It uses muted text instead of {@api css-token:info}, because the info color matches the color of links. The `info` icon comes from the icon registry.
 
 The [`messages`]{@api vue:component:FieldMessage:prop:messages} prop takes strings, arrays of strings, or objects with a `message` property. `FieldMessage` drops duplicates. One message renders as text; several render as a list. With no messages, nothing renders.
 
