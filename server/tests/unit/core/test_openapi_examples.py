@@ -17,6 +17,15 @@ ERROR_EXAMPLE_REGISTRATIONS = (
     (store_serializers.ProductSerializer, store_viewsets.ProductViewSet),
 )
 
+# Error examples that the replay below cannot reproduce. The checks for the serverStack note and the uri
+# still apply to them.
+UNREPLAYABLE_ERROR_EXAMPLES = (
+    # Needs customer orders in the new, shipped, and packed states, and a request for three of them.
+    "ExecuteTransitionBulkRefusedExample",
+    # Needs another request to hold an order's row lock while the transition runs.
+    "ExecuteTransitionBulkLockedExample",
+)
+
 
 def test_examples_match_their_schema(openapi_document):
     failures = []
@@ -83,6 +92,8 @@ def test_error_examples_match_the_responses(openapi_document, api_client, django
                     path_pattern = "/routes" + re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(path))
                     if not re.fullmatch(path_pattern, uri):
                         failures.append(f"{method.upper()} {path} {status} {name}: uri {uri} is not this path.")
+                        continue
+                    if name in UNREPLAYABLE_ERROR_EXAMPLES:
                         continue
                     api_client.force_authenticate(no_permissions_user if status == "403" else superuser)
                     request_examples = operation.get("requestBody", {}).get("content", {})
