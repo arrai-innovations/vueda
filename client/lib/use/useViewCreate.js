@@ -72,7 +72,7 @@ import {
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
-import { useObjectForm } from "@vueda/use/useObjectForm.js";
+import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
 import { memoizedStartCase } from "@vueda/utils/case.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
@@ -221,7 +221,9 @@ export function useViewCreate(options) {
                 }
                 return fields;
             }),
-            [EXPAND_PARAM]: computed(() => formModelSaveExpand(expand.value, formContext.state?.values)),
+            [EXPAND_PARAM]: computed(() =>
+                formModelSaveExpand(expand.value, objectFormSubmitValues(formContext, submitFields.value)),
+            ),
         },
         intendToRetrieve: false,
     });

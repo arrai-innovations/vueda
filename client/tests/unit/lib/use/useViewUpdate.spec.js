@@ -144,7 +144,7 @@ describe("lib/use/useViewUpdate.js", () => {
         });
 
         mockFormContext = {
-            state: reactive({ values: {}, anyModified: false }),
+            state: reactive({ values: {}, submittingValues: {}, submittedAsNull: {}, anyModified: false }),
             getFirstErrorField: vi.fn(() => null),
         };
 
@@ -334,9 +334,11 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(fields).toEqual(["id", "name"]);
         });
 
-        scopedIt("EXPAND_PARAM keeps an expand whose value is null and drops one without a value", () => {
-            mockModelConfig.config.expand = ["details", "contact", "tags"];
-            mockFormContext.state.values = { details: { id: 1 }, contact: null };
+        scopedIt("EXPAND_PARAM names each expand that the request body sends, including a null one", () => {
+            mockModelConfig.config.expand = ["details", "contact", "tags", "note"];
+            props.submitFields = ["details", "contact", "tags"];
+            // `tags` has no value, and submitFields leaves out `note`, so the body sends neither.
+            mockFormContext.state.submittingValues = { details: { id: 1 }, contact: null, note: null };
             useViewUpdate(props);
             const objectCall = useObject.mock.calls[0][0];
             expect(objectCall.props.params[EXPAND_PARAM]).toEqual(["details", "contact"]);
