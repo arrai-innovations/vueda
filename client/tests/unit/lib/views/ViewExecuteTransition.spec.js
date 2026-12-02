@@ -1,6 +1,6 @@
 import { mockProvideInject, scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, reactive } from "vue";
 
 var provideStore, mockedProvide, mockedInject;
 
@@ -51,7 +51,7 @@ vi.mock("@vueda/use/useWorkflowTransitions.js", () => ({
 
 const ModelActionFormStub = defineComponent({
     name: "ModelActionFormStub",
-    props: ["app", "model", "action", "actionVerboseName", "runAction", "pk"],
+    props: ["app", "model", "action", "actionVerboseName", "runAction", "pk", "fetchState"],
     setup(props, { attrs, slots }) {
         return () =>
             h(
@@ -252,6 +252,19 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             expect(pageTitle()).toBe("Approve Purchase Orders");
         });
 
+        scopedIt("uses the verbose plural name when fetchState holds more than one row and pk is absent", () => {
+            mockedInject.mockReturnValueOnce({});
+            workflowTransitions.transitions = [{ code: "approve", name: "Approve" }];
+            modelConfig.config.verboseName = "purchase order";
+            modelConfig.config.verboseNamePlural = "purchase orders";
+            const fetchState = reactive({ loading: false, objectsInOrder: [{ id: 4 }, { id: 5 }] });
+            const wrapper = mount(ViewExecuteTransition, {
+                props: { app: "catalog", model: "purchaseorder", action: "approve", fetchState },
+            });
+            expect(pageTitle()).toBe("Approve Purchase Orders");
+            expect(wrapper.findComponent(ModelActionFormStub).props("fetchState")).toBe(fetchState);
+        });
+
         scopedIt("is empty until the verbose name is known, then resolves", () => {
             mockedInject.mockReturnValueOnce({});
             workflowTransitions.transitions = [{ code: "submit", name: "Submit for approval" }];
@@ -325,6 +338,25 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 "app",
                 "invoice",
                 [1, 2],
+                "approve",
+                expect.any(Object),
+                undefined,
+                false,
+                undefined,
+            );
+        });
+
+        scopedIt("run-action sends every row of a host's fetchState when no pk names them", () => {
+            mockedInject.mockReturnValueOnce({});
+            const wrapper = mount(ViewExecuteTransition, {
+                props: { app: "app", model: "invoice", action: "approve" },
+            });
+            const runAction = wrapper.findComponent(ModelActionFormStub).props("runAction");
+            runAction({ pks: [4, 5, 6] });
+            expect(executeTransition).toHaveBeenCalledWith(
+                "app",
+                "invoice",
+                [4, 5, 6],
                 "approve",
                 expect.any(Object),
                 undefined,

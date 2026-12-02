@@ -4,6 +4,7 @@ import PageActions from "@vueda/shell/page-title/PageActions.vue";
 import { storeWorkflow } from "@vueda/stores/storeWorkflow.js";
 import "@vueda/theme/vueda-tailwind/views/ViewExecuteTransition.theme.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
+import { actionTargetLookupValues } from "@vueda/use/useModelAction.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
@@ -55,10 +56,19 @@ const props = defineProps({
         required: true,
     },
     /**
+     * Reactive fetch state of the rows that the transition targets, keyed by primary key. The view passes it to
+     * `ModelActionForm`. Without `pk`, its rows are the objects that the transition runs on.
+     */
+    fetchState: {
+        type: Object,
+        default: undefined,
+    },
+    /**
      * Page title override. The default title is the transition's display name as written, followed by the model's
      * verbose name. Until the workflow metadata supplies the display name, the default uses the start-cased transition
-     * code. When `pk` lists more than one object, the default uses the verbose plural name. The default is empty until
-     * the verbose name is known, so the layout shows a skeleton.
+     * code. When the transition targets more than one object, the default uses the verbose plural name. The objects are
+     * the ones that `pk` names. Without `pk`, they are the rows of `fetchState`. The default is empty until the verbose
+     * name is known, so the layout shows a skeleton.
      */
     title: {
         type: String,
@@ -88,7 +98,7 @@ const actionTitleText = computed(() => {
     if (props.title?.length > 0) {
         return props.title;
     }
-    const bulk = Array.isArray(props.pk) && props.pk.length > 1;
+    const bulk = actionTargetLookupValues(modelConfig.info, props.pk, props.fetchState).length > 1;
     const verboseName = memoizedStartCase(
         bulk ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName,
     );
@@ -114,9 +124,10 @@ const handleReturnClick = () => {
  * so model info gives it no request method; `run-action` also tells the form not to require one.
  *
  * The workflow endpoint identifies each object by its primary key. `ModelActionForm` passes the primary keys of the
- * objects that the route names as `pks`. For a model with a custom lookup field, it reads them from the rows that it
- * loads by the route's lookup values. For any other model, they are the route's values. One route value transitions
- * one object, and several values send a bulk transition.
+ * objects that the form shows as `pks`. For a model with a custom lookup field, it reads them from the rows that it
+ * loads by the route's lookup values. For any other model, they are the route's values. Without a `pk`, they are the
+ * primary keys of the `fetchState` rows that a host passes. One primary key transitions one object, and several send
+ * a bulk transition.
  *
  * @param {{dryRun?: boolean, acknowledgeWarnings?: string, pks?: unknown[]}} [options] - Run options from
  *  `ModelActionForm`. `formValues` is not in this signature: this view submits no form values (see the component doc
@@ -127,7 +138,7 @@ const runAction = ({ dryRun = false, acknowledgeWarnings, pks = [] } = {}) =>
     workflow.executeTransition(
         props.app,
         props.model,
-        Array.isArray(props.pk) && props.pk.length > 1 ? pks : pks[0],
+        pks.length > 1 ? pks : pks[0],
         props.action,
         router,
         undefined,
@@ -152,6 +163,7 @@ const theme = useTheme("ViewExecuteTransition", props);
             :app="app"
             :model="model"
             :pk="pk"
+            :fetch-state="fetchState"
             :run-action="runAction"
             page
             v-bind="omit($attrs, ['class'])"

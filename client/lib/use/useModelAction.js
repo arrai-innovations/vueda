@@ -127,19 +127,48 @@ import { useRoute, useRouter } from "vue-router";
  */
 
 /**
- * Normalizes a scalar, array, or empty primary key value into an array.
+ * Normalizes a scalar, array, or empty lookup value into an array.
  *
- * @param {unknown|unknown[]} value - Raw primary key input.
- * @returns {unknown[]} Normalized primary keys.
+ * @param {unknown|unknown[]} value - Raw lookup value input.
+ * @returns {unknown[]} Normalized lookup values. Empty values are left out.
  */
-function normalizePks(value) {
+function normalizeLookupValues(value) {
     if (Array.isArray(value)) {
-        return value.filter((pk) => pk !== undefined && pk !== null && pk !== "");
+        return value.filter((item) => item !== undefined && item !== null && item !== "");
     }
     if (value === undefined || value === null || value === "") {
         return [];
     }
     return [value];
+}
+
+/**
+ * Returns the rows of a model action's fetch state.
+ *
+ * @param {ModelActionFetchState|null|undefined} fetchState - The fetch state.
+ * @returns {object[]} The rows. The list is empty when `fetchState` holds no rows.
+ */
+function fetchStateRows(fetchState) {
+    return fetchState?.objectsMap ? Array.from(fetchState.objectsMap.values()) : (fetchState?.objectsInOrder ?? []);
+}
+
+/**
+ * Returns the lookup values of the objects that a model action targets.
+ *
+ * When `routeLookupValues` holds any value, the action targets the objects that those values name, and the function
+ * returns those values. When it is empty, the action targets the rows that `fetchState` holds, and the function returns
+ * the lookup value of each row. A view uses the number of values to choose between a singular and a plural title, so
+ * its title counts the objects that the action runs on.
+ *
+ * @param {import('@vueda/stores/storeModelInfo.js').ModelInfo|null|undefined} info - The model info.
+ * @param {string|string[]|number|number[]|undefined} routeLookupValues - The lookup value or lookup values that the
+ *  route carries, such as a view's `pk` prop.
+ * @param {ModelActionFetchState|null|undefined} fetchState - The loaded rows.
+ * @returns {unknown[]} The lookup values.
+ */
+export function actionTargetLookupValues(info, routeLookupValues, fetchState) {
+    const values = normalizeLookupValues(routeLookupValues);
+    return values.length ? values : fetchStateRows(fetchState).map((row) => lookupValueOf(info, row));
 }
 
 /**
@@ -173,15 +202,8 @@ export function useModelAction(props) {
             lastRun.value = null;
         }
     };
-    const loadedRows = computed(() =>
-        props.fetchState?.objectsMap
-            ? Array.from(props.fetchState.objectsMap.values())
-            : (props.fetchState?.objectsInOrder ?? []),
-    );
-    const lookupValues = computed(() => {
-        const values = normalizePks(props.pk);
-        return values.length ? values : loadedRows.value.map((row) => lookupValueOf(modelConfig.info, row));
-    });
+    const loadedRows = computed(() => fetchStateRows(props.fetchState));
+    const lookupValues = computed(() => actionTargetLookupValues(modelConfig.info, props.pk, props.fetchState));
     // A route value and a row's value can spell one key differently, such as a composite key `[1, 42]` against
     // `["1", "42"]`. `comparableLookupValue` gives both spellings one form, so a row matches the value that loaded it.
     const rowsByLookupValue = computed(
