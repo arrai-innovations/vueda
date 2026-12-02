@@ -67,7 +67,7 @@ Both hooks and the expand generation step live on {@api py:class:vueda.core.seri
 
 ## Response Structure
 
-The model-info endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}) returns every section in one response. The list endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/}) returns the same shape for every registered model.
+The model-info endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}) returns every section in one response. The list endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/}) returns the same shape for each registered model that the user may act on, as [Model Info Access](./permission-model#model-info-access) describes.
 
 The base fields are `id` (the content type's primary key), `app_label`, `model`, `verbose_name`, `verbose_name_plural`, and `workflow_enabled`. The sections are expandable fields, present only when requested. The client requests them all at once through the [sparse-fields]{@term Sparse Fields} parameter `f` and the expand parameter `e`. Its `f` list names every base field except `id`, so the client's copy has no `id`.
 
@@ -140,4 +140,4 @@ A `source` failure is exempt in three cases:
 
 A `<field>_lookup_expression` failure is never exempt. The expression feeds [`models.F()`]{@api ext:django:django.db.models.F} for queryset annotation and Django admin's `lookup_field()`. Both resolve in the database, so a broken expression also breaks those uses, whatever the metadata says.
 
-**Serializer-only registration blocks navigation.** With empty `model_actions`, the route guard blocks every route for the model with an "Action Unavailable" toast. That is the intended state for a model without its own CRUD surface.
+**Serializer-only registration blocks navigation.** A user who holds one of the model's CRUD codenames gets its model info with empty `model_actions`, so the route guard blocks every route for the model with an "Action Unavailable" toast. Any other user gets `403` from model info and a "Permission Denied" toast. Both are the intended state for a model without its own CRUD surface.

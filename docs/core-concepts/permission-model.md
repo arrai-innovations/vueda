@@ -47,12 +47,12 @@ On a workflow-enabled model, `ObjectPermissions` can defer its own model-scope d
 
 ## Model Info Access
 
-[`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet} answers a signed-in user who may act on the model that the {@term Model Info} describes. The user must pass at least one of the actions that its `model_actions` lists:
+[`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet} answers a signed-in user who may act on the model that the {@term Model Info} describes. The user must pass at least one action of the model's viewset, so that its `model_actions` is not empty. An action counts when it is one of these:
 
 - each built-in action that the user passes through the permission classes of the model's own viewset, including a workflow state grant;
 - each extra action that the viewset allows the user.
 
-A model registered with `register_serializer` has no viewset and no actions. Its model info answers a user who holds one of the model's CRUD codenames, or whom a workflow state grants one. `PERMISSION_NAMES_MAPPING` renames each codename.
+A model registered with `register_serializer` has no viewset and no actions. Its model info answers a user who holds one of the model's CRUD codenames, or whom a workflow state grants one. When the canonical serializer is a `VuedaReadonlySerializer`, only the `read` and `list` codenames count. `PERMISSION_NAMES_MAPPING` renames each codename.
 
 Any other user gets `403`. The list of registered models holds only the models whose model info the user may read. It is empty for a user who may act on no model. Model info needs no `contenttypes` permission.
 

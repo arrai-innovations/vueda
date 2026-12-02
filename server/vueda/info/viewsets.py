@@ -52,8 +52,9 @@ class ModelInfoPermission(BasePermission):
     Let a signed-in user read the model info of each model that they may act on.
 
     ``has_permission`` refuses a user who is not signed in. ``has_object_permission`` passes a model when
-    ``model_info_is_permitted`` passes it, which is when the model's ``model_actions`` would not be empty. No
-    ``contenttypes`` permission is needed.
+    ``model_info_is_permitted`` passes it. For a model registered with a viewset, that is when the model's
+    ``model_actions`` would not be empty. A model registered with ``register_serializer`` passes on its CRUD
+    codenames. No ``contenttypes`` permission is needed.
 
     The list endpoint does not reach ``has_object_permission``. ``ModelInfoViewSet.get_queryset`` drops each
     model that ``model_info_is_permitted`` refuses, so the list holds only the models whose detail the user may
@@ -72,7 +73,8 @@ class ModelInfoViewSet(FlexFieldsMixin, ReadOnlyModelViewSet):
     This viewset is for providing metadata about models, including fields, actions, and permissions
     to front-end clients. This is a read-only viewset.
 
-    You should be able to list all models, and get information about a specific model.
+    The list holds only the registered models that the user may act on. The detail answers ``403`` for a registered
+    model that the user may not act on. ``ModelInfoPermission`` describes the check.
 
     Effectively, this is a custom model viewset for content types.
 
