@@ -118,7 +118,7 @@ Use `@conditional_extend_schema_view_decorator(retrieve=..., list=..., create=..
     description="Return the current workflow state for the addressed object.",
     responses={
         200: conditional_open_api_response(ObjectStateSerializer, examples=OBJECT_STATE_EXAMPLES),
-        403: conditional_open_api_response(WorkflowErrorSerializer, examples=OBJECT_STATE_403_EXAMPLES),
+        403: conditional_open_api_response(VuedaErrorSerializer, examples=OBJECT_STATE_403_EXAMPLES),
     },
 )
 @action(detail=True, methods=["get"], url_path=r"object-state/(?P<object_id>[^/.]+)")
@@ -130,18 +130,20 @@ def object_state(self, request, *args, **kwargs):
 
 Declare each request and response shape on the action that serves it. Pass responses through `responses=` as a `{status_code: serializer}` mapping, and a request body through `request=`. Supported shapes:
 
-- A `Serializer` subclass: becomes a named component under `rest:schema:<Name>`, linked from each endpoint that returns it. Prefer this form. A shape that no model backs still gets a serializer; keep such serializers in the app's `schema.py` (`vueda/info/schema.py`, `vueda/workflow/schema.py`). They describe JSON for schema generation and never serialize data.
+- A `Serializer` subclass: becomes a named component under `rest:schema:<Name>`, linked from each endpoint that returns it. Prefer this form. A shape that no model backs still gets a serializer; keep such serializers in the app's `schema.py` (`vueda/info/schema.py`, `vueda/workflow/schema.py`). These serializers describe JSON for schema generation and never serialize data. Error responses use the shared `VuedaErrorSerializer` from `vueda/core/schema.py`.
 - `conditional_open_api_response(serializer, description=..., examples=[...])`: the same, with a description and examples for that status code.
 - `conditional_inline_serializer("ResponseName", fields={...})`: an inline schema. Use it only for a small envelope unique to one endpoint.
 - A raw schema dict: use it for a shape a serializer cannot express, such as a map keyed by object id. `ExecuteTransitionAutoSchema` in `vueda/workflow/schema.py` resolves the value serializer first and references it as `additionalProperties`.
 
 A keyed map, such as field metadata keyed by field name, is a `serializers.DictField(child=...)`. It renders as `additionalProperties` and appears on schema pages as `map<string, Child>`.
 
-Do not patch the generated schema by request path. The older pattern is a `customize_schema_request_data` or `customize_schema_response_data` hook on a serializer. It matches `request.path` and writes dicts into the operation. Nothing checks those dicts against the real responses. Each hook also runs only when that serializer is the action's request or response serializer. Three remain, on the `vueda.info` list and choices serializers. Do not add new ones.
+Do not patch the generated schema by request path. Declare every response and example on the action that serves it, so that the example tests in `tests/unit/core/test_openapi_examples.py` check it.
+
+On a paginated list action, an example's `value` is the list of items, such as `value=[first, second]` or `value=[]`. `VuedaBaseAutoSchema` puts that list in the envelope that `VUEDAPageNumberPagination.get_example_response` builds. The envelope's `totalRecords`, `totalPages`, `perPage`, and `columnTotals` are the values that a list request without query parameters gets for those items. A value that is not a list counts as one item, which is the form of an example that a serializer or a whole viewset declares for both its list and retrieve actions.
 
 One action can serve two routes with different shapes, as the bulk and single-object execute-transition routes do. Pass it a per-action schema class through `@action(schema=...)`. drf-spectacular instantiates it for that action only. `ExecuteTransitionAutoSchema` is the example: it chooses the request and responses from `self.path`.
 
-Each response code's prose description is filled automatically from `http.client.responses` by `VuedaBaseAutoSchema._get_response_bodies`, so do not repeat the standard "OK" or "Not Found" text in your decorator.
+Each response description starts with its status phrase, such as "OK" or "Not Found". `VuedaBaseAutoSchema._get_response_bodies` adds the phrase from `http.HTTPStatus`, so do not repeat it in your decorator. A description that you pass to `conditional_open_api_response` follows the phrase as its own paragraph. The REST reference page puts the first line in the response's heading and shows the rest below it, so the phrase must stay on a line of its own.
 
 ### Field descriptions
 
@@ -182,7 +184,7 @@ assert_matches_documented_response(
 )
 ```
 
-`assert_matches_component(data, "ModelInfo")` validates data against one named component. Use one of these in a test for each documented response of a new endpoint.
+Use it in a test for each documented response of a new endpoint, including its error responses.
 
 ### Path, pagination, and filter parameters
 

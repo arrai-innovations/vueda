@@ -35,15 +35,45 @@ from rest_framework.viewsets import GenericViewSet
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from vueda.core.formatted_name import annotate_formatted_name
+from vueda.core.open_api import conditional_extend_schema_func
+from vueda.core.open_api import conditional_extend_schema_view_decorator
+from vueda.core.open_api import conditional_open_api_response
 from vueda.core.permissions import filter_rows_for_user
+from vueda.core.schema import VuedaErrorSerializer
 from vueda.core.viewsets import FlexFieldsMixin
 from vueda.info.registration import get_registered_content_types
 from vueda.info.registration import get_registration
+from vueda.info.schema import MODEL_INFO_CHOICES_403_EXAMPLES
+from vueda.info.schema import MODEL_INFO_CHOICES_404_EXAMPLES
+from vueda.info.schema import MODEL_INFO_CHOICES_EXAMPLES
+from vueda.info.schema import MODEL_INFO_DETAIL_403_EXAMPLES
+from vueda.info.schema import MODEL_INFO_DETAIL_404_EXAMPLES
+from vueda.info.schema import MODEL_INFO_DETAIL_EXAMPLES
+from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_403_EXAMPLES
+from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_404_EXAMPLES
+from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_EXAMPLES
+from vueda.info.schema import MODEL_INFO_LIST_403_EXAMPLES
+from vueda.info.schema import MODEL_INFO_LIST_EXAMPLES
 from vueda.info.serializers import ModelInfoChoicesSerializer
 from vueda.info.serializers import ModelInfoFilterSetChoicesSerializer
 from vueda.info.serializers import ModelInfoSerializer
 
 
+@conditional_extend_schema_view_decorator(
+    list=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(ModelInfoSerializer(many=True), examples=MODEL_INFO_LIST_EXAMPLES),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_LIST_403_EXAMPLES),
+        },
+    ),
+    retrieve=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(ModelInfoSerializer, examples=MODEL_INFO_DETAIL_EXAMPLES),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_DETAIL_403_EXAMPLES),
+            404: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_DETAIL_404_EXAMPLES),
+        },
+    ),
+)
 class ModelInfoViewSet(FlexFieldsMixin, ReadOnlyModelViewSet):
     """
     This viewset is for providing metadata about models, including fields, actions, and permissions
@@ -228,6 +258,17 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
             return content_types
 
 
+@conditional_extend_schema_view_decorator(
+    list=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(
+                ModelInfoChoicesSerializer(many=True), examples=MODEL_INFO_CHOICES_EXAMPLES
+            ),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_CHOICES_403_EXAMPLES),
+            404: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_CHOICES_404_EXAMPLES),
+        },
+    ),
+)
 class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
     """
     List the choices of one field on a model's canonical serializer.
@@ -575,6 +616,17 @@ class FilterChoicesQueryset(collections.abc.Sequence):
         return len(self.choices)
 
 
+@conditional_extend_schema_view_decorator(
+    list=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(
+                ModelInfoFilterSetChoicesSerializer(many=True), examples=MODEL_INFO_FILTER_CHOICES_EXAMPLES
+            ),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_FILTER_CHOICES_403_EXAMPLES),
+            404: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_FILTER_CHOICES_404_EXAMPLES),
+        },
+    ),
+)
 class ModelInfoFilterSetChoicesViewSet(ModelInfoChoicesBaseViewSet):
     """
     List the choices of one filter in the ``filterset_class`` of a model's canonical viewset.

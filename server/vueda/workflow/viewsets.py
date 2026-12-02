@@ -21,6 +21,7 @@ from vueda.core.open_api import conditional_extend_schema_decorator
 from vueda.core.open_api import conditional_extend_schema_func
 from vueda.core.open_api import conditional_extend_schema_view_decorator
 from vueda.core.open_api import conditional_open_api_response
+from vueda.core.schema import VuedaErrorSerializer
 from vueda.history.revision import object_revision
 from vueda.workflow import schema as workflow_schema
 from vueda.workflow.exceptions import AlreadyInTargetStateError
@@ -32,7 +33,6 @@ from vueda.workflow.models import Workflow
 from vueda.workflow.models import get_workflow_for_model
 from vueda.workflow.permissions import WorkflowObjectPermissions
 from vueda.workflow.schema import ObjectStateSerializer
-from vueda.workflow.schema import WorkflowErrorSerializer
 from vueda.workflow.serializers import TransitionSerializer
 from vueda.workflow.serializers import WorkflowSerializer
 
@@ -75,14 +75,14 @@ def _state_data(state):
     list=conditional_extend_schema_func(
         responses={
             200: conditional_open_api_response(WorkflowSerializer(many=True), examples=workflow_schema.LIST_EXAMPLES),
-            403: conditional_open_api_response(WorkflowErrorSerializer, examples=workflow_schema.LIST_403_EXAMPLES),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=workflow_schema.LIST_403_EXAMPLES),
         },
     ),
     retrieve=conditional_extend_schema_func(
         responses={
             200: conditional_open_api_response(WorkflowSerializer, examples=workflow_schema.RETRIEVE_EXAMPLES),
-            403: conditional_open_api_response(WorkflowErrorSerializer, examples=workflow_schema.RETRIEVE_403_EXAMPLES),
-            404: conditional_open_api_response(WorkflowErrorSerializer, examples=workflow_schema.RETRIEVE_404_EXAMPLES),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=workflow_schema.RETRIEVE_403_EXAMPLES),
+            404: conditional_open_api_response(VuedaErrorSerializer, examples=workflow_schema.RETRIEVE_404_EXAMPLES),
         },
     ),
 )
@@ -173,10 +173,10 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         responses={
             200: conditional_open_api_response(ObjectStateSerializer, examples=workflow_schema.OBJECT_STATE_EXAMPLES),
             403: conditional_open_api_response(
-                WorkflowErrorSerializer, examples=workflow_schema.OBJECT_STATE_403_EXAMPLES
+                VuedaErrorSerializer, examples=workflow_schema.OBJECT_STATE_403_EXAMPLES
             ),
             404: conditional_open_api_response(
-                WorkflowErrorSerializer, examples=workflow_schema.OBJECT_STATE_404_EXAMPLES
+                VuedaErrorSerializer, examples=workflow_schema.OBJECT_STATE_404_EXAMPLES
             ),
         },
     )
@@ -205,7 +205,7 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         summary="Get permitted transitions",
         responses={
             200: TransitionSerializer(many=True),
-            403: WorkflowErrorSerializer,
+            403: VuedaErrorSerializer,
         },
     )
     # These transition lists are never paginated; pagination_class=None keeps the schema from saying so.
@@ -259,10 +259,10 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                 TransitionSerializer(many=True), examples=workflow_schema.OBJECT_TRANSITIONS_EXAMPLES
             ),
             403: conditional_open_api_response(
-                WorkflowErrorSerializer, examples=workflow_schema.OBJECT_TRANSITIONS_403_EXAMPLES
+                VuedaErrorSerializer, examples=workflow_schema.OBJECT_TRANSITIONS_403_EXAMPLES
             ),
             404: conditional_open_api_response(
-                WorkflowErrorSerializer, examples=workflow_schema.OBJECT_TRANSITIONS_404_EXAMPLES
+                VuedaErrorSerializer, examples=workflow_schema.OBJECT_TRANSITIONS_404_EXAMPLES
             ),
         },
     )

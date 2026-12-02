@@ -3,6 +3,7 @@ from http import HTTPStatus
 
 import pytest
 
+import doc_settings
 from tests.store import serializers as store_serializers
 from tests.store import viewsets as store_viewsets
 from tests.unit.conftest import schema_errors
@@ -43,6 +44,38 @@ def test_examples_match_their_schema(openapi_document):
                     for error in schema_errors(openapi_document, example["value"], content["schema"]):
                         failures.append(f"{method.upper()} {path} {where} {name} {error}")
     assert not failures, "\n".join(failures[:20])
+
+
+def test_list_examples_carry_the_envelope_that_their_items_get(openapi_document):
+    """Each paginated list example counts its own items, as the response to a request without query parameters.
+
+    Every example's ``perPage`` is the page size that the docs build's settings give a request without the page
+    size parameter. ``test_example_response_is_the_body_of_a_list_request`` checks the whole body against a real
+    response.
+    """
+    failures = []
+    page_sizes = set()
+    expected_page_size = min(doc_settings.REST_FRAMEWORK["PAGE_SIZE"], doc_settings.MAX_PAGE_SIZE)
+    checked = 0
+    for path, operations in openapi_document["paths"].items():
+        for method, operation in operations.items():
+            if not isinstance(operation, dict):
+                continue
+            for status, body in operation.get("responses", {}).items():
+                examples = body.get("content", {}).get("application/json", {}).get("examples", {})
+                for name, example in examples.items():
+                    value = example["value"]
+                    if not (isinstance(value, dict) and "totalRecords" in value):
+                        continue
+                    checked += 1
+                    page_sizes.add(value["perPage"])
+                    envelope = {key: item for key, item in value.items() if key not in ("results", "perPage")}
+                    expected = {"columnTotals": {}, "totalPages": 1, "totalRecords": len(value["results"])}
+                    if envelope != expected:
+                        failures.append(f"{method.upper()} {path} {status} {name}: {envelope} is not {expected}")
+    assert checked, "The document has no paginated list examples."
+    assert not failures, "\n".join(failures)
+    assert page_sizes == {expected_page_size}, f"The list examples' perPage values are {sorted(page_sizes)}."
 
 
 @pytest.fixture

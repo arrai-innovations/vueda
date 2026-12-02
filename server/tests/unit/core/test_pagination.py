@@ -17,6 +17,8 @@ from django.test.utils import CaptureQueriesContext
 from django.test.utils import register_lookup
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.request import Request
+from rest_framework.test import APIRequestFactory
 
 from tests.conftest import BaseTestCommonModelViewSet
 from tests.conftest import response_body
@@ -98,6 +100,42 @@ class TestPagination(BaseTestCommonModelViewSet):
             assert response_data["totalRecords"] == len(self.page_data_arguments)
             assert response_data["columnTotals"] == {}
 
+    def test_example_response_is_the_body_of_a_list_request(self, authenticated_client, page_data):
+        response = authenticated_client.get(reverse("product.product-list"), format="json")
+
+        assert response.status_code == HTTPStatus.OK, response_body(response)
+        assert VUEDAPageNumberPagination().get_example_response(response.data["results"]) == response.data
+
+    def test_example_response_of_no_items_is_the_body_of_an_empty_list_request(self, authenticated_client):
+        response = authenticated_client.get(reverse("product.product-list"), format="json")
+
+        assert response.status_code == HTTPStatus.OK, response_body(response)
+        assert response.data["results"] == []
+        assert VUEDAPageNumberPagination().get_example_response([]) == response.data
+
+    def test_example_response_caps_the_page_size_like_a_list_request(self, settings, authenticated_client, page_data):
+        settings.MAX_PAGE_SIZE = 5
+        with adjust_page_size(settings, 10):
+            response = authenticated_client.get(reverse("product.product-list"), format="json")
+            example = VUEDAPageNumberPagination().get_example_response(response.data["results"])
+
+        assert response.status_code == HTTPStatus.OK, response_body(response)
+        assert response.data["perPage"] == 5  # noqa: PLR2004
+        assert example["perPage"] == response.data["perPage"]
+
+    def test_example_response_of_more_items_than_a_page_is_the_first_page(
+        self, settings, authenticated_client, page_data
+    ):
+        every_product = authenticated_client.get(reverse("product.product-list"), format="json")
+        with adjust_page_size(settings, 5):
+            first_page = authenticated_client.get(reverse("product.product-list"), format="json")
+            example = VUEDAPageNumberPagination().get_example_response(every_product.data["results"])
+
+        assert every_product.status_code == HTTPStatus.OK, response_body(every_product)
+        assert first_page.status_code == HTTPStatus.OK, response_body(first_page)
+        assert first_page.data["totalPages"] == 3  # noqa: PLR2004
+        assert example == first_page.data
+
     def test_page_size_query_param(self, settings, authenticated_client, page_data):
         settings.PAGE_SIZE_QUERY_PARAM = "our_ps"
 
@@ -157,6 +195,24 @@ class TestPagination(BaseTestCommonModelViewSet):
             url = reverse("product.product-list")
             authenticated_client.get(url, format="json")
             assert mocked_get_page_size._returned_page_size == 99  # noqa: PLR2004
+
+
+def test_example_response_uses_the_default_page_size_that_a_subclass_declares():
+    class TwoPerPagePagination(VUEDAPageNumberPagination):
+        def get_default_page_size(self):
+            return 2
+
+    paginator = TwoPerPagePagination()
+    request = Request(APIRequestFactory().get("/"))
+
+    assert paginator.get_page_size(request) == 2  # noqa: PLR2004
+    assert paginator.get_example_response(["first", "second", "third"]) == {
+        "results": ["first", "second"],
+        "columnTotals": {},
+        "perPage": 2,
+        "totalPages": 2,
+        "totalRecords": 3,
+    }
 
 
 def sum_expression_count(captured):

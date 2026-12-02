@@ -2,6 +2,8 @@
 
 __all__ = ("VUEDAPageNumberPagination",)
 
+import math
+
 from django.conf import settings
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.pagination import _positive_int
@@ -78,10 +80,37 @@ class VUEDAPageNumberPagination(PageNumberPagination):
             },
         }
 
-    def get_page_size(self, request):
-        page_size = self.page_size
-        page_size_query_param = self.page_size_query_param
-        if page_size_query_param in request.query_params:
-            page_size = request.query_params[page_size_query_param]
+    def get_example_response(self, items):
+        """
+        Return the body that a list request without query parameters gets when its rows serialize to
+        ``items``, for an OpenAPI example.
 
-        return _positive_int(page_size, strict=True, cutoff=self.max_page_size)
+        The keys and values are the ones that ``get_paginated_response`` sends for that request. The
+        request asks for no column totals, so ``columnTotals`` is empty. The request gets the first page,
+        so ``results`` holds only the items that fit on it, and ``totalRecords`` counts every item. An
+        empty ``items`` still counts as one page, because the first page of an empty list exists.
+
+        A subclass that changes the body that ``get_paginated_response`` sends overrides this method to
+        match. When this method's keys differ from the keys of ``get_paginated_response_schema``, list
+        examples keep drf-spectacular's envelope, whose counts are fixed sample numbers. A subclass that
+        changes the page size of a request without the page size parameter overrides
+        ``get_default_page_size``, which this method and ``get_page_size`` both use.
+        """
+        page_size = self.get_default_page_size()
+        return {
+            "results": items[:page_size],
+            "columnTotals": {},
+            "perPage": page_size,
+            "totalPages": max(1, math.ceil(len(items) / page_size)),
+            "totalRecords": len(items),
+        }
+
+    def get_default_page_size(self):
+        """Return the page size of a request that does not send the page size parameter."""
+        return _positive_int(self.page_size, strict=True, cutoff=self.max_page_size)
+
+    def get_page_size(self, request):
+        if self.page_size_query_param not in request.query_params:
+            return self.get_default_page_size()
+
+        return _positive_int(request.query_params[self.page_size_query_param], strict=True, cutoff=self.max_page_size)

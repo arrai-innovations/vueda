@@ -22,13 +22,9 @@ __all__ = (
     "conditional_open_api_webhook",
     "error_example_description",
     "error_example_value",
-    "get_components_by_ref",
-    "recursive_replace_refs",
-    "replace_refs_with_schema",
 )
 
-import copy
-from http.client import responses
+from http import HTTPStatus
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -540,52 +536,96 @@ class VuedaBaseAutoSchema:
 
         return parameters
 
-    def _get_request_body(self, direction="request"):
-        body = super()._get_request_body(direction)
+    def _get_examples(self, serializer, direction, media_type, status_code=None, extras=None):
+        """
+        Give each example of a paginated list response the envelope that the paginator sends.
 
-        # Body can be None, so we need to make it an empty dictionary, so you can make changes to it.
-        if body is None:
-            body = {
-                "content": {
-                    "application/json": {},
-                }
-            }
+        The example's value is the list of items, as in ``value=[first, second]`` or ``value=[]``. A value
+        that is not a list counts as one item. That is the form of an example that a serializer or a whole
+        viewset declares, which drf-spectacular reuses for both the list and the retrieve action. An item
+        that is itself a list needs the list-of-items form, as in ``value=[[1, 2]]``, because a bare list
+        is read as several items.
 
-        request_serializer = self.get_request_serializer()
+        drf-spectacular wraps the value in an envelope built from fixed sample numbers. When the view's
+        paginator has ``get_example_response``, this method replaces that envelope with the one that the
+        paginator sends for those items, so the counts match the items. Any other paginator keeps
+        drf-spectacular's envelope, and its ``results`` holds the items. A view without a paginator gets
+        the list of items itself.
+        """
+        examples = super()._get_examples(serializer, direction, media_type, status_code, extras)
 
-        # There is a lot of testing if is_serializer() in drf_spectacular.
-        # So, make sure this is a serializer, before assuming we can customize the request.
-        if isinstance(request_serializer, serializers.BaseSerializer) and hasattr(
-            request_serializer, "customize_schema_request_data"
+        if not (
+            direction == "response"
+            and status_code
+            and "200" <= status_code < "300"
+            and self._is_list_view(serializer)
+            and get_override(serializer, "many") is not False
         ):
-            request_serializer.customize_schema_request_data(body)
+            return examples
 
-        # If the body is an empty dictionary after customization, then return None, like body would have been.
-        if not body:
-            return None
+        paginator = self._get_paginator()
+        # drf-spectacular's build_listed_example_value puts the value, as written, into a list as its only item
+        # when the view has no paginator, or when the paginator's schema method returns the schema it is given.
+        sentinel = object()
+        wrapped_in_list = paginator is None or paginator.get_paginated_response_schema(sentinel) is sentinel
+        envelope_keys = set()
+        builds_body = False
+        if not wrapped_in_list:
+            envelope_keys = set(paginator.get_paginated_response_schema({}).get("properties", {}))
+            # A paginator whose get_example_response keys differ from its schema's keeps drf-spectacular's
+            # envelope. That covers a paginator without get_example_response, and a subclass that changes the
+            # envelope's keys in its schema without overriding get_example_response.
+            builds_body = (
+                hasattr(paginator, "get_example_response") and set(paginator.get_example_response([])) == envelope_keys
+            )
 
-        return body
+        for example in examples.values():
+            # An example that points to an external value has no value of its own to rewrite. OpenAPI does not
+            # allow both, and drf-spectacular can leave out the value key.
+            if "value" not in example or "externalValue" in example:
+                continue
+            wrapped = example["value"]
+
+            # A list of items then sits inside drf-spectacular's list. A value that is not a list is one item already.
+            if wrapped_in_list:
+                if isinstance(wrapped, list) and len(wrapped) == 1 and isinstance(wrapped[0], list):
+                    example["value"] = wrapped[0]
+                continue
+
+            # Otherwise drf-spectacular put the value, as written, into results as its only item. When the
+            # paginator's schema lacks an example value for one of its keys, drf-spectacular leaves the value
+            # unwrapped, so there is nothing to replace. An unwrapped value can have a results key of its own, so
+            # the check compares the keys with the envelope's.
+            if not (
+                isinstance(wrapped, dict)
+                and set(wrapped) == envelope_keys
+                and isinstance(wrapped.get("results"), list)
+                and len(wrapped["results"]) == 1
+            ):
+                continue
+            value = wrapped["results"][0]
+            items = value if isinstance(value, list) else [value]
+            example["value"] = paginator.get_example_response(items) if builds_body else {**wrapped, "results": items}
+
+        return examples
 
     def _get_response_bodies(self, direction="response"):
         bodies = super()._get_response_bodies(direction)
 
-        response_serializer = self.get_response_serializers()  # This returns a single serializer.
-
-        # There is a lot of testing if is_serializer() in drf_spectacular.
-        # So, make sure this is a serializer, before assuming we can customize the response.
-        if isinstance(response_serializer, serializers.BaseSerializer) and hasattr(
-            response_serializer, "customize_schema_response_data"
-        ):
-            response_serializer.customize_schema_response_data(self, bodies)
-
-        # For consistency, add the status code description (from http.client.responses) on all responses.
+        # Start every response description with the status phrase, such as "Not Found", so a reader who does not
+        # know the code can see what it means. A description that the action declares follows as its own paragraph.
         for status_code, body in bodies.items():
-            body["description"] = responses[int(status_code)]
+            try:
+                phrase = HTTPStatus(int(status_code)).phrase
+            except ValueError:  # A status code that HTTPStatus does not name, such as 499, keeps its description.
+                continue
+            body["description"] = f"{phrase}\n\n{body['description']}" if body.get("description") else phrase
 
         return bodies
 
 
 try:
+    from drf_spectacular.drainage import get_override
     from drf_spectacular.openapi import AutoSchema as SpectacularAutoSchema
     from drf_spectacular.plumbing import ComponentRegistry
     from drf_spectacular.plumbing import ResolvedComponent
@@ -716,53 +756,3 @@ def route_path(path):
     """
     index = path.find("/vueda.")
     return path[index:] if index != -1 else path
-
-
-def get_components_by_ref(components, ref_strings):
-    """
-    Return a deep copy of each component schema in ``components`` named by ``ref_strings``, keyed by ref
-    string.
-
-    Each ref string ends in ``/<component type>/<component name>``, as in ``#/components/schemas/Cart``.
-    """
-    results = {}
-
-    for ref_string in ref_strings:
-        _, ref_type, ref_name = ref_string.rsplit("/", 2)
-
-        for component in components.values():
-            if component.type == ref_type and component.name == ref_name:
-                results[ref_string] = copy.deepcopy(component.schema)
-
-    return results
-
-
-def recursive_replace_refs(data, refs_schema):
-    """
-    Replace each ``$ref`` in ``data`` that names a schema in ``refs_schema`` with that schema's keys, in
-    place, descending into nested dicts but not lists.
-    """
-    for key, value in tuple(data.items()):
-        if key == "$ref" and value in refs_schema:
-            schema = refs_schema[value]
-            data.update(schema)
-            data.pop(key)
-
-        if isinstance(value, dict):
-            # Make sure we pass the non tupled data value, so it replaces in the data.
-            recursive_replace_refs(data[key], refs_schema)
-
-
-def replace_refs_with_schema(components, data, component_ref_strings):
-    """
-    Inline the component schemas named by ``component_ref_strings`` wherever ``data`` refers to them by
-    ``$ref``, editing ``data`` in place.
-
-    Refs between those components are inlined first, so the copied schemas are self-contained.
-    """
-    refs_schema = get_components_by_ref(components, component_ref_strings)
-
-    for item in refs_schema.values():
-        recursive_replace_refs(item, refs_schema)
-
-    recursive_replace_refs(data, refs_schema)

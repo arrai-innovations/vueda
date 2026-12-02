@@ -1,12 +1,23 @@
-"""OpenAPI schema descriptions for the sections of a vueda.info model info response.
+"""OpenAPI schema descriptions and examples for the vueda.info endpoints.
 
-The serializers here describe the JSON that ``ModelInfoSerializer`` builds for each expandable section.
-They never serialize data; schema generation reads them, so each section becomes a named component.
+The serializers here describe the JSON that ``ModelInfoSerializer`` builds for each expandable section,
+and the error body that the info endpoints send. They never serialize data; schema generation reads them,
+so each shape becomes a named component. The info viewsets declare the example lists on their actions.
 """
 
 __all__ = (
     "CHOICES_TRUE_SCHEMA_DESCRIPTION",
+    "MODEL_INFO_CHOICES_403_EXAMPLES",
+    "MODEL_INFO_CHOICES_404_EXAMPLES",
+    "MODEL_INFO_CHOICES_EXAMPLES",
+    "MODEL_INFO_DETAIL_403_EXAMPLES",
+    "MODEL_INFO_DETAIL_404_EXAMPLES",
     "MODEL_INFO_DETAIL_EXAMPLES",
+    "MODEL_INFO_FILTER_CHOICES_403_EXAMPLES",
+    "MODEL_INFO_FILTER_CHOICES_404_EXAMPLES",
+    "MODEL_INFO_FILTER_CHOICES_EXAMPLES",
+    "MODEL_INFO_LIST_403_EXAMPLES",
+    "MODEL_INFO_LIST_EXAMPLES",
     "ModelInfoActionSerializer",
     "ModelInfoChoiceSerializer",
     "ModelInfoColumnTotalsSerializer",
@@ -20,9 +31,14 @@ __all__ = (
 )
 
 from django.conf import settings
+from django.http import Http404
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from vueda.core.open_api import conditional_extend_schema_field_decorator
+from vueda.core.open_api import conditional_open_api_example
+from vueda.core.open_api import error_example_description
+from vueda.core.open_api import error_example_value
 
 
 CHOICES_TRUE_SCHEMA_DESCRIPTION = (
@@ -235,11 +251,12 @@ class ModelInfoColumnTotalsSerializer(serializers.Serializer):
 
 # Examples for the model info detail endpoint, one per expandable section. The model info tests check each
 # example against the published schema.
-MODEL_INFO_DETAIL_EXAMPLES = {
-    "GetModelInfoNotExpandedExample": {
-        "summary": "Expanded - Nothing",
-        "description": "uri: /routes/vueda.info/model_info/store/distributor/",
-        "value": {
+MODEL_INFO_DETAIL_EXAMPLES = [
+    conditional_open_api_example(
+        "GetModelInfoNotExpandedExample",
+        summary="Expanded - Nothing",
+        description="uri: /routes/vueda.info/model_info/store/distributor/",
+        value={
             "id": 1,
             "app_label": "store",
             "model": "distributor",
@@ -247,11 +264,12 @@ MODEL_INFO_DETAIL_EXAMPLES = {
             "verbose_name_plural": "distributors",
             "workflow_enabled": False,
         },
-    },
-    "GetModelInfoActionsExpandedExample": {
-        "summary": "Expanded - model_actions",
-        "description": "uri: /routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/<br>data: e='model_actions'",
-        "value": {
+    ),
+    conditional_open_api_example(
+        "GetModelInfoActionsExpandedExample",
+        summary="Expanded - model_actions",
+        description="uri: /routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/<br>data: e='model_actions'",
+        value={
             "id": 6,
             "app_label": "store",
             "model": "customer",
@@ -341,11 +359,12 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
             ],
         },
-    },
-    "GetModelInfoExpandsExpandedExample": {
-        "summary": "Expanded - model_expands",
-        "description": "uri: /routes/vueda.info/model_info/store/product/<br>data: e='model_expands'",
-        "value": {
+    ),
+    conditional_open_api_example(
+        "GetModelInfoExpandsExpandedExample",
+        summary="Expanded - model_expands",
+        description="uri: /routes/vueda.info/model_info/store/product/<br>data: e='model_expands'",
+        value={
             "id": 13,
             "app_label": "store",
             "model": "product",
@@ -416,11 +435,12 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
             ],
         },
-    },
-    "GetModelInfoFieldsExpandedExample": {
-        "summary": "Expanded - model_fields",
-        "description": "uri: /routes/vueda.info/model_info/store/customerorder/<br>data: e='model_fields'",
-        "value": {
+    ),
+    conditional_open_api_example(
+        "GetModelInfoFieldsExpandedExample",
+        summary="Expanded - model_fields",
+        description="uri: /routes/vueda.info/model_info/store/customerorder/<br>data: e='model_fields'",
+        value={
             "id": 8,
             "app_label": "store",
             "model": "customerorder",
@@ -548,11 +568,12 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
             },
         },
-    },
-    "GetModelInfoFilteringExpandedExample": {
-        "summary": "Expanded - model_filtering",
-        "description": "uri: /routes/vueda.info/model_info/store/cart/<br>data: e='model_filtering'",
-        "value": {
+    ),
+    conditional_open_api_example(
+        "GetModelInfoFilteringExpandedExample",
+        summary="Expanded - model_filtering",
+        description="uri: /routes/vueda.info/model_info/store/cart/<br>data: e='model_filtering'",
+        value={
             "id": 7,
             "app_label": "store",
             "model": "cart",
@@ -723,11 +744,12 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
             },
         },
-    },
-    "GetModelInfoOrderingExpandedExample": {
-        "summary": "Expanded - model_ordering",
-        "description": "uri: /routes/vueda.info/model_info/store/customerorder/<br>data: e='model_ordering'",
-        "value": {
+    ),
+    conditional_open_api_example(
+        "GetModelInfoOrderingExpandedExample",
+        summary="Expanded - model_ordering",
+        description="uri: /routes/vueda.info/model_info/store/customerorder/<br>data: e='model_ordering'",
+        value={
             "id": 8,
             "app_label": "store",
             "model": "customerorder",
@@ -756,11 +778,12 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 ],
             },
         },
-    },
-    "GetModelInfoPermissionsExpandedExample": {
-        "summary": "Expanded - model_permissions",
-        "description": "uri: /routes/vueda.info/model_info/store/customerorder/<br>data: e='model_permissions'",
-        "value": {
+    ),
+    conditional_open_api_example(
+        "GetModelInfoPermissionsExpandedExample",
+        summary="Expanded - model_permissions",
+        description="uri: /routes/vueda.info/model_info/store/customerorder/<br>data: e='model_permissions'",
+        value={
             "id": 8,
             "app_label": "store",
             "model": "customerorder",
@@ -802,5 +825,252 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
             ],
         },
-    },
-}
+    ),
+]
+
+
+# Examples for the model info list endpoint. A list example's value is the list of items, and the schema
+# generator adds the pagination envelope that the server sends with them.
+MODEL_INFO_LIST_EXAMPLES = [
+    conditional_open_api_example(
+        "ListModelInfoExample",
+        summary="With Results",
+        description="uri: /routes/vueda.info/model_info/",
+        value=[
+            {
+                "id": 1,
+                "app_label": "store",
+                "model": "distributor",
+                "verbose_name": "distributor",
+                "verbose_name_plural": "distributors",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 2,
+                "app_label": "store",
+                "model": "optiontype",
+                "verbose_name": "option type",
+                "verbose_name_plural": "option types",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 6,
+                "app_label": "store",
+                "model": "customer",
+                "verbose_name": "customer",
+                "verbose_name_plural": "customers",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 7,
+                "app_label": "store",
+                "model": "cart",
+                "verbose_name": "cart",
+                "verbose_name_plural": "carts",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 8,
+                "app_label": "store",
+                "model": "customerorder",
+                "verbose_name": "customer order",
+                "verbose_name_plural": "customer orders",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 11,
+                "app_label": "store",
+                "model": "inventoryrecordreason",
+                "verbose_name": "inventory entry reason",
+                "verbose_name_plural": "inventory entry reasons",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 13,
+                "app_label": "store",
+                "model": "product",
+                "verbose_name": "product",
+                "verbose_name_plural": "products",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 15,
+                "app_label": "store",
+                "model": "productoption",
+                "verbose_name": "product option",
+                "verbose_name_plural": "product options",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 16,
+                "app_label": "store",
+                "model": "orderitem",
+                "verbose_name": "ORDER item",
+                "verbose_name_plural": "ORDER items",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 17,
+                "app_label": "store",
+                "model": "inventoryrecord",
+                "verbose_name": "inventory entry",
+                "verbose_name_plural": "inventory entries",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 19,
+                "app_label": "store",
+                "model": "cartitem",
+                "verbose_name": "cart item",
+                "verbose_name_plural": "cart items",
+                "workflow_enabled": False,
+            },
+            {
+                "id": 24,
+                "app_label": "store",
+                "model": "packingbox",
+                "verbose_name": "Packing Box",
+                "verbose_name_plural": "Packing Boxes",
+                "workflow_enabled": False,
+            },
+        ],
+    ),
+    conditional_open_api_example(
+        "ListModelInfoNoResultsExample",
+        summary="No Results",
+        description="uri: /routes/vueda.info/model_info/",
+        value=[],
+    ),
+]
+
+MODEL_INFO_LIST_403_EXAMPLES = [
+    conditional_open_api_example(
+        "ListModelsPermissionDeniedExample",
+        summary="Permission denied",
+        description=error_example_description("/routes/vueda.info/model_info/"),
+        value=error_example_value(PermissionDenied()),
+    ),
+]
+
+MODEL_INFO_DETAIL_403_EXAMPLES = [
+    conditional_open_api_example(
+        "GetModelPermissionDeniedExample",
+        summary="Permission denied",
+        description=error_example_description("/routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/"),
+        value=error_example_value(PermissionDenied()),
+    ),
+]
+
+MODEL_INFO_DETAIL_404_EXAMPLES = [
+    conditional_open_api_example(
+        "InvalidGetModelInfoContentTypeExample",
+        summary="Invalid content type",
+        description=error_example_description("/routes/vueda.info/model_info/store/pets/"),
+        value=error_example_value(Http404('Unable to find the content type "store.pets".')),
+    ),
+]
+
+# Examples for the field choices endpoint. A list example's value is the list of items, and the schema
+# generator adds the pagination envelope that the server sends with them.
+MODEL_INFO_CHOICES_EXAMPLES = [
+    conditional_open_api_example(
+        "ListModelInfoChoicesWithResultsExample",
+        summary="With Results",
+        description="uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;/store/product/tangible_type/",
+        value=[
+            {"label": "Digital", "value": "1"},
+            {"label": "Physical", "value": "2"},
+        ],
+    ),
+    conditional_open_api_example(
+        "ListModelInfoChoicesNoResultsExample",
+        summary="No Results",
+        description="uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;/store/product/tangible_type/",
+        value=[],
+    ),
+]
+
+MODEL_INFO_CHOICES_403_EXAMPLES = [
+    conditional_open_api_example(
+        "ListModelInfoChoicesPermissionDeniedExample",
+        summary="Permission denied",
+        description=error_example_description(
+            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;/store/product/tangible_type/"
+        ),
+        value=error_example_value(PermissionDenied()),
+    ),
+]
+
+MODEL_INFO_CHOICES_404_EXAMPLES = [
+    conditional_open_api_example(
+        "InvalidListModelInfoChoicesContentTypeExample",
+        summary="Invalid content type",
+        description=error_example_description(
+            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;/store/pets/tangible_type/"
+        ),
+        value=error_example_value(Http404('Unable to find the content type "store.pets".')),
+    ),
+    conditional_open_api_example(
+        "InvalidListModelInfoChoicesFieldExample",
+        summary="Invalid field",
+        description=error_example_description(
+            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;/store/customer/tangible_type/"
+        ),
+        value=error_example_value(Http404("Invalid field 'tangible_type'. Valid fields with choices are user.")),
+    ),
+]
+
+# Examples for the filterset choices endpoint. A list example's value is the list of items, and the schema
+# generator adds the pagination envelope that the server sends with them.
+MODEL_INFO_FILTER_CHOICES_EXAMPLES = [
+    conditional_open_api_example(
+        "ListModelInfoFilterChoicesWithResultsExample",
+        summary="With Results",
+        description="uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;/store/product/tangible_type/",
+        value=[
+            {"label": "Digital", "value": "1"},
+            {"label": "Physical", "value": "2"},
+        ],
+    ),
+    conditional_open_api_example(
+        "ListModelInfoFilterChoicesNoResultsExample",
+        summary="No Results",
+        description="uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;/store/product/tangible_type/",
+        value=[],
+    ),
+]
+
+MODEL_INFO_FILTER_CHOICES_403_EXAMPLES = [
+    conditional_open_api_example(
+        "ListModelInfoFilterChoicesPermissionDeniedExample",
+        summary="Permission denied",
+        description=error_example_description(
+            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;/store/product/tangible_type/"
+        ),
+        value=error_example_value(PermissionDenied()),
+    ),
+]
+
+MODEL_INFO_FILTER_CHOICES_404_EXAMPLES = [
+    conditional_open_api_example(
+        "InvalidListModelInfoFilterChoicesContentTypeExample",
+        summary="Invalid content type",
+        description=error_example_description(
+            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;/store/pets/tangible_type/"
+        ),
+        value=error_example_value(Http404('Unable to find the content type "store.pets".')),
+    ),
+    conditional_open_api_example(
+        "InvalidListModelInfoFilterChoicesFieldExample",
+        summary="Invalid field",
+        description=error_example_description(
+            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;/store/product/invalid_filter/"
+        ),
+        value=error_example_value(
+            Http404(
+                "Invalid filter 'invalid_filter'. Valid filters are condition, disabled, distributor, id, "
+                "last_ordered, name, name_icontains, quantity, special_care, tangible_type."
+            )
+        ),
+    ),
+]

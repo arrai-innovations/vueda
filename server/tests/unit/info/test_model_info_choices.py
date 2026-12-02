@@ -311,6 +311,7 @@ class TestModelInfoChoicesCustomer(BaseModelInfoChoices):
     def test_info_choices_list_customer(
         self,
         authenticated_client,
+        assert_matches_documented_response,
         app_label,
         model_name,
         field_name,
@@ -355,6 +356,9 @@ class TestModelInfoChoicesCustomer(BaseModelInfoChoices):
                     response_body(response),
                 )
                 assert frozenset(result["label"] for result in response.data["results"]) == frozenset(expected_choices)
+        assert_matches_documented_response(
+            response, "/vueda.info/model_info_choices/{app_label}/{model}/{field}/", "get"
+        )
 
     def test_denied_choices_request_does_not_read_the_addressed_models(self, authenticated_client, monkeypatch):
         """

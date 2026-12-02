@@ -12,7 +12,6 @@ __all__ = (
     "ObjectStateSerializer",
     "TransitionResultSerializer",
     "TransitionResultStateSerializer",
-    "WorkflowErrorSerializer",
 )
 
 from django.conf import settings
@@ -27,17 +26,13 @@ from vueda.core.open_api import conditional_open_api_response
 from vueda.core.open_api import conditional_open_api_types
 from vueda.core.open_api import error_example_description
 from vueda.core.open_api import error_example_value
+from vueda.core.schema import VuedaErrorSerializer
 from vueda.workflow.exceptions import _BulkTransitionRefusedError
 from vueda.workflow.serializers import StateSerializer
 from vueda.workflow.serializers import TransitionSerializer
 
 
 EXPAND_PARAM = settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]
-
-
-class WorkflowErrorSerializer(serializers.Serializer):
-    detail = serializers.CharField()
-    serverStack = serializers.CharField(help_text="The exception, with its traceback when `DEBUG` is on.")  # noqa: N815
 
 
 class ObjectStateSerializer(serializers.Serializer):
@@ -132,17 +127,20 @@ BULK_EXECUTE_TRANSITION_REQUEST_EXAMPLES = [
 ]
 
 LIST_EXAMPLES = [
-    # A list example is one item; drf-spectacular wraps it in the pagination envelope.
+    # A list example's value is the list of items. The schema generator adds the pagination envelope
+    # that the server sends with them.
     conditional_open_api_example(
         "ListWorkflowsExample",
         summary="Workflows exist",
         description="uri: /routes/vueda.workflow/workflows/",
-        value={
-            "code": "order_fulfillment",
-            "name": "Order Fulfillment",
-            "app_label": "store",
-            "model": "customerorder",
-        },
+        value=[
+            {
+                "code": "order_fulfillment",
+                "name": "Order Fulfillment",
+                "app_label": "store",
+                "model": "customerorder",
+            },
+        ],
     ),
 ]
 
@@ -523,8 +521,8 @@ else:
             return {
                 200: ok,
                 400: bad_request,
-                403: conditional_open_api_response(WorkflowErrorSerializer, examples=examples_403),
-                404: conditional_open_api_response(WorkflowErrorSerializer, examples=examples_404),
+                403: conditional_open_api_response(VuedaErrorSerializer, examples=examples_403),
+                404: conditional_open_api_response(VuedaErrorSerializer, examples=examples_404),
             }
 
     EXECUTE_TRANSITION_ACTION_KWARGS = {"schema": ExecuteTransitionAutoSchema}
