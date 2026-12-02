@@ -67,7 +67,7 @@ Both hooks and the expand generation step live on {@api py:class:vueda.core.seri
 
 ## Response Structure
 
-The model-info endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}) returns every section in one response. The list endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/}) returns the same shape for every registered model.
+The model-info endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}) returns every section in one response. The list endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/}) returns the same shape for each registered model that the user may act on, as [Model Info Access](./permission-model#model-info-access) describes.
 
 The base fields are `id` (the content type's primary key), `app_label`, `model`, `verbose_name`, `verbose_name_plural`, and `workflow_enabled`. The sections are expandable fields, present only when requested. The client requests them all at once through the [sparse-fields]{@term Sparse Fields} parameter `f` and the expand parameter `e`. Its `f` list names every base field except `id`, so the client's copy has no `id`.
 
@@ -118,7 +118,7 @@ The server does not advertise a metadata version, and the client does not reques
 
 **Any model-info failure redirects.** A model-info request for an unregistered model returns `404`. The client wraps that response, any other non-2xx response, and any network failure in a [`ModelInfoError`]{@api js:class:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfoError}. For any of these except a `403`, the route guard shows a "Model Not Found" toast. It then redirects to the configured [`actionRedirect`]{@api js:param:@arrai-innovations/vueda/router/makeCrud#makeCRUDRoutes:params.actionRedirect}.
 
-**A refused model-info request reports a permission denial.** The server answers `403` when the user lacks `contenttypes.read_contenttype`. The route guard shows a "Permission Denied" toast with the server's `detail` instead. It redirects to the same `actionRedirect`.
+**A refused model-info request reports a permission denial.** The server answers `403` when the user may perform no action on the model, as [Model Info Access](./permission-model#model-info-access) describes. The route guard shows a "Permission Denied" toast with the server's `detail` instead. It redirects to the same `actionRedirect`.
 
 **Workflow without a definition fails the whole response.** A model that enables `class Vueda.Workflow` but has no [workflow]{@term Workflow} definition makes every model-info request for it fail with [`WorkflowNotConfiguredError`]{@api py:class:vueda.workflow.exceptions.WorkflowNotConfiguredError}, returned as `500`.
 
@@ -140,4 +140,4 @@ A `source` failure is exempt in three cases:
 
 A `<field>_lookup_expression` failure is never exempt. The expression feeds [`models.F()`]{@api ext:django:django.db.models.F} for queryset annotation and Django admin's `lookup_field()`. Both resolve in the database, so a broken expression also breaks those uses, whatever the metadata says.
 
-**Serializer-only registration blocks navigation.** With empty `model_actions`, the route guard blocks every route for the model with an "Action Unavailable" toast. That is the intended state for a model without its own CRUD surface.
+**Serializer-only registration blocks navigation.** A user who holds one of the model's CRUD codenames gets its model info with empty `model_actions`, so the route guard blocks every route for the model with an "Action Unavailable" toast. Any other user gets `403` from model info and a "Permission Denied" toast. Both are the intended state for a model without its own CRUD surface.
