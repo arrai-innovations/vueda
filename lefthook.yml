@@ -164,3 +164,10 @@ pre-push:
             run: uv run --group dev --no-sync ruff check server docs-tooling/py scripts
         template-parity:
             run: python "$(git rev-parse --show-toplevel)/scripts/check_template_parity.py"
+        # The mockup kit compiles CSS from the client's theme classes, so a client change can leave the committed
+        # kit stale. The paths match the CircleCI mapping that runs client-mockup-kit.
+        mockup-kit:
+            glob:
+                - "client/**"
+                - "skills/vueda-mockups/**"
+            run: bash "$(git rev-parse --show-toplevel)/client/scripts/mockup-kit/check.sh"

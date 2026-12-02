@@ -42,7 +42,7 @@ The viewset decides which model info sections have content. [Server-Client Metad
 | Column totals      | Empty                                                     | From the viewset's `column_totals`                                                     |
 | Ordering           | The model's `Meta.ordering` as the default, if it has one | The viewset's ordering fields; its `ordering`, or else `Meta.ordering`, as the default |
 
-With no actions, the client's route guard blocks every route for a serializer-only model. [Server-Client Metadata Contract](./server-client-metadata-contract.md#failure-modes-and-recovery) describes the toast the user sees.
+With no actions, the client's route guard blocks every route for a serializer-only model. [Server-Client Metadata Contract](./server-client-metadata-contract.md#failure-modes-and-recovery) describes the toast that each user sees. [Model Info Access](./permission-model.md#model-info-access) describes which users get model info for a serializer-only model.
 
 Serializer-only registration suits a child model that is edited inline with its parent and loaded through the parent's [expand]{@term Expand}. The inline form's field metadata comes from the parent's expand descriptor, built from the serializer in the parent's `Meta.expandable_fields`. The child's own registration provides the [choices endpoints](./server-client-metadata-contract.md#choices-endpoints) for its relation fields. Those endpoints return `404` for an unregistered model, so without the registration the inline relation fields load no options.
 
@@ -79,7 +79,7 @@ VUEDA's own apps follow this pattern: `vueda.vdq`, `vueda.user`, and `vueda.rele
 
 ## How Model Info Uses the Registry
 
-{@api py:class:vueda.info.viewsets.ModelInfoViewSet} lists only registered models. Its list endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/}) returns one entry per registered model. Its detail endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}) raises {@api ext:django:django.http.Http404} for a model that is not registered, which DRF returns as a JSON `404`. The choices endpoints return the same `404`.
+{@api py:class:vueda.info.viewsets.ModelInfoViewSet} lists only registered models. Its list endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/}) returns one entry for each registered model that the user may act on. [Model Info Access](./permission-model.md#model-info-access) describes that check. Its detail endpoint ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}) raises {@api ext:django:django.http.Http404} for a model that is not registered, which DRF returns as a JSON `404`. The choices endpoints return the same `404`.
 
 A URL that matches no route never reaches these views. Django answers it with its [`handler404`]{@api ext:django:django.conf.urls.handler404}, an HTML page by default. To get a JSON `404` there too, set `handler404 = "vueda.core.exceptions.page_not_found"` in your root URLconf ({@api py:function:vueda.core.exceptions.page_not_found}).
 

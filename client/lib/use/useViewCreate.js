@@ -63,7 +63,12 @@
 import { useObject } from "@arrai-innovations/reactive-helpers";
 import { useFilteredActions } from "@vueda/use/useFilteredActions.js";
 import { useForm } from "@vueda/use/useForm.js";
-import { formModelExpand, pickViewFormModelProps, useFormModelProps } from "@vueda/use/useFormModelProps.js";
+import {
+    formModelExpand,
+    formModelSaveExpand,
+    pickViewFormModelProps,
+    useFormModelProps,
+} from "@vueda/use/useFormModelProps.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
@@ -219,11 +224,7 @@ export function useViewCreate(options) {
                 }
                 return fields;
             }),
-            [EXPAND_PARAM]: computed(() => {
-                return expand.value.filter(
-                    (e) => formContext.state?.values[e] !== undefined && formContext.state.values[e] !== null,
-                );
-            }),
+            [EXPAND_PARAM]: computed(() => formModelSaveExpand(expand.value, formContext.state?.values)),
         },
         intendToRetrieve: false,
     });

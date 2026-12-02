@@ -356,7 +356,7 @@ After the baseline CRUDL surface is working, view behavior can be customized thr
 
 ## Grant Permissions
 
-Model-info filters `model_actions` by the requesting user's permissions, and the client guard admits only listed actions. A user without grants sees "Action Unavailable" on every route.
+Model-info filters `model_actions` by the requesting user's permissions, and the client guard admits only listed actions. A user who may perform no action on the model gets `403` from model info and sees "Permission Denied" on every route. A user who may perform some actions sees "Action Unavailable" on the routes of the others.
 
 Grant `myapp.list_widget`, `myapp.read_widget`, `myapp.create_widget`, `myapp.update_widget`, and `myapp.delete_widget` to a group, then add your test user to that group. Use the group management page described in [Manage Groups and Generate Group Migrations](./manage-groups), or run this in `python manage.py shell`:
 
