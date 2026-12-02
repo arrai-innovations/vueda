@@ -25,6 +25,7 @@ from vueda.history.revision import object_revision
 from vueda.workflow import schema as workflow_schema
 from vueda.workflow.exceptions import AlreadyInTargetStateError
 from vueda.workflow.exceptions import InvalidTransitionError
+from vueda.workflow.exceptions import _BulkTransitionRefusedError
 from vueda.workflow.filtersets import WorkflowFilterSet
 from vueda.workflow.models import Transition
 from vueda.workflow.models import Workflow
@@ -68,22 +69,6 @@ def _record_refusal(entry, error):
 def _state_data(state):
     """Return the ``code`` and ``name`` of ``state``. ``None`` stays ``None``."""
     return state and {"code": state.code, "name": state.name}
-
-
-class _BulkTransitionRefusedError(VuedaValidationError):
-    """
-    The 400 of a bulk transition, whose body keeps the shape of the run's 200 response.
-
-    The body holds ``target_state`` and ``objects``. A refused object's entry holds ``errors``. A refused object
-    that is already in the target state also holds ``already_in_target_state``, and one refused because another
-    request held its row lock holds ``locked``. The body is kept as built, because
-    the validation error's usual conversion would turn every value into a string, including a state that is
-    ``None``.
-    """
-
-    def __init__(self, data):
-        super().__init__()
-        self.detail = data
 
 
 @conditional_extend_schema_view_decorator(

@@ -8,6 +8,8 @@ __all__ = (
 
 from django.core.exceptions import ImproperlyConfigured
 
+from vueda.core.exceptions import VuedaValidationError
+
 
 class InvalidTransitionError(Exception):
     pass
@@ -38,3 +40,19 @@ class WorkflowNotConfiguredError(ImproperlyConfigured):
             f"{model._meta.label} enables class Vueda.Workflow but has no workflow definition. Apply the "
             "migration that creates its workflow, or set enabled = False until the definition exists."
         )
+
+
+class _BulkTransitionRefusedError(VuedaValidationError):
+    """
+    The 400 of a bulk transition, whose body keeps the shape of the run's 200 response.
+
+    The body holds ``target_state`` and ``objects``. A refused object's entry holds ``errors``. A refused object
+    that is already in the target state also holds ``already_in_target_state``, and one refused because another
+    request held its row lock holds ``locked``. The body is kept as built, because
+    the validation error's usual conversion would turn every value into a string, including a state that is
+    ``None``.
+    """
+
+    def __init__(self, data):
+        super().__init__()
+        self.detail = data

@@ -31,7 +31,7 @@ import flushPromises from "flush-promises";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "prettier";
-import { afterAll, beforeAll, describe, test } from "vitest";
+import { afterAll, beforeAll, describe, test, vi } from "vitest";
 
 setIcons(fontAwesomeFreeIcons);
 
@@ -47,6 +47,12 @@ const ROUTES = [
 ];
 
 const LIST_ROWS = 8;
+
+// Relative times and the date field's "today" read the clock. Starting the
+// clock at a fixed instant, later than every fixture date, keeps the snapshots
+// the same on every build. The clock still advances: with a frozen clock, the
+// list views render no rows.
+const KIT_NOW = new Date("2026-10-01T12:00:00Z");
 
 // The field-type model's `serverIp` field has no widget, on purpose: the docs
 // use it to show the unmapped-widget error. The kit leaves it out.
@@ -445,6 +451,7 @@ describe("mockup kit snapshots", () => {
     const captured = [];
 
     beforeAll(async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: KIT_NOW, shouldAdvanceTime: true });
         await installDefaultCrud();
     });
 

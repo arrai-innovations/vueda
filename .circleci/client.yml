@@ -108,6 +108,24 @@ jobs:
                             remote_file: ${CIRCLE_BRANCH}/${CIRCLE_JOB}.coverage.svg
                             host: docs
 
+    client-mockup-kit:
+        executor: node
+        resource_class: medium
+        steps:
+            - checkout
+            - utils/add_ssh_config
+            - utils/add_npm_config:
+                  registry: npm.arrai.dev
+                  token: $NPM_ARRAI_DEV_TOKEN
+                  scopes: |
+                      @arrai-innovations:registry=https://npm.arrai.dev/
+            - run:
+                  name: Install Dependencies
+                  command: pnpm install
+            - run:
+                  name: Check that the committed mockup kit matches a fresh build
+                  command: bash client/scripts/mockup-kit/check.sh
+
     client-publish:
         executor: node
         resource_class: small
@@ -156,6 +174,10 @@ workflows:
                               - main
                       tags:
                           only: /^client-v.*/
+            - client-mockup-kit:
+                  name: client-mockup-kit
+                  context:
+                      - arrai-global
             - client-verify-release-version:
                   name: client-verify-release-version
                   filters:

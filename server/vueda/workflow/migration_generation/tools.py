@@ -26,6 +26,7 @@ from django.db.models import Q
 from vueda.core.audit import audited_action
 from vueda.core.installed_apps import workflow_enabled
 from vueda.user.management.commands.utils import NEWLINE
+from vueda.user.migration_generation.refresh import MigrationKind
 from vueda.user.migration_generation.tools import MigrationContent
 from vueda.user.migration_generation.tools import MigrationTool
 from vueda.user.migration_generation.tools import PendingChange
@@ -117,6 +118,22 @@ def workflow_identity(workflow_event):
         "code": workflow_event.code,
         "historical_app_label": workflow_event.historical_app_label,
         "historical_model": workflow_event.historical_model,
+    }
+
+
+def permission_identity(permission_row_event):
+    """Name the permission of a workflow, state, or transition permission row the way a change does.
+
+    The name is the codename and content type that the row recorded when it was written. The row
+    records them on every save, so they survive the permission being renamed or deleted later. The
+    content type is the permission's own, which can belong to a model other than the workflow's model.
+    """
+    return {
+        "codename": permission_row_event.historical_permission_codename,
+        "content_type_id": {
+            "app_label": permission_row_event.historical_permission_content_type_app_label,
+            "model": permission_row_event.historical_permission_content_type_model_name,
+        },
     }
 
 
@@ -232,6 +249,26 @@ WORKFLOW_MODEL_NAMES = (
 )
 
 
+# Top-level names that earlier versions wrote into workflow migrations and the current version does not. A refresh
+# removes each one that nothing else in the migration still uses.
+OBSOLETE_WORKFLOW_NAMES = frozenset(("add_history_to_data", "Count", "timezone"))
+
+
+WORKFLOW_MIGRATION_KIND = MigrationKind(
+    name="workflow",
+    markers=MIGRATION_MODIFIED_COMMENTS,
+    required_assignments=("history_change_reason", "changed_data"),
+    renames={
+        "make_sure_permissions_exist": "make_sure_permissions_exist_through_imports",
+        "forwards_migrate_workflow": "forwards_migrate_workflow_through_imports",
+        "backwards_migrate_workflow": "backwards_migrate_workflow_through_imports",
+    },
+    get_sources=get_migration_sources,
+    get_imports=get_migration_imports,
+    obsolete_names=OBSOLETE_WORKFLOW_NAMES,
+)
+
+
 class WorkflowChangeTool(MigrationTool):
     """Write the workflow changes that pghistory recorded for every app that has, or had, a workflow.
 
@@ -243,6 +280,7 @@ class WorkflowChangeTool(MigrationTool):
     key = "workflow"
     migration_name = "workflow_migrations"
     tie_order = 10
+    refresh_kind = WORKFLOW_MIGRATION_KIND
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -857,24 +895,18 @@ class WorkflowChangeTool(MigrationTool):
                     old = workflow_identity(hist_workflow)
 
             case "permission_id":
+                # Name the permission from the codename and content type that each write recorded.
+                # Those survive a later rename or delete of the permission. The content type is the
+                # permission's own, which can differ from the workflow's model.
                 if change.new:
-                    new = {
-                        "codename": history_diff.new_record.permission.codename,
-                        "content_type_id": {
-                            "app_label": history_diff.new_record.permission.content_type.app_label,
-                            "model": history_diff.new_record.permission.content_type.model,
-                        },
-                    }
+                    new = permission_identity(history_diff.new_record)
 
                 if change.old:
-                    old = {
-                        "codename": history_diff.old_record.historical_permission_codename,
-                        "content_type_id": {"app_label": ct.app_label, "model": ct.model},
-                    }
+                    old = permission_identity(history_diff.old_record)
 
             case "group_id":
-                # Name the group as each write recorded it, not by its current name. A group that was
-                # renamed or deleted since then would otherwise name a group the write never saw.
+                # Name the group from the name that each write recorded.
+                # That name survives a later rename or delete of the group.
                 if change.new:
                     new = {"name": history_diff.new_record.historical_group_name}
 
