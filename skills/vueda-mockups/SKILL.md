@@ -135,13 +135,14 @@ that component.
 The snapshots show VUEDA's current output, including these defects. A fix in
 VUEDA changes the snapshots when the kit is rebuilt.
 
-- The many-valued choice field (`regions`) shows a lone comma instead of the
-  selected labels. Type the intended labels into the trigger text. See
+- The many-valued choice field (`regions`) shows the stored values, such as
+  `na, eu`, instead of the selected labels. Type the intended labels into the
+  trigger text. See
   [issue 596](https://github.com/arrai-innovations/vueda/issues/596).
 - The date-and-time field (`publishedAt`) in `fields-update.html` shows empty
   date and time segments. Fill in the intended value, following the date
   field (`releaseDate`) above it. See
   [issue 595](https://github.com/arrai-innovations/vueda/issues/595).
-- The read-only cells in `view-update-inline-rows.html` carry leftover
-  attributes, such as `rowindex`, `pkkey`, and `docreate`. They have no effect
-  on the page, and you can delete them.
+- Each widget in the row cells of `view-update-inline-rows.html` carries
+  leftover attributes, such as `rowindex`, `pkkey`, and `docreate`. They have
+  no effect on the page, and you can delete them.
