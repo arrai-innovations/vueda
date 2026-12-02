@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 from rest_framework import status
 
@@ -171,6 +172,30 @@ def test_null_keeps_a_reverse_one_to_one_child_whose_field_sets_null_or_default(
     assert response.status_code == status.HTTP_200_OK, response_body(response)
     assert response.data[relation] is None
     assert child_model.objects.get(pk=9101).parent_id == parent_pk_after
+
+
+@pytest.mark.django_db
+def test_null_deletes_a_reverse_one_to_one_child_without_the_child_delete_permission(api_client):
+    """
+    A user who may update the parent can delete its reverse one-to-one child by sending ``null`` through the expand.
+    The user holds ``update_inlineparent`` and no ``InlineNote`` permission. Reverse relation rows get no permission
+    check of their own, as the nested writable inlines guide says. Only forward and many-to-many rows do.
+    """
+    user = get_user_model().objects.create_user(
+        email="inline_editor@domain.invalid", name="Inline Editor", password="testpass"
+    )
+    user.user_permissions.add(
+        Permission.objects.get(content_type__app_label="inline", codename="update_inlineparent"),
+    )
+    api_client.force_authenticate(user=user)
+    save_parent_and_related("note", {"name": "Parent", "note": {"id": 9101, "name": "Saved"}})
+    url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?e=note"
+
+    response = api_client.put(url, data={"name": "Parent", "note": None}, format="json")
+
+    assert response.status_code == status.HTTP_200_OK, response_body(response)
+    assert not user.has_perm("inline.delete_inlinenote")
+    assert not models.InlineNote.objects.filter(pk=9101).exists()
 
 
 @pytest.mark.django_db
