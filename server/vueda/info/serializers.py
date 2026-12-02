@@ -211,7 +211,10 @@ def model_info_is_permitted(content_type, request, view=None):
     registration = get_registration(content_type)
     viewset = registration["viewset"]
     if viewset is not None:
-        called_viewset = view.called_viewset(viewset) if hasattr(view, "called_viewset") else viewset()
+        if hasattr(view, "called_viewset"):
+            called_viewset = view.called_viewset(viewset)
+        else:
+            called_viewset = routed_viewset_instance(viewset, request)
         return next(iter_model_actions(called_viewset, request), None) is not None
 
     model = content_type.model_class()
@@ -700,8 +703,10 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         ``format_kwarg``. A permission class that reads ``view.request`` or ``view.kwargs``
         therefore runs here as it runs on a route that has no URL kwargs.
 
-        ``iter_model_actions`` builds each entry. The model info gate on ``ModelInfoViewSet`` reads the same
-        entries, so a user gets model info exactly when this list is not empty.
+        ``iter_model_actions`` builds each entry. For a model registered with a viewset, the model info gate on
+        ``ModelInfoViewSet`` reads the same entries, so a user gets model info exactly when this list is not empty.
+        A model registered with ``register_serializer`` always has an empty list. ``model_info_is_permitted``
+        admits a user to its model info by the model's CRUD codenames instead.
         """
         viewset = self.canonical["viewset"]
         if viewset is None:
