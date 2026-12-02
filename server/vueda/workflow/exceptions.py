@@ -18,6 +18,8 @@ class AlreadyInTargetStateError(InvalidTransitionError):
 
     ``check_transition`` raises this subclass so that a caller can tell an object that needs no change apart from one
     that cannot take the transition. A bulk execute-transition marks such an object with ``already_in_target_state``.
+    A refusal that ``allow_transition`` gives its own message for stays an ``InvalidTransitionError``, even for an
+    object in the target state, so that its reason reaches the user as a refusal.
     """
 
 

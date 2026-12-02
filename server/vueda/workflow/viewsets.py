@@ -420,6 +420,10 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                 .first()
             )
             if not locked_instance:
+                # The locked query skips a row that another request holds and finds no row that was deleted. Only
+                # the held row can succeed later, so only that refusal carries the marker.
+                if not instance.__class__.objects.filter(pk=instance.pk).exists():
+                    raise VuedaValidationError("This object no longer exists.")
                 raise _RowLockedRefusalError("This object cannot be updated right now. Please try again.")
             instance = locked_instance
 

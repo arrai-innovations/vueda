@@ -675,6 +675,33 @@ class TestWorkflowViewSet(BaseTestUserMixin):
         assert customer_order.workflow_state.code == "new"
         assert another_order.workflow_state.code == "new"
 
+    def test_execute_transition_bulk_marks_no_lock_for_an_object_deleted_before_its_lock(
+        self, api_client, workflow_user, customer_order, another_order
+    ):
+        # The locked query also finds nothing for a deleted row. Retrying a deleted row can never succeed, so the
+        # page has to skip it, and only a held lock gets the marker that keeps an object in the next confirm.
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+        select_for_update = store_models.CustomerOrder.objects.select_for_update
+
+        def delete_then_lock(*args, **kwargs):
+            store_models.CustomerOrder.objects.filter(pk=customer_order.pk).delete()
+            return select_for_update(*args, **kwargs)
+
+        with patch.object(store_models.CustomerOrder.objects, "select_for_update", side_effect=delete_then_lock):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        entry = response.data["objects"][str(customer_order.pk)]
+        assert [str(err) for err in entry["errors"]] == ["This object no longer exists."]
+        assert "locked" not in entry
+
     def test_execute_transition_bulk_marks_no_lock_for_a_project_error_with_a_locked_code(
         self, api_client, workflow_user, customer_order
     ):
@@ -1099,6 +1126,58 @@ class TestWorkflowViewSet(BaseTestUserMixin):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
         assert response.data["objects"][str(customer_order.pk)]["errors"] == ["Payment has not cleared."]
+
+    def test_execute_transition_bulk_reports_the_allow_transition_message_in_the_target_state(
+        self, api_client, workflow_user, customer_order
+    ):
+        # A hook's reason reaches the page as a refusal, so the entry holds no marker that would skip it quietly.
+        api_client.force_authenticate(workflow_user)
+        object_state = customer_order.object_state
+        object_state.state = State.objects.get(code="packed", workflow__code="order_fulfillment")
+        object_state.save()
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+
+        with patch.object(store_models.CustomerOrder, "allow_transition", return_value="Payment has not cleared."):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk]},
+                format="json",
+                HTTP_DRY_RUN="true",
+            )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        entry = response.data["objects"][str(customer_order.pk)]
+        assert entry["errors"] == ["Payment has not cleared."]
+        assert "already_in_target_state" not in entry
+
+    @pytest.mark.parametrize(
+        ("hook_result", "message"),
+        (
+            ("Credit hold.", "Credit hold."),
+            (False, "Pack Order is not available for an object with no state."),
+        ),
+    )
+    def test_execute_transition_bulk_refuses_an_object_without_a_state(
+        self, api_client, workflow_user, customer_order, hook_result, message
+    ):
+        api_client.force_authenticate(workflow_user)
+        ObjectState.objects.filter(pk=customer_order.object_state.pk).delete()
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+
+        with patch.object(store_models.CustomerOrder, "allow_transition", return_value=hook_result):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk]},
+                format="json",
+                HTTP_DRY_RUN="true",
+            )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        assert response.data["objects"][str(customer_order.pk)] == {"state": None, "errors": [message]}
 
     def test_execute_transition_bulk_reports_a_missing_workflow_permission_for_each_object(
         self, api_client, workflow_reader, customer_order, another_order

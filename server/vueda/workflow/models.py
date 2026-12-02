@@ -1004,6 +1004,11 @@ class WorkflowModelMethods:
                 f"Transition {transition_code!r} does not exist for workflow {self.workflow.code!r}."
             ) from e
 
+    @staticmethod
+    def _is_active_source(transition: Transition, state: State) -> bool:
+        """Return True when ``state`` is a source of ``transition`` that is not marked ``ignored``."""
+        return TransitionSource.objects.filter(transition=transition, source=state, ignored=False).exists()
+
     def should_ignore_transition_from_state(self, transition: Transition) -> bool:
         """
         Return True if the transition should be treated as a no-op from the current state.
@@ -1024,8 +1029,9 @@ class WorkflowModelMethods:
         ``apply_transition`` does). Callers that need to gate a transition on warnings (see ``get_transition_warnings``)
         before writing should call this first, then ``apply_checked_transition``.
 
-        A refusal raises ``InvalidTransitionError``. When the object is already in the transition's target state, the
-        refusal raises its subclass ``AlreadyInTargetStateError``.
+        A refusal raises ``InvalidTransitionError``. The refusal raises its subclass ``AlreadyInTargetStateError`` when
+        the object is already in the transition's target state and ``allow_transition`` returned no message. The state
+        must also not be an active source of the transition. An active source is one that is not marked ``ignored``.
         """
         # One cache per call, so the second check under the row lock re-reads the state the lock protects.
         with self.cached_workflow_state():
@@ -1047,15 +1053,19 @@ class WorkflowModelMethods:
             if not allowed_or_denied_or_denied_with_message or isinstance(
                 allowed_or_denied_or_denied_with_message, str
             ):
-                # A refused object that already sits in the target state needs no change, so it raises the
-                # subclass that lets a caller skip it instead of reporting it as blocked.
                 denial_message = allowed_or_denied_or_denied_with_message or None
+                if denial_message:
+                    # A hook's own reason is a refusal, even for an object that sits in the target state.
+                    raise InvalidTransitionError(denial_message)
                 current_state = self.workflow_state
-                if current_state.pk == transition.target_id:
-                    raise AlreadyInTargetStateError(denial_message or f"Already in the {current_state.name} state.")
-                raise InvalidTransitionError(
-                    denial_message or f"{transition.name} is not available from the {current_state.name} state."
-                )
+                if current_state is None:
+                    raise InvalidTransitionError(f"{transition.name} is not available for an object with no state.")
+                # An object that sits in the target state needs no change, so it raises the subclass that lets a
+                # caller skip it instead of reporting it as blocked. When that state is also an active source of the
+                # transition, the refusal came from the hook and not from the state, so it stays a refusal.
+                if current_state.pk == transition.target_id and not self._is_active_source(transition, current_state):
+                    raise AlreadyInTargetStateError(f"Already in the {current_state.name} state.")
+                raise InvalidTransitionError(f"{transition.name} is not available from the {current_state.name} state.")
             return transition, user
 
     def apply_checked_transition(

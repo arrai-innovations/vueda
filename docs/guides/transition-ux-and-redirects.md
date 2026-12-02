@@ -83,7 +83,7 @@ Generic bulk model actions send their keys as `pks`. Client code that calls the 
 1. It checks that the user can read the object.
 2. It checks the workflow and transition permissions, and that the transition leaves the object's current state. An unknown `transition_code` also fails here, with `400`.
 3. It gates the write on the model's [`get_transition_warnings`]{@api py:function:vueda.workflow.models.WorkflowModelMethods.get_transition_warnings}, returning `409` until the user acknowledges the warnings. [Require Confirmation Before a Write](./require-write-confirmation.md#warn-on-a-workflow-transition) shows how to add warnings.
-4. Outside a dry run, it locks the row with {@api ext:django:django.db.models.query.QuerySet.select_for_update} and `skip_locked=True`. When another request holds the lock, it returns `400` with "This object cannot be updated right now. Please try again."
+4. Outside a dry run, it locks the row with {@api ext:django:django.db.models.query.QuerySet.select_for_update} and `skip_locked=True`. When another request holds the lock, it returns `400` with "This object cannot be updated right now. Please try again." When the row was deleted after the checks, it returns `400` with "This object no longer exists."
 5. It repeats the object and transition checks on the locked row, writes the new state, and calls [`on_transition`]{@api py:function:vueda.workflow.models.WorkflowModelMethods.on_transition}.
 
 The response holds `new_state` and `new_transitions`, the transitions the user can take from the new state. [Permissions](../reference/permissions.md#status-codes) lists the status code for each refusal.
@@ -125,7 +125,9 @@ Each status adds its own detail:
 
 A refused object that is already in the target state also holds `already_in_target_state: true`. The server sets it only when it refuses the object, so a client can skip that object instead of reporting it as blocked. Do not compare each object's `state` with `target_state` instead. A transition that lists its own target as a source accepts an object in that state.
 
-Another request can hold an object's row lock while the server writes. The server then refuses that object, and its entry holds `locked: true`. Its message asks the user to try again. The same request can succeed once the lock is released, so a client should keep that object in the next attempt.
+The marker means only that the object needs no change. When `allow_transition` refuses the object with its own message, the entry holds that message and no marker, even for an object in the target state. When the target state is also a source of the transition that is not marked `ignored`, a refusal comes from the hook, so the entry holds no marker either. An object with no workflow state has `state: null`, and its refusal holds no marker.
+
+Another request can hold an object's row lock while the server writes. The server then refuses that object, and its entry holds `locked: true`. Its message asks the user to try again. The same request can succeed once the lock is released, so a client should keep that object in the next attempt. An object that another request deleted gets a refusal without `locked`, because a retry cannot succeed.
 
 A dry run returns the same bodies, so a confirmation page that runs one when it opens can name the target state, each object's current state, and each refused object's reason. A missing or unknown `transition_code`, or an `object_ids` value that is not a list, returns `400` with that field's errors instead.
 
