@@ -904,7 +904,10 @@ describe("lib/use/useModelAction.js", () => {
             expect(await modelAction.redirectTo("success")).toBe(false);
         });
 
-        scopedIt("still redirects to the list after a bulk destroy emptied it", async () => {
+        scopedIt("passes the run's targets to the redirect after a bulk destroy emptied the rows", async () => {
+            modelConfig.config = {
+                actionRedirects: { default: "detail", destroy: ({ bulk }) => (bulk ? "list" : "read") },
+            };
             const instanceList = createInstanceStub();
             const fetchState = createFetchState([{ id: 4 }, { id: 7 }]);
             // A real bulk delete removes the deleted rows, so `pks` is empty by the time the redirect runs.
@@ -923,6 +926,53 @@ describe("lib/use/useModelAction.js", () => {
             expect(routerPush).toHaveBeenLastCalledWith({
                 name: LIST_VIEW_CRUD_NAME,
                 params: { app: "app", model: "person", action: "list" },
+            });
+        });
+
+        scopedIt("names the run's target in the redirect after a single run emptied the rows", async () => {
+            modelConfig.config = { actionRedirects: { default: "detail", archive: "archived" } };
+            const fetchState = createFetchState([{ id: 4 }]);
+            // The host stops showing the row once the run succeeds.
+            mocks.instanceObject.executeAction.mockImplementation(() => {
+                fetchState.objectsInOrder = [];
+                fetchState.objectsMap = new Map();
+                return Promise.resolve({ ok: true });
+            });
+            const modelAction = await withSetup(() =>
+                useModelAction(reactive({ app: "app", model: "person", action: "archive", fetchState })),
+            );
+
+            await modelAction.runAction({});
+            await modelAction.redirectTo("success");
+
+            expect(routerPush).toHaveBeenLastCalledWith({
+                name: DETAIL_VIEW_CRUD_NAME,
+                params: { app: "app", model: "person", action: "archived", pk: 4 },
+            });
+        });
+
+        scopedIt("names the current target in the redirect after a real run failed", async () => {
+            modelConfig.config = { actionRedirects: { default: "read" } };
+            const fetchState = createFetchState([{ id: 4 }]);
+            const failure = new FetchError("nope", new Response(null, { status: 500 }), {});
+            mocks.instanceObject.executeAction.mockImplementation(() => {
+                mocks.instanceObject.state.errored = true;
+                mocks.instanceObject.state.error = failure;
+                return Promise.resolve(null);
+            });
+            const modelAction = await withSetup(() =>
+                useModelAction(reactive({ app: "app", model: "person", action: "archive", fetchState })),
+            );
+
+            await expect(modelAction.runAction({})).rejects.toBe(failure);
+            // The failed run leaves its row in place, and the host then shows another row.
+            fetchState.objectsInOrder = [{ id: 7 }];
+            fetchState.objectsMap = new Map([["7", { id: 7 }]]);
+            await modelAction.redirectTo("cancel");
+
+            expect(routerPush).toHaveBeenLastCalledWith({
+                name: DETAIL_VIEW_CRUD_NAME,
+                params: { app: "app", model: "person", action: "read", pk: 7 },
             });
         });
     });

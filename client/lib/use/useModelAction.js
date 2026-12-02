@@ -14,7 +14,7 @@ import {
     lookupValueOf,
 } from "@vueda/utils/lookupValues.js";
 import startCase from "lodash-es/startCase.js";
-import { computed, reactive, ref, toRef, watch } from "vue";
+import { computed, reactive, shallowRef, toRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 /**
@@ -159,8 +159,20 @@ export function useModelAction(props) {
     // its primary key. The route values are the primary keys when the lookup field is the primary key field.
     // Otherwise the loaded rows carry them. Without `pk`, the loaded rows are the targets.
     const pkKey = computed(() => modelConfig.info?.pk ?? "id");
-    // The primary keys of the last real run. A dry run leaves them alone.
-    const lastRunPks = ref([]);
+    // The targets of the last real run: the primary keys that it sent and the lookup values that address them. A dry
+    // run leaves it alone. A change of target clears it, and so does a failure of that run, because a failed run
+    // leaves its rows in place. A shallow ref keeps each run's object, so a run clears only its own entry.
+    const lastRun = shallowRef(null);
+    /**
+     * Clears `lastRun` when it still holds `run`.
+     *
+     * @param {{pks: unknown[], lookupValues: unknown[]}|null} run - The run that failed. A dry run passes `null`.
+     */
+    const forgetFailedRun = (run) => {
+        if (run && lastRun.value === run) {
+            lastRun.value = null;
+        }
+    };
     const loadedRows = computed(() =>
         props.fetchState?.objectsMap
             ? Array.from(props.fetchState.objectsMap.values())
@@ -198,7 +210,7 @@ export function useModelAction(props) {
             !props.fetchState ||
             props.fetchState.loading !== false ||
             props.fetchState.errored ||
-            lastRunPks.value.length > 0
+            lastRun.value
         ) {
             return [];
         }
@@ -320,7 +332,7 @@ export function useModelAction(props) {
     watch(
         () => JSON.stringify([props.app, props.model, props.action, props.pk]),
         () => {
-            lastRunPks.value = [];
+            lastRun.value = null;
         },
     );
     const dryRunTarget = computed(() =>
@@ -328,7 +340,7 @@ export function useModelAction(props) {
             props.app,
             props.model,
             props.action,
-            (pks.value.length ? pks.value : lastRunPks.value).map(String),
+            (pks.value.length ? pks.value : (lastRun.value?.pks ?? [])).map(String),
         ]),
     );
     const readyToDryRun = computed(
@@ -346,8 +358,10 @@ export function useModelAction(props) {
             ),
     );
 
-    // A redirect names the objects by the lookup values that `pk` holds. A successful bulk destroy clears the loaded
-    // rows, and `pk` keeps the values.
+    // A redirect names the targets of the last real run by their lookup values. Without `pk`, the targets are the
+    // loaded rows, and a successful destroy removes them before the redirect runs.
+    const redirectLookupValues = computed(() => lastRun.value?.lookupValues ?? lookupValues.value);
+    const redirectBulk = computed(() => redirectLookupValues.value.length > 1);
 
     const redirectTo = async (result) => {
         const returnPath = route.query?.returnPath;
@@ -364,10 +378,10 @@ export function useModelAction(props) {
             redirect = props.action === "destroy" && result === "success" ? "list" : redirects.default;
         }
         if (typeof redirect === "function") {
-            redirect = redirect({ bulk: bulk.value, result });
+            redirect = redirect({ bulk: redirectBulk.value, result });
         }
 
-        if (bulk.value || redirect === "list") {
+        if (redirectBulk.value || redirect === "list") {
             return !(await router.push({
                 name: LIST_VIEW_CRUD_NAME,
                 params: { app: props.app, model: props.model, action: "list" },
@@ -375,7 +389,7 @@ export function useModelAction(props) {
         }
         return !(await router.push({
             name: DETAIL_VIEW_CRUD_NAME,
-            params: { app: props.app, model: props.model, action: redirect, pk: lookupValues.value[0] },
+            params: { app: props.app, model: props.model, action: redirect, pk: redirectLookupValues.value[0] },
         }));
     };
 
@@ -390,6 +404,7 @@ export function useModelAction(props) {
      * @throws {Error} The instance's stored error, when the action failed.
      */
     const runAction = ({ formValues = {}, dryRun = false, acknowledgeWarnings } = {}) => {
+        let run = null;
         try {
             if (!requestMethod.value) {
                 throw new Error(viewOnlyMessage.value);
@@ -410,7 +425,8 @@ export function useModelAction(props) {
                 acknowledgeWarnings,
             };
             if (!dryRun) {
-                lastRunPks.value = runPks;
+                run = { pks: runPks, lookupValues: [...lookupValues.value] };
+                lastRun.value = run;
             }
 
             let result;
@@ -435,18 +451,23 @@ export function useModelAction(props) {
                       });
             }
 
-            const promise = Promise.resolve(result).then((response) => {
-                if (cancelled || runTarget !== dryRunTarget.value) {
+            const promise = Promise.resolve(result)
+                .then((response) => {
+                    if (cancelled || runTarget !== dryRunTarget.value) {
+                        return response;
+                    }
+                    if (instance.state.errored) {
+                        const error = instance.state.error;
+                        // The form layer owns action errors, rather than the fetch error display.
+                        instance.clearError();
+                        throw error;
+                    }
                     return response;
-                }
-                if (instance.state.errored) {
-                    const error = instance.state.error;
-                    // The form layer owns action errors, rather than the fetch error display.
-                    instance.clearError();
+                })
+                .catch((error) => {
+                    forgetFailedRun(run);
                     throw error;
-                }
-                return response;
-            });
+                });
             if (result?.cancel) {
                 promise.cancel = (reason) => {
                     cancelled = true;
@@ -455,6 +476,7 @@ export function useModelAction(props) {
             }
             return promise;
         } catch (error) {
+            forgetFailedRun(run);
             return Promise.reject(error);
         }
     };
