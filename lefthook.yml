@@ -26,7 +26,7 @@ pre-commit:
                   exit 0
                 fi
                 set -e
-                uv run --group dev --no-sync ruff check server docs-tooling/py scripts
+                uv run --group dev --no-sync ruff check server docs-tooling/py scripts skills
                 python "$(git rev-parse --show-toplevel)/scripts/check_template_parity.py" --scope server
         ruff-format:
             root: "."
@@ -34,7 +34,7 @@ pre-commit:
                 if [ -z "${CI:-}" ]; then
                   exit 0
                 fi
-                uv run --group dev --no-sync ruff format --check server docs-tooling/py scripts
+                uv run --group dev --no-sync ruff format --check server docs-tooling/py scripts skills
         eslint:
             root: "."
             run: |

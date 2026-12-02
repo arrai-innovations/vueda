@@ -45,7 +45,7 @@ Packages: `server`, `client`, `docs-tooling` (and its sub-targets `docs-tooling-
 
 | Recipe | Runs |
 |--------|------|
-| `check-ruff` | `ruff check` (server + docs-tooling) |
+| `check-ruff` | `ruff check` (server, docs-tooling, scripts, and skills) |
 | `check-eslint` | `eslint` check (client) |
 | `check-prettier` | `prettier` check (client) |
 | `fix-ruff` | `ruff check --fix` + `ruff format` |
