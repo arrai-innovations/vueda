@@ -64,13 +64,14 @@ vi.mock("@vueda/utils/actionMap.js", () => ({
 }));
 
 describe("lib/use/useModelConfig.js", () => {
-    let useModelConfig, errorsJs;
+    let useModelConfig, errorsJs, ModelInfoError;
 
     beforeEach(async () => {
         useModelConfig = (await import("@vueda/use/useModelConfig.js")).useModelConfig;
         // imported here rather than at the top, because a static import pulls in the mocked
         // reactive-helpers module before the mock factory's variables exist
         errorsJs = await import("@vueda/utils/errors.js");
+        ({ ModelInfoError } = await import("@vueda/stores/storeModelInfo.js"));
         mockStore.builtConfigs = reactive({});
         mockStore.initialized = reactive({});
     });
@@ -314,6 +315,30 @@ describe("lib/use/useModelConfig.js", () => {
         );
         expect(logSpy).toHaveBeenCalledWith("useModelConfig: error fetching config", err);
 
+        logSpy.mockRestore();
+    });
+    scopedIt("sets error without logging when the server refuses the model info", async () => {
+        const refusal = new ModelInfoError("Failed to fetch model info", { status: 403 }, { detail: "denied" });
+        mockStore.getConfig.mockRejectedValue(refusal);
+        const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        useModelConfig("blog", "article", "read");
+        await flushPromises();
+
+        expect(mockLoadingError.setError).toHaveBeenCalledWith(refusal);
+        expect(logSpy).not.toHaveBeenCalled();
+        logSpy.mockRestore();
+    });
+    scopedIt("logs a model info failure other than a refusal", async () => {
+        const failure = new ModelInfoError("Failed to fetch model info", { status: 500 }, {});
+        mockStore.getConfig.mockRejectedValue(failure);
+        const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        useModelConfig("blog", "article", "read");
+        await flushPromises();
+
+        expect(mockLoadingError.setError).toHaveBeenCalledWith(failure);
+        expect(logSpy).toHaveBeenCalledWith("useModelConfig: error fetching config", failure);
         logSpy.mockRestore();
     });
     scopedIt("refetches config when view changes", async () => {
