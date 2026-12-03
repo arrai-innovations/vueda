@@ -6,6 +6,7 @@ import { reactive, ref } from "vue";
 const mockedGetConfig = vi.fn();
 const mockStore = reactive({
     builtConfigs: reactive({}),
+    initialized: reactive({}),
     getConfig: mockedGetConfig,
 });
 
@@ -71,6 +72,7 @@ describe("lib/use/useModelConfig.js", () => {
         // reactive-helpers module before the mock factory's variables exist
         errorsJs = await import("@vueda/utils/errors.js");
         mockStore.builtConfigs = reactive({});
+        mockStore.initialized = reactive({});
     });
 
     afterEach(async () => {

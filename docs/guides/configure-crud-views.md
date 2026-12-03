@@ -37,7 +37,7 @@ This guide assumes a working CRUD surface: the model is registered with a viewse
 
 ## Register Overrides with `setConfig`
 
-Call [`setConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig} when the application starts, before any view of the model renders. It takes the model, a model-wide override, and a map of per-view overrides:
+Call [`setConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig} when the application starts. A later call also works: each view of the model that is already on screen rebuilds its config with the new overrides. [Model Config Lifecycle](../core-concepts/reactive-data-flow#model-config-lifecycle) describes the rebuild. `setConfig` takes the model, a model-wide override, and a map of per-view overrides:
 
 ```js
 import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";

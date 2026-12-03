@@ -43,7 +43,7 @@ The route guard builds only the no-view config. The destination view builds its 
 
 [`fetchModelInfo`]{@api js:method:@arrai-innovations/vueda/stores/storeModelInfo#storeModelInfo.fetchModelInfo} and the workflow fetch actions check three things in order. A cached result resolves at once. A cached failure rejects at once. A request already in flight for the same key goes to the new caller too, so concurrent callers share one request. The store sends a request only when all three are absent. A settled request removes its in-flight entry.
 
-[`getConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.getConfig} checks two things. A built config resolves at once. Otherwise the caller gets the build already running for that key. [Model Config Lifecycle](#model-config-lifecycle) describes the build.
+[`getConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.getConfig} checks two things in order. A build already running for that key goes to the new caller. Otherwise a built config resolves at once. While `setConfig` rebuilds a key, the caller therefore gets the new build. [Model Config Lifecycle](#model-config-lifecycle) describes the build.
 
 The choice actions, [`fetchChoices`]{@api js:method:@arrai-innovations/vueda/stores/storeModelChoices#storeModelChoices.fetchChoices} and [`fetchFilterChoices`]{@api js:method:@arrai-innovations/vueda/stores/storeModelChoices#storeModelChoices.fetchFilterChoices}, share a request already in flight for the same field. Every other call sends a new request, even when the store holds a list. Choice lists therefore follow changes to the rows behind them.
 
@@ -59,7 +59,7 @@ A missing {@term Pk Marker} is one of these cached failures. After renaming the 
 
 The workflow store caches failures the same way. It keeps them per model for permitted transitions, and per object for workflow state history. A `403` from the permitted transitions request is cached as a [`WorkflowPermissionDeniedError`]{@api js:class:@arrai-innovations/vueda/stores/storeWorkflow#WorkflowPermissionDeniedError}. [Routing and View Resolution Model](./routing-and-view-resolution-model.md#failure-modes) describes what the user sees then.
 
-`storeModelConfig` keeps a failed build as the running build for its key. Every later `getConfig` for that key returns the same rejection. A build fails when model info fails, which leaves one cached failure in each store. It also fails when the merged `submitFields` includes a field flattened from an expand.
+`storeModelConfig` keeps a failed build as the running build for its key. Every later `getConfig` for that key returns the same rejection, until `setConfig` for the model starts a new build. A build fails when model info fails, which leaves one cached failure in each store. It also fails when the merged `submitFields` includes a field flattened from an expand.
 
 `storeModelChoices` caches no failures. The next fetch for that field sends a new request.
 
@@ -101,26 +101,32 @@ Pinia's [`$reset()`]{@api ext:pinia:$reset} on one of these stores replaces each
 
 A reload starts a new Pinia instance, so every store starts empty.
 
-### Narrower Clear
+### Rebuild of One Model
 
-One action clears part of one store. `setConfig` clears one model's built configs, running builds, and failed builds. [Model Config Lifecycle](#model-config-lifecycle) describes it.
+One action replaces part of one store. `setConfig` rebuilds one model's built configs, running builds, and failed builds. [Model Config Lifecycle](#model-config-lifecycle) describes it.
 
 ## Model Config Lifecycle
 
-`getConfig({app, model, view})` returns the built config for its key. If there is none, it returns the build already running for that key. Otherwise it starts a build:
+`getConfig({app, model, view})` returns the build already running for its key. If there is none, it returns the built config for that key. Otherwise it starts a build:
 
 1. It copies the stored overrides for the model and the view.
 2. It awaits `fetchModelInfo` for the model.
 3. It derives the default config from the model info and merges the overrides on top. [Contract-First Dynamic UI](./contract-first-dynamic-ui.md#configuration-precedence) describes the merge order.
 4. It checks `submitFields` and caches the result under the built key.
 
-`setConfig({app, model}, genericConfig, specificConfigs)` stores the overrides and files a `read` override under `retrieve`. It then clears this model's entries: keys equal to `app.model` or starting with `app.model-`. It cancels and removes each unfinished build, and removes each failed build, so the next `getConfig` builds again. It deletes every built config for the model. `setConfig` builds nothing; the next `getConfig` for each key starts a new build.
+`setConfig({app, model}, genericConfig, specificConfigs)` stores the overrides and files a `read` override under `retrieve`. It then starts a new build for each of this model's keys that has a built config, a running build, or a failed build. This model's keys are `app.model` and the keys that start with `app.model-`. Each new build uses the same view name as the build that it replaces. A built config stays in `builtConfigs` until its new build finishes and replaces it. A running build is cancelled after its new build starts. When the model has no built config, running build, or failed build, `setConfig` only stores the overrides. Configs of other models stay as they are.
 
-Cancelling a build removes it from the running builds. The model info request that it awaits keeps running, and model info caches its result as usual. Issue [#178](https://github.com/arrai-innovations/vueda/issues/178) tracks aborting that request.
+A new build that fails keeps the previous built config in `builtConfigs`. The failure stays as the running build for the key, so the next `getConfig` for the key rejects with it.
+
+Cancelling a build removes it from the running builds. The model info request that it awaits keeps running, and model info caches its result as usual. The new build that `setConfig` started waits on the same request. Issue [#178](https://github.com/arrai-innovations/vueda/issues/178) tracks aborting that request.
 
 A build that `setConfig` replaced still resolves for its own caller, with the overrides that it copied when it started. It caches nothing and leaves the replacement build's entry alone. A build replaced by a change of user rejects with `AuthScopeInvalidatedError`.
 
-`useModelConfig` starts its [`config`]{@api js:property:@arrai-innovations/vueda/use/useModelConfig#ModelConfigRawState.config} with a default shape of empty field lists and detail maps. After a build succeeds, `config` becomes a {@api ext:vue:toRef} handle into [`builtConfigs`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.builtConfigs}. `setConfig` deletes that key, and the composable does not watch overrides. So `config` reads `undefined` until `app`, `model`, `view`, or the signed-in user changes. The composable's `error` shows its own build failure or the model info failure from its `useModelInfo`.
+`useModelConfig` starts its [`config`]{@api js:property:@arrai-innovations/vueda/use/useModelConfig#ModelConfigRawState.config} with a default shape of empty field lists and detail maps. After a build succeeds, `config` becomes a {@api ext:vue:toRef} handle into [`builtConfigs`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.builtConfigs}. When a `setConfig` rebuild succeeds, the handle reads the new config. Until then, it reads the previous config. The composable leaves `loading` false during that rebuild.
+
+If `setConfig` replaces the composable's first build, `config` keeps its default shape until the new build finishes. The composable then points `config` at the new build's config.
+
+The composable's `error` shows its own build failure or the model info failure from its `useModelInfo`. It also shows the failure of a `setConfig` rebuild for its key. A later rebuild that succeeds clears that error.
 
 ## Composable Handles
 
