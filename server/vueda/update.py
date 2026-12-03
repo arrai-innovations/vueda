@@ -1,6 +1,7 @@
 """Interactive update workflow for vueda-server deployments."""
 
 __all__ = (
+    "BACKUP_REV_ENV",
     "ExitWithCode",
     "all_steps",
     "ask",
@@ -12,7 +13,10 @@ __all__ = (
     "echo_and_eval_with_cwd",
     "find_manage_py",
     "find_repo_root",
+    "get_short_rev",
     "get_tag",
+    "hand_off",
+    "handoff_command",
     "install",
     "migrate",
     "orange_char",
@@ -49,6 +53,13 @@ from vueda.cli import getch
 from vueda.cli import open_orange
 from vueda.cli import orange_color
 from vueda.cli import reset_prompt
+
+
+BACKUP_REV_ENV = "VUEDA_UPDATE_BACKUP_REV"
+"""
+The environment variable that carries the git revision from before ``pull`` to ``backup``.
+``backup`` names the database dump after this revision, because the database still matches that code.
+"""
 
 
 def get_tag():
@@ -224,9 +235,28 @@ def echo_and_eval(
     echo_and_eval_with_cwd(stdout, stderr, command, cwd=None, extra_env=extra_env, shell=shell)
 
 
-def backup(stdout: typing.TextIO, stderr: typing.TextIO, non_interactive: bool = False):
+def get_short_rev(stderr: typing.TextIO):
+    """
+    Return the abbreviated hash of the commit that ``HEAD`` points to.
+    """
+    rev_sp = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True)
+    if rev_sp.returncode != 0:
+        print_trace(stderr, "Could not get current revision.", rev_sp.stderr.decode())
+        raise ExitWithCode(code=rev_sp.returncode)
+    return rev_sp.stdout.decode().strip()
+
+
+def backup(
+    stdout: typing.TextIO,
+    stderr: typing.TextIO,
+    non_interactive: bool = False,
+    dev: bool = False,
+):
     """
     Clean up backups older than a week. Create a new database backup.
+
+    The backup file name holds the git revision from the ``BACKUP_REV_ENV`` environment variable, which ``pull``
+    sets. Without it, the name holds the current revision.
     """
     # Configure Django settings and get config up front in this command, so we are not halfway through and throw an
     # error
@@ -237,12 +267,8 @@ def backup(stdout: typing.TextIO, stderr: typing.TextIO, non_interactive: bool =
     database_user = settings.DATABASES["default"]["USER"]
 
     backup_dir_blue = blue_color(backup_dir)
-    rev_sp = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True)
-    if rev_sp.returncode != 0:
-        print_trace(stderr, "Could not get current revision.", rev_sp.stderr.decode())
-        raise ExitWithCode(code=rev_sp.returncode)
-    rev = rev_sp.stdout.decode().strip()
-    print(wrap_text(f"Your current git revision is: {blue_color(rev)}"), file=stdout)
+    rev = os.environ.pop(BACKUP_REV_ENV, "") or get_short_rev(stderr)
+    print(wrap_text(f"The backup is named for git revision: {blue_color(rev)}"), file=stdout)
     clean = ask(stdout, stderr, "Do you want to clean the database backup folder?", ["y", "n"], "y", non_interactive)
     if clean == "y":
         # skip if the backup dir doesn't exist
@@ -276,14 +302,16 @@ def pull(
     stdout: typing.TextIO,
     stderr: typing.TextIO,
     non_interactive: bool = False,
+    dev: bool = False,
 ):
     """
     Pull the latest code from git. if on main, we ask the user if they want to
     check out a tag. if on a branch, we pull.
+
+    Record the revision from before the pull in the ``BACKUP_REV_ENV`` environment variable for ``backup``.
+    When ``dev`` is true, the tag prompt defaults to ``HEAD`` instead of the latest tag.
     """
-    # Configure Django settings to check DEBUG mode for tag selection
-    _, _, manage_py_dir = detect_package_manager()
-    settings = configure_django_settings(manage_py_dir)
+    os.environ[BACKUP_REV_ENV] = get_short_rev(stderr)
     branch_sp = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True)
     if branch_sp.returncode != 0:
         print_trace(stderr, "Could not get current branch.", branch_sp.stderr.decode())
@@ -292,7 +320,7 @@ def pull(
     # HEAD is the branch name if you are in a detached HEAD, like checking out a tag.
     if branch in ("main", "HEAD"):
         echo_and_eval(stdout, stderr, ["git", "fetch"])
-        desired_tag = "HEAD" if non_interactive else ask_tag(stdout, stderr, settings.DEBUG)
+        desired_tag = "HEAD" if non_interactive else ask_tag(stdout, stderr, dev)
         # checkout desired_tag
         echo_and_eval(stdout, stderr, ["git", "checkout", desired_tag])
     else:
@@ -434,15 +462,16 @@ def install(
     stdout: typing.TextIO,
     stderr: typing.TextIO,
     non_interactive: bool = False,
+    dev: bool = False,
 ):
     """
-    Install the latest requirements, supporting both uv and pipenv.
+    Install the locked requirements with uv or pipenv, whichever ``detect_package_manager`` finds.
 
-    Auto-detects package manager or uses PACKAGE_MANAGER setting.
+    Install the development requirements too when ``dev`` is true.
     Use sync so deploys get locked files, and so devs don't change the lock unintentionally.
+    This step does not import the project's settings, which may need the packages that it installs.
     """
     package_manager, repo_root, manage_py_dir = detect_package_manager()
-    settings = configure_django_settings(manage_py_dir)
 
     if package_manager == "uv":
         install_cmd = ["uv", "sync", "--frozen"]
@@ -469,16 +498,16 @@ def install(
                 file=stdout,
             )
 
-        if settings.DEBUG:
+        if dev:
             install_cmd.append("--dev")
             print(
-                wrap_text(f"{orange_color('Warning')}: Installing dev requirements with uv, based on settings.DEBUG"),
+                wrap_text(f"{orange_color('Warning')}: Installing dev requirements with uv (--dev)"),
                 file=stdout,
             )
         else:
             install_cmd.append("--no-dev")
             print(
-                wrap_text(f"{blue_color('Info')}: Installing production requirements with uv, based on settings.DEBUG"),
+                wrap_text(f"{blue_color('Info')}: Installing production requirements with uv (--no-dev)"),
                 file=stdout,
             )
         # Run uv commands from repo root where lock files are
@@ -489,19 +518,15 @@ def install(
 
     else:  # pipenv
         install_cmd = ["pipenv", "sync"]
-        if settings.DEBUG:
+        if dev:
             install_cmd.append("--dev")
             print(
-                wrap_text(
-                    f"{orange_color('Warning')}: Installing dev requirements with pipenv, based on settings.DEBUG"
-                ),
+                wrap_text(f"{orange_color('Warning')}: Installing dev requirements with pipenv (--dev)"),
                 file=stdout,
             )
         else:
             print(
-                wrap_text(
-                    f"{blue_color('Info')}: Installing production requirements with pipenv, based on settings.DEBUG"
-                ),
+                wrap_text(f"{blue_color('Info')}: Installing production requirements with pipenv (--no-dev)"),
                 file=stdout,
             )
         # Run pipenv commands from manage.py directory for compatibility
@@ -518,6 +543,7 @@ def static(
     stdout: typing.TextIO,
     stderr: typing.TextIO,
     non_interactive: bool = False,
+    dev: bool = False,
 ):
     """
     Run Django management command 'collectstatic', if on a live site.
@@ -546,6 +572,7 @@ def migrate(
     stdout: typing.TextIO,
     stderr: typing.TextIO,
     non_interactive: bool = False,
+    dev: bool = False,
 ):
     """
     Run Django management command 'migrate' and 'remove_stale_contenttypes'.
@@ -567,7 +594,7 @@ def migrate(
     echo_and_eval_with_cwd(stdout, stderr, stale_cmd, cwd=manage_py_dir)
 
 
-def post(stdout: typing.TextIO, stderr: typing.TextIO, non_interactive: bool = False):
+def post(stdout: typing.TextIO, stderr: typing.TextIO, non_interactive: bool = False, dev: bool = False):
     """
     Run post-update commands. This is historical at the moment.
     """
@@ -575,9 +602,9 @@ def post(stdout: typing.TextIO, stderr: typing.TextIO, non_interactive: bool = F
 
 all_steps = OrderedDict(
     [
-        ("backup", backup),
         ("pull", pull),
         ("install", install),
+        ("backup", backup),
         ("static", static),
         ("migrate", migrate),
         ("post", post),
@@ -585,15 +612,56 @@ all_steps = OrderedDict(
 )
 
 
+def handoff_command(package_manager: str, first_step: str, non_interactive: bool, dev: bool):
+    """
+    Return the command that runs the installed ``vueda update`` from ``first_step`` onward.
+
+    The command runs through the project's package manager, so it uses the packages that ``install`` just synced.
+    """
+    if package_manager == "uv":
+        command = ["uv", "run", "--no-sync", "vueda", "update", first_step]
+    else:  # pipenv
+        command = ["pipenv", "run", "vueda", "update", first_step]
+    command.append("--dev" if dev else "--no-dev")
+    if non_interactive:
+        command.append("--non-interactive")
+    return command
+
+
+def hand_off(stdout: typing.TextIO, stderr: typing.TextIO, first_step: str, non_interactive: bool, dev: bool):
+    """
+    Replace this process with the installed ``vueda update``, starting at ``first_step``.
+
+    This process loaded VUEDA and Django before ``install`` changed the packages. A new process imports the
+    project's settings against the packages that ``install`` synced, and runs the remaining steps with the
+    installed VUEDA's code.
+    """
+    package_manager, repo_root, manage_py_dir = detect_package_manager()
+    command = handoff_command(package_manager, first_step, non_interactive, dev)
+    # Match the directory that install synced from.
+    cwd = repo_root if package_manager == "uv" else manage_py_dir
+    print(wrap_text(f"{blue_color(f'[{cwd}] {fake_arg_quoting(command)}')}"), file=stdout)
+    stdout.flush()
+    stderr.flush()
+    os.chdir(cwd)
+    try:
+        os.execvp(command[0], command)
+    except OSError as error:
+        print_trace(stderr, f"Could not start {command[0]}.", str(error))
+        raise ExitWithCode(code=1)
+
+
 def run(
     parsed_args: argparse.Namespace,
     *,
-    exit_on_error=True,  # no tests yet but this will be useful for them
+    exit_on_error=True,
     terminal_width=None,
 ):
     """
     Run the update steps from ``parsed_args.first_step`` onward, or only that step with ``--only``.
     On a step failure, exit with its code, or return the code when ``exit_on_error`` is false.
+
+    After ``install``, hand the remaining steps to a new process when any remain.
     """
     if not terminal_width:
         try:
@@ -606,15 +674,18 @@ def run(
     stdout = sys.stdout
     stderr = sys.stderr
     non_interactive = parsed_args.non_interactive
+    dev = parsed_args.dev
     all_steps_keys = list(all_steps.keys())
-    all_step_values = list(all_steps.values())
-    steps = all_step_values[all_steps_keys.index(parsed_args.first_step) :]
+    step_names = all_steps_keys[all_steps_keys.index(parsed_args.first_step) :]
     if parsed_args.only:
-        steps = steps[:1]
+        step_names = step_names[:1]
 
-    for step in steps:
+    for index, step_name in enumerate(step_names):
         try:
-            step(stdout=stdout, stderr=stderr, non_interactive=non_interactive)
+            all_steps[step_name](stdout=stdout, stderr=stderr, non_interactive=non_interactive, dev=dev)
+            remaining = step_names[index + 1 :]
+            if step_name == "install" and remaining:
+                hand_off(stdout, stderr, remaining[0], non_interactive, dev)
         except ExitWithCode as ewc:
             if exit_on_error:
                 sys.exit(ewc.code)
@@ -630,9 +701,10 @@ def update_for_main(subparsers=None, exit_on_error=True):
     parser_args = {
         "formatter_class": ColorHelpFormatter,
         "prog": "update",
-        "description": f"Helper for update a {blue_color('vueda-server')} installation. Includes steps for backing"
-        f" up the database, pulling the latest code, installing dependencies, collecting static"
-        f" files, migrating the database and running post-update commands.",
+        "description": f"Helper for update a {blue_color('vueda-server')} installation. Includes steps for pulling"
+        f" the latest code, installing the locked dependencies, backing up the database, collecting static"
+        f" files, migrating the database and running post-update commands. The steps after installing run in a"
+        f" new process, with the installed packages.",
     }
     argparse_class = argparse.ArgumentParser if exit_on_error else NoExitArgumentParser
     if subparsers:  # we are a subcommand, attach to the parent parser
@@ -659,6 +731,12 @@ def update_for_main(subparsers=None, exit_on_error=True):
         "-n",
         action="store_true",
         help="Run in non-interactive mode using default values.",
+    )
+    parser.add_argument(
+        "--dev",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Install the development dependencies, and default the tag prompt to HEAD. Default: --no-dev",
     )
     # caller runs the parser and passes the args to run
     return run, parser
