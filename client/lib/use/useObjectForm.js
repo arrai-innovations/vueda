@@ -144,6 +144,26 @@ function pickSubmitFields(submittingValues, submitFields, submittedAsNull) {
 }
 
 /**
+ * Returns the values that a save request sends in its body.
+ *
+ * The values come from the form's submitting values. When `submitFields` is given, the body holds only those field
+ * paths. A top-level field that the form submits as `null` stays in the body as `null`.
+ *
+ * Create and update views also read this body to choose the relations that the request names in its expand parameter.
+ *
+ * @param {FormContext} formContext - The form whose values the request sends.
+ * @param {string[]|undefined} submitFields - The field paths to send. When omitted, the body holds every submitting
+ *  value.
+ * @returns {object} The body's values.
+ */
+export function objectFormSubmitValues(formContext, submitFields) {
+    const submittingValues = formContext.state.submittingValues;
+    return submitFields
+        ? pickSubmitFields(submittingValues, submitFields, formContext.state.submittedAsNull)
+        : submittingValues;
+}
+
+/**
  * Default implementation for onSubmitAnyError hook.
  *
  * @param {object} options
@@ -588,13 +608,7 @@ export function useObjectForm({ props, formContext, instanceObject }) {
             }
             const isUpdate = !!instanceObject.state.pk;
             const createOrUpdate = isUpdate ? instanceObject.update : instanceObject.create;
-            const formValues = props.submitFields
-                ? pickSubmitFields(
-                      formContext.state.submittingValues,
-                      props.submitFields,
-                      formContext.state.submittedAsNull,
-                  )
-                : formContext.state.submittingValues;
+            const formValues = objectFormSubmitValues(formContext, props.submitFields);
             const { pk } = instanceObject.state;
             // The request URL carries the instance's `pk`, the lookup value that the route names. The body carries
             // the form values and, when the caller passes it, the primary key, last, so the body names the object that

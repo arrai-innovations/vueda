@@ -31,7 +31,7 @@ import { useObject } from "@arrai-innovations/reactive-helpers";
 import { useDetailView } from "@vueda/use/useDetailView.js";
 import { useForm } from "@vueda/use/useForm.js";
 import { formModelExpand, formModelSaveExpand } from "@vueda/use/useFormModelProps.js";
-import { useObjectForm } from "@vueda/use/useObjectForm.js";
+import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
@@ -174,7 +174,9 @@ export function useViewUpdate(options) {
                 }
                 return fields;
             }),
-            [EXPAND_PARAM]: computed(() => formModelSaveExpand(expand.value, formContext.state?.values)),
+            [EXPAND_PARAM]: computed(() =>
+                formModelSaveExpand(expand.value, objectFormSubmitValues(formContext, submitFields.value)),
+            ),
         },
         intendToRetrieve: false,
     });

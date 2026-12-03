@@ -119,13 +119,18 @@ const parentModelInfo = (scenario) => ({
  * Builds the view's model config through the model config store. The overrides name the relation in `expand` and the
  * form's fields in `fields`. The default field lists leave out a field whose plain field is read-only, such as `note`,
  * even when the view expands it.
+ *
+ * When `defaultFields` is true, the overrides name only the relation in `expand`, so the view keeps the default field
+ * lists.
  */
-async function buildParentConfig(scenario) {
+async function buildParentConfig(scenario, { defaultFields = false } = {}) {
     fetchModelInfo.mockResolvedValue(parentModelInfo(scenario));
     const store = storeModelConfig();
     store.setConfig(
         { app: "inline", model: "inlineparent" },
-        { expand: [scenario.relation], fields: ["name", scenario.relation] },
+        defaultFields
+            ? { expand: [scenario.relation] }
+            : { expand: [scenario.relation], fields: ["name", scenario.relation] },
     );
     return store.getConfig({ app: "inline", model: "inlineparent", view: scenario.view });
 }
@@ -134,11 +139,11 @@ async function buildParentConfig(scenario) {
  * Mounts the real create or update view composable with the real FormModel and inline. Returns the wrapper, the view
  * result, and the requests that each save sent.
  */
-async function mountParentForm(scenario, layout) {
+async function mountParentForm(scenario, layout, configOptions) {
     setActivePinia(createPinia());
     isTable.value = !layout.cards;
     const { useObject: realUseObject } = await vi.importActual("@arrai-innovations/reactive-helpers");
-    const config = await buildParentConfig(scenario);
+    const config = await buildParentConfig(scenario, configOptions);
     useModelConfig.mockReturnValue(reactive({ info: { pk: "id" }, config, loading: false }));
     useFilteredActions.mockReturnValue(reactive({ actions: [] }));
     useIsActive.mockReturnValue(ref(true));
@@ -294,6 +299,35 @@ describe("lib/form/field-set/FieldSet*Inline*.vue", () => {
 
                 expect(requests[1].e).toEqual(["note"]);
                 expect(requests[1].body.note).toEqual({ name: "Replacement" });
+            } finally {
+                wrapper.unmount();
+            }
+        });
+
+        // The default submitFields leave out a relation whose plain field is read-only. A request that names the
+        // relation in `e` without sending it fails, because the server requires each expanded relation.
+        scopedIt.each(
+            fixture.scenarios
+                .filter((scenario) => ["leave the inline empty", "edit the saved object"].includes(scenario.action))
+                .filter((scenario) => READ_ONLY_PLAIN_RELATIONS.has(scenario.relation)),
+        )("$view: $action with the default submitFields leaves the relation out of e", async (scenario) => {
+            const { wrapper, view, requests } = await mountParentForm(scenario, layouts.singular[0], {
+                defaultFields: true,
+            });
+            try {
+                if (scenario.action === "leave the inline empty") {
+                    // The inline renders read-only here, so it shows no Create button.
+                    await typeInto(wrapper, "name", scenario.view === "create" ? "New parent" : "Renamed");
+                } else {
+                    await actions[scenario.action](wrapper, scenario);
+                }
+
+                await view.objectForm.submit();
+                await flushPromises();
+
+                expect(requests).toHaveLength(1);
+                expect(requests[0].body).not.toHaveProperty(scenario.relation);
+                expect(requests[0].e).toEqual([]);
             } finally {
                 wrapper.unmount();
             }
