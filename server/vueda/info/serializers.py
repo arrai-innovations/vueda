@@ -1965,36 +1965,6 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                         },
                     }
 
-                    response_data["403"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "ListModelsPermissionDeniedExample": {
-                                        "summary": "Permission denied",
-                                        "description": error_example_description("/routes/vueda.info/model_info/"),
-                                        "value": error_example_value(PermissionDenied()),
-                                    },
-                                },
-                            }
-                        }
-                    }
-
                 # Get model
                 case ("GET", "/vueda.info/model_info/{app_label}/{model}/", "200"):
                     data["content"]["application/json"]["examples"] = MODEL_INFO_DETAIL_EXAMPLES
