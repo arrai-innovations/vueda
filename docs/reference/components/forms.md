@@ -7,6 +7,7 @@ type: reference
 
 <script setup>
 import FieldSetMany from "@vueda/form/field-set/FieldSetMany.vue";
+import InlineFieldSetDemo from "../../.vitepress/theme/components/InlineFieldSetDemo.vue";
 import FormField from "@vueda/form/form-model/FormField.vue";
 import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 import Field from "@vueda/shell/field/Field.vue";
@@ -41,11 +42,18 @@ import { ref } from "vue";
 
 const remember = ref(false);
 const notificationEmails = ref(["orders@example.com", "accounts@example.com"]);
+const stackedContacts = [
+  { id: 1, name: "Mara Tani", email: "mara@example.com" },
+  { id: 2, name: "Jordan Reyes", email: "jordan@example.com" },
+  { name: "Sam Okafor", email: "sam@example.com" },
+];
+const savedAddress = { id: 1, street: "120 Harbour Road", city: "Port Alder" };
+const unsavedAddress = { street: "", city: "" };
 </script>
 
 # Forms
 
-This page shows the field shell, field and form feedback, and form layouts in the default theme. [Components](./index.md) describes the rules every component page shares.
+This page shows the field shell, field and form feedback, form layouts, and inline fieldsets in the default theme. [Components](./index.md) describes the rules every component page shares.
 
 ## Field shell
 
@@ -759,5 +767,88 @@ method of the form context that
       <WidgetTextInput type="email" />
     </FieldSetMany>
     <template #footer>remove all entries to return to an empty list; Add creates an entry that requires a value</template>
+  </DemoCard>
+</VuedaDemo>
+
+## Inline fieldsets
+
+An {@term Inline} edits related objects inside the parent object's form. By the [default component rule](../../core-concepts/contract-first-dynamic-ui.md#field-and-widget-resolution), a form renders an expanded relation that holds a list as {@api vue:component:FieldSetStackedInline}. It renders a relation that holds one object as {@api vue:component:FieldSetSingularStackedInline}. To show a list relation as a table, set {@api vue:component:FieldSetTabularInline} as its field component. [Render a Relation as an Inline](../../guides/render-relations-as-inlines.md) describes the setup. [Remove Saved Inline Rows](../../guides/nested-writable-inlines.md#remove-saved-inline-rows) describes what each removal control sends when the parent saves.
+
+The three layouts share one frame:
+
+- **Title bar:** shows the fieldset label. The label and a chevron beside it form a disclosure control, and selecting it collapses or expands the rows. Collapsed rows stay mounted, so their values stay in the form. The `hiddenByDefault` prop sets when the fieldset starts collapsed. Its default, `lg`, starts the fieldset collapsed below the `lg` breakpoint. When `hidable` is `false`, the bar has no chevron, and the rows stay open unless the `visible` prop closes them.
+- **Create:** an outline button at the end of the title bar adds an unsaved row. Selecting it does not collapse or expand the rows. A read-only fieldset has no Create button.
+- **Empty state:** a fieldset with no rows shows a dashed block that reads "No _label_ yet". When the Create button shows, a second line reads "Click Create to add one."
+- **Help and messages:** a panel below the rows holds the fieldset's help text, errors, and warnings. A separator line divides it from the rows.
+
+The demos on this page keep their edits in a local form and never save. Each demo fieldset sets `hiddenByDefault` to `never`, so it starts open at every width.
+
+### Stacked rows
+
+`FieldSetStackedInline` shows each related object as a bordered card, with the object's fields in a column. Each card has an action bar for its row controls. When the row list is narrower than the `md` container size, the action bar is a footer below the fields, with a separator line above it. From `md` up, the action bar sits beside the fields at the top end of the card.
+
+- **Unsaved row:** a primary-colored left border marks the card. A Delete button removes the row from the form at once.
+- **Saved row:** a "Delete?" checkbox marks the row for removal. A marked card keeps its place and gets a destructive tint.
+
+Theme keys: {@api theme-key:FieldSetStackedInline}, {@api theme-key:FieldSetStackedInlineRow}.
+
+<VuedaDemo class="grid gap-6">
+  <DemoCard title="saved and unsaved rows">
+    <ClientOnly>
+      <InlineFieldSetDemo field="contacts" :value="stackedContacts" :field-props="{ help: 'Keep contact details current.' }" />
+    </ClientOnly>
+    <template #footer>
+      <span>the third row is unsaved: it has the left border and a Delete button</span>
+      <span>check Delete? on a saved row to see the marked tint</span>
+    </template>
+  </DemoCard>
+  <DemoCard title="empty list">
+    <ClientOnly>
+      <InlineFieldSetDemo field="contacts" :value="[]" />
+    </ClientOnly>
+    <template #footer>Create adds an unsaved row and replaces the empty state</template>
+  </DemoCard>
+</VuedaDemo>
+
+### Singular stacked row
+
+`FieldSetSingularStackedInline` shows one card for the related object, inside the same frame. The Create button shows only while the relation is empty.
+
+When the relation's field is not required, the card offers removal:
+
+- **Unsaved object:** a primary-colored left border marks the card. A Delete button clears the relation at once, and the fieldset then shows its empty state.
+- **Saved object:** a "Delete on save" toggle button marks the object for removal. While the toggle is pressed, the card keeps its place and gets a destructive tint.
+
+When the relation's field is required, the card has no Delete button and no toggle.
+
+Theme keys: {@api theme-key:FieldSetStackedInline}, {@api theme-key:FieldSetStackedInlineRow}.
+
+<VuedaDemo class="grid gap-6 lg:grid-cols-2">
+  <DemoCard title="saved object">
+    <ClientOnly>
+      <InlineFieldSetDemo field="address" :value="savedAddress" />
+    </ClientOnly>
+    <template #footer>press Delete on save to see the marked tint; press it again to clear the mark</template>
+  </DemoCard>
+  <DemoCard title="unsaved object">
+    <ClientOnly>
+      <InlineFieldSetDemo field="address" :value="unsavedAddress" />
+    </ClientOnly>
+    <template #footer>Delete clears the relation; Create adds a new object</template>
+  </DemoCard>
+</VuedaDemo>
+
+### Tabular rows
+
+`FieldSetTabularInline` shows the related objects as rows of an {@api vue:component:ObjectsGrid} inside the same frame. Below the grid's table breakpoint (`lg` by default), the rows switch to cards. Each row has the same removal controls as a stacked row: Delete for an unsaved row, and a "Delete?" checkbox for a saved row. A marked row gets a destructive tint, and a "Will destroy" badge appears beside its checkbox. In card layout, the Create button moves from the title bar to its own card after the other cards. When the list is empty, that card takes the place of the empty state. The fieldset draws the only frame around the grid, including the separator above the help panel. [ObjectsGrid](./objectsgrid.md) shows the grid's row states.
+
+Theme keys: {@api theme-key:FieldSetTabularInline}.
+
+<VuedaDemo>
+  <DemoCard title="saved and unsaved rows">
+    <ClientOnly>
+      <InlineFieldSetDemo field="contacts" field-component="FieldSetTabularInline" :value="stackedContacts" />
+    </ClientOnly>
+    <template #footer>narrow the window below lg to see the rows as cards</template>
   </DemoCard>
 </VuedaDemo>
