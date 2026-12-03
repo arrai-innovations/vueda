@@ -1,4 +1,5 @@
 import json
+import time
 from http import HTTPStatus
 from types import SimpleNamespace
 from typing import ClassVar
@@ -12,18 +13,20 @@ from django.core.exceptions import PermissionDenied
 from django.test import RequestFactory
 from django.urls import reverse
 from hashids import Hashids
+from rest_framework.test import APIClient
 from rest_framework.test import APIRequestFactory
 
 from tests.conftest import TOTP_SECRET
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
+from tests.conftest import current_totp_code
 from tests.conftest import reauthenticate_with_password
 from tests.conftest import reauthenticate_with_second_factor
 from tests.conftest import response_body
+from tests.conftest import sign_in
 from vueda.core.tokens import Sha3PasswordResetTokenGenerator
 from vueda.user.models import GroupChange
 from vueda.user.models import TOTPDevice
-from vueda.user.utils import get_current_totp_code
 from vueda.user.views import PermissionDeleteView
 from vueda.user.views import PermissionSaveView
 from vueda.user.views import VuedaForgotPasswordView
@@ -340,7 +343,7 @@ def test_who_is_asks_an_mfa_user_for_a_second_factor_until_they_confirm_one(api_
     api_client.force_login(totp_device.user)
     assert api_client.get(reverse("who-is"), format="json").data["auth_pending_flow"] == "mfa_reauthenticate"
 
-    reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+    reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
     assert api_client.get(reverse("who-is"), format="json").data["auth_pending_flow"] is None
 
@@ -372,7 +375,7 @@ def test_who_is_names_the_second_factor_flow_right_after_a_two_factor_sign_in(ap
         reverse("login2"), {"email": totp_device.user.email, "password": "test-pass"}, format="json"
     )
     assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
-    confirmed = api_client.post(reverse("authenticate"), {"code": get_current_totp_code(TOTP_SECRET)}, format="json")
+    confirmed = api_client.post(reverse("authenticate"), {"code": current_totp_code(TOTP_SECRET)}, format="json")
     assert confirmed.status_code == HTTPStatus.OK, response_body(confirmed)
 
     response = api_client.get(reverse("who-is"), format="json")
@@ -423,7 +426,7 @@ class TestAllAuthMFAReauthenticateView:
         api_client.force_login(totp_device.user)
 
         response = api_client.post(
-            reverse("mfa_reauthenticate"), {"code": get_current_totp_code(TOTP_SECRET)}, format="json"
+            reverse("mfa_reauthenticate"), {"code": current_totp_code(TOTP_SECRET)}, format="json"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
@@ -461,12 +464,172 @@ class TestTotpCodeForSignedInUser:
 
         assert response.status_code == HTTPStatus.NO_CONTENT, response_body(response)
         assert sent[0][0] == totp_device.email
-        assert sent[0][3] == {"code": get_current_totp_code(TOTP_SECRET)}
+        reauthenticate_with_second_factor(api_client, sent[0][3]["code"])
+
+    def test_sends_an_sms_code_that_reauthenticates_a_signed_in_user(self, api_client, totp_device, monkeypatch):
+        TOTPDevice.objects.create(
+            authenticator=totp_device.authenticator, method="sms", user=totp_device.user, phone_number="+18005550100"
+        )
+        sent = []
+        monkeypatch.setattr(
+            "vueda.user.views.get_adapter",
+            lambda: SimpleNamespace(send_mail=lambda *args: None, send_sms=lambda *args: sent.append(args)),
+        )
+        api_client.force_login(totp_device.user)
+
+        response = api_client.post(reverse("totp_code"), {"method": "sms"}, format="json")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT, response_body(response)
+        assert sent[0][0] == "+18005550100"
+        reauthenticate_with_second_factor(api_client, sent[0][3]["code"])
 
     def test_refuses_an_anonymous_visitor_with_no_pending_login(self, api_client, totp_device):
         response = api_client.get(reverse("totp_code"), format="json")
 
         assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
+
+
+# The default ``login_failed`` rate allows this many second-factor attempts per user in 5 minutes.
+LOGIN_ATTEMPT_LIMIT = 5
+
+
+@pytest.fixture
+def emailed_codes(monkeypatch):
+    """Record each code that ``totp_code`` sends by email, in the order it sends them."""
+    codes = []
+    monkeypatch.setattr(
+        "vueda.user.views.get_adapter",
+        lambda: SimpleNamespace(send_mail=lambda to, name, template, context: codes.append(context["code"])),
+    )
+    return codes
+
+
+def email_a_code(client, emailed_codes):
+    response = client.post(reverse("totp_code"), {"method": "email"}, format="json")
+    assert response.status_code == HTTPStatus.NO_CONTENT, response_body(response)
+    return emailed_codes[-1]
+
+
+def post_second_factor_reauthentication(client, code):
+    return client.post(reverse("mfa_reauthenticate"), {"code": code}, format="json")
+
+
+@pytest.mark.django_db
+class TestEmailedSecondFactorCode:
+    def test_user_who_signs_in_with_an_emailed_code_reauthenticates_with_a_new_one(
+        self, api_client, totp_device, emailed_codes
+    ):
+        login = sign_in(api_client, totp_device.user)
+        assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
+        sign_in_code = email_a_code(api_client, emailed_codes)
+        confirmed = api_client.post(reverse("authenticate"), {"code": sign_in_code}, format="json")
+        assert confirmed.status_code == HTTPStatus.OK, response_body(confirmed)
+
+        reauthentication_code = email_a_code(api_client, emailed_codes)
+        reauthenticate_with_second_factor(api_client, reauthentication_code)
+
+        assert reauthentication_code != sign_in_code
+        assert api_client.get(reverse("who-is"), format="json").data["auth_pending_flow"] is None
+
+    def test_code_works_only_once(self, api_client, totp_device, emailed_codes):
+        api_client.force_login(totp_device.user)
+        code = email_a_code(api_client, emailed_codes)
+        reauthenticate_with_second_factor(api_client, code)
+
+        response = post_second_factor_reauthentication(api_client, code)
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+
+    def test_only_the_newest_code_works(self, api_client, totp_device, emailed_codes, monkeypatch):
+        # The random source repeats the first code once, so the second send must draw again.
+        draws = iter([111111, 111111, 222222])
+        monkeypatch.setattr("vueda.user.sent_codes.secrets.randbelow", lambda limit: next(draws))
+        api_client.force_login(totp_device.user)
+        older_code = email_a_code(api_client, emailed_codes)
+        newer_code = email_a_code(api_client, emailed_codes)
+
+        refused = post_second_factor_reauthentication(api_client, older_code)
+        reauthenticate_with_second_factor(api_client, newer_code)
+
+        assert newer_code != older_code
+        assert refused.status_code == HTTPStatus.BAD_REQUEST, response_body(refused)
+
+    def test_unused_sign_in_code_stops_working_once_the_user_signs_in_another_way(
+        self, api_client, totp_device, emailed_codes
+    ):
+        login = sign_in(api_client, totp_device.user)
+        assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
+        unused_code = email_a_code(api_client, emailed_codes)
+        confirmed = api_client.post(reverse("authenticate"), {"code": current_totp_code(TOTP_SECRET)}, format="json")
+        assert confirmed.status_code == HTTPStatus.OK, response_body(confirmed)
+
+        response = post_second_factor_reauthentication(api_client, unused_code)
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+
+    def test_code_stops_working_when_its_lifetime_ends(self, api_client, totp_device, emailed_codes, settings):
+        settings.VUEDA_MFA_SENT_CODE_TIMEOUT = 0
+        api_client.force_login(totp_device.user)
+        code = email_a_code(api_client, emailed_codes)
+
+        response = post_second_factor_reauthentication(api_client, code)
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+
+    def test_code_works_only_in_the_session_that_asked_for_it(self, api_client, totp_device, emailed_codes):
+        other_client = APIClient()
+        for client in (api_client, other_client):
+            client.force_login(totp_device.user)
+        code = email_a_code(api_client, emailed_codes)
+
+        response = post_second_factor_reauthentication(other_client, code)
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+
+    def test_emailed_code_counts_as_one_login_attempt(self, api_client, totp_device, emailed_codes):
+        api_client.force_login(totp_device.user)
+        code = email_a_code(api_client, emailed_codes)
+        for _ in range(LOGIN_ATTEMPT_LIMIT - 1):
+            wrong = post_second_factor_reauthentication(api_client, "000000")
+            assert wrong.status_code == HTTPStatus.BAD_REQUEST, response_body(wrong)
+
+        reauthenticate_with_second_factor(api_client, code)
+
+    def test_emailed_code_is_refused_once_the_login_attempts_are_used_up(self, api_client, totp_device, emailed_codes):
+        api_client.force_login(totp_device.user)
+        code = email_a_code(api_client, emailed_codes)
+        for _ in range(LOGIN_ATTEMPT_LIMIT):
+            post_second_factor_reauthentication(api_client, "000000")
+
+        response = post_second_factor_reauthentication(api_client, code)
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+        assert response.data["non_field_errors"] == ["Too many failed login attempts. Try again later."]
+
+
+@pytest.fixture
+def mid_step_clock(monkeypatch):
+    """Stop the clock halfway through the current 30-second step, so no step ends while a test runs."""
+    now = (int(time.time()) // 30) * 30 + 15
+    monkeypatch.setattr("time.time", lambda: now)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("mid_step_clock")
+class TestAuthenticatorAppCodeWindow:
+    @pytest.mark.parametrize("steps", [-1, 1])
+    def test_code_one_step_away_works(self, api_client, totp_device, steps):
+        api_client.force_login(totp_device.user)
+
+        reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET, steps))
+
+    @pytest.mark.parametrize("steps", [-2, 2])
+    def test_code_two_steps_away_is_refused(self, api_client, totp_device, steps):
+        api_client.force_login(totp_device.user)
+
+        response = post_second_factor_reauthentication(api_client, current_totp_code(TOTP_SECRET, steps))
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
 
 
 @pytest.fixture

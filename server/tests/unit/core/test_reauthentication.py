@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 
 from tests.conftest import TOTP_SECRET
+from tests.conftest import current_totp_code
 from tests.conftest import reauthenticate_with_password
 from tests.conftest import reauthenticate_with_second_factor
 from tests.conftest import response_body
@@ -14,7 +15,6 @@ from tests.conftest import session_request
 from tests.conftest import sign_in
 from vueda.core.reauthentication import did_recently_authenticate
 from vueda.core.reauthentication import required_flow
-from vueda.user.utils import get_current_totp_code
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ class TestDidRecentlyAuthenticate:
 
     def test_second_factor_reauthentication_is_recent(self, api_client, mfa_user):
         api_client.force_login(mfa_user)
-        reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+        reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
         assert did_recently_authenticate(session_request(api_client, mfa_user)) is True
 

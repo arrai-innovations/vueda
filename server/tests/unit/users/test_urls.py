@@ -8,9 +8,9 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from tests.conftest import TOTP_SECRET
+from tests.conftest import current_totp_code
 from tests.conftest import reauthenticate_with_second_factor
 from tests.conftest import response_body
-from vueda.user.utils import get_current_totp_code
 
 
 ALLAUTH_PREFIX = "/routes/vueda.user/_allauth/browser/v1/"
@@ -61,7 +61,7 @@ def test_recovery_codes_are_served_from_vueda_url():
 @pytest.mark.django_db
 def test_recovery_codes_are_served_to_a_recently_authenticated_user(api_client, mfa_user):
     api_client.force_login(mfa_user)
-    reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+    reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
     response = api_client.get(reverse("recovery_codes"))
 
