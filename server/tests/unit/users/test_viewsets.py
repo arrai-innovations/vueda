@@ -870,3 +870,37 @@ def test_two_factor_user_signs_in_reauthenticates_and_manages_their_second_facto
     assert deleted.status_code == HTTPStatus.NO_CONTENT, response_body(deleted)
     assert not TOTPDevice.objects.filter(user=user).exists()
     assert not Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).exists()
+
+
+def guarded_device_removal(client, user):
+    device = TOTPDevice.objects.get(user=user)
+    return client.delete(reverse("vueda_user.totpdevice-detail", kwargs={"pk": device.pk}), format="json")
+
+
+def guarded_device_setup(client, user):
+    return client.post(reverse("vueda_user.totpdevice-setup"), {"method": "totp"}, format="json")
+
+
+def guarded_recovery_codes(client, user):
+    return client.get(reverse("recovery_codes"))
+
+
+@pytest.mark.django_db(databases=("default", "db_logging"))
+@pytest.mark.parametrize(
+    "guarded_request", [guarded_device_removal, guarded_device_setup, guarded_recovery_codes], ids=lambda f: f.__name__
+)
+def test_password_reauthentication_in_another_session_does_not_count_once_the_user_adds_a_device(
+    api_client, user, guarded_request
+):
+    other_client = APIClient()
+    for client in (api_client, other_client):
+        login = sign_in(client, user)
+        assert login.status_code == HTTPStatus.OK, response_body(login)
+        reauthenticate_with_password(client)
+
+    add_authenticator_app(other_client)
+    response = guarded_request(api_client, user)
+
+    assert response.status_code == HTTPStatus.UNAUTHORIZED, response_body(response)
+    assert TOTPDevice.objects.filter(user=user).count() == 1
+    assert api_client.get(reverse("who-is"), format="json").data["auth_pending_flow"] == "mfa_reauthenticate"

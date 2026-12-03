@@ -5,6 +5,8 @@ __all__ = (
     "required_flow",
 )
 
+from allauth.account import app_settings as account_settings
+from allauth.account.authentication import get_authentication_records
 from allauth.account.decorators import reauthentication_required
 from allauth.core.exceptions import ReauthenticationRequired
 from allauth.headless.constants import Flow
@@ -19,8 +21,9 @@ def required_flow(user):
     a usable password confirms the password (``Flow.REAUTHENTICATE``). The result is ``None`` for an anonymous
     user and for a user with neither, because they have no way to reauthenticate.
 
-    The password reauthentication view accepts only a user whose flow is ``Flow.REAUTHENTICATE``, so the session
-    records a password reauthentication only while the user has no MFA authenticator.
+    The password reauthentication view accepts only a user whose flow is ``Flow.REAUTHENTICATE``.
+    ``did_recently_authenticate`` counts only a second-factor reauthentication for a user whose flow is
+    ``Flow.MFA_REAUTHENTICATE``.
     """
     if not user.is_authenticated:
         return None
@@ -36,15 +39,33 @@ def _pass_recent_reauthentication(request):
     return True
 
 
+def _newest_reauthentication_method(request):
+    """Return the method of the newest reauthentication record that allauth counts, or ``None`` if there is none."""
+    records = [
+        record
+        for record in get_authentication_records(request, request.user)
+        if record.get("reauthenticated") and record.get("method") in account_settings.REAUTHENTICATION_METHODS
+    ]
+    return records[-1]["method"] if records else None
+
+
 def did_recently_authenticate(request):
     """
-    Return whether the signed-in user reauthenticated within ``ACCOUNT_REAUTHENTICATION_TIMEOUT``.
+    Return whether the signed-in user reauthenticated with their required flow within
+    ``ACCOUNT_REAUTHENTICATION_TIMEOUT``.
 
-    allauth's ``reauthentication_required`` decides, so VUEDA applies the same rule as the allauth flows that it
-    calls. A sign-in does not count; only an explicit reauthentication does. The result is ``False`` for an
-    anonymous user, and for a user with no way to reauthenticate.
+    allauth's ``reauthentication_required`` decides the timeout, so VUEDA applies the same rule as the allauth
+    flows that it calls. A sign-in does not count; only an explicit reauthentication does. The result is ``False``
+    for an anonymous user, and for a user with no way to reauthenticate.
+
+    allauth counts the newest reauthentication of any method. For a user whose flow is
+    ``Flow.MFA_REAUTHENTICATE``, that newest reauthentication must also be a second factor, so a password
+    reauthentication from before the user added an MFA authenticator does not count.
     """
     try:
-        return _pass_recent_reauthentication(request)
+        _pass_recent_reauthentication(request)
     except ReauthenticationRequired:
         return False
+    if required_flow(request.user) == Flow.MFA_REAUTHENTICATE:
+        return _newest_reauthentication_method(request) == "mfa"
+    return True

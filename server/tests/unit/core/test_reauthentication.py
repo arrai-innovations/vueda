@@ -81,6 +81,15 @@ class TestDidRecentlyAuthenticate:
 
         assert did_recently_authenticate(session_request(api_client, password_user)) is False
 
+    def test_password_reauthentication_does_not_count_once_the_user_has_an_authenticator(
+        self, api_client, password_user
+    ):
+        api_client.force_login(password_user)
+        reauthenticate_with_password(api_client)
+        TOTP.activate(password_user, TOTP_SECRET)
+
+        assert did_recently_authenticate(session_request(api_client, password_user)) is False
+
     def test_second_factor_reauthentication_is_recent(self, api_client, mfa_user):
         api_client.force_login(mfa_user)
         reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
