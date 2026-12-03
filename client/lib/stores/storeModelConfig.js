@@ -316,13 +316,14 @@ const mergeSimpleProperties = (
     customSpecificConfig,
     { fetchFollowsDisplay = false } = {},
 ) => {
-    const configs = [customGenericConfig, defaultSpecificConfig, customSpecificConfig];
+    // A view's defaults sit below both custom configs, so an integrator's model-wide override wins.
+    const configs = [defaultSpecificConfig, customGenericConfig, customSpecificConfig];
     const fieldKeys = ["displayFields", "fetchFields", "submitFields"];
     const mergedConfig = omit(defaultGenericConfig, [...nonSimpleProperties, ...fieldKeys]);
     for (const config of configs) {
         for (const [key, value] of Object.entries(config)) {
             // A default view-specific field list is a fallback, applied below: merged in here, it
-            // would override a field list the integrator set in the model-wide config.
+            // would win over the `fields` shorthand that the integrator set in a custom config.
             if (!nonSimpleProperties.includes(key) && !(config === defaultSpecificConfig && fieldKeys.includes(key))) {
                 mergedConfig[key] = value;
             }
