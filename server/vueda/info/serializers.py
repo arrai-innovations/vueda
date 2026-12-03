@@ -513,9 +513,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         if field_name == pk_field:
             field_data["pk"] = True
 
-    def get_write_exclusions(self):
+    @cached_property
+    def write_exclusions(self):
         """
-        Return the field names that each write action excludes, keyed by action.
+        The field names that each write action excludes, keyed by action.
+
+        ``model_fields`` and ``model_expands`` both read this mapping. The property builds it once per
+        serializer instance, so one model info response builds the canonical viewset and serializer once
+        per action.
 
         The canonical serializer's ``excluded_fields_for_action`` decides, as it does on a real write. Each call
         gets a context whose view is the canonical viewset, with ``action`` set to one of ``WRITE_ACTIONS``. An
@@ -548,7 +553,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         """
         Get the fields for a model and their own metadata.
 
-        A field whose ``read_only`` is ``False`` gets ``read_only_actions`` when ``get_write_exclusions`` excludes it
+        A field whose ``read_only`` is ``False`` gets ``read_only_actions`` when ``write_exclusions`` excludes it
         for one or more actions. That key lists those actions in ``WRITE_ACTIONS`` order.
         """
         # the front-end doesn't care about model fields, but serializer fields.
@@ -560,7 +565,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         fields = self.get_model_fields_data(serializer, context=self.context)
 
         # Added before get_field_model_info, so an override can correct the locks.
-        write_exclusions = self.get_write_exclusions()
+        write_exclusions = self.write_exclusions
         for field_name, field_data in fields.items():
             if field_data["read_only"]:
                 continue
@@ -693,7 +698,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # report.
         generate_expand_model_info = getattr(serializer_instance, "generate_expand_model_info", None)
         expands = (
-            generate_expand_model_info(write_exclusions=self.get_write_exclusions())
+            generate_expand_model_info(write_exclusions=self.write_exclusions)
             if generate_expand_model_info is not None
             else []
         )

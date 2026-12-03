@@ -15,6 +15,7 @@ import json
 from http import HTTPStatus
 from pathlib import Path
 from typing import ClassVar
+from unittest.mock import patch
 
 import pytest
 from django.urls import reverse
@@ -26,6 +27,7 @@ from tests.timesheet.serializers import TimesheetSerializer
 from tests.timesheet.viewsets import TimesheetLockedExpandsViewSet
 from tests.timesheet.viewsets import TimesheetViewSet
 from vueda import info
+from vueda.core.serializers import WRITE_ACTIONS
 
 
 FIXTURE = json.loads((Path(__file__).parents[2] / "fixtures" / "write-locks-model-info.json").read_text())
@@ -145,3 +147,20 @@ class TestWriteLocksModelInfo(BaseTestUserMixin):
         # The hooks removed only the employee locks.
         assert data["model_fields"]["supervisor"]["read_only_actions"] == ["create"]
         assert expands["supervisor"]["read_only_actions"] == ["create"]
+
+    def test_model_info_builds_the_write_exclusions_once(self, client, settings):
+        # model_fields and model_expands both read the exclusions. One response asks each write action once.
+        # Building the serializer for the request's own retrieve view also calls the method, so that call is
+        # left out of the count.
+        info.register(TimesheetLockedExpandsSerializer, TimesheetLockedExpandsViewSet)
+        original = TimesheetLockedExpandsSerializer.excluded_fields_for_action
+        actions = []
+
+        def record_action(serializer):
+            actions.append(serializer.context["view"].action)
+            return original(serializer)
+
+        with patch.object(TimesheetLockedExpandsSerializer, "excluded_fields_for_action", record_action):
+            self.get_model_info(client, settings)
+
+        assert [action for action in actions if action in WRITE_ACTIONS] == list(WRITE_ACTIONS)
