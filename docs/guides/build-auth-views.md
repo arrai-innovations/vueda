@@ -247,7 +247,7 @@ The server requires a recent reauthentication for sensitive requests, such as se
 
 - `mfa_reauthenticate`: the user has a two-factor device, so they must confirm a code. The server refuses their password. [`twoFactorReauthenticate`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.twoFactorReauthenticate} completes it.
 - `reauthenticate`: the user has only a password, so they confirm the password. [`reauthenticate`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.reauthenticate} completes it.
-- `null`: the user reauthenticated recently, so nothing is pending. The value is also `null` for a user with neither a password nor a device. That user has no way to reauthenticate, and the server refuses their sensitive requests.
+- `null`: the user reauthenticated recently, so nothing is pending. The value is also `null` for a user with neither a password nor a device. That user has no way to reauthenticate, so the server refuses their sensitive requests, including two-factor device setup. Users have to set a password before they can set up a device.
 
 A session counts as recent for `ACCOUNT_REAUTHENTICATION_TIMEOUT` seconds after the user reauthenticates. The default is 300. A sign-in does not count, so a user who has just signed in owes their flow and confirms once before their first sensitive request. For a user with a two-factor device, the session's newest reauthentication must be a second factor. A password reauthentication from before the user added the device does not count. [`vueda.core.reauthentication`]{@api py:module:vueda.core.reauthentication} decides which flow an account requires.
 
