@@ -32,7 +32,6 @@ from allauth.headless.constants import Flow
 from allauth.headless.mfa.views import AuthenticateView
 from allauth.headless.mfa.views import ManageRecoveryCodesView
 from allauth.headless.mfa.views import ReauthenticateView as MFAReauthenticateView
-from allauth.mfa.utils import decrypt
 from dj_rest_auth.views import PasswordChangeView
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -91,15 +90,18 @@ from vueda.user.adapters import get_adapter
 from vueda.user.decorators import ensure_csrf_token
 from vueda.user.globals import APPS_MODELS_AND_PERMISSION_CODENAMES_TO_HIDE_FROM_PERMISSION_MANAGEMENT
 from vueda.user.globals import CUD_CODENAMES
+from vueda.user.inputs import AuthenticateInput
+from vueda.user.inputs import ReauthenticateInput
 from vueda.user.mixins import LogoutMixin
 from vueda.user.models import GroupChange
 from vueda.user.permissions import Authenticating
 from vueda.user.schema import RateLimitedSerializer
+from vueda.user.sent_codes import SECOND_FACTOR
+from vueda.user.sent_codes import issue_code
 from vueda.user.serializers import ForgotPasswordSerializer
 from vueda.user.serializers import ResetPasswordSerializer
 from vueda.user.throttles import ClientIPScopedRateThrottle
 from vueda.user.throttles import throttle_code_send
-from vueda.user.utils import get_current_totp_code
 
 
 User = get_user_model()
@@ -732,7 +734,13 @@ class AllAuthLoginView(AllAuthAdapterDispatchMixin, LoginView, VuedaAllAuthViewA
     summary="Verify two-factor authentication", responses={200: conditional_open_api_types().OBJECT}
 )
 class AllAuthTwoFactorAuthView(AllAuthAdapterDispatchMixin, AuthenticateView, VuedaAllAuthViewAdapter):
-    pass
+    """
+    Confirm a second-factor ``code`` to finish signing in.
+
+    The code is a code that ``totp_code`` sent by email or SMS, an authenticator app code, or a recovery code.
+    """
+
+    input_class = AuthenticateInput
 
 
 @conditional_extend_schema_decorator(
@@ -758,11 +766,14 @@ class AllAuthReauthenticateView(AllAuthAdapterDispatchMixin, ReauthenticateView,
 )
 class AllAuthMFAReauthenticateView(AllAuthAdapterDispatchMixin, MFAReauthenticateView, VuedaAllAuthViewAdapter):
     """
-    Confirm a TOTP or recovery ``code`` for the signed-in user and record an ``mfa`` reauthentication in the
+    Confirm a second-factor ``code`` for the signed-in user and record an ``mfa`` reauthentication in the
     session.
 
+    The code is a code that ``totp_code`` sent by email or SMS, an authenticator app code, or a recovery code.
     This satisfies ``recent_auth_required`` for a user with an MFA authenticator.
     """
+
+    input_class = ReauthenticateInput
 
 
 class AllAuthRecoveryCodesView(AllAuthAdapterDispatchMixin, ManageRecoveryCodesView, VuedaAllAuthViewAdapter):
@@ -800,7 +811,8 @@ def totp_code(request):
 
     The user is the one in the pending two-factor login stage, or the signed-in user when no login is
     pending, which is the case while they reauthenticate with a second factor. GET returns the methods of
-    the user's TOTP devices. POST sends a current code by the requested ``method``, email or sms.
+    the user's TOTP devices. POST sends a new single-use code by the requested ``method``, email or sms. The code
+    works only in this session, only until the next code is sent, and for ``VUEDA_MFA_SENT_CODE_TIMEOUT`` seconds.
     """
     stage = LoginStageController.enter(request, Flow.MFA_AUTHENTICATE.value)
     user = stage.login.user if stage is not None else request.user
@@ -812,19 +824,17 @@ def totp_code(request):
         methods = list(devices.values_list("method", flat=True))
         return Response({"methods": methods}, status=status.HTTP_200_OK)
     method = request.data.get("method")
-    device = devices.filter(method=method).select_related("authenticator").first()
+    device = devices.filter(method=method).first()
     if not device:
         return Response({"detail": "No device for requested method"}, status=status.HTTP_400_BAD_REQUEST)
 
-    code = get_current_totp_code(decrypt(device.authenticator.data["secret"]))
-    context = {"code": code}
     adapter = get_adapter()
     send_action = {
-        "email": lambda: adapter.send_mail(device.email, user.name, "totp_code", context),
-        "sms": lambda: adapter.send_sms(device.phone_number, user.name, "totp_code", context),
+        "email": lambda context: adapter.send_mail(device.email, user.name, "totp_code", context),
+        "sms": lambda context: adapter.send_sms(device.phone_number, user.name, "totp_code", context),
     }.get(method)
     if not send_action:
         return Response({"detail": "Unsupported method"}, status=status.HTTP_400_BAD_REQUEST)
     throttle_code_send(request, user, method)
-    send_action()
+    send_action({"code": issue_code(request, user, SECOND_FACTOR)})
     return Response(status=status.HTTP_204_NO_CONTENT)

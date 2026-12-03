@@ -4,12 +4,16 @@ import hashlib
 import importlib
 import io
 import os
+import time
 from collections.abc import Iterable
 from http import HTTPStatus
 from pprint import pformat
 from typing import ClassVar
 
 import pytest
+from allauth.mfa import app_settings as mfa_settings
+from allauth.mfa.totp.internal.auth import format_hotp_value
+from allauth.mfa.totp.internal.auth import hotp_value
 from django import db
 from django.apps import apps
 from django.conf import settings
@@ -64,6 +68,11 @@ def response_body(response):
 
 TOTP_SECRET = "JBSWY3DPEHPK3PXP"
 """The authenticator secret that test TOTP devices share, so a test can compute their current code."""
+
+
+def current_totp_code(secret, steps=0):
+    """Return the authenticator app code for ``secret``, ``steps`` 30-second time steps after the current one."""
+    return format_hotp_value(hotp_value(secret, int(time.time()) // mfa_settings.TOTP_PERIOD + steps))
 
 
 def sign_in(client, user, password="test-pass"):
