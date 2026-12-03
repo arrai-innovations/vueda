@@ -19,11 +19,47 @@ import { computed, nextTick, onScopeDispose, reactive, watch } from "vue";
 import { useRouter } from "vue-router";
 
 /**
+ * A function that picks where to send the user after a successful save. It receives the saved object and an object
+ * whose `isUpdate` is `true` for an update and `false` for a create. It returns a route location object. It returns
+ * `null` to keep the user on the page. It may return a promise of either value.
+ *
+ * @typedef {(object: object, context: { isUpdate: boolean }) => RedirectAfterResult} RedirectAfterFunction
+ */
+
+/**
+ * The value that a redirect function returns. A route location object names the destination. `null` keeps the user on
+ * the page. A promise resolves to one of those two values.
+ *
+ * @typedef {RedirectAfterLocation|null|Promise<RedirectAfterLocation|null>} RedirectAfterResult
+ */
+
+/**
+ * A route location object for `router.push`, such as `{ name: "notice" }` or `{ path: "/notices" }`.
+ *
+ * @typedef {import('vue-router').RouteLocationAsRelative|import('vue-router').RouteLocationAsPath} RedirectAfterLocation
+ */
+
+/**
+ * Where an object form sends the user after a successful save. It accepts these values:
+ *
+ * - `"list"` opens the model's list view.
+ * - `"read"` opens the saved object's read view.
+ * - `"update"` opens the saved object's update view.
+ * - `null` keeps the user on the page.
+ * - A route location object opens that location.
+ * - A function returns the destination. The form awaits the function before it shows the success toast.
+ *
+ * A string always names one of the views above. A path goes in a route location object.
+ *
+ * @typedef {'list'|'update'|'read'|null|RedirectAfterLocation|RedirectAfterFunction} RedirectAfter
+ */
+
+/**
  * @typedef {object} ObjectFormRawProps
  * @property {string} app - The app name.
  * @property {string} model - The model name.
  * @property {string} verboseName - The verbose name of the model.
- * @property {'list'|'update'|'read'|null} redirectAfter - The view/route to redirect to after creating the object.
+ * @property {RedirectAfter} redirectAfter - Where the form sends the user after a successful save.
  * @property {string[]} [submitFields] - Field paths to send in the request body. A top-level name sends that
  *  field's whole value; a dotted path sends only that nested value. When omitted, every non-ignored form value
  *  is sent.
@@ -48,7 +84,7 @@ import { useRouter } from "vue-router";
  * @property {string} verboseName - The verbose name of the model.
  * @property {boolean} modified - Whether the form has changes from the initial values.
  * @property {string} firstErrorField - The name of the first field with an error.
- * @property {'list'|'update'|'read'|null} redirectAfter - The view/route to redirect to after creating the object.
+ * @property {RedirectAfter} redirectAfter - Where the form sends the user after a successful save.
  * @property {string} pkKey - The primary key field name.
  * @property {string} pk - The primary key value.
  * @property {object} object - The object being edited.
@@ -281,10 +317,13 @@ export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, fo
 /**
  * Default implementation for onSubmissionSuccess hook.
  *
- * It shows a success toast, then goes to the view that `redirectAfter` names. An update with no `redirectAfter`
- * stays on the page. When that update changed the object's lookup value, the hook replaces the current detail route
- * with one that carries the saved lookup value. It does this only when the current route is the detail route of this
- * form's app, model, and requested lookup value. A lookup value is the value of the model's lookup field
+ * It shows a success toast, then sends the user where `state.redirectAfter` says. When `redirectAfter` is a function,
+ * the hook awaits it before it shows the toast, and it uses the returned value as the destination. For a named view,
+ * the toast says which view opens next. For a route location object, the toast has no description.
+ *
+ * When an update stays on the page and the update changed the object's lookup value, the hook replaces the current
+ * detail route with one that carries the saved lookup value. It does this only when the current route is the detail
+ * route of this form's app, model, and requested lookup value. A lookup value is the value of the model's lookup field
  * (`lookupField` in model info).
  *
  * A view that takes its lookup value from the route receives the saved value through that route. A view that gets its
@@ -299,7 +338,10 @@ export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, fo
  * @returns {Promise<void>}
  */
 export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, router }) => {
-    const redirectAfter = state.redirectAfter;
+    let redirectAfter = state.redirectAfter;
+    if (typeof redirectAfter === "function") {
+        redirectAfter = await redirectAfter(state.object, { isUpdate });
+    }
     let detailMsg = "";
     if (redirectAfter === "update") {
         detailMsg = "Redirecting to update view.";
@@ -342,6 +384,8 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
                 pk: state.object[state.pkKey],
             },
         });
+    } else if (redirectAfter && typeof redirectAfter === "object") {
+        await router.push(redirectAfter);
     } else if (isUpdate) {
         // Stay on the same page. A save that changed the object's lookup field changed its lookup value, so the detail
         // route of this form's object moves to the saved value. That route names the form's app, model, and old value.

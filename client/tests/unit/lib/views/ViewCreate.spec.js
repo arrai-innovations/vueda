@@ -193,6 +193,52 @@ describe("lib/views/ViewCreate.vue", () => {
         });
     });
 
+    describe("redirectAfter prop", () => {
+        const mountWithRedirect = (redirectAfter) => {
+            mockedInject.mockReturnValueOnce({});
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            mount(ViewCreate, { props: { app: "app", model: "model", redirectAfter } });
+            // Vue warns on a failed type check and on a failed validator. Both name the prop.
+            const invalid = warn.mock.calls.some(
+                (c) => String(c[0]).startsWith("[Vue warn]: Invalid prop:") && String(c[0]).includes('"redirectAfter"'),
+            );
+            warn.mockRestore();
+            return { invalid, objectFormProps: mockedUseObjectForm.mock.calls.at(-1)[0].props };
+        };
+
+        scopedIt("defaults to the update view", () => {
+            mockedInject.mockReturnValueOnce({});
+            mount(ViewCreate, { props: { app: "app", model: "model" } });
+            expect(mockedUseObjectForm.mock.calls.at(-1)[0].props.redirectAfter).toBe("update");
+        });
+
+        for (const value of ["list", "read", "update"]) {
+            scopedIt(`accepts the named view ${value}`, () => {
+                const { invalid, objectFormProps } = mountWithRedirect(value);
+                expect(invalid).toBe(false);
+                expect(objectFormProps.redirectAfter).toBe(value);
+            });
+        }
+
+        scopedIt("passes a route location object to the object form", () => {
+            const location = { name: "notice-page" };
+            const { invalid, objectFormProps } = mountWithRedirect(location);
+            expect(invalid).toBe(false);
+            expect(objectFormProps.redirectAfter).toEqual(location);
+        });
+
+        scopedIt("passes a function to the object form", () => {
+            const redirectAfter = async () => ({ path: "/notices" });
+            const { invalid, objectFormProps } = mountWithRedirect(redirectAfter);
+            expect(invalid).toBe(false);
+            expect(objectFormProps.redirectAfter).toBe(redirectAfter);
+        });
+
+        scopedIt("rejects a path string", () => {
+            expect(mountWithRedirect("/notices").invalid).toBe(true);
+        });
+    });
+
     describe("Component overrides", () => {
         scopedIt("forwards fieldComponents and widgetComponents to FormModel", () => {
             mockedInject.mockReturnValueOnce({});
