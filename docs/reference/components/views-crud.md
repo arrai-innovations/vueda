@@ -170,7 +170,7 @@ A wide table scrolls sideways inside its own card. Date, time, datetime, boolean
 
 {@api vue:component:ViewCreate} shows the page title, a sticky bar with the Create button, and a form built from the model config. The form uses the create view's `displayFields`, which default to every writable field except the pk and hidden fields. A form-level error appears above the fields. A save that returns warnings opens a {@term Warning Confirmation} dialog.
 
-After a successful create, the view opens the new record's update view. The [`redirectAfter`]{@api vue:component:ViewCreate:prop:redirectAfter} prop picks `list`, `update`, or `read`.
+After a successful create, the view opens the new record's update view. The [`redirectAfter`]{@api vue:component:ViewCreate:prop:redirectAfter} prop picks `list`, `update`, `read`, a route location object, or a function that returns the destination.
 
 <ClientOnly>
 <VuedaDemo class="flex flex-col gap-3">
@@ -239,7 +239,7 @@ Update renders as the filled primary button, and the [`primaryActions`]{@api vue
 
 If the record's available actions lack `update`, the view hides the Update button and shows an "Editing unavailable" notice in place of the form. The [`update-unavailable`]{@api vue:component:ViewUpdate:slot:update-unavailable} slot replaces the notice.
 
-After a successful save the view stays on the page unless [`redirectAfter`]{@api vue:component:ViewUpdate:prop:redirectAfter} is `list` or `read`. [Configure CRUD Views](../../guides/configure-crud-views.md) describes which fields the view fetches and submits.
+After a successful save, the view stays on the page. The [`redirectAfter`]{@api vue:component:ViewUpdate:prop:redirectAfter} prop picks `list`, `read`, a route location object, or a function that returns the destination. [Configure CRUD Views](../../guides/configure-crud-views.md) describes which fields the view fetches and submits.
 
 <ClientOnly>
 <VuedaDemo class="flex flex-col gap-3">
