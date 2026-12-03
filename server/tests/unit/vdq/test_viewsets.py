@@ -19,23 +19,28 @@ from vueda.vdq.viewsets import SentItemViewSet
 
 @pytest.mark.django_db(transaction=True)
 class TestQueueItemWorkflowTransitions:
-    @pytest.fixture(autouse=True)
-    def setup_user(self):
-        self.user = get_user_model().objects.create_superuser(
-            email="queue-checker@domain.invalid", password="password123"
-        )
+    # A transition request needs the workflow endpoint's gate, read access to the queue item, and
+    # the queue item workflow's own permission. Each transition then adds its transition permission.
+    TRANSITION_REQUEST_PERMISSIONS = (
+        "vueda_workflow.read_workflow",
+        "vueda_vdq.read_queueitem",
+        "vueda_vdq.list_queueitem",
+    )
 
     @pytest.fixture
-    def authenticated_client(self, api_client):
-        api_client.force_authenticate(user=self.user)
-        return api_client
+    def cancelling_client(self, client_with_permissions):
+        return client_with_permissions(*self.TRANSITION_REQUEST_PERMISSIONS, "vueda_vdq.can_cancel")
+
+    @pytest.fixture
+    def retrying_client(self, client_with_permissions):
+        return client_with_permissions(*self.TRANSITION_REQUEST_PERMISSIONS, "vueda_vdq.can_retry")
 
     @pytest.fixture
     def delayed_queue_item(self, sending_email_without_detail):
         sending_email_without_detail.fast_transition("delay")
         return sending_email_without_detail
 
-    def test_cancel_queueitem_with_dry_run(self, authenticated_client, delayed_queue_item):
+    def test_cancel_queueitem_with_dry_run(self, cancelling_client, delayed_queue_item):
         detail_url = reverse(
             "workflow.workflow-execute-transition",
             kwargs={
@@ -45,7 +50,7 @@ class TestQueueItemWorkflowTransitions:
             },
         )
         with patch("vueda.vdq.celery.app.control.revoke") as mock_revoke:
-            response = authenticated_client.patch(
+            response = cancelling_client.patch(
                 detail_url,
                 {"transition_code": "cancel"},
                 format="json",
@@ -58,7 +63,7 @@ class TestQueueItemWorkflowTransitions:
         assert delayed_queue_item.workflow_state.code == "delayed"
         mock_revoke.assert_not_called()
 
-    def test_cancel_queueitem(self, authenticated_client, delayed_queue_item):
+    def test_cancel_queueitem(self, cancelling_client, delayed_queue_item):
         delayed_queue_item.task_id = "test-task-id-123"
         delayed_queue_item.save()
         detail_url = reverse(
@@ -70,7 +75,7 @@ class TestQueueItemWorkflowTransitions:
             },
         )
         with patch("vueda.vdq.celery.app.control.revoke") as mock_revoke:
-            response = authenticated_client.patch(
+            response = cancelling_client.patch(
                 detail_url,
                 {"transition_code": "cancel"},
                 format="json",
@@ -82,7 +87,7 @@ class TestQueueItemWorkflowTransitions:
         assert delayed_queue_item.workflow_state.code == "cancelled"
         mock_revoke.assert_called_once_with("test-task-id-123", terminate=False)
 
-    def test_retry_queueitem_with_dry_run(self, authenticated_client, delayed_queue_item):
+    def test_retry_queueitem_with_dry_run(self, retrying_client, delayed_queue_item):
         detail_url = reverse(
             "workflow.workflow-execute-transition",
             kwargs={
@@ -92,7 +97,7 @@ class TestQueueItemWorkflowTransitions:
             },
         )
         with patch("vueda.vdq.tasks.send_message.delay") as send_message:
-            response = authenticated_client.patch(
+            response = retrying_client.patch(
                 detail_url,
                 {"transition_code": "retry"},
                 format="json",
@@ -105,7 +110,7 @@ class TestQueueItemWorkflowTransitions:
         assert delayed_queue_item.workflow_state.code == "delayed"
         send_message.assert_not_called()
 
-    def test_retry_queueitem(self, authenticated_client, delayed_queue_item):
+    def test_retry_queueitem(self, retrying_client, delayed_queue_item):
         detail_url = reverse(
             "workflow.workflow-execute-transition",
             kwargs={
@@ -115,7 +120,7 @@ class TestQueueItemWorkflowTransitions:
             },
         )
         with patch("vueda.vdq.schedulers.send_message.delay") as send_message:
-            response = authenticated_client.patch(
+            response = retrying_client.patch(
                 detail_url,
                 {"transition_code": "retry"},
                 format="json",
@@ -129,7 +134,7 @@ class TestQueueItemWorkflowTransitions:
 
 
 @pytest.mark.django_db
-def test_send_queue_viewset_excludes_done_states(api_client, sender, receiver):
+def test_send_queue_viewset_excludes_done_states(client_with_permissions, sender, receiver):
     active = QueueItem.objects.create(sender=sender, receiver=receiver, method="email")
     active.fast_transition("send")
 
@@ -138,8 +143,7 @@ def test_send_queue_viewset_excludes_done_states(api_client, sender, receiver):
     finished.fast_transition("await")
     finished.fast_transition("succeed")
 
-    user = get_user_model().objects.create_superuser(email="queue-checker@domain.invalid", password="password123")
-    api_client.force_authenticate(user=user)
+    api_client = client_with_permissions("vueda_vdq.list_queueitem", "vueda_vdq.read_queueitem")
 
     list_url = reverse("vueda_vdq.queueitem-list")
     response = api_client.get(list_url, format="json")
@@ -223,13 +227,6 @@ def test_sent_item_viewset_resend_bulk(monkeypatch, api_client, sender, receiver
 
 
 @pytest.fixture
-def queue_ordering_client(api_client):
-    user = get_user_model().objects.create_superuser(email="queue-sorter@domain.invalid", password="password123")
-    api_client.force_authenticate(user=user)
-    return api_client
-
-
-@pytest.fixture
 def queued_items(sender, receiver):
     """Three queue items, oldest first. `queued` is `auto_now_add`, so creation order is queued order."""
     return [QueueItem.objects.create(sender=sender, receiver=receiver, method="email") for _ in range(3)]
@@ -259,6 +256,10 @@ class TestSendQueueOrdering:
     rows arrive oldest first — the order a send queue is worked in — rather than in the model's
     newest-first order.
     """
+
+    @pytest.fixture
+    def queue_ordering_client(self, client_with_permissions):
+        return client_with_permissions("vueda_vdq.list_queueitem")
 
     def test_list_without_an_ordering_param_arrives_oldest_first(self, queued_items, queue_ordering_client):
         response = queue_ordering_client.get(reverse("vueda_vdq.queueitem-list"), format="json")
@@ -299,6 +300,10 @@ class TestSentItemOrdering:
     """DefaultSentItemViewSet declares the same `ordering = ["queued"]` as the queue this list is the
     tail of, against the same model-level ordering."""
 
+    @pytest.fixture
+    def queue_ordering_client(self, client_with_permissions):
+        return client_with_permissions("vueda_vdq.list_sentitem")
+
     def test_list_without_an_ordering_param_arrives_oldest_first(self, sent_items, queue_ordering_client):
         response = queue_ordering_client.get(reverse("sentitem-list"), format="json")
 
@@ -322,6 +327,10 @@ class TestSentItemOrdering:
 class TestQueueOrderingMetadata:
     """`model_ordering.default` for both queue endpoints, which has to name the ordering their lists
     actually apply rather than the model's `Meta.ordering`."""
+
+    @pytest.fixture
+    def queue_ordering_client(self, client_with_permissions, model_name):
+        return client_with_permissions(f"vueda_vdq.read_{model_name}")
 
     @pytest.fixture(autouse=True)
     def register_queue_viewsets(self):
@@ -351,15 +360,14 @@ class TestQueueOrderingMetadata:
 
 
 @pytest.mark.django_db
-def test_send_queue_viewset_returns_items_by_pk(api_client, sender, receiver):
+def test_send_queue_viewset_returns_items_by_pk(client_with_permissions, sender, receiver):
     queued = QueueItem.objects.create(sender=sender, receiver=receiver, method="email")
     finished = QueueItem.objects.create(sender=sender, receiver=receiver, method="email")
     finished.fast_transition("send")
     finished.fast_transition("await")
     finished.fast_transition("succeed")
 
-    user = get_user_model().objects.create_superuser(email="queue-reader@domain.invalid", password="password123")
-    api_client.force_authenticate(user=user)
+    api_client = client_with_permissions("vueda_vdq.read_queueitem")
 
     queued_response = api_client.get(reverse("vueda_vdq.queueitem-detail", kwargs={"pk": queued.pk}), format="json")
     finished_response = api_client.get(
