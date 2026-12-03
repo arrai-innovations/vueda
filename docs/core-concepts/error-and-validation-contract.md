@@ -42,7 +42,7 @@ A write adapter reads the status first. A `400` carries validation feedback, and
 
 ## Wire Error Shapes and Status Branches
 
-The generated REST pages do not declare the validation `400` body or the `409` confirmation body ([#376](https://github.com/arrai-innovations/vueda/issues/376), [#145](https://github.com/arrai-innovations/vueda/issues/145)). Some of their error examples do not match what the server sends ([#238](https://github.com/arrai-innovations/vueda/issues/238)). This section describes the bodies that the server sends.
+The generated REST pages do not declare the validation `400` body or the `409` confirmation body ([#376](https://github.com/arrai-innovations/vueda/issues/376), [#145](https://github.com/arrai-innovations/vueda/issues/145)). This section describes the bodies that the server sends.
 
 ### The validation shape
 

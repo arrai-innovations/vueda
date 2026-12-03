@@ -9,7 +9,6 @@ type: reference
 import ObjectsGrid from "@vueda/objects-grid/ObjectsGrid.vue";
 import Button from "@vueda/controls/button/Button.vue";
 import FieldPickerMenuList from "@vueda/display/field-picker/FieldPickerMenuList.vue";
-import TabularInlineDemo from "../../.vitepress/theme/components/TabularInlineDemo.vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { faEllipsis, faPen } from "@fortawesome/free-solid-svg-icons";
 import { ref } from "vue";
@@ -51,7 +50,7 @@ const statusClasses = {
 For a table-like list that breaks down into cards on narrow screens, use ObjectsGrid. For a native HTML table that keeps its table layout at every width, use the [Tables](tables.md) primitives.
 :::
 
-This page shows the {@term Visual Contract} of {@api vue:component:ObjectsGrid}, the responsive object list that {@api vue:component:ViewList} and {@api vue:component:FieldSetTabularInline} render their rows through. It also covers the grid's cell components: {@api vue:component:ObjectsGridTableHeader}, {@api vue:component:ObjectsGridBodyCell}, {@api vue:component:ObjectsGridCardCell}, {@api vue:component:ObjectsGridBodyCellSkeleton}, and {@api vue:component:ObjectsGridCardCellSkeleton}. [Components](index.md) describes the rules every component page shares.
+This page shows the {@term Visual Contract} of {@api vue:component:ObjectsGrid}, a list that shows each object as a table row on wide viewports and as a card on narrow ones. It also covers the grid's cell components: {@api vue:component:ObjectsGridTableHeader}, {@api vue:component:ObjectsGridBodyCell}, {@api vue:component:ObjectsGridCardCell}, {@api vue:component:ObjectsGridBodyCellSkeleton}, and {@api vue:component:ObjectsGridCardCellSkeleton}. [Components](index.md) describes the rules every component page shares.
 
 ## Layout switch
 
@@ -62,14 +61,14 @@ One ObjectsGrid renders the same rows and fields in two layouts: a table at or a
 - `xs` always renders the table. `inf` keeps cards at any practical viewport width.
 - The grid emits [`update:isTable`]{@api vue:component:ObjectsGrid:event:update:isTable} on mount and on every switch, with `true` for the table layout.
 
-`ViewList` passes its own [`tableBreakpoint`]{@api vue:component:ViewList:prop:tableBreakpoint} to the grid. [CRUD Views](views-crud.md) describes the list chrome around the grid.
+{@api vue:component:ViewList} passes its own [`tableBreakpoint`]{@api vue:component:ViewList:prop:tableBreakpoint} to the grid. [CRUD Views](views-crud.md) describes the list chrome around the grid.
 
 Both layouts render `div` elements with ARIA table, row, and cell roles.
 
 ## Table layout
 
 - **Surface:** the root ({@api theme-key:ObjectsGrid.root}) carries the card fill in both layouts. In table layout it also carries the radius and {@term Hairline} edge that close the last row. A wide table scrolls sideways inside the root.
-- **Embedded grids:** an ancestor marked `data-flush` removes the root's radius and edge, so the parent draws the only frame. `FieldSetTabularInline` works this way. `ViewList` removes them through its own {@api theme-key:ViewList.objectsGrid} key, so its strips above and below frame the grid.
+- **Embedded grids:** an ancestor marked `data-flush` removes the root's radius and edge, so the parent draws the only frame. `ViewList` removes them through its own {@api theme-key:ViewList.objectsGrid} key, so its strips above and below frame the grid.
 - **Header:** header cells ({@api theme-key:ObjectsGrid.headerCell}, with content from {@api theme-key:ObjectsGridTableHeader}) show the field label and are display-only. Sorting uses the {@api vue:component:SortControl} menu and the active sort chips outside the grid.
 - **Dividers:** a hairline on each row's cells divides that row from the next one. The same hairline divides the header band from the first data row. The root edge closes the grid below the last row. {@api theme-key:ObjectsGrid.table} fills the root.
 - **Row height:** body cells ({@api theme-key:ObjectsGridBodyCell.root}) set row height from the [`density`]{@api vue:component:ObjectsGrid:prop:density} prop: `default`, `compact`, or `condensed`, each tighter than the last. A table cell treats that height as a minimum, so a row holding a chip or an avatar renders taller.
@@ -150,7 +149,7 @@ The demo uses `tableBreakpoint="inf"` so the cards show at every practical viewp
 
 - **Hover and press:** the row takes an accent tint.
 - **`selected`:** a low primary tint and a primary rail on the leading edge, so a selected row stays distinct from a hovered one.
-- **`marked-destroy`:** a destructive tint and a strikethrough on every field except the `item-action-bar` column, so its undo control stays readable. `FieldSetTabularInline` sets it on rows that the user marks for removal.
+- **`marked-destroy`:** a destructive tint and a strikethrough on every field except the `item-action-bar` column, so its undo control stays readable.
 
 {@api theme-key:ObjectsGrid.rowActions} provides classes for row controls that a consumer places in a cell. The container stays hidden at rest and shows when the pointer is over the row, the row holds focus, or the row is selected. Its `action` class styles compact icon buttons. Apply both classes in your cell content.
 
@@ -164,7 +163,7 @@ When the grid has no rows and is not loading, it renders one empty-state row:
 - **Default content:** an icon and the [`emptyText`]{@api vue:component:ObjectsGrid:prop:emptyText} prop as the title, laid out by {@api theme-key:ObjectsGrid.emptyContent}. The icon comes from the {@term Icon Registry} entry for `ObjectsGrid`, keyed by the variant.
 - **Variants:** [`emptyVariant`]{@api vue:component:ObjectsGrid:prop:emptyVariant} is `empty`, `filtered`, `loading`, or `error`. It sets `data-variant` on the content, and the theme spins the icon for `loading` and colors it destructive for `error`.
 - **Custom content:** the [`empty`]{@api vue:component:ObjectsGrid:slot:empty} slot replaces the icon and title. It receives `variant`.
-- **No row:** `:empty-text="null"` removes the empty-state row unless you pass an `empty` slot. Inline grids embedded in forms use this.
+- **No row:** `:empty-text="null"` removes the empty-state row unless you pass an `empty` slot.
 
 <VuedaDemo class="grid gap-6 lg:grid-cols-2">
   <DemoCard title="table skeletons">
@@ -206,22 +205,6 @@ When the grid has no rows and is not loading, it renders one empty-state row:
         <ObjectsGrid :objects-in-order="[]" :fields="compactFields" empty-text="Could not load accounts." empty-variant="error" table-breakpoint="xs" />
       </ClientOnly>
     </div>
-  </DemoCard>
-</VuedaDemo>
-
-## Tabular inline editing
-
-`FieldSetTabularInline` embeds an editable ObjectsGrid in its own fieldset. The fieldset draws the outer edge and the separator above help and validation messages, so it is the only frame around the grid. Below its breakpoint (`lg` by default), the rows switch to cards.
-
-<VuedaDemo>
-  <DemoCard title="tabular inline contacts">
-    <ClientOnly>
-      <TabularInlineDemo />
-    </ClientOnly>
-    <template #footer>
-      <span>one fieldset frame, with a single separator above the help panel</span>
-      <span>edit or add contacts; changes stay in the demo</span>
-    </template>
   </DemoCard>
 </VuedaDemo>
 

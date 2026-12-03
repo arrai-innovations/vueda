@@ -14,12 +14,14 @@ from tests.conftest import BaseTestUserMixin
 from tests.store import models as store_models
 from vueda.core.audit import audited_action
 from vueda.core.permissions import BaseRowLevelPermissions
+from vueda.workflow.exceptions import AlreadyInTargetStateError
 from vueda.workflow.exceptions import InvalidTransitionError
 from vueda.workflow.models import ObjectState
 from vueda.workflow.models import State
 from vueda.workflow.models import StatePermission
 from vueda.workflow.models import Transition
 from vueda.workflow.models import TransitionPermission
+from vueda.workflow.models import TransitionSource
 from vueda.workflow.models import Workflow
 from vueda.workflow.models import WorkflowPermission
 
@@ -325,6 +327,95 @@ class TestWorkflowModelMethods(BaseTestGroupMixin, BaseTestUserMixin):
             customer_order.check_transition("pack_order", user=workflow_user)
 
         assert "Orders on credit hold cannot be packed." in str(excinfo.value)
+
+    def test_check_transition_names_the_transition_and_state_when_it_refuses(self, customer_order, workflow_user):
+        shipped_state = State.objects.get(code="shipped", workflow__code="order_fulfillment")
+        object_state = customer_order.object_state
+        object_state.state = shipped_state
+        object_state.save()
+
+        with pytest.raises(InvalidTransitionError) as excinfo:
+            customer_order.check_transition("pack_order", user=workflow_user)
+
+        assert not isinstance(excinfo.value, AlreadyInTargetStateError)
+        assert str(excinfo.value) == "Pack Order is not available from the Shipped state."
+
+    def test_check_transition_raises_already_in_target_state_for_an_object_in_the_target_state(
+        self, customer_order, workflow_user
+    ):
+        packed_state = State.objects.get(code="packed", workflow__code="order_fulfillment")
+        object_state = customer_order.object_state
+        object_state.state = packed_state
+        object_state.save()
+
+        with pytest.raises(AlreadyInTargetStateError) as excinfo:
+            customer_order.check_transition("pack_order", user=workflow_user)
+
+        assert str(excinfo.value) == "Already in the Packed state."
+
+    def test_check_transition_reports_the_allow_transition_message_as_a_refusal_in_the_target_state(
+        self, customer_order, workflow_user, monkeypatch
+    ):
+        # The hook's own reason is not about the state, so it reaches the user as a refusal and not as a skip.
+        packed_state = State.objects.get(code="packed", workflow__code="order_fulfillment")
+        object_state = customer_order.object_state
+        object_state.state = packed_state
+        object_state.save()
+        monkeypatch.setattr(
+            store_models.CustomerOrder,
+            "allow_transition",
+            lambda self, transition, user=None: "Payment has not cleared.",
+        )
+
+        with pytest.raises(InvalidTransitionError) as excinfo:
+            customer_order.check_transition("pack_order", user=workflow_user)
+
+        assert not isinstance(excinfo.value, AlreadyInTargetStateError)
+        assert str(excinfo.value) == "Payment has not cleared."
+
+    def test_check_transition_refuses_without_the_marker_when_the_target_is_an_active_source(
+        self, customer_order, workflow_user, monkeypatch
+    ):
+        # The current state is a valid source, so the refusal came from the hook, even without a message.
+        packed_state = State.objects.get(code="packed", workflow__code="order_fulfillment")
+        TransitionSource.objects.create(
+            transition=Transition.objects.get(code="pack_order", workflow__code="order_fulfillment"),
+            source=packed_state,
+        )
+        object_state = customer_order.object_state
+        object_state.state = packed_state
+        object_state.save()
+        monkeypatch.setattr(store_models.CustomerOrder, "allow_transition", lambda self, transition, user=None: False)
+
+        with pytest.raises(InvalidTransitionError) as excinfo:
+            customer_order.check_transition("pack_order", user=workflow_user)
+
+        assert not isinstance(excinfo.value, AlreadyInTargetStateError)
+        assert str(excinfo.value) == "Pack Order is not available from the Packed state."
+
+    def test_check_transition_reports_the_allow_transition_message_for_an_object_without_a_state(
+        self, customer_order, workflow_user, monkeypatch
+    ):
+        ObjectState.objects.filter(pk=customer_order.object_state.pk).delete()
+        monkeypatch.setattr(
+            store_models.CustomerOrder,
+            "allow_transition",
+            lambda self, transition, user=None: "Credit hold.",
+        )
+
+        with pytest.raises(InvalidTransitionError) as excinfo:
+            customer_order.check_transition("pack_order", user=workflow_user)
+
+        assert str(excinfo.value) == "Credit hold."
+
+    def test_check_transition_refuses_an_object_without_a_state(self, customer_order, workflow_user):
+        ObjectState.objects.filter(pk=customer_order.object_state.pk).delete()
+
+        with pytest.raises(InvalidTransitionError) as excinfo:
+            customer_order.check_transition("pack_order", user=workflow_user)
+
+        assert not isinstance(excinfo.value, AlreadyInTargetStateError)
+        assert str(excinfo.value) == "Pack Order is not available for an object with no state."
 
     def test_check_transition_observes_a_state_written_between_calls(self, customer_order, workflow_user):
         # execute_transition checks a transition, locks the row, and checks again. The second check has

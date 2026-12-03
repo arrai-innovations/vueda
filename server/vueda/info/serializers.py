@@ -27,6 +27,7 @@ from django.core.validators import StepValueValidator
 from django.db import connection
 from django.db.models.constants import LOOKUP_SEP
 from django.forms.utils import pretty_name
+from django.http import Http404
 from django.utils.functional import cached_property
 from django.utils.translation import gettext
 from django_filters.fields import ChoiceIterator
@@ -35,30 +36,35 @@ from django_filters.filters import AllValuesMultipleFilter
 from rest_flex_fields2.serializers import FlexFieldsSerializerMixin
 from rest_framework import serializers
 from rest_framework import viewsets  # noqa F401
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import _UnvalidatedField
 
 from vueda.core.formatted_name import FORMATTED_NAME
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.open_api import conditional_extend_schema_field_decorator
+from vueda.core.open_api import error_example_description
+from vueda.core.open_api import error_example_value
 from vueda.core.open_api import route_path
 from vueda.core.ordering import expand_ordering_pk
 from vueda.core.ordering import ordering_fields_entry_name
 from vueda.core.ordering import ordering_path_field
 from vueda.core.ordering import ordering_term_field_names
 from vueda.core.ordering import ordering_term_is_ascending
+from vueda.core.patch_django import get_permission_codename
 from vueda.core.paths import PUBLIC_PATH_SEP
 from vueda.core.paths import annotation_path_output_field
 from vueda.core.paths import has_public_ordering_name
 from vueda.core.paths import orm_ordering_path_to_public
 from vueda.core.paths import query_path_field
 from vueda.core.permissions import check_action_permission
+from vueda.core.permissions import has_matching_state_grant
 from vueda.core.permissions import permitted_extra_action_methods
+from vueda.core.serializers import WRITE_ACTIONS
 from vueda.core.serializers import CompositePrimaryKeyField
 from vueda.core.serializers import VuedaExpandableFieldsSerializerMixin
 from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.utils import implemented_builtin_actions
-from vueda.info import open_api_tracebacks
 from vueda.info.field_resolution import resolve_serializer_field_model_field
 from vueda.info.registration import get_registration
 from vueda.info.registration import get_serializer_for_model
@@ -70,6 +76,159 @@ from vueda.info.schema import ModelInfoFieldSerializer
 from vueda.info.schema import ModelInfoFilterSerializer
 from vueda.info.schema import ModelInfoOrderingSerializer
 from vueda.info.schema import ModelInfoPermissionSerializer
+
+
+def routed_viewset_instance(viewset_class, request):
+    """
+    Return an instance of ``viewset_class`` that carries the attributes that the router gives every routed view.
+
+    The instance gets ``request``, empty ``args`` and ``kwargs``, and no ``format_kwarg``. A permission class
+    that reads ``view.request`` or ``view.kwargs`` then runs on it as it runs on a route that has no URL kwargs.
+    """
+    return viewset_class(request=request, args=(), kwargs={}, format_kwarg=None)
+
+
+def iter_model_actions(called_viewset, request):
+    """
+    Yield the ``model_actions`` entries of the model that ``called_viewset`` serves, for the user of ``request``.
+
+    ``called_viewset`` is an instance of the model's canonical viewset, which runs the permission checks. Its
+    permission cache keeps each answer for the rest of the request. A caller that passes the same instance twice
+    therefore pays for each check once.
+
+    Each item is a pair. Its first value is ``True`` for an extra action and ``False`` for a built-in action.
+    Its second value is the entry. Built-in actions come first, in the order that ``implemented_builtin_actions``
+    returns. The entries are not sorted.
+
+    A built-in action is yielded when ``check_action_permission`` passes it at model scope. An extra action is
+    yielded when the viewset's ``get_allowed_extra_actions`` allows it. A viewset without that hook does not
+    filter its extra actions, so an extra action of such a viewset is yielded only when the user passes at least
+    one of its HTTP methods. With no request, every action is yielded.
+    The generator checks each built-in action only when the caller asks for the next entry, so a caller that stops
+    at the first entry skips the later built-in checks. ``get_allowed_extra_actions`` decides every extra action
+    in one call, so a caller that reaches the extra actions pays for all of their checks.
+    """
+    viewset = type(called_viewset)
+    user = request.user if request is not None else None
+
+    # The class's queryset names the model without building a queryset, which can be costly.
+    queryset = viewset.queryset if getattr(viewset, "queryset", None) is not None else called_viewset.get_queryset()
+    meta = queryset.model._meta
+    app_label = meta.app_label
+    model_name = meta.model_name
+
+    for action in implemented_builtin_actions(viewset):
+        if user is not None and not check_action_permission(called_viewset, request, None, action):
+            continue
+
+        action_item_data = {
+            "name": action,
+            "description": f"{action} {app_label}.{model_name}",
+            "detail": False,
+            "bulk": False,
+            "method_names": [METHOD_MAPPING[action]],
+        }
+        if action in ("destroy",):
+            action_item_data["bulk"] = True
+
+        if action not in ("list", "create"):
+            action_item_data["detail"] = True
+            # A plain DRF viewset has no detail_args, and still answers model info like any other viewset.
+            parameters = getattr(viewset, "detail_args", None)
+            if parameters:
+                action_item_data["parameters"] = parameters
+        yield False, action_item_data
+
+    if hasattr(called_viewset, "get_allowed_extra_actions"):
+        allowed_extra_actions = called_viewset.get_allowed_extra_actions(request)
+    else:
+        allowed_extra_actions = None
+    for extra_action in called_viewset.get_extra_actions():
+        # Remove actions you are not allowed to do.
+        if allowed_extra_actions is not None and extra_action.url_name not in allowed_extra_actions:
+            continue
+
+        method_names = permitted_extra_action_methods(called_viewset, request, None, extra_action)
+        # A viewset with get_allowed_extra_actions has decided which extra actions to offer. One without it
+        # offers every extra action, so drop one that the user passes no method of here.
+        if allowed_extra_actions is None and not method_names:
+            continue
+
+        signature = inspect.signature(extra_action)
+        parameters = signature.parameters if extra_action.detail else ()
+        extra_action_data = {
+            "name": extra_action.url_name,
+            "description": f"{extra_action.url_name} {app_label}.{model_name}",
+            "detail": extra_action.detail,
+            "bulk": extra_action.bulk,
+            "method_names": method_names,
+            "url_path": extra_action.url_path,
+        }
+        parameters = [parameter for parameter in parameters if parameter not in ("self", "request")]
+        if parameters:
+            extra_action_data["parameters"] = parameters
+        yield True, extra_action_data
+
+
+# The CRUD actions, as Django names them. get_permission_codename renames each through PERMISSION_NAMES_MAPPING.
+MODEL_INFO_CODENAME_ACTIONS = ("add", "view", "change", "delete", "list")
+# The actions that a VuedaReadonlySerializer offers.
+MODEL_INFO_READONLY_CODENAME_ACTIONS = ("view", "list")
+
+
+def model_info_codenames(model, serializer):
+    """
+    Return the codenames of the CRUD permissions that ``serializer`` offers on ``model``, without the app label.
+
+    A ``VuedaReadonlySerializer`` offers only the ``read`` and ``list`` codenames. Every other serializer offers all
+    five. ``PERMISSION_NAMES_MAPPING`` renames each codename, as for every other permission check.
+    """
+    if serializer is not None and issubclass(serializer, VuedaReadonlySerializer):
+        actions = MODEL_INFO_READONLY_CODENAME_ACTIONS
+    else:
+        actions = MODEL_INFO_CODENAME_ACTIONS
+    return tuple(get_permission_codename(action, model._meta) for action in actions)
+
+
+def model_info_is_permitted(content_type, request, view=None):
+    """
+    Return whether the user of ``request`` may read the model info of the model that ``content_type`` names.
+
+    A model registered with a viewset passes when ``iter_model_actions`` yields at least one action, which is
+    when its ``model_actions`` list is not empty. A model registered with ``register_serializer`` has no
+    actions. It passes when the user holds one of the model's CRUD codenames, or a workflow state grants one
+    of them. ``model_info_codenames`` names those codenames, which ``model_permissions`` also lists.
+
+    With no request, every model passes, as ``iter_model_actions`` yields every action then.
+
+    ``view`` is the ``ModelInfoViewSet`` that serves the request. Its ``called_viewset`` gives the instance of the
+    model's viewset that the response's ``model_actions`` also checks, so neither repeats the other's checks.
+
+    A workflow state that denies a codename does not count here. A deny depends on the state of one object, and
+    model info describes the model rather than any one object.
+
+    ``content_type`` must name a registered model.
+    """
+    if request is None:
+        return True
+
+    registration = get_registration(content_type)
+    viewset = registration["viewset"]
+    if viewset is not None:
+        if hasattr(view, "called_viewset"):
+            called_viewset = view.called_viewset(viewset)
+        else:
+            called_viewset = routed_viewset_instance(viewset, request)
+        return next(iter_model_actions(called_viewset, request), None) is not None
+
+    model = content_type.model_class()
+    permissions = tuple(
+        f"{model._meta.app_label}.{codename}" for codename in model_info_codenames(model, registration["serializer"])
+    )
+    user = request.user
+    return any(user.has_perm(permission) for permission in permissions) or has_matching_state_grant(
+        model, user, permissions
+    )
 
 
 class UnnameableOrderingTermError(Exception):
@@ -189,7 +348,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
     @cached_property
     def canonical(self):
-        return get_registration(self.instance.pk)
+        return get_registration(self.instance)
 
     def get_verbose_name(self, instance: object) -> str:
         return instance.model_class()._meta.verbose_name
@@ -232,20 +391,8 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         serializer = get_serializer_for_model(model) if model is not None else None
 
         if serializer is not None and issubclass(serializer, VuedaReadonlySerializer):
-            permission_read_name = "read"
-            if "read" in settings.PERMISSION_NAMES_MAPPING:
-                permission_read_name = settings.PERMISSION_NAMES_MAPPING["read"]
-
-            permission_list_name = "list"
-            if "list" in settings.PERMISSION_NAMES_MAPPING:
-                permission_list_name = settings.PERMISSION_NAMES_MAPPING["list"]
-
-            permissions = permissions.filter(
-                codename__in=(
-                    f"{permission_read_name}_{instance.model}",
-                    f"{permission_list_name}_{instance.model}",
-                )
-            )
+            # The same codenames that let a user read a serializer-only model's info.
+            permissions = permissions.filter(codename__in=model_info_codenames(model, serializer))
 
         return list(permissions.values("codename", "name"))
 
@@ -512,11 +659,48 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         if field_name == pk_field:
             field_data["pk"] = True
 
+    @cached_property
+    def write_exclusions(self):
+        """
+        The field names that each write action excludes, keyed by action.
+
+        ``model_fields`` and ``model_expands`` both read this mapping. The property builds it once per
+        serializer instance, so one model info response builds the canonical viewset and serializer once
+        per action.
+
+        The canonical serializer's ``excluded_fields_for_action`` decides, as it does on a real write. Each call
+        gets a context whose view is the canonical viewset, with ``action`` set to one of ``WRITE_ACTIONS``. An
+        action that excludes no field has no key.
+
+        The mapping is empty for a serializer registered without a viewset. Such a serializer never receives a
+        ``create`` or ``update`` request. It is also empty for a serializer without ``excluded_fields_for_action``.
+        """
+        viewset = self.canonical["viewset"]
+        if viewset is None:
+            return {}
+        serializer = self.canonical["serializer"]
+        request = self.context.get("request")
+        exclusions = {}
+        for action in WRITE_ACTIONS:
+            view = viewset(request=request, args=(), kwargs={}, format_kwarg=None, action=action)
+            excluded_fields_for_action = getattr(
+                serializer(context={**self.context, "view": view}), "excluded_fields_for_action", None
+            )
+            if excluded_fields_for_action is None:
+                return {}
+            excluded = excluded_fields_for_action()
+            if excluded:
+                exclusions[action] = frozenset(excluded)
+        return exclusions
+
     # re: naming, we don't want to conflict with super's get_fields, we are unrelated to that method
     @conditional_extend_schema_field_decorator(serializers.DictField(child=ModelInfoFieldSerializer()))
     def get_model_fields(self, instance):
         """
         Get the fields for a model and their own metadata.
+
+        A field whose ``read_only`` is ``False`` gets ``read_only_actions`` when ``write_exclusions`` excludes it
+        for one or more actions. That key lists those actions in ``WRITE_ACTIONS`` order.
         """
         # the front-end doesn't care about model fields, but serializer fields.
         # we need to get a canonical serializer for the model to determine what fields are available
@@ -525,6 +709,17 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # self.context carries this request's view, for a canonical serializer that reads the view
         # while building its fields.
         fields = self.get_model_fields_data(serializer, context=self.context)
+
+        # Added before get_field_model_info, so an override can correct the locks.
+        write_exclusions = self.write_exclusions
+        for field_name, field_data in fields.items():
+            if field_data["read_only"]:
+                continue
+            read_only_actions = [
+                action for action in WRITE_ACTIONS if field_name in write_exclusions.get(action, frozenset())
+            ]
+            if read_only_actions:
+                field_data["read_only_actions"] = read_only_actions
 
         # Registration doesn't require the canonical serializer to inherit VuedaExpandableFieldsSerializerMixin,
         # so get_field_model_info may not exist.
@@ -559,78 +754,32 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         router gives every routed view: this request, empty ``args`` and ``kwargs``, and no
         ``format_kwarg``. A permission class that reads ``view.request`` or ``view.kwargs``
         therefore runs here as it runs on a route that has no URL kwargs.
-        """
-        # To do this, we'll need to have a canonical viewset for each model
-        from vueda.core.viewsets import VuedaViewSet  # noqa F401
 
-        viewset = self.canonical["viewset"]  # type: VuedaViewSet
+        ``iter_model_actions`` builds each entry. For a model registered with a viewset, the model info gate on
+        ``ModelInfoViewSet`` reads the same entries, so a user gets model info exactly when this list is not empty.
+        A model registered with ``register_serializer`` always has an empty list. ``model_info_is_permitted``
+        admits a user to its model info by the model's CRUD codenames instead.
+        """
+        viewset = self.canonical["viewset"]
         if viewset is None:
             return []
 
-        request = self.context.get("request", None)
-        called_viewset = viewset(request=request, args=(), kwargs={}, format_kwarg=None)
-        user = request.user if request is not None else None
-
-        queryset = viewset().get_queryset()
-        meta = queryset.model._meta
-        app_label = meta.app_label
-        model_name = meta.model_name
-
-        action_data = []
-        for action in implemented_builtin_actions(viewset):
-            if user is not None and not check_action_permission(called_viewset, request, None, action):
-                continue
-
-            action_item_data = {
-                "name": action,
-                "description": f"{action} {app_label}.{model_name}",
-                "detail": False,
-                "bulk": False,
-                "method_names": [METHOD_MAPPING[action]],
-            }
-            if action in ("destroy",):
-                action_item_data["bulk"] = True
-
-            if action not in ("list", "create"):
-                action_item_data["detail"] = True
-                parameters = viewset.detail_args
-                if parameters:
-                    action_item_data["parameters"] = parameters
-            action_data.append(action_item_data)
-
-        action_data.sort(key=lambda x: x["name"])
-
-        all_extra_actions = []
-        if hasattr(called_viewset, "get_allowed_extra_actions"):
-            allowed_extra_actions = called_viewset.get_allowed_extra_actions(request)
+        # The ModelInfoViewSet shares one instance of the model's viewset with its permission check, so the checks
+        # that decided access are not run again here.
+        view = self.context.get("view")
+        if hasattr(view, "called_viewset"):
+            called_viewset = view.called_viewset(viewset)
         else:
-            allowed_extra_actions = None
-        for extra_action in called_viewset.get_extra_actions():
-            # Remove actions you are not allowed to do.
-            if allowed_extra_actions is not None and extra_action.url_name not in allowed_extra_actions:
-                continue
+            called_viewset = routed_viewset_instance(viewset, self.context.get("request"))
 
-            signature = inspect.signature(extra_action)
-            parameters = signature.parameters if extra_action.detail else ()
-            extra_action_data = {
-                "name": extra_action.url_name,
-                "description": f"{extra_action.url_name} {app_label}.{model_name}",
-                "detail": extra_action.detail,
-                "bulk": extra_action.bulk,
-                "method_names": permitted_extra_action_methods(called_viewset, request, None, extra_action),
-                "url_path": extra_action.url_path,
-            }
-            parameters = [parameter for parameter in parameters if parameter not in ("self", "request")]
-            if parameters:
-                extra_action_data["parameters"] = parameters
+        builtin_actions = []
+        extra_actions = []
+        for is_extra_action, action_data in iter_model_actions(called_viewset, self.context.get("request")):
+            (extra_actions if is_extra_action else builtin_actions).append(action_data)
 
-            all_extra_actions.append(extra_action_data)
-
-        all_extra_actions.sort(key=lambda x: x["name"])
-
-        action_data.extend(all_extra_actions)
-
-        return action_data
+        builtin_actions.sort(key=lambda x: x["name"])
+        extra_actions.sort(key=lambda x: x["name"])
+        return builtin_actions + extra_actions
 
     @conditional_extend_schema_field_decorator(ModelInfoExpandSerializer(many=True))
     def get_model_expands(self, instance):
@@ -648,7 +797,11 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # so neither hook may exist. A serializer with no concept of expandable fields simply has no expands to
         # report.
         generate_expand_model_info = getattr(serializer_instance, "generate_expand_model_info", None)
-        expands = generate_expand_model_info() if generate_expand_model_info is not None else []
+        expands = (
+            generate_expand_model_info(write_exclusions=self.write_exclusions)
+            if generate_expand_model_info is not None
+            else []
+        )
 
         get_expand_model_info = getattr(serializer_instance, "get_expand_model_info", None)
         if get_expand_model_info is not None:
@@ -1865,39 +2018,6 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                         },
                     }
 
-                    response_data["403"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "ListModelsPermissionDeniedExample": {
-                                        "summary": "Permission denied",
-                                        "description": "uri: /routes/vueda.info/model_info/",
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_DENIED,
-                                        },
-                                    },
-                                },
-                            }
-                        }
-                    }
-
                 # Get model
                 case ("GET", "/vueda.info/model_info/{app_label}/{model}/", "200"):
                     data["content"]["application/json"]["examples"] = MODEL_INFO_DETAIL_EXAMPLES
@@ -1924,13 +2044,10 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                                 "examples": {
                                     "GetModelPermissionDeniedExample": {
                                         "summary": "Permission denied",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/"
                                         ),
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_DENIED,
-                                        },
+                                        "value": error_example_value(PermissionDenied()),
                                     },
                                 },
                             }
@@ -1959,11 +2076,12 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                                 "examples": {
                                     "InvalidGetModelInfoContentTypeExample": {
                                         "summary": "Invalid content type",
-                                        "description": "uri: /routes/vueda.info/model_info/store/pets/",
-                                        "value": {
-                                            "detail": 'Unable to find the content type "store.pets".',
-                                            "serverStack": open_api_tracebacks.INFO_INVALID_CONTENT_TYPE,
-                                        },
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info/store/pets/"
+                                        ),
+                                        "value": error_example_value(
+                                            Http404('Unable to find the content type "store.pets".')
+                                        ),
                                     },
                                 },
                             }
@@ -2057,14 +2175,11 @@ class ModelInfoChoicesSerializer(
                                 "examples": {
                                     "ListModelInfoChoicesPermissionDeniedExample": {
                                         "summary": "Permission denied",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
                                             "/store/product/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_DENIED,
-                                        },
+                                        "value": error_example_value(PermissionDenied()),
                                     },
                                 },
                             }
@@ -2093,26 +2208,25 @@ class ModelInfoChoicesSerializer(
                                 "examples": {
                                     "InvalidListModelInfoChoicesContentTypeExample": {
                                         "summary": "Invalid content type",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
                                             "/store/pets/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": 'Unable to find the content type "store.pets".',
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_CONTENT_TYPE,
-                                        },
+                                        "value": error_example_value(
+                                            Http404('Unable to find the content type "store.pets".')
+                                        ),
                                     },
                                     "InvalidListModelInfoChoicesFieldExample": {
                                         "summary": "Invalid field",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
                                             "/store/customer/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": "Invalid field 'tangible_type'. Valid fields with choices "
-                                            "are user.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_FIELD,
-                                        },
+                                        "value": error_example_value(
+                                            Http404(
+                                                "Invalid field 'tangible_type'. Valid fields with choices are user."
+                                            )
+                                        ),
                                     },
                                 },
                             }
@@ -2191,14 +2305,11 @@ class ModelInfoFilterSetChoicesSerializer(ModelInfoChoicesSerializer):
                                 "examples": {
                                     "ListModelInfoFilterChoicesPermissionDeniedExample": {
                                         "summary": "Permission denied",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
                                             "/store/product/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": "You do not have permission to perform this action.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_DENIED,
-                                        },
+                                        "value": error_example_value(PermissionDenied()),
                                     },
                                 },
                             }
@@ -2227,26 +2338,27 @@ class ModelInfoFilterSetChoicesSerializer(ModelInfoChoicesSerializer):
                                 "examples": {
                                     "InvalidListModelInfoFilterChoicesContentTypeExample": {
                                         "summary": "Invalid content type",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
                                             "/store/pets/tangible_type/"
                                         ),
-                                        "value": {
-                                            "detail": 'Unable to find the content type "store.pets".',
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_CONTENT_TYPE,
-                                        },
+                                        "value": error_example_value(
+                                            Http404('Unable to find the content type "store.pets".')
+                                        ),
                                     },
                                     "InvalidListModelInfoFilterChoicesFieldExample": {
                                         "summary": "Invalid field",
-                                        "description": (
-                                            "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
-                                            "/store/customer/tangible_type/"
+                                        "description": error_example_description(
+                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
+                                            "/store/product/invalid_filter/"
                                         ),
-                                        "value": {
-                                            "detail": "Invalid field 'tangible_type'. Valid fields with choices "
-                                            "are user.",
-                                            "serverStack": open_api_tracebacks.INFO_CHOICES_INVALID_FIELD,
-                                        },
+                                        "value": error_example_value(
+                                            Http404(
+                                                "Invalid filter 'invalid_filter'. Valid filters are condition, "
+                                                "disabled, distributor, id, last_ordered, name, name_icontains, "
+                                                "quantity, special_care, tangible_type."
+                                            )
+                                        ),
                                     },
                                 },
                             }

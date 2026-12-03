@@ -132,6 +132,27 @@ export function formModelExpand(formModelProps, configExpand) {
     return formModelProps?.expand || configExpand || [];
 }
 
+/**
+ * Returns the relations that a save request names in its expand parameter.
+ *
+ * The result keeps each relation from `expand` that has a value in `body`. The server treats an expanded relation as
+ * a required field, so a relation that the body leaves out must stay out of the expand parameter too. A relation whose
+ * value is `undefined` counts as left out, because the request body drops it.
+ *
+ * A singular inline that holds no object has the value `null`, and the request still names it. The server then reads
+ * the `null` through the relation's nested serializer, so the parent saves without a related object. Without the
+ * expand, the server reads the `null` as a value for the relation's plain field. Most serializer setups reject that
+ * value.
+ *
+ * @param {string[]} expand - The relations that the form renders as inline fieldsets, from {@link formModelExpand}.
+ * @param {{[fieldName: string]: any}|undefined} body - The values that the request sends in its body, from
+ *  `objectFormSubmitValues` in `use/useObjectForm`.
+ * @returns {string[]} The relation names to send.
+ */
+export function formModelSaveExpand(expand, body) {
+    return expand.filter((relation) => body?.[relation] !== undefined);
+}
+
 const hyphenate = (key) => key.replace(/\B([A-Z])/g, "-$1").toLowerCase();
 
 const warnedSelectorKeys = new Set();

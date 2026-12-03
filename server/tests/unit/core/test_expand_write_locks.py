@@ -262,7 +262,8 @@ def test_model_info_reports_an_expand_of_an_editable_false_field_as_read_only():
     assert expands["reviewers"] is True
     # An explicit read_only option wins over editable=False.
     assert expands["approver"] is False
-    # Model info cannot report the exclusions yet (#638), so the excluded fields' expands stay writable.
+    # Some write may set each excluded field's expand, so it stays writable. Model info reports the actions
+    # that lock it in `read_only_actions` (see tests/unit/info/test_write_locks_model_info.py).
     assert expands["employee"] is False
     assert expands["supervisor"] is False
     assert expands["timesheet_entries"] is False

@@ -307,6 +307,58 @@ To push the tags, you need write access to this repository. To move the npm
 `@arrai-innovations/vueda`. To rerun a failed CircleCI job, you need access to
 the project in CircleCI.
 
+### Prerelease stages
+
+A new major version passes through three prerelease stages before its final
+release. The stage of the latest published prerelease decides which changes may
+merge to `main`.
+
+| Stage             | Client version  | Server version | npm dist-tag | Changes that may merge                 |
+| ----------------- | --------------- | -------------- | ------------ | -------------------------------------- |
+| Alpha             | `3.0.0-alpha.N` | `3.0.0aN`      | `alpha`      | Any change                             |
+| Beta              | `3.0.0-beta.N`  | `3.0.0bN`      | `beta`       | Any change, with upgrade guidance      |
+| Release candidate | `3.0.0-rc.N`    | `3.0.0rcN`     | `next`       | Fixes, documentation, tests, and CI    |
+| Final             | `3.0.0`         | `3.0.0`        | `latest`     | Changes that the version number allows |
+
+During alpha, the public API can change without upgrade guidance. Projects
+should not build on an alpha.
+
+During beta, projects can migrate to the new major version and report what
+they find. A breaking change can still merge, and it must give those projects
+a path forward. Its pull request does four things:
+
+- marks its title with `!`;
+- carries `impact:breaking`;
+- adds a `breaking` changelog fragment; and
+- updates the upgrade guide for the major version, such as
+  `docs/guides/upgrade-from-v2.md`.
+
+A release candidate is the build that the team intends to publish as final.
+During this stage, a pull request may only fix a defect, change documentation,
+or change tests or CI. A new feature waits for the next minor release. A
+breaking change waits for the next major release. A release blocker may have
+no fix except a breaking change. That change then merges under the beta rules
+above, and the next release candidate carries it.
+
+The stages move in one direction only. npm and pip both sort an alpha below a
+beta, and a beta below a release candidate. A later release therefore cannot
+return to an earlier stage. Move to the next stage when its entry condition holds:
+
+- **Beta to release candidate:** no open issue in the final release's milestone
+  carries `impact:breaking`. No open issue there needs a decision that could
+  produce a breaking change.
+- **Release candidate to final:** no release blocker is open. The final release
+  contains the same changes as the last release candidate. Only the version and
+  the changelog differ.
+
+After the final release, the version number follows
+[Semantic Versioning](https://semver.org/). A fix raises the patch version,
+and a feature raises the minor version. A breaking change waits for the next
+major version.
+
+Step 6 of [Prepare the release pull request](#prepare-the-release-pull-request)
+lists the files to update when a release moves to another stage.
+
 ### Versions and tags
 
 Each package keeps its version in one place, in its own registry's format. A

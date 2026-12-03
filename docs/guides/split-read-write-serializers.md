@@ -13,7 +13,7 @@ This guide sets up one viewset that serializes `list` and `retrieve` with a read
 
 The model needs a {@term Canonical Registration} with a viewset. {@term Model Info} builds its field and expand sections from the {@term Canonical Serializer} only, as [Canonical Registration and Model Discovery](../core-concepts/canonical-registration-and-discovery.md#viewset-presence-and-metadata-completeness) describes. Per-action serializers do not change model info. So every view's default {@term View Field Lists} and default `expand` come from the serializer that you register, whichever action serves the request.
 
-That page also describes what a model registered with {@api py:function:vueda.info.registration.register_serializer} lacks. With no viewset, model info lists no actions, and the client blocks every route for the model.
+That page also describes what a model registered with {@api py:function:vueda.info.registration.register_serializer} lacks. With no viewset, model info lists no actions, and the client blocks every route for the model. A user without one of the model's CRUD codenames gets no model info for it at all.
 
 ## Register the Canonical Serializer
 

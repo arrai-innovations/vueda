@@ -63,11 +63,16 @@
 import { useObject } from "@arrai-innovations/reactive-helpers";
 import { useFilteredActions } from "@vueda/use/useFilteredActions.js";
 import { useForm } from "@vueda/use/useForm.js";
-import { formModelExpand, pickViewFormModelProps, useFormModelProps } from "@vueda/use/useFormModelProps.js";
+import {
+    formModelExpand,
+    formModelSaveExpand,
+    pickViewFormModelProps,
+    useFormModelProps,
+} from "@vueda/use/useFormModelProps.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
-import { useObjectForm } from "@vueda/use/useObjectForm.js";
+import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
 import { memoizedStartCase } from "@vueda/utils/case.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
@@ -216,11 +221,9 @@ export function useViewCreate(options) {
                 }
                 return fields;
             }),
-            [EXPAND_PARAM]: computed(() => {
-                return expand.value.filter(
-                    (e) => formContext.state?.values[e] !== undefined && formContext.state.values[e] !== null,
-                );
-            }),
+            [EXPAND_PARAM]: computed(() =>
+                formModelSaveExpand(expand.value, objectFormSubmitValues(formContext, submitFields.value)),
+            ),
         },
         intendToRetrieve: false,
     });
