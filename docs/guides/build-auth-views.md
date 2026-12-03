@@ -406,7 +406,7 @@ Writing through the `form-object` ref fails, because the form state is readonly.
 
 **The re-authentication view redirects at once.** The user reauthenticated recently, so `authPendingFlow` is empty on mount and no confirmation is needed.
 
-**A password confirmation succeeds, but the guarded request still returns `401`.** The user has a two-factor device, so the session owes `mfa_reauthenticate`, and only a code makes it recent. The server accepts the password but does not count it. Render the code form for that flow, as `ViewReauthenticate` does.
+**A password confirmation returns `403`.** The user has a two-factor device, so their flow is `mfa_reauthenticate`, and the server accepts only a code. Render the code form for that flow and submit the code through `twoFactorReauthenticate`, as `ViewReauthenticate` does.
 
 **A sign-in or two-factor code request returns `400` with "Too many failed login attempts. Try again later."** Too many wrong passwords or codes used up the `login_failed` limit for this email address, user, or IP address. allauth reports this limit as a {@term Non-Field Error}, so the form shows it like any other.
 
