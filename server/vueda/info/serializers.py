@@ -59,6 +59,7 @@ from vueda.core.paths import query_path_field
 from vueda.core.permissions import check_action_permission
 from vueda.core.permissions import has_matching_state_grant
 from vueda.core.permissions import permitted_extra_action_methods
+from vueda.core.serializers import WRITE_ACTIONS
 from vueda.core.serializers import CompositePrimaryKeyField
 from vueda.core.serializers import VuedaExpandableFieldsSerializerMixin
 from vueda.core.serializers import VuedaReadonlySerializer
@@ -658,11 +659,48 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         if field_name == pk_field:
             field_data["pk"] = True
 
+    @cached_property
+    def write_exclusions(self):
+        """
+        The field names that each write action excludes, keyed by action.
+
+        ``model_fields`` and ``model_expands`` both read this mapping. The property builds it once per
+        serializer instance, so one model info response builds the canonical viewset and serializer once
+        per action.
+
+        The canonical serializer's ``excluded_fields_for_action`` decides, as it does on a real write. Each call
+        gets a context whose view is the canonical viewset, with ``action`` set to one of ``WRITE_ACTIONS``. An
+        action that excludes no field has no key.
+
+        The mapping is empty for a serializer registered without a viewset. Such a serializer never receives a
+        ``create`` or ``update`` request. It is also empty for a serializer without ``excluded_fields_for_action``.
+        """
+        viewset = self.canonical["viewset"]
+        if viewset is None:
+            return {}
+        serializer = self.canonical["serializer"]
+        request = self.context.get("request")
+        exclusions = {}
+        for action in WRITE_ACTIONS:
+            view = viewset(request=request, args=(), kwargs={}, format_kwarg=None, action=action)
+            excluded_fields_for_action = getattr(
+                serializer(context={**self.context, "view": view}), "excluded_fields_for_action", None
+            )
+            if excluded_fields_for_action is None:
+                return {}
+            excluded = excluded_fields_for_action()
+            if excluded:
+                exclusions[action] = frozenset(excluded)
+        return exclusions
+
     # re: naming, we don't want to conflict with super's get_fields, we are unrelated to that method
     @conditional_extend_schema_field_decorator(serializers.DictField(child=ModelInfoFieldSerializer()))
     def get_model_fields(self, instance):
         """
         Get the fields for a model and their own metadata.
+
+        A field whose ``read_only`` is ``False`` gets ``read_only_actions`` when ``write_exclusions`` excludes it
+        for one or more actions. That key lists those actions in ``WRITE_ACTIONS`` order.
         """
         # the front-end doesn't care about model fields, but serializer fields.
         # we need to get a canonical serializer for the model to determine what fields are available
@@ -671,6 +709,17 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # self.context carries this request's view, for a canonical serializer that reads the view
         # while building its fields.
         fields = self.get_model_fields_data(serializer, context=self.context)
+
+        # Added before get_field_model_info, so an override can correct the locks.
+        write_exclusions = self.write_exclusions
+        for field_name, field_data in fields.items():
+            if field_data["read_only"]:
+                continue
+            read_only_actions = [
+                action for action in WRITE_ACTIONS if field_name in write_exclusions.get(action, frozenset())
+            ]
+            if read_only_actions:
+                field_data["read_only_actions"] = read_only_actions
 
         # Registration doesn't require the canonical serializer to inherit VuedaExpandableFieldsSerializerMixin,
         # so get_field_model_info may not exist.
@@ -748,7 +797,11 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # so neither hook may exist. A serializer with no concept of expandable fields simply has no expands to
         # report.
         generate_expand_model_info = getattr(serializer_instance, "generate_expand_model_info", None)
-        expands = generate_expand_model_info() if generate_expand_model_info is not None else []
+        expands = (
+            generate_expand_model_info(write_exclusions=self.write_exclusions)
+            if generate_expand_model_info is not None
+            else []
+        )
 
         get_expand_model_info = getattr(serializer_instance, "get_expand_model_info", None)
         if get_expand_model_info is not None:

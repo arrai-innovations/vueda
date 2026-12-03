@@ -153,6 +153,10 @@ def _model_field_is_editable(model, name):
     return isinstance(model_field, GenericRelation)
 
 
+WRITE_ACTIONS = ("create", "update", "partial_update")
+"""The ViewSet actions that write a row. Model info reports a field's per-action locks in this order."""
+
+
 def _expand_is_locked(model, name, expand_options, excluded):
     """
     Return whether a write may not set the relation that the expand ``name`` writes.
@@ -804,8 +808,10 @@ class ExcludeFieldsSerializerMixin:
 
     ``Meta.exclude_create_fields`` lists fields a ``create`` request cannot set, and
     ``Meta.exclude_update_fields`` lists fields an ``update`` or ``partial_update`` request cannot set.
-    The fields stay in responses. Fields made read-only this way still show as writable in OPTIONS
-    responses: https://github.com/encode/django-rest-framework/discussions/8606#discussioncomment-3899252
+    The fields stay in responses. Model info reports each locked field, and each expand of one, with
+    ``read_only_actions``. That key lists the write actions that lock it, so the client's default forms
+    show the field read-only or leave it out. Fields made read-only this way still show as writable in
+    OPTIONS responses: https://github.com/encode/django-rest-framework/discussions/8606#discussioncomment-3899252
 
     The action comes from the view in the serializer's context. When the context has no view, no fields
     are excluded and every field keeps its declared writability.
@@ -886,11 +892,16 @@ class VuedaExpandableFieldsSerializerMixin:
                 omit.append(omit_path)
         return super().apply_flex_fields(fields, {**flex_options, "omit": omit})
 
-    def generate_expand_model_info(self) -> list:
+    def generate_expand_model_info(self, write_exclusions=None) -> list:
         """
         Build the base list of expand descriptors for the ``/info/`` meta-API from
         ``Meta.expandable_fields``. This is the internal generation step; serializers that need to
         customize the final expand metadata should override ``get_expand_model_info`` instead.
+
+        ``write_exclusions`` maps a write action, such as ``update``, to the field names that the action
+        excludes. Model info builds it from ``excluded_fields_for_action``. An expand whose ``read_only`` is
+        ``False`` gets ``read_only_actions`` when an action in this mapping locks it. That key lists each
+        locking action, in ``WRITE_ACTIONS`` order. Without the mapping, no expand gets the key.
 
         Each expand's serializer is built with a context that holds only this serializer's request. A
         relation field with no ``queryset`` and no model relation behind it gets its related model from
@@ -944,6 +955,19 @@ class VuedaExpandableFieldsSerializerMixin:
                 expand_item["read_only"] = _expand_is_locked(
                     getattr(meta, "model", None), field_name, expand_options, frozenset()
                 )
+                if not expand_item["read_only"] and write_exclusions:
+                    read_only_actions = [
+                        action
+                        for action in WRITE_ACTIONS
+                        if _expand_is_locked(
+                            getattr(meta, "model", None),
+                            field_name,
+                            expand_options,
+                            write_exclusions.get(action, frozenset()),
+                        )
+                    ]
+                    if read_only_actions:
+                        expand_item["read_only_actions"] = read_only_actions
 
             if hasattr(field_serializer, "Meta") and hasattr(field_serializer.Meta, "model"):
                 field_meta = field_serializer.Meta.model._meta

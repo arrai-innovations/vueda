@@ -23,6 +23,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from vueda.core.open_api import conditional_extend_schema_field_decorator
+from vueda.core.serializers import WRITE_ACTIONS
 
 
 CHOICES_TRUE_SCHEMA_DESCRIPTION = (
@@ -116,6 +117,15 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     )
     many = serializers.BooleanField(help_text="Whether the value is a list.")
     read_only = serializers.BooleanField()
+    read_only_actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=list(WRITE_ACTIONS)),
+        required=False,
+        help_text=(
+            "The write actions that cannot set the field, because the serializer's `exclude_create_fields` or "
+            "`exclude_update_fields` names it. Present only when `read_only` is false and at least one write action "
+            "cannot set the field."
+        ),
+    )
     required = serializers.BooleanField(help_text="Whether a value is required on submit.")
     hidden = serializers.BooleanField(help_text="Whether the serializer field sets `style={'hidden': True}`.")
     choices = ChoicesField()
@@ -140,6 +150,15 @@ class ModelInfoFieldSerializer(serializers.Serializer):
 class ModelInfoExpandSerializer(serializers.Serializer):
     name = serializers.CharField(help_text="Expandable field name, as sent in the `e` query parameter.")
     read_only = serializers.BooleanField()
+    read_only_actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=list(WRITE_ACTIONS)),
+        required=False,
+        help_text=(
+            "The write actions that ignore the expanded object, because the serializer's `exclude_create_fields` "
+            "or `exclude_update_fields` names the expand or its `source`. Present only when `read_only` is false "
+            "and at least one write action ignores the expanded object."
+        ),
+    )
     many = serializers.BooleanField(help_text="Whether the expanded value is a list.")
     app_label = serializers.CharField(required=False, help_text="Present when the expand has a related model.")
     model = serializers.CharField(required=False, help_text="Present when the expand has a related model.")
