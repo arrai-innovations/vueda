@@ -29,9 +29,12 @@ patchTheme({
         editorWrapper: {
             class: ["flex flex-col gap-2"],
         },
-        /** The preview pane uses prose defaults while spanning below the label row. */
+        /**
+         * The preview pane uses prose defaults while spanning below the label row. In dark mode it uses the inverted
+         * prose colors, so the preview text is light on the dark background.
+         */
         preview: {
-            class: ["prose max-w-full flex flex-col row-start-2 row-end-3 col-start-1 col-end-3"],
+            class: ["prose dark:prose-invert max-w-full flex flex-col row-start-2 row-end-3 col-start-1 col-end-3"],
         },
         /** The preview label matches widget label color and line height for alignment. */
         label: {
