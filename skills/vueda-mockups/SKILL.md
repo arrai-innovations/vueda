@@ -23,7 +23,7 @@ Paths are relative to this `SKILL.md`.
 | -------------------------- | ----------------------------------------------------------------------------------------------- |
 | `page.html`                | An empty page with the fonts, the stylesheet, and the body classes. Start every mockup from it. |
 | `snapshots/catalog.md`     | What each snapshot shows, and every field in it with its types and widget. Read this first.     |
-| `snapshots/view-*.html`    | Complete views of an example Customer model: list, read, create, update, and delete.            |
+| `snapshots/view-*.html`    | Complete views of an example Customer model, and a Quote update form with editable line rows.   |
 | `snapshots/fields-*.html`  | One field of each remaining type, as a list cell, a read-only value, and a form widget.         |
 | `assets/vueda-mockups.css` | The compiled theme stylesheet. Link or inline it; do not read it.                               |
 | `gallery.html`             | Every snapshot on one page, for people. Do not read it.                                         |
@@ -40,7 +40,9 @@ view, starting with the page title row.
 2. Read `snapshots/catalog.md`, and choose the view snapshot for each screen.
    A list uses `view-list-table.html` on a wide screen and
    `view-list-cards.html` below 1024 px. One record uses `view-read.html`,
-   `view-create.html`, `view-update.html`, or `view-destroy.html`.
+   `view-create.html`, `view-update.html`, or `view-destroy.html`. A form
+   that edits related rows in a table, such as order lines, uses the lines
+   fieldset from `view-update-inline-rows.html`.
 3. Copy `page.html` to the mockup's location. Paste the view snapshot into
    `<main>`. Fix the stylesheet link if the mockup is not beside `page.html`.
 4. Replace the example fields, as described in the next section.
@@ -77,6 +79,20 @@ combobox with one value.
 
 Field order follows the order that the application lists its fields in. Use
 each field name exactly as the application's serializer sends it.
+
+## Show a validation error
+
+Copy the error from a snapshot instead of writing your own markup.
+`view-update-inline-rows.html` shows one: the second line's quantity input
+carries `aria-invalid="true"`, and a `data-slot="field-message"` element
+follows the widget with the message text. Change the message text, and keep
+the elements and classes.
+
+To show an error inside a table of editable rows, copy the row cells from
+`view-update-inline-rows.html`, not from a list snapshot. The inline row
+cells align their content to the top. A message adds height below its input,
+and the row's inputs stay in line. List cells center their content, so a
+message there moves the input up.
 
 ## Keep it VUEDA
 
@@ -119,13 +135,15 @@ that component.
 The snapshots show VUEDA's current output, including these defects. A fix in
 VUEDA changes the snapshots when the kit is rebuilt.
 
-- The many-valued choice field (`regions`) shows a lone comma instead of the
-  selected labels. Type the intended labels into the trigger text. See
+- The many-valued choice field (`regions`) shows the stored values, such as
+  `na, eu`, instead of the selected labels. Type the intended labels into the
+  trigger text. See
   [issue 596](https://github.com/arrai-innovations/vueda/issues/596).
 - The date-and-time field (`publishedAt`) in `fields-update.html` shows empty
   date and time segments. Fill in the intended value, following the date
   field (`releaseDate`) above it. See
   [issue 595](https://github.com/arrai-innovations/vueda/issues/595).
-- The list's row checkboxes carry leftover attributes, such as `rowindex` and
-  `pkkey`. They have no effect on the page, and you can delete them. See
-  [issue 597](https://github.com/arrai-innovations/vueda/issues/597).
+- Each widget in the row cells of `view-update-inline-rows.html` carries
+  leftover attributes, such as `rowindex`, `pkkey`, and `docreate`. They have
+  no effect on the page, and you can delete them. See
+  [issue 783](https://github.com/arrai-innovations/vueda/issues/783).
