@@ -1,7 +1,7 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
 import { useViewUpdate } from "@vueda/use/useViewUpdate.js";
-import { defineComponent, h, reactive } from "vue";
+import { defineComponent, h, reactive, ref } from "vue";
 
 vi.mock("@vueda/use/useViewUpdate.js", async () => {
     const actual = await vi.importActual("@vueda/use/useViewUpdate.js");
@@ -97,6 +97,7 @@ beforeEach(async () => {
             availableTransitions: [],
         }),
         changeNotice: reactive({ changed: false, deleted: false, reload: vi.fn() }),
+        currentPk: ref("1"),
     };
     useViewUpdate.mockReturnValue(mockComposableResult);
 });
@@ -231,6 +232,20 @@ describe("lib/views/ViewUpdate.vue", () => {
                 .findAllComponents({ name: "LinkModelView" })
                 .find((link) => link.attributes("view") === "create");
             expect(create.attributes("button")).toBe("");
+        });
+
+        scopedIt("links the record's actions and transitions by its current lookup value", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            // A save moved the record from "old" to "new" before the `pk` prop caught up.
+            mockComposableResult.currentPk = ref("new");
+            mockComposableResult.actions.detailActions = ["read"];
+            mockComposableResult.actions.availableTransitions = ["submit"];
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "old" } });
+            const links = wrapper.findAllComponents({ name: "LinkModelView" });
+            const read = links.find((link) => link.attributes("view") === "read");
+            const submit = links.find((link) => link.attributes("view") === "submit");
+            expect(read.attributes("pk")).toBe("new");
+            expect(submit.attributes("pk")).toBe("new");
         });
 
         scopedIt("names the record in a heading above the body", async () => {
@@ -401,6 +416,22 @@ describe("lib/views/ViewUpdate.vue", () => {
             });
             expect(wrapper.find('[data-qa="update-unavailable-notice"]').exists()).toBe(false);
             expect(wrapper.get('[data-qa="custom-unavailable"]').text()).toBe("a/m/1/purchase order");
+        });
+
+        scopedIt("passes the current lookup value to the update-unavailable slot", async () => {
+            mockComposableResult.instance.currentActionAvailable = false;
+            // A save moved the record from "old" to "new" before the `pk` prop caught up.
+            mockComposableResult.currentPk = ref("new");
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const wrapper = mount(ViewUpdate, {
+                props: { app: "a", model: "m", pk: "old" },
+                slots: {
+                    "update-unavailable": `<template #update-unavailable="{ pk }">
+                        <div data-qa="custom-unavailable">{{ pk }}</div>
+                    </template>`,
+                },
+            });
+            expect(wrapper.get('[data-qa="custom-unavailable"]').text()).toBe("new");
         });
     });
 
