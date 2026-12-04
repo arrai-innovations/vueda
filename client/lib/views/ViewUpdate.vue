@@ -96,7 +96,8 @@ const emit = defineEmits(["object", "loading", "related-object", "calculated-obj
 
 const slots = useSlots();
 
-const { formContext, objectForm, instanceObject, instance, actions, modelConfig, changeNotice } = useViewUpdate(props);
+const { formContext, objectForm, instanceObject, instance, actions, modelConfig, changeNotice, currentPk } =
+    useViewUpdate(props);
 
 // Contribute the page title and loading state to the layout's PageTitle display.
 usePageTitle(() => ({ title: instance.titleStr, loading: instance.pageLoading }));
@@ -184,7 +185,7 @@ onMounted(() => {
                             :label="memoizedStartCase(actionName)"
                             :model="model"
                             name="action-button"
-                            :pk="pk"
+                            :pk="currentPk"
                             :view="actionName"
                         >
                             <link-model-view
@@ -192,7 +193,7 @@ onMounted(() => {
                                 button
                                 :label="memoizedStartCase(actionName)"
                                 :model="model"
-                                :pk="pk"
+                                :pk="currentPk"
                                 :view="actionName"
                                 emphasis="outline"
                             />
@@ -205,7 +206,7 @@ onMounted(() => {
                             :label="memoizedStartCase(transition)"
                             :model="model"
                             name="transition-button"
-                            :pk="pk"
+                            :pk="currentPk"
                             :view="transition"
                         >
                             <link-model-view
@@ -213,7 +214,7 @@ onMounted(() => {
                                 button
                                 :label="memoizedStartCase(transition)"
                                 :model="model"
-                                :pk="pk"
+                                :pk="currentPk"
                                 :view="transition"
                                 emphasis="outline"
                             />
@@ -289,7 +290,7 @@ onMounted(() => {
                 :app="app"
                 :model="model"
                 name="update-unavailable"
-                :pk="pk"
+                :pk="currentPk"
                 :verbose-name="modelConfig.config?.verboseName"
             >
                 <Alert data-qa="update-unavailable-notice" variant="warning">
