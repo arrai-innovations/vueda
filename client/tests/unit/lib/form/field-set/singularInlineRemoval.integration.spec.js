@@ -87,10 +87,14 @@ describe("lib/form/field-set/FieldSetSingularStackedInline.vue row removal", () 
     });
 
     scopedIt("an optional inline's Delete button clears its unsaved row", async () => {
-        const { wrapper, form, props } = renderInline({ required: false, fieldObjects: [] });
+        const { wrapper, form } = renderInline({ required: false });
         await flushPromises();
-        props.fieldObjects = [noteField];
+        await wrapper
+            .findAll("button")
+            .find((button) => button.text() === "Create")
+            .trigger("click");
         await flushPromises();
+        expect(row(wrapper).exists()).toBe(true);
 
         const del = wrapper.findAll("button").find((button) => button.text() === "Delete");
         await del.trigger("click");
