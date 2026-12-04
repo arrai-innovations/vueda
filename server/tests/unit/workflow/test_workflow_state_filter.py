@@ -26,7 +26,18 @@ INVALID_CHOICE = "Select a valid choice. That choice is not one of the available
 @pytest.mark.django_db
 class TestWorkflowStateFilter(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
-        "superuser@domain.invalid": {"name": "Superuser", "password": "password", "groups": [], "is_superuser": True},
+        "lister@domain.invalid": {
+            "name": "Lister",
+            "password": "password",
+            "groups": [],
+            "permissions": ["store.list_customerorder"],
+        },
+        "chooser@domain.invalid": {
+            "name": "Chooser",
+            "password": "password",
+            "groups": [],
+            "permissions": ["store.list_customerorder", "store.read_customerorder", "vueda_workflow.list_state"],
+        },
     }
 
     @pytest.fixture(autouse=True)
@@ -37,7 +48,7 @@ class TestWorkflowStateFilter(BaseTestUserMixin):
 
     @pytest.fixture
     def client(self, api_client):
-        api_client.force_authenticate(user=self.users["superuser@domain.invalid"])
+        api_client.force_authenticate(user=self.users["lister@domain.invalid"])
         return api_client
 
     @staticmethod
@@ -107,11 +118,12 @@ class TestWorkflowStateFilter(BaseTestUserMixin):
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
         assert response.data["workflow_state"] == [INVALID_CHOICE]
 
-    def test_the_offered_options_are_the_states_that_listed_rows_are_in(self, client):
+    def test_the_offered_options_are_the_states_that_listed_rows_are_in(self, api_client):
+        api_client.force_authenticate(user=self.users["chooser@domain.invalid"])
         self.create_order(1)
         self.create_order(2, "shipped")
 
-        response = client.get(
+        response = api_client.get(
             reverse("info.model_info_filterset_choices-list", args=("store", "customerorder", "workflow_state")),
             format="json",
         )

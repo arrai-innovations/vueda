@@ -26,8 +26,13 @@ ROW_WITHOUT_POLICY = erring_models.NotEnabledWithWorkflow
 @pytest.mark.django_db
 class TestConfigurationError(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
-        "superuser@domain.invalid": {"name": "Superuser", "password": "password", "groups": [], "is_superuser": True},
         "member@domain.invalid": {"name": "Member", "password": "password", "groups": []},
+        "reader@domain.invalid": {
+            "name": "Reader",
+            "password": "password",
+            "groups": [],
+            "permissions": ["erring.read_enabledwithoutworkflow"],
+        },
     }
 
     def test_the_lookup_raises(self):
@@ -61,7 +66,7 @@ class TestConfigurationError(BaseTestUserMixin):
             has_row_dependent_authorization(UNCONFIGURED)
 
     def test_the_workflow_endpoint_reports_the_error(self, api_client):
-        api_client.force_authenticate(self.users["superuser@domain.invalid"])
+        api_client.force_authenticate(self.users["reader@domain.invalid"])
 
         response = api_client.get(
             reverse(
@@ -78,7 +83,7 @@ class TestConfigurationError(BaseTestUserMixin):
         settings.ROOT_URLCONF = "tests.unit.history.urls_workflow_state_history"
         # bulk_create skips post_save, which would otherwise raise before the object exists.
         (instance,) = UNCONFIGURED.objects.bulk_create([UNCONFIGURED(name="probe")])
-        api_client.force_authenticate(self.users["superuser@domain.invalid"])
+        api_client.force_authenticate(self.users["member@domain.invalid"])
 
         response = api_client.get(
             reverse(
@@ -97,11 +102,16 @@ class TestRowWithoutPolicy(BaseTestUserMixin):
     """A workflow row is not the participation flag, so a model that does not enable workflow has none."""
 
     users_to_create: ClassVar[dict] = {
-        "superuser@domain.invalid": {"name": "Superuser", "password": "password", "groups": [], "is_superuser": True},
+        "reader@domain.invalid": {
+            "name": "Reader",
+            "password": "password",
+            "groups": [],
+            "permissions": ["erring.read_notenabledwithworkflow"],
+        },
     }
 
     def test_discovery_reports_no_transitions(self, api_client):
-        api_client.force_authenticate(self.users["superuser@domain.invalid"])
+        api_client.force_authenticate(self.users["reader@domain.invalid"])
 
         response = api_client.get(
             reverse(
@@ -115,7 +125,7 @@ class TestRowWithoutPolicy(BaseTestUserMixin):
         assert response.data == []
 
     def test_object_state_is_not_found(self, api_client):
-        api_client.force_authenticate(self.users["superuser@domain.invalid"])
+        api_client.force_authenticate(self.users["reader@domain.invalid"])
         instance = ROW_WITHOUT_POLICY.objects.create(name="probe")
 
         response = api_client.get(
