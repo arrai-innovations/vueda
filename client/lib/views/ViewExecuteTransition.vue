@@ -5,6 +5,7 @@ import PageActions from "@vueda/shell/page-title/PageActions.vue";
 import { storeWorkflow } from "@vueda/stores/storeWorkflow.js";
 import "@vueda/theme/vueda-tailwind/views/ViewExecuteTransition.theme.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
+import { actionTargetLookupValues } from "@vueda/use/useModelAction.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
@@ -57,7 +58,10 @@ const props = defineProps({
         type: String,
         required: true,
     },
-    /** Primary key(s) of the object(s) to transition; pass an array for a bulk transition. */
+    /**
+     * Lookup value(s) of the object(s) to transition: the value of the model's lookup field (`lookupField` in model
+     * info). Pass an array for a bulk transition.
+     */
     pk: {
         type: [String, Number, Array],
         default: undefined,
@@ -68,10 +72,19 @@ const props = defineProps({
         required: true,
     },
     /**
+     * Reactive fetch state of the rows that the transition targets, keyed by primary key. The view passes it to
+     * `ModelActionForm`. Without `pk`, its rows are the objects that the transition runs on.
+     */
+    fetchState: {
+        type: Object,
+        default: undefined,
+    },
+    /**
      * Page title override. The default title is the transition's display name as written, followed by the model's
      * verbose name. Until the workflow metadata supplies the display name, the default uses the start-cased transition
-     * code. When `pk` lists more than one object, the default uses the verbose plural name. The default is empty until
-     * the verbose name is known, so the layout shows a skeleton.
+     * code. When the transition targets more than one object, the default uses the verbose plural name. The objects are
+     * the ones that `pk` names. Without `pk`, they are the rows of `fetchState`. The default is empty until the verbose
+     * name is known, so the layout shows a skeleton.
      */
     title: {
         type: String,
@@ -93,10 +106,19 @@ const transition = computed(() => workflowTransitions.transitions?.find((t) => t
 // still loading, or for a code the model-level fetch does not (yet) report.
 const transitionDisplayName = computed(() => transition.value?.name || memoizedStartCase(props.action));
 
-// The selected primary keys as strings, read as `useModelAction` reads `pk`.
-const selectedPks = computed(() => normalizePks(props.pk).map(String));
-// More than one selected object.
-const bulk = computed(() => selectedPks.value.length > 1);
+// The lookup values of the objects that the transition targets, as strings. They are the values that `pk` holds.
+// Without `pk`, they are the lookup values of the `fetchState` rows.
+const targetLookupValues = computed(() =>
+    actionTargetLookupValues(modelConfig.info, props.pk, props.fetchState).map(String),
+);
+// More than one targeted object.
+const bulk = computed(() => targetLookupValues.value.length > 1);
+// Whether `pk` is one value rather than a list, as on a detail page. Only such a confirm uses the single-object route.
+const singlePk = computed(() => !Array.isArray(props.pk) && normalizePks(props.pk).length === 1);
+// The primary keys of the targeted objects, as strings. The workflow endpoint and its responses name each object by
+// its primary key. `ModelActionForm` passes these keys to `runAction`, and each run records them here. The list is
+// empty until the first run.
+const selectedPks = ref([]);
 
 // The display name is text that a person wrote, so the title shows it as written: start-casing it would
 // drop punctuation ("Re-open" would read "Re Open"). Only the fallback above, built from the code, is
@@ -131,10 +153,10 @@ const refusedObjects = ref(Object.create(null));
 const stateContext = ref(null);
 // Bumped whenever the target changes, so a run that answers for an earlier target records nothing.
 let outcomeGeneration = 0;
-// Keyed by the same normalized primary keys that `useModelAction` reads from `pk` when no `fetchState` is passed, so
-// this state resets when a new dry run starts, and not when a parent passes an equal selection again.
+// Keyed by the targets' lookup values, so this state resets when the targets change, and not when a parent passes an
+// equal selection again.
 watch(
-    () => JSON.stringify([props.app, props.model, props.action, selectedPks.value]),
+    () => JSON.stringify([props.app, props.model, props.action, targetLookupValues.value]),
     () => {
         outcomeGeneration += 1;
         refusedObjects.value = Object.create(null);
@@ -264,24 +286,32 @@ const warnNothingSaved = (newlyRefusedPks) => {
  * that `ActionForm` passes to every other model action. A transition code is not a model action,
  * so model info gives it no request method; `run-action` also tells the form not to require one.
  *
- * A dry run sends a list of primary keys, even for one object, because only the bulk response names
- * the target state and each object's state. The single-object route runs the same eligibility checks.
- * When `pk` is an array, a confirm sends a list of the objects that no run has refused. When `pk` is a
- * single primary key, a confirm sends it alone, so the response keeps the single-object shape. With no
- * primary key selected, the dry run passes none, so the store rejects it.
+ * The workflow endpoint and its responses name each object by its primary key. `ModelActionForm` passes the primary
+ * keys of the objects that the form shows as `pks`. For a model with a custom lookup field, it reads them from the rows
+ * that it loads by the route's lookup values. For any other model, they are the route's values. Without a `pk`, they
+ * are the primary keys of the `fetchState` rows that a host passes.
  *
- * @param {{dryRun?: boolean, acknowledgeWarnings?: string}} [options] - Run options from `ActionForm`. `formValues`
- *  is not in this signature: this view submits no form values (see the component doc block above).
+ * A dry run sends a list of primary keys, even for one object, because only the bulk response names the target state
+ * and each object's state. The single-object route runs the same eligibility checks. When `pk` is one value, a confirm
+ * sends its object's primary key alone, so the response keeps the single-object shape. When `pk` is a list, even a list
+ * of one, or when the targets are the `fetchState` rows, a confirm sends a list of the objects that no run has
+ * refused. Its refusal then names each refused object, so the page can skip it. With no primary key, the dry run
+ * passes none, so the store rejects it.
+ *
+ * @param {{dryRun?: boolean, acknowledgeWarnings?: string, pks?: unknown[]}} [options] - Run options from
+ *  `ModelActionForm`. `formValues` is not in this signature: this view submits no form values (see the component doc
+ *  block above).
  * @returns {Promise<any>} The transition execution result.
  */
-const runAction = ({ dryRun = false, acknowledgeWarnings } = {}) => {
+const runAction = ({ dryRun = false, acknowledgeWarnings, pks = [] } = {}) => {
+    selectedPks.value = pks.map(String);
     let objectPk;
     if (dryRun) {
         objectPk = selectedPks.value.length > 0 ? selectedPks.value : undefined;
-    } else if (Array.isArray(props.pk)) {
-        objectPk = movingPks.value;
-    } else {
+    } else if (singlePk.value) {
         objectPk = selectedPks.value[0];
+    } else {
+        objectPk = movingPks.value;
     }
     const generation = outcomeGeneration;
     const request = workflow.executeTransition(
@@ -333,6 +363,7 @@ const theme = useTheme("ViewExecuteTransition", props);
             :app="app"
             :model="model"
             :pk="pk"
+            :fetch-state="fetchState"
             :run-action="runAction"
             :skipped-pks="skippedPks"
             :pk-notices="pkNotices"

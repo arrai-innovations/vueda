@@ -201,6 +201,7 @@ watch(
                     }"
                     :fields="fieldSetTabularInline.state.computedFieldObjects"
                     :objects-in-order="fieldSetTabularInline.fieldSetContext.state.value"
+                    :lookup-key="fieldSetTabularInline.state.lookupKey"
                     :row-attrs="rowAttrsFn"
                     :table-breakpoint="$attrs.tableBreakpoint || 'lg'"
                     v-bind="omit($attrs, ['class', 'hidden'])"

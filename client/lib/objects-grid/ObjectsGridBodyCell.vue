@@ -63,6 +63,14 @@ const props = defineProps({
         type: String,
         default: "id",
     },
+    /**
+     * Name of the property on `obj` that holds the row's lookup value, the value that addresses the row in links and
+     * routes. Without it, the row's primary key addresses the row.
+     */
+    lookupKey: {
+        type: String,
+        default: undefined,
+    },
     /** Primary key value of the current row's object. */
     pk: {
         type: [String, Number],
@@ -84,7 +92,7 @@ const uniqueKeyForSlot = computed(() =>
 </script>
 <template>
     <div :class="theme('root')" :style="theme.hideStyle?.value">
-        <!-- Cell content; receives `calculatedObj`, `columnIndex`, `field`, `formatted`, `isTableLayout`, `isCardLayout`, `obj`, `pk`, `pkKey`, `relatedObj`, `rowIndex`, `rowCount`, `columnCount`, `value`, and any `fieldProps` as slot props. -->
+        <!-- Cell content; receives `calculatedObj`, `columnIndex`, `field`, `formatted`, `isTableLayout`, `isCardLayout`, `obj`, `pk`, `pkKey`, `lookupValue`, `relatedObj`, `rowIndex`, `rowCount`, `columnCount`, `value`, and any `fieldProps` as slot props. -->
         <slot
             :key="uniqueKeyForSlot"
             :calculated-obj="calculatedObject"
@@ -97,6 +105,7 @@ const uniqueKeyForSlot = computed(() =>
             :obj="obj"
             :pk="obj?.[pkKey]"
             :pk-key="pkKey"
+            :lookup-value="obj?.[lookupKey ?? pkKey]"
             :related-obj="relatedObject"
             :row-index="rowIndex"
             :row-count="rowCount"

@@ -1,7 +1,7 @@
 import { expectReadOnlyFor, scopedIt } from "@tests/unit/utils.js";
 import { breakpointsVueda } from "@vueda/utils/breakpoints.js";
 
-let useField, useFieldSetInline, useTheme, useBreakpoints, useFieldSetTabularInline, vue;
+let useField, useFieldSetInline, useModelConfig, useTheme, useBreakpoints, useFieldSetTabularInline, vue;
 
 describe("lib/use/useFieldSetTabularInline.js", () => {
     beforeEach(async () => {
@@ -10,12 +10,14 @@ describe("lib/use/useFieldSetTabularInline.js", () => {
             FIELD_SET_INLINE_PROPS: {},
             useFieldSetInline: vi.fn(),
         }));
+        vi.doMock("@vueda/use/useModelConfig.js", () => ({ useModelConfig: vi.fn(() => ({ info: {} })) }));
         vi.doMock("@vueda/use/useTheme.js", () => ({ useTheme: vi.fn() }));
         vi.doMock("@vueuse/core", () => ({ useBreakpoints: vi.fn() }));
 
         vue = await import("vue");
         useField = (await import("@vueda/use/useField.js")).useField;
         useFieldSetInline = (await import("@vueda/use/useFieldSetInline.js")).useFieldSetInline;
+        useModelConfig = (await import("@vueda/use/useModelConfig.js")).useModelConfig;
         useTheme = (await import("@vueda/use/useTheme.js")).useTheme;
         useBreakpoints = (await import("@vueuse/core")).useBreakpoints;
         useFieldSetTabularInline = (await import("@vueda/use/useFieldSetTabularInline.js")).useFieldSetTabularInline;
@@ -69,6 +71,26 @@ describe("lib/use/useFieldSetTabularInline.js", () => {
             base: true,
             override: 1,
         });
+    });
+
+    scopedIt("names the lookup field of the related model that the rows belong to", () => {
+        useBreakpoints.mockReturnValue({});
+        useTheme.mockReturnValue(vi.fn());
+        useField.mockReturnValue({ state: vue.reactive({ formModelName: "lines" }) });
+        useFieldSetInline.mockReturnValue({
+            state: vue.reactive({ actions: [], fieldObjects: [] }),
+            formModel: { fieldProps: {}, expandDetails: { lines: { appLabel: "store", model: "orderline" } } },
+        });
+        const rowModelConfig = vue.reactive({ info: { pk: "id" } });
+        useModelConfig.mockReturnValue(rowModelConfig);
+
+        const result = useFieldSetTabularInline({ props: vue.reactive({}), emit: vi.fn(), slotNames: [] });
+
+        const [app, model] = useModelConfig.mock.calls[0];
+        expect([vue.unref(app), vue.unref(model)]).toEqual(["store", "orderline"]);
+        expect(result.state.lookupKey).toBe("id");
+        rowModelConfig.info = { pk: "id", lookupField: "sku" };
+        expect(result.state.lookupKey).toBe("sku");
     });
 
     scopedIt("handles isTable updates and readonly state", () => {

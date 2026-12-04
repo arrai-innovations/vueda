@@ -168,6 +168,35 @@ describe("lib/views/ViewList.vue", () => {
             expect(wrapper.vm.list.listState.params[FIELDS_PARAM][0]).toBe("uuid");
         });
 
+        scopedIt("links each row by its lookup value and fetches both key fields", async () => {
+            modelConfig.info.lookupField = "sage_id";
+            instanceList.state.objectsInOrder = [
+                { id: 3, sage_id: "SAGE 3", reference: "PO-3", available_actions: ["retrieve"] },
+            ];
+            const { wrapper } = await mountList();
+            expect(wrapper.get("a").attributes("href")).toBe("/catalog/purchaseorder/SAGE%203/read");
+            expect(wrapper.vm.list.listState.params[FIELDS_PARAM].slice(0, 2)).toEqual(["id", "sage_id"]);
+        });
+
+        scopedIt.each([true, false])(
+            "passes each row's lookup value to a field slot (table layout: %s)",
+            async (isTable) => {
+                tableLayout.value = isTable;
+                modelConfig.info.lookupField = "sage_id";
+                instanceList.state.objectsInOrder = [{ id: 3, sage_id: "SAGE-3", reference: "PO-3", note: "Late" }];
+                const slotProps = [];
+                await mountList({
+                    slots: {
+                        "field(note)": (props) => {
+                            slotProps.push({ pk: props.pk, lookupValue: props.lookupValue });
+                            return props.formatted;
+                        },
+                    },
+                });
+                expect(slotProps.at(-1)).toEqual({ pk: 3, lookupValue: "SAGE-3" });
+            },
+        );
+
         scopedIt("retains type formatting and column props inside the link", async () => {
             const ColumnBoolean = (await import("@vueda/objects-grid/ColumnBoolean.vue")).default;
             modelConfig.config.fieldDetails.reference.typeSerializer = "BooleanField";

@@ -108,7 +108,7 @@ Warnings are advisory. The server withholds a write that has unacknowledged warn
 The `warnings` mapping has one of two shapes, chosen by the request path:
 
 - **Aggregate**, `{field: [messages]}`, for a request on one object. Create, update, and partial update use it, as do the detail routes of `destroy`, `activate`, `deactivate`, and transitions. A warning not tied to a field uses the `non_field_errors` key.
-- **Per-object**, `{object_id: {field: [messages]}}`, for a bulk request. Each warned object gets one entry keyed by `str(pk)`. {@api py:class:vueda.core.viewsets.WarningConfirmationMixin} builds it for bulk `destroy`, `activate`, and `deactivate`, and the workflow viewset builds it for a transition on several objects.
+- **Per-object**, `{object_id: {field: [messages]}}`, for a bulk request. Each warned object gets one entry keyed by [`serialized_pk`]{@api py:function:vueda.core.utils.serialized_pk}, the object's primary key as a serialized row writes it. {@api py:class:vueda.core.viewsets.WarningConfirmationMixin} builds it for bulk `destroy`, `activate`, and `deactivate`, and the workflow viewset builds it for a transition on several objects.
 
 A bulk request that affects one object still gets the per-object shape. An action declared with `confirm=True` always sends the aggregate shape, with its message under `non_field_errors`. A custom action that calls `gate_warnings` chooses its own shape, because `gate_warnings` checks only that the mapping is not empty. The client's default rendering understands only these two shapes.
 

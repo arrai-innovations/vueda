@@ -16,7 +16,7 @@ const SimpleStub = (qa) =>
 vi.mock("@vueda/form/form-model/FieldRenderer.vue", () => ({ default: SimpleStub("field-renderer") }));
 vi.mock("@vueda/objects-grid/ObjectsGrid.vue", () => ({
     default: defineComponent({
-        props: ["objectsInOrder"],
+        props: ["objectsInOrder", "lookupKey"],
         setup:
             (props, { slots }) =>
             () =>
@@ -186,6 +186,11 @@ describe("lib/form/field-set/FieldSetTabularInline.vue", () => {
             const wrapper = mountWithContext([{}], options);
             expect(wrapper.find('[data-row="0"] [data-qa="control-button"]').exists()).toBe(false);
         }
+    });
+
+    scopedIt("tells the grid which field holds each row's lookup value", () => {
+        const wrapper = mountWithContext([{ id: 1, sku: "SKU-1" }], { state: { lookupKey: "sku" } });
+        expect(wrapper.getComponent('[data-qa="objects-grid"]').props("lookupKey")).toBe("sku");
     });
 
     scopedIt("does not pass the fieldset's field props to its cell renderers", () => {

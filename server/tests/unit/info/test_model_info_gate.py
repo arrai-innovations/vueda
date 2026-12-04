@@ -220,7 +220,7 @@ class TestModelInfoGateWithExtraActions(BaseTestUserMixin, BaseTestGroupMixin):
 @pytest.mark.django_db
 class TestModelInfoGateWithPlainViewSet(BaseTestUserMixin, BaseTestGroupMixin):
     """
-    A plain DRF viewset has no ``detail_args`` and no ``get_allowed_extra_actions``.
+    A plain DRF viewset has no ``get_allowed_extra_actions``.
 
     ``model_actions`` still leaves out an extra action that the user passes no method of, so the action does not let
     the user read the model info. A user who passes a detail action reads the model info.
