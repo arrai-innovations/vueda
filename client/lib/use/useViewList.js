@@ -111,7 +111,13 @@
  * </Select>
  * ```
  */
-import { assignReactiveObject, keyDiff, loadingCombine, union, useList } from "@arrai-innovations/reactive-helpers";
+import {
+    assignReactiveObject,
+    keyDiff,
+    union,
+    useList,
+    useProxyLoadingError,
+} from "@arrai-innovations/reactive-helpers";
 import { getCRUDForTo } from "@vueda/router/getCrud.js";
 import { storeListPreference } from "@vueda/stores/storeListPreference.js";
 import { getMissingFilterInputSupport } from "@vueda/use/useFilter.js";
@@ -270,9 +276,13 @@ const VIEW_NAME = "list";
  *  request that returns the rows, and each response replaces this map rather than merging into it, so a total is always
  *  as fresh as the rows beside it and can never describe data that has since changed.
  * @property {boolean} loading - Combined loading state (model config + instance list).
- * @property {boolean} errored - True when either model config or instance list has a non-filter error.
- * @property {Error|null} error - The active error, or null.
- * @property {() => void} dismissError - Clears all active errors.
+ * @property {boolean} errored - True when the model config has an error, or when the instance list has an error that is
+ *  not a `ListFilterError`. FilterGroup shows a `ListFilterError` in the filter form instead.
+ * @property {Error|null} error - The model config error when there is one. Otherwise, the instance list error that
+ *  `errored` counts. Null when there is no such error.
+ * @property {string} whileText - Describes the operation that produced `error`, for ErrorDisplay's `whileText` prop.
+ *  The value is an empty string when there is no error.
+ * @property {() => void} dismissError - Clears the model config error and the instance list error.
  * @property {string} titleStr - Formatted page title derived from the model's verbose plural name (e.g. "List
  *  Widgets"). Empty until the verbose plural name is known.
  */
@@ -1149,27 +1159,28 @@ export function useViewList(options) {
         { immediate: true },
     );
 
-    const loading = computed(() => loadingCombine(instanceList.state.loading, modelConfig.loading));
+    // FilterGroup shows a ListFilterError beside the filter that caused it, so the list source hides
+    // it from the main error display. The model config comes first: the list fetch depends on it,
+    // so its error explains a list failure that happens alongside it.
+    const listFetchError = computed(() =>
+        instanceList.state.error instanceof ListFilterError ? null : instanceList.state.error,
+    );
+    const listLoadingError = {
+        loading: toRef(() => instanceList.state.loading),
+        error: listFetchError,
+        errored: computed(() => !(instanceList.state.error instanceof ListFilterError) && instanceList.state.errored),
+        clearError: () => instanceList.clearError(),
+    };
+    const { loading, error, errored, clearError: dismissError } = useProxyLoadingError([modelConfig, listLoadingError]);
+    const whileText = computed(() =>
+        modelConfig.errored ? "getting model information" : listLoadingError.errored.value ? "fetching list data" : "",
+    );
     // Empty until the model's plural verbose name is known, so PageTitle shows a skeleton instead
     // of a guessed label.
     const titleStr = computed(() => {
         const verboseNamePlural = memoizedStartCase(modelConfig.config?.verboseNamePlural);
         return verboseNamePlural ? `List ${verboseNamePlural}` : "";
     });
-    const errored = computed(() =>
-        modelConfig.errored || (instanceList.state.errored && !(instanceList.state.error instanceof ListFilterError))
-            ? instanceList.state.errored
-            : false,
-    );
-    const error = computed(() =>
-        modelConfig.error || (instanceList.state.error && !(instanceList.state.error instanceof ListFilterError))
-            ? instanceList.state.error
-            : null,
-    );
-    const dismissError = () => {
-        modelConfig.clearError();
-        instanceList.clearError();
-    };
 
     const filterList = () => {
         listState.search = listSearch.value;
@@ -1651,6 +1662,7 @@ export function useViewList(options) {
             errored,
             error,
             dismissError,
+            whileText,
             titleStr,
         }),
         actions: reactive({
