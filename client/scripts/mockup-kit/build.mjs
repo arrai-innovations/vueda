@@ -3,9 +3,9 @@
  *
  * Usage: node scripts/mockup-kit/build.mjs <skill-dir>
  *
- * Writes `assets/vueda-mockups.css`, `snapshots/`, `page.html`, and
- * `gallery.html` into the skill directory. Other files there, such as
- * `SKILL.md`, are left alone.
+ * Writes `assets/vueda-mockups.css`, `snapshots/`, `scripts/parts.json`,
+ * `page.html`, and `gallery.html` into the skill directory. Other files there,
+ * such as `SKILL.md` and the helper scripts, are left alone.
  *
  * 1. Compile the kit stylesheet on its own. Its utilities layer tells the
  *    snapshot step which class tokens are utilities.

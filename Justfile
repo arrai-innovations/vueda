@@ -67,7 +67,7 @@ check:
   pnpx concurrently -n ruff,eslint,prettier -c green,cyan,magenta "just check-ruff" "just check-eslint" "just check-prettier"
 
 check-ruff:
-  cd {{justfile_directory()}} && uv run --group dev --no-sync ruff check server docs-tooling/py scripts
+  cd {{justfile_directory()}} && uv run --group dev --no-sync ruff check server docs-tooling/py scripts skills
 
 check-eslint:
   cd {{justfile_directory()}} && pnpm run lint:eslint
@@ -79,7 +79,7 @@ fix:
   pnpx concurrently -n ruff,eslint,prettier -c green,cyan,magenta "just fix-ruff" "just fix-eslint" "just fix-prettier"
 
 fix-ruff:
-  cd {{justfile_directory()}} && uv run --group dev --no-sync ruff check --fix server docs-tooling/py scripts && uv run --group dev --no-sync ruff format server docs-tooling/py scripts
+  cd {{justfile_directory()}} && uv run --group dev --no-sync ruff check --fix server docs-tooling/py scripts skills && uv run --group dev --no-sync ruff format server docs-tooling/py scripts skills
 
 fix-eslint:
   cd {{justfile_directory()}} && pnpm run fix:eslint

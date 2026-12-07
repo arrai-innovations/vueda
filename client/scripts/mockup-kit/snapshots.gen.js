@@ -25,6 +25,7 @@ import {
 } from "../../../docs/.vitepress/theme/fixtures/showcaseRecords.js";
 import { hoistClasses, hoistedClassesCss, utilityClassNames } from "./hoistClasses.js";
 import { galleryPage, starterPage } from "./pages.js";
+import { extractParts } from "./parts.js";
 import fontAwesomeFreeIcons from "@vueda/theme/vueda-tailwind/icons/fontAwesomeFree.js";
 import "@vueda/theme/vueda-tailwind/index.js";
 import { setIcons } from "@vueda/use/useIcons.js";
@@ -529,8 +530,9 @@ describe("mockup kit snapshots", () => {
             captured.map(({ snapshot }) => snapshot),
             utilities,
         );
-        // The catalog reads the snapshots before formatting marks them up.
+        // The catalog and the parts read the snapshots before formatting marks them up.
         const catalogText = catalog(captured);
+        const parts = extractParts(new Map(captured.map(({ file, snapshot }) => [file, snapshot])));
 
         // Recreate the folder, so a snapshot dropped from the list leaves no file.
         const snapshotsDir = join(out, "snapshots");
@@ -543,6 +545,8 @@ describe("mockup kit snapshots", () => {
             sections.push({ file, title, width, html });
         }
         writeFileSync(join(snapshotsDir, "catalog.md"), catalogText);
+        mkdirSync(join(out, "scripts"), { recursive: true });
+        writeFileSync(join(out, "scripts", "parts.json"), `${JSON.stringify(parts, null, 1)}\n`);
         writeFileSync(join(out, "page.html"), starterPage());
         writeFileSync(join(out, "gallery.html"), galleryPage(sections));
         writeFileSync(requireEnv("MOCKUP_KIT_COMPONENTS_CSS"), hoistedClassesCss(hoisted));
