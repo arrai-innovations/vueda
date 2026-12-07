@@ -32,20 +32,23 @@ from vueda.user.adapters import get_adapter as vueda_get_adapter
 from vueda.user.filtersets import TOTPDeviceFilterSet
 from vueda.user.models import TOTPDevice
 from vueda.user.schema import RateLimitedSerializer
+from vueda.user.sent_codes import SETUP
+from vueda.user.sent_codes import discard_code
+from vueda.user.sent_codes import issue_code
+from vueda.user.sent_codes import matches_code
 from vueda.user.serializers import TOTPDeviceSerializer
 from vueda.user.serializers import TOTPSetupSerializer
 from vueda.user.throttles import throttle_code_send
-from vueda.user.utils import get_current_totp_code
 
 
 class TOTPDeviceViewSet(ReadOnlyModelViewSet, DestroyModelMixin):
     """
     List, set up, activate, and remove the signed-in user's two-factor devices.
 
-    All of a user's devices share one allauth TOTP ``Authenticator`` and its secret. Sign-in codes for email and
-    SMS are computed from the stored secret when they are sent, so the authenticator app is the only device that
-    holds a copy of the secret. Adding or removing the app therefore gives the authenticator a new secret, which
-    leaves the email and SMS devices working and stops any earlier copy of the app from producing valid codes.
+    All of a user's devices share one allauth TOTP ``Authenticator`` and its secret. Email and SMS devices receive
+    random single-use codes, so the authenticator app is the only device that holds a copy of the secret. Adding or
+    removing the app therefore gives the authenticator a new secret, which leaves the email and SMS devices working
+    and stops any earlier copy of the app from producing valid codes.
     """
 
     permission_classes = [IsAuthenticated]
@@ -88,9 +91,10 @@ class TOTPDeviceViewSet(ReadOnlyModelViewSet, DestroyModelMixin):
         Start setting up a two-factor device with the requested ``method``.
 
         Each setup generates a new setup secret and keeps it in the session. For ``totp`` (an authenticator app),
-        returns that secret and its QR code. For ``email`` and ``sms``, sends a code from that secret to
+        returns that secret and its QR code. For ``email`` and ``sms``, sends a random single-use code to
         ``destination``, so the code proves that the user receives messages there and does not confirm sign-in.
-        The device is added when ``activate`` confirms the code.
+        The code works for ``VUEDA_MFA_SENT_CODE_TIMEOUT`` seconds, and a new setup replaces it. The device is
+        added when ``activate`` confirms the code.
         """
         authenticator = self._get_authenticator_with_lock()
         method = request.data.get("method")
@@ -131,18 +135,14 @@ class TOTPDeviceViewSet(ReadOnlyModelViewSet, DestroyModelMixin):
             throttle_code_send(request, request.user, method, destination=phone)
 
             request.session[self.TOTP_SESSION_KEY] = {"method": method, "sms": phone}
-            context = {
-                "code": get_current_totp_code(secret),
-            }
+            context = {"code": issue_code(request, request.user, SETUP)}
             vueda_get_adapter().send_sms(phone, request.user.name, "totp_code", context)
 
         elif method == "email":
             email = request.data.get("destination")
             throttle_code_send(request, request.user, method, destination=email)
             request.session[self.TOTP_SESSION_KEY] = {"method": method, "email": email}
-            context = {
-                "code": get_current_totp_code(secret),
-            }
+            context = {"code": issue_code(request, request.user, SETUP)}
             vueda_get_adapter().send_mail(email, request.user.name, "totp_code", context)
 
         return Response(status=drf_status.HTTP_200_OK)
@@ -164,8 +164,9 @@ class TOTPDeviceViewSet(ReadOnlyModelViewSet, DestroyModelMixin):
         """
         Confirm the ``code`` for the device that ``setup`` started, and add the device.
 
-        The code is checked against the setup secret. The first device creates the user's TOTP authenticator with
-        that secret. An authenticator app added to an existing authenticator replaces its secret with the setup
+        An authenticator app's code is checked against the setup secret. An email or SMS device's code must be the
+        code that ``setup`` sent, and it works once. The first device creates the user's TOTP authenticator with
+        the setup secret. An authenticator app added to an existing authenticator replaces its secret with the setup
         secret. An email or SMS device joins the existing authenticator and leaves its secret unchanged.
 
         The confirmed code counts as a second-factor reauthentication, so the session stays recent for
@@ -186,8 +187,13 @@ class TOTPDeviceViewSet(ReadOnlyModelViewSet, DestroyModelMixin):
             raise VuedaValidationError({"method": ["An activated TOTP device already exists with " + device_type]})
 
         secret = totp_auth.get_totp_secret(regenerate=False)
-        if not totp_auth.validate_totp_code(secret, code):
+        if device_type == "totp":
+            confirmed = totp_auth.validate_totp_code(secret, code)
+        else:
+            confirmed = matches_code(request, request.user, SETUP, code)
+        if not confirmed:
             raise VuedaValidationError({"code": ["Invalid code"]})
+        discard_code(request, SETUP)
         if not authenticator:
             authenticator = totp_flows.activate_totp(request, SimpleNamespace(secret=secret))[0]
         elif device_type == "totp":
@@ -210,8 +216,8 @@ class TOTPDeviceViewSet(ReadOnlyModelViewSet, DestroyModelMixin):
         else:
             TOTPDevice.objects.create(authenticator=authenticator, method=device_type, user=request.user)
         # allauth has no public way to record a reauthentication. Its second-factor reauthentication checks a code
-        # against the authenticator's stored secret, and an email or SMS device that joins an existing authenticator
-        # confirms a code from the setup secret instead.
+        # against the authenticator's stored secret, and an email or SMS device confirms the code that setup sent
+        # instead.
         record_authentication(
             request, request.user, "mfa", id=authenticator.pk, type=authenticator.type, reauthenticated=True
         )

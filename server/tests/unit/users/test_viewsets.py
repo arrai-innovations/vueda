@@ -14,16 +14,17 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from tests.conftest import TOTP_SECRET
+from tests.conftest import current_totp_code
 from tests.conftest import reauthenticate_with_password
 from tests.conftest import reauthenticate_with_second_factor
 from tests.conftest import response_body
 from tests.conftest import session_request
 from tests.conftest import sign_in
 from vueda.core.exceptions import VuedaValidationError
+from vueda.user import viewsets as viewsets_module
 from vueda.user.models import TWO_FACTOR_AUTHENTICATION_OPTIONS
 from vueda.user.models import TOTPDevice
 from vueda.user.serializers import TOTPDeviceSerializer
-from vueda.user.utils import get_current_totp_code
 from vueda.user.views import AllAuthAdapterDispatchMixin
 from vueda.user.viewsets import TOTPDeviceViewSet
 
@@ -463,7 +464,7 @@ def test_mfa_user_who_has_not_reauthenticated_cannot_delete_a_device(api_client,
 def test_mfa_user_must_reauthenticate_after_a_two_factor_sign_in(api_client, mfa_device):
     login = sign_in(api_client, mfa_device.user)
     assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
-    confirmed = api_client.post(reverse("authenticate"), {"code": get_current_totp_code(TOTP_SECRET)}, format="json")
+    confirmed = api_client.post(reverse("authenticate"), {"code": current_totp_code(TOTP_SECRET)}, format="json")
     assert confirmed.status_code == HTTPStatus.OK, response_body(confirmed)
 
     response = post_email_setup(api_client)
@@ -475,7 +476,7 @@ def test_mfa_user_must_reauthenticate_after_a_two_factor_sign_in(api_client, mfa
 @pytest.mark.django_db
 def test_mfa_user_can_delete_a_device_after_a_two_factor_reauthentication(api_client, mfa_device):
     api_client.force_login(mfa_device.user)
-    reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+    reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
     response = api_client.delete(reverse("vueda_user.totpdevice-detail", kwargs={"pk": mfa_device.pk}), format="json")
 
@@ -492,7 +493,7 @@ def test_bulk_delete_of_some_devices_keeps_the_remaining_device_and_authenticato
     )
     extra_pk = mfa_device.pk if padding == "duplicate" else other_device.pk + 1000
     api_client.force_login(mfa_device.user)
-    reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+    reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
     response = api_client.delete(
         reverse("vueda_user.totpdevice-list"), {"pks": [mfa_device.pk, extra_pk]}, format="json"
@@ -509,7 +510,7 @@ def test_bulk_delete_of_every_device_with_unknown_keys_deactivates_the_authentic
         authenticator=mfa_device.authenticator, method="email", user=mfa_device.user, email="user@domain.invalid"
     )
     api_client.force_login(mfa_device.user)
-    reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+    reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
     response = api_client.delete(
         reverse("vueda_user.totpdevice-list"),
@@ -523,19 +524,27 @@ def test_bulk_delete_of_every_device_with_unknown_keys_deactivates_the_authentic
 
 
 @pytest.mark.django_db(databases=("default", "db_logging"))
-def test_password_only_user_sets_up_and_activates_a_first_device_after_a_password_check(api_client, user, monkeypatch):
-    monkeypatch.setattr("vueda.user.viewsets.totp_auth.get_totp_secret", lambda regenerate=False: "JBSWY3DPEHPK3PXP")
-    monkeypatch.setattr("vueda.user.viewsets.totp_auth.validate_totp_code", lambda secret, code: True)
-    monkeypatch.setattr("vueda.user.viewsets.vueda_get_adapter", lambda: SimpleNamespace(send_mail=lambda *args: None))
+@pytest.mark.parametrize(("method", "destination"), [("email", "user@domain.invalid"), ("sms", "+18005550100")])
+def test_password_only_user_sets_up_and_activates_a_first_device_after_a_password_check(
+    api_client, user, settings, monkeypatch, method, destination
+):
+    settings.TWILIO_ACCOUNT_SID = "TESTSID"
+    settings.TWILIO_AUTH_TOKEN = "TESTAUTH"
+    settings.TWILIO_CALLER_ID = "TESTCALLER"
+    sent = []
+    monkeypatch.setattr(
+        "vueda.user.viewsets.vueda_get_adapter",
+        lambda: SimpleNamespace(send_mail=lambda *args: sent.append(args), send_sms=lambda *args: sent.append(args)),
+    )
     api_client.force_login(user)
     reauthenticate_with_password(api_client)
 
-    setup = post_email_setup(api_client)
-    activate = api_client.post(reverse("vueda_user.totpdevice-activate"), {"code": "123456"}, format="json")
+    setup = post_setup(api_client, method, destination)
+    activate = api_client.post(reverse("vueda_user.totpdevice-activate"), {"code": sent[-1][3]["code"]}, format="json")
 
     assert setup.status_code == HTTPStatus.OK, response_body(setup)
     assert activate.status_code == HTTPStatus.CREATED, response_body(activate)
-    assert TOTPDevice.objects.filter(user=user, method="email").exists()
+    assert TOTPDevice.objects.filter(user=user, method=method).exists()
     # The activation code counts as a second-factor reauthentication, which the account now requires.
     who_is = api_client.get(reverse("who-is"), format="json")
     assert who_is.data["auth_pending_flow"] is None
@@ -607,7 +616,7 @@ def test_mfa_user_who_has_not_reauthenticated_cannot_regenerate_recovery_codes(a
 @pytest.mark.django_db
 def test_mfa_user_can_view_recovery_codes_after_a_two_factor_reauthentication(api_client, recovery_codes):
     api_client.force_login(recovery_codes.instance.user)
-    reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+    reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
     response = api_client.get(reverse("recovery_codes"))
 
@@ -619,7 +628,7 @@ def test_mfa_user_can_view_recovery_codes_after_a_two_factor_reauthentication(ap
 def test_mfa_user_can_regenerate_recovery_codes_after_a_two_factor_reauthentication(api_client, recovery_codes):
     unused_codes = recovery_codes.get_unused_codes()
     api_client.force_login(recovery_codes.instance.user)
-    reauthenticate_with_second_factor(api_client, get_current_totp_code(TOTP_SECRET))
+    reauthenticate_with_second_factor(api_client, current_totp_code(TOTP_SECRET))
 
     response = api_client.post(reverse("recovery_codes"), {}, format="json")
 
@@ -645,6 +654,19 @@ def emailed_codes(monkeypatch):
 
 
 @pytest.fixture
+def texted_codes(settings, emailed_codes):
+    """Make SMS available, and record each code that ``setup`` and ``totp_code`` send by SMS, in the order sent."""
+    settings.TWILIO_ACCOUNT_SID = "TESTSID"
+    settings.TWILIO_AUTH_TOKEN = "TESTAUTH"
+    settings.TWILIO_CALLER_ID = "TESTCALLER"
+    codes = []
+    # ``emailed_codes`` installs one adapter for both modules, so the SMS sender joins that adapter.
+    adapter = viewsets_module.vueda_get_adapter()
+    adapter.send_sms = lambda to, name, template, context: codes.append(context["code"])
+    return codes
+
+
+@pytest.fixture
 def device_owner(api_client, user, encrypted_mfa_secrets):
     """``user``, signed in through ``api_client`` with a recent password reauthentication and no device yet."""
     api_client.force_login(user)
@@ -658,7 +680,7 @@ def add_authenticator_app(api_client):
     assert setup.status_code == HTTPStatus.OK, response_body(setup)
     secret = setup.data["meta"]["totp_secret"]
     activate = api_client.post(
-        reverse("vueda_user.totpdevice-activate"), {"code": get_current_totp_code(secret)}, format="json"
+        reverse("vueda_user.totpdevice-activate"), {"code": current_totp_code(secret)}, format="json"
     )
     assert activate.status_code == HTTPStatus.CREATED, response_body(activate)
     return secret
@@ -704,7 +726,7 @@ def confirm_second_factor(client, code):
 def test_authenticator_app_added_as_the_first_device_confirms_sign_in(api_client, device_owner):
     app_secret = add_authenticator_app(api_client)
 
-    response = confirm_second_factor(sign_in_to_second_factor(device_owner), get_current_totp_code(app_secret))
+    response = confirm_second_factor(sign_in_to_second_factor(device_owner), current_totp_code(app_secret))
 
     assert response.status_code == HTTPStatus.OK, response_body(response)
 
@@ -719,7 +741,7 @@ def test_authenticator_app_added_after_an_email_device_confirms_sign_in(api_clie
     # The app joins the existing authenticator, which now holds the secret the app was shown.
     assert Authenticator.objects.get(user=device_owner, type=Authenticator.Type.TOTP) == authenticator
     assert stored_secret(device_owner) == app_secret
-    response = confirm_second_factor(sign_in_to_second_factor(device_owner), get_current_totp_code(app_secret))
+    response = confirm_second_factor(sign_in_to_second_factor(device_owner), current_totp_code(app_secret))
     assert response.status_code == HTTPStatus.OK, response_body(response)
 
 
@@ -730,7 +752,7 @@ def test_email_device_added_after_an_authenticator_app_keeps_the_app_working(api
     add_email_device(api_client, emailed_codes)
 
     assert stored_secret(device_owner) == app_secret
-    response = confirm_second_factor(sign_in_to_second_factor(device_owner), get_current_totp_code(app_secret))
+    response = confirm_second_factor(sign_in_to_second_factor(device_owner), current_totp_code(app_secret))
     assert response.status_code == HTTPStatus.OK, response_body(response)
 
 
@@ -747,6 +769,25 @@ def test_email_setup_code_for_an_existing_authenticator_does_not_confirm_sign_in
 
 
 @pytest.mark.django_db(databases=("default", "db_logging"))
+def test_second_factor_code_for_an_existing_device_does_not_activate_a_new_device(
+    api_client, device_owner, emailed_codes, texted_codes
+):
+    add_email_device(api_client, emailed_codes)
+    sent = api_client.post(reverse("totp_code"), {"method": "email"}, format="json")
+    assert sent.status_code == HTTPStatus.NO_CONTENT, response_body(sent)
+    second_factor_code = emailed_codes[-1]
+    setup = post_setup(api_client, "sms", "+18005550100")
+    assert setup.status_code == HTTPStatus.OK, response_body(setup)
+
+    rejected = api_client.post(reverse("vueda_user.totpdevice-activate"), {"code": second_factor_code}, format="json")
+
+    assert rejected.status_code == HTTPStatus.BAD_REQUEST, response_body(rejected)
+    assert not TOTPDevice.objects.filter(user=device_owner, method="sms").exists()
+    accepted = api_client.post(reverse("vueda_user.totpdevice-activate"), {"code": texted_codes[-1]}, format="json")
+    assert accepted.status_code == HTTPStatus.CREATED, response_body(accepted)
+
+
+@pytest.mark.django_db(databases=("default", "db_logging"))
 def test_abandoned_authenticator_app_setup_keeps_the_stored_secret(api_client, device_owner, emailed_codes):
     add_email_device(api_client, emailed_codes)
     secret_before = stored_secret(device_owner)
@@ -756,7 +797,7 @@ def test_abandoned_authenticator_app_setup_keeps_the_stored_secret(api_client, d
 
     assert stored_secret(device_owner) == secret_before
     client = sign_in_to_second_factor(device_owner)
-    rejected = confirm_second_factor(client, get_current_totp_code(setup.data["meta"]["totp_secret"]))
+    rejected = confirm_second_factor(client, current_totp_code(setup.data["meta"]["totp_secret"]))
     assert rejected.status_code == HTTPStatus.BAD_REQUEST, response_body(rejected)
     sent = client.post(reverse("totp_code"), {"method": "email"}, format="json")
     assert sent.status_code == HTTPStatus.NO_CONTENT, response_body(sent)
@@ -772,7 +813,7 @@ def test_removing_the_authenticator_app_stops_its_codes_and_keeps_email_codes(ap
     delete_device(api_client, device_owner, "totp")
 
     client = sign_in_to_second_factor(device_owner)
-    rejected = confirm_second_factor(client, get_current_totp_code(app_secret))
+    rejected = confirm_second_factor(client, current_totp_code(app_secret))
     assert rejected.status_code == HTTPStatus.BAD_REQUEST, response_body(rejected)
     sent = client.post(reverse("totp_code"), {"method": "email"}, format="json")
     assert sent.status_code == HTTPStatus.NO_CONTENT, response_body(sent)
@@ -798,7 +839,7 @@ def test_removing_an_email_device_keeps_the_authenticator_app_working(api_client
 
     delete_device(api_client, device_owner, "email")
 
-    response = confirm_second_factor(sign_in_to_second_factor(device_owner), get_current_totp_code(app_secret))
+    response = confirm_second_factor(sign_in_to_second_factor(device_owner), current_totp_code(app_secret))
     assert response.status_code == HTTPStatus.OK, response_body(response)
 
 
@@ -851,7 +892,7 @@ def test_two_factor_user_signs_in_reauthenticates_and_manages_their_second_facto
     user = recovery_codes.instance.user
     login = sign_in(api_client, user)
     assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
-    confirmed = api_client.post(reverse("authenticate"), {"code": get_current_totp_code(TOTP_SECRET)}, format="json")
+    confirmed = api_client.post(reverse("authenticate"), {"code": current_totp_code(TOTP_SECRET)}, format="json")
     assert confirmed.status_code == HTTPStatus.OK, response_body(confirmed)
     refused = api_client.get(reverse("recovery_codes"))
     assert refused.status_code == HTTPStatus.UNAUTHORIZED, response_body(refused)

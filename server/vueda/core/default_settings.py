@@ -314,7 +314,11 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
         "ACCOUNT_EMAIL_VERIFICATION": "none",
         "ACCOUNT_LOGIN_METHODS": {"email"},
         "ACCOUNT_SIGNUP_FIELDS": ["email*", "password1*", "password2*"],
-        "MFA_TOTP_TOLERANCE": 5,
+        # Authenticator app codes from one 30-second step before or after the current step still work, which
+        # allows for 30 seconds of clock drift on the user's phone.
+        "MFA_TOTP_TOLERANCE": 1,
+        # How long a code that VUEDA sends by email or SMS works, in seconds, which gives the message time to arrive.
+        "VUEDA_MFA_SENT_CODE_TIMEOUT": env.int("VUEDA_MFA_SENT_CODE_TIMEOUT", default=300),
         "REST_FRAMEWORK": {
             "DEFAULT_THROTTLE_RATES": {
                 "change_password": "5/min",
