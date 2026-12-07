@@ -16,6 +16,7 @@ import { bootDemoSubApp, installDefaultCrud } from "../../../docs/.vitepress/the
 import { registerDemoRoutes } from "../../../docs/.vitepress/theme/fixtures/demoApi.js";
 import { customerModelInfo } from "../../../docs/.vitepress/theme/fixtures/showcaseCustomer.js";
 import { fieldTypesModelInfo } from "../../../docs/.vitepress/theme/fixtures/showcaseFieldTypes.js";
+import { quoteModelInfo, quoteScenario } from "../../../docs/.vitepress/theme/fixtures/showcaseQuote.js";
 import {
     CUSTOMER_RECORDS,
     FIELD_TYPE_RECORDS,
@@ -145,6 +146,15 @@ const SNAPSHOTS = [
                 { count: 112, verboseNamePlural: "invoices" },
             ],
         },
+    },
+    {
+        file: "view-update-inline-rows.html",
+        title: "Update form with inline rows, one row showing a validation error",
+        modelInfo: quoteModelInfo("kitinlinerows"),
+        view: () => import("@vueda/views/ViewUpdate.vue"),
+        scenario: quoteScenario({ app: "kitinlinerows" }),
+        action: "update",
+        pk: "1",
     },
     {
         file: "fields-list-table.html",
