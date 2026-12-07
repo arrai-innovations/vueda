@@ -5,6 +5,7 @@
  */
 import { useLoadingError, useProxyLoadingError } from "@arrai-innovations/reactive-helpers";
 import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";
+import { ModelInfoError } from "@vueda/stores/storeModelInfo.js";
 import { storeUser } from "@vueda/stores/storeUser.js";
 import { useIsActive } from "@vueda/use/useIsActive.js";
 import { useModelInfo } from "@vueda/use/useModelInfo.js";
@@ -55,6 +56,10 @@ import { computed, effectScope, reactive, readonly, ref, toRef, watch } from "vu
 /**
  * Provides a reactive configuration for a given app and model.
  * Uses configuration from storeModelConfig if available, otherwise falls back to model info from storeModelInfo.
+ *
+ * A failed build sets `errored` and `error`, and logs the error to the console. When the server refuses the
+ * model info with a `403`, the build still sets `errored` and `error`, but it logs nothing. A refusal is the
+ * expected answer for a model that the user may not act on.
  *
  * @param {import('vue').Ref<string>|string} app - The app name
  * @param {import('vue').Ref<string>|string} model - The model name
@@ -176,6 +181,12 @@ export function useModelConfig(app, model, view) {
                 return;
             }
             loadingError.setError(e);
+            if (e instanceof ModelInfoError && e.response?.status === 403) {
+                // the server refused this model's info to the user, which is the expected
+                //  answer for a model that they may not act on. `errored` still reports it,
+                //  and the caller decides whether that hides something or shows an error
+                return;
+            }
             console.error("useModelConfig: error fetching config", e);
         };
 
