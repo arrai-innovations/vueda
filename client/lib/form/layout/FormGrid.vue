@@ -4,9 +4,11 @@ import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 
 /**
  * 12-column form-field grid for `ViewCreate`/`ViewUpdate` long-form
- * layouts. Direct children default to a full 12-column span and collapse
- * to a single column under 720 px. Children stamped with
- * `data-col="3|4|6|8|9"` claim that many columns at >=720 px.
+ * layouts. Each direct child spans the full width by default. A child with
+ * `data-col="3|4|6|8|9"` claims that many columns once the grid reaches the
+ * width that the theme sets. The default theme measures the grid's own
+ * width, so a narrow grid in a dialog or beside a sidebar keeps one column
+ * on a wide window. A span class on a child overrides the full-width default.
  */
 defineOptions({});
 
