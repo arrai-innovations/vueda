@@ -484,7 +484,12 @@ onMounted(() => {
         </sticky-chrome>
 
         <slot name="additional-errors" />
-        <error-display :error="list.error" :errored="list.errored" @dismiss-error="list.dismissError" />
+        <error-display
+            :error="list.error"
+            :errored="list.errored"
+            :while-text="list.whileText"
+            @dismiss-error="list.dismissError"
+        />
         <error-display
             :error="list.columnErrors"
             :errored="list.columnErrors.length > 0"
