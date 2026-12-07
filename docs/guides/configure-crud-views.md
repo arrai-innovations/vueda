@@ -204,7 +204,7 @@ After a successful save, `ViewCreate` and `ViewUpdate` go where their `redirectA
 Both props also accept a route location object or a function. Use one of these forms to send the user to a page outside the model's CRUD views, such as a custom page that shows the record:
 
 - A route location object, such as `{ name: "notice" }` or `{ path: "/notices" }`, opens that location. A string always names a CRUD view, so pass a path as `{ path }`.
-- A function receives the saved object and `{ isUpdate }`. It returns a view name or a route location object that the view's prop accepts. It returns `null` to keep the user on the page. The view awaits a promise that the function returns.
+- A function receives the saved object and `{ isUpdate }`. It returns a view name or a route location object that the view's prop accepts. It returns `null` to keep the user on the page. The view awaits a promise that the function returns. Any other result, such as a path string or no value, is a mistake. The view then keeps the user on the page and shows an error toast.
 
 ```js
 const redirectAfter = (notice) => ({ name: "notice-page", params: { slug: notice.slug } });

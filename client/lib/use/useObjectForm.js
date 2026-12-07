@@ -35,7 +35,9 @@ import { useRouter } from "vue-router";
  * - `null` keeps the user on the page.
  * - A route location object opens that location.
  *
- * The function may also return a promise that resolves to one of these values.
+ * The function may also return a promise that resolves to one of these values. Any other result, such as a path string
+ * or `undefined` from a function with no `return`, is a mistake in the function. The form still shows the success
+ * toast, and it keeps the user on the page. It also shows an error toast and logs an error to the console.
  *
  * @typedef {'list'|'update'|'read'|null|RedirectAfterLocation|
  *  Promise<'list'|'update'|'read'|null|RedirectAfterLocation>} RedirectAfterResult
@@ -323,11 +325,44 @@ export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, fo
 };
 
 /**
+ * Whether a value is one that `RedirectAfterResult` lists, after the hook awaits it.
+ *
+ * @param {*} value - The value that a redirect function returned.
+ * @returns {boolean}
+ */
+const isRedirectAfterResult = (value) =>
+    value === null ||
+    ["list", "read", "update"].includes(value) ||
+    (typeof value === "object" && !Array.isArray(value));
+
+/**
+ * Names a value for the error toast and console message. A string keeps its quotes, so a path string reads as a string.
+ *
+ * @param {*} value - The value that a redirect function returned.
+ * @returns {string}
+ */
+const describeRedirectAfterValue = (value) => {
+    if (typeof value === "string") {
+        return JSON.stringify(value);
+    }
+    if (Array.isArray(value)) {
+        return "an array";
+    }
+    if (typeof value === "function") {
+        return "a function";
+    }
+    return String(value);
+};
+
+/**
  * Default implementation for onSubmissionSuccess hook.
  *
  * It shows a success toast, then sends the user where `state.redirectAfter` says. When `redirectAfter` is a function,
  * the hook awaits it before it shows the toast, and it uses the returned value as the destination. For a named view,
  * the toast says which view opens next. For a route location object, the toast has no description.
+ *
+ * When the function returns a value that `RedirectAfterResult` does not list, the hook treats the result as `null`.
+ * It also shows an error toast and logs an error to the console, so that a developer sees the mistake while testing.
  *
  * When an update stays on the page and the update changed the object's lookup value, the hook replaces the current
  * detail route with one that carries the saved lookup value. It does this only when the current route is the detail
@@ -347,8 +382,15 @@ export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, fo
  */
 export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, router }) => {
     let redirectAfter = state.redirectAfter;
+    let unknownResult = null;
     if (typeof redirectAfter === "function") {
         redirectAfter = await redirectAfter(state.object, { isUpdate });
+        if (!isRedirectAfterResult(redirectAfter)) {
+            // the save succeeded, so a mistake in the redirect function must not read as a failed save. stay on the
+            //  page, and tell the developer about the mistake after the success toast
+            unknownResult = { value: redirectAfter };
+            redirectAfter = null;
+        }
     }
     let detailMsg = "";
     if (redirectAfter === "update") {
@@ -363,6 +405,13 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
         description: detailMsg,
         duration: 15000,
     });
+    if (unknownResult) {
+        const message =
+            `The redirectAfter function returned ${describeRedirectAfterValue(unknownResult.value)}. ` +
+            'It must return "list", "read", "update", a route location object, or null.';
+        console.error(`useObjectForm: ${message}`, unknownResult.value);
+        toast.error("Unknown Redirect", { description: message, duration: 15000 });
+    }
     if (redirectAfter === "list") {
         await router.push({
             name: LIST_VIEW_CRUD_NAME,
