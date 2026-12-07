@@ -355,6 +355,24 @@ const describeRedirectAfterValue = (value) => {
 };
 
 /**
+ * The lookup value that an update saved, when it differs from the lookup value that the update requested. A lookup
+ * value is the value of the model's lookup field (`lookupField` in model info). The saved value is a string, the form
+ * that a route carries.
+ *
+ * @param {ObjectFormState} state - The form state after the update.
+ * @returns {string|undefined} The saved lookup value, or undefined when the update kept the requested value.
+ */
+const changedLookupValueOf = (state) => {
+    const savedValue = state.object?.[state.pkKey];
+    if (savedValue == null || savedValue === "") {
+        return undefined;
+    }
+    // `comparableLookupValue` gives two spellings of one composite key the same form, so an unchanged composite key
+    // counts as unchanged.
+    return comparableLookupValue(savedValue) === comparableLookupValue(state.pk) ? undefined : String(savedValue);
+};
+
+/**
  * Default implementation for onSubmissionSuccess hook.
  *
  * It shows a success toast, then sends the user where `state.redirectAfter` says. When `redirectAfter` is a function,
@@ -364,14 +382,16 @@ const describeRedirectAfterValue = (value) => {
  * When the function returns a value that `RedirectAfterResult` does not list, the hook treats the result as `null`.
  * It also shows an error toast and logs an error to the console, so that a developer sees the mistake while testing.
  *
- * When an update stays on the page and the update changed the object's lookup value, the hook replaces the current
- * detail route with one that carries the saved lookup value. It does this only when the current route is the detail
- * route of this form's app, model, and requested lookup value. A lookup value is the value of the model's lookup field
- * (`lookupField` in model info).
+ * An update stays on the page when `redirectAfter` gives no destination. When that update changed the object's lookup
+ * value, the hook replaces the current detail route with one that carries the saved lookup value. The address bar then
+ * names the saved record. The hook does this only when the current route is the detail route of this form's app,
+ * model, and requested lookup value. A lookup value is the value of the model's lookup field (`lookupField` in model
+ * info).
  *
- * A view that takes its lookup value from the route receives the saved value through that route. A view that gets its
- * lookup value from somewhere else, such as a parent component's prop, keeps the old value. That view must update its
- * own `pk` after a save that changes the value. One way is to pass an `onSubmissionSuccess` hook that does so.
+ * A view built on `useViewUpdate` requests the record by the saved lookup value through the `onLookupValueChange`
+ * callback of `useObjectForm`, whether its `pk` comes from the route or from a parent component. For that view, the
+ * route change only keeps the address bar in sync. A custom view that calls `useObjectForm` itself passes
+ * `onLookupValueChange` and sets its object instance's `pk` to the saved value.
  *
  * @param {object} options
  * @param {boolean} options.isUpdate - Whether it was a create or update submission.
@@ -446,23 +466,19 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
     } else if (isUpdate) {
         // Stay on the same page. A save that changed the object's lookup field changed its lookup value, so the detail
         // route of this form's object moves to the saved value. That route names the form's app, model, and old value.
-        // `comparableLookupValue` gives two spellings of one composite key the same form, so an unchanged composite key
-        // keeps its route.
-        const savedValue = state.object[state.pkKey];
+        const savedValue = changedLookupValueOf(state);
         const route = router.currentRoute.value;
         if (
             route.name === DETAIL_VIEW_CRUD_NAME &&
-            savedValue != null &&
-            savedValue !== "" &&
+            savedValue !== undefined &&
             String(route.params.app) === String(state.app) &&
             String(route.params.model) === String(state.model) &&
-            comparableLookupValue(route.params.pk) === comparableLookupValue(state.pk) &&
-            comparableLookupValue(savedValue) !== comparableLookupValue(state.pk)
+            comparableLookupValue(route.params.pk) === comparableLookupValue(state.pk)
         ) {
             // A named location lets the router percent-encode the value in the URL.
             await router.replace({
                 name: route.name,
-                params: { ...route.params, pk: String(savedValue) },
+                params: { ...route.params, pk: savedValue },
                 query: route.query,
                 hash: route.hash,
             });
@@ -541,9 +557,13 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
  * @param {ObjectFormProps} options.props - The props object.
  * @param {import('./useForm.js').FormContext} options.formContext - The form context object.
  * @param {import("@arrai-innovations/reactive-helpers").ObjectInstance} options.instanceObject - The object instance.
+ * @param {(lookupValue: string) => void} [options.onLookupValueChange] - Called after an update that changed the
+ *  object's lookup value, with the saved value, once `onSubmissionSuccess` returns and while the form still counts as
+ *  submitting. A caller that sets the object instance's `pk` to that value requests the record by its saved lookup
+ *  value from then on. The form keeps its state through that `pk` change, because the record stays the same.
  * @returns {ObjectFormInstance} The object form instance.
  */
-export function useObjectForm({ props, formContext, instanceObject }) {
+export function useObjectForm({ props, formContext, instanceObject, onLookupValueChange }) {
     const loadingError = useLoadingError();
     /** @type{ObjectFormState} */
     const state = reactive({
@@ -605,7 +625,20 @@ export function useObjectForm({ props, formContext, instanceObject }) {
         loadingError.clearLoading();
     };
     onScopeDispose(cancelSubmission);
-    watch([() => props.app, () => props.model, () => state.pk], () => {
+    // The lookup value that this form's last update moved the record to, until the object instance's `pk` changes.
+    let savedLookupValue;
+    // A new app, model, or `pk` names another record, so the form drops its submission and edits. A `pk` change to the
+    // lookup value that this form's own update saved names the same record, so the form keeps its state.
+    watch([() => props.app, () => props.model, () => state.pk], ([app, model, pk], [previousApp, previousModel]) => {
+        const followsOwnSave =
+            app === previousApp &&
+            model === previousModel &&
+            savedLookupValue !== undefined &&
+            comparableLookupValue(pk) === comparableLookupValue(savedLookupValue);
+        savedLookupValue = undefined;
+        if (followsOwnSave) {
+            return;
+        }
         cancelSubmission();
         state.submitErrored = false;
         loadingError.clearError();
@@ -626,7 +659,20 @@ export function useObjectForm({ props, formContext, instanceObject }) {
             return;
         }
         if (!instanceObject.state.errored) {
-            await returnObject.onSubmissionSuccess({ formContext, toast, router, isUpdate, state });
+            // Read before the hook runs, while `state.pk` is still the requested lookup value.
+            const changedLookupValue = isUpdate ? changedLookupValueOf(state) : undefined;
+            // The record moved to its saved lookup value as soon as the update succeeded, so a `pk` change to that
+            // value keeps the form's state, whether the hook, the route, or the callback below makes it.
+            savedLookupValue = changedLookupValue;
+            try {
+                await returnObject.onSubmissionSuccess({ formContext, toast, router, isUpdate, state });
+            } finally {
+                // The form still counts as submitting here, so a view that waits for the submission to end before it
+                // requests the record requests it by the saved value.
+                if (changedLookupValue !== undefined && generation === targetGeneration) {
+                    onLookupValueChange?.(changedLookupValue);
+                }
+            }
             return;
         }
         const error = instanceObject.state.error;

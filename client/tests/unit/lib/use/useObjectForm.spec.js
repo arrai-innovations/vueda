@@ -120,6 +120,149 @@ describe("lib/use/useObjectForm.js", () => {
         expect(objectForm.onSubmissionSuccess).not.toHaveBeenCalled();
     });
 
+    describe("onLookupValueChange after an update", () => {
+        /**
+         * An update form whose lookup field is `slug`. The update handler stores `savedObject` on the instance, as the
+         * object instance stores a save's response. `onLookupValueChange` sets the instance's `pk`, as useViewUpdate
+         * does.
+         */
+        const buildUpdateForm = ({ savedObject, isUpdate = true } = {}) => {
+            const props = reactive({ app: "catalog", model: "product", verboseName: "product", redirectAfter: null });
+            const formContext = {
+                state: reactive({
+                    anyModified: true,
+                    anyError: false,
+                    submittingValues: { slug: savedObject.slug },
+                    errors: {},
+                }),
+                setAllTouched: vi.fn(),
+                reset: vi.fn(),
+            };
+            const instanceObject = {
+                state: reactive({
+                    pkKey: "slug",
+                    pk: isUpdate ? "old" : "",
+                    object: {},
+                    errored: false,
+                    error: null,
+                }),
+                create: vi.fn(async () => {
+                    instanceObject.state.object = { ...savedObject };
+                }),
+                update: vi.fn(async () => {
+                    instanceObject.state.object = { ...savedObject };
+                }),
+                clearError: vi.fn(),
+            };
+            const onLookupValueChange = vi.fn((lookupValue) => {
+                instanceObject.state.pk = lookupValue;
+            });
+            const objectForm = useObjectForm({ props, formContext, instanceObject, onLookupValueChange });
+            return { objectForm, formContext, instanceObject, onLookupValueChange };
+        };
+
+        scopedIt(
+            "passes the saved lookup value after the success hook, which still sees the requested one",
+            async () => {
+                const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: "new" } });
+                const seenInHook = [];
+                objectForm.onSubmissionSuccess = vi.fn(({ state }) => {
+                    seenInHook.push({ pk: state.pk, followed: onLookupValueChange.mock.calls.length > 0 });
+                });
+
+                await objectForm.submit();
+
+                expect(seenInHook).toEqual([{ pk: "old", followed: false }]);
+                expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("new");
+            },
+        );
+
+        scopedIt("passes the saved lookup value as a string", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: 12 } });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("12");
+        });
+
+        scopedIt("passes the saved lookup value when the success hook throws", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: "new" } });
+            objectForm.onSubmissionSuccess = vi.fn(() => {
+                throw new Error("hook failed");
+            });
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("new");
+        });
+
+        scopedIt("is not called after an update that keeps the lookup value", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: "old" } });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).not.toHaveBeenCalled();
+        });
+
+        scopedIt("is not called after a create", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+                isUpdate: false,
+            });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).not.toHaveBeenCalled();
+        });
+
+        scopedIt("keeps the form through the pk change to the saved lookup value", async () => {
+            const { objectForm, formContext, instanceObject } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+            });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+            await flushPromises();
+
+            expect(instanceObject.state.pk).toBe("new");
+            expect(formContext.reset).not.toHaveBeenCalled();
+        });
+
+        scopedIt("keeps the form when the success hook moves the pk to the saved lookup value", async () => {
+            const { objectForm, formContext, instanceObject, onLookupValueChange } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+            });
+            // A hook that moves the key itself, as a parent that passes the view's pk can.
+            objectForm.onSubmissionSuccess = vi.fn(async () => {
+                instanceObject.state.pk = "new";
+                await flushPromises();
+            });
+
+            await objectForm.submit();
+            await flushPromises();
+
+            expect(formContext.reset).not.toHaveBeenCalled();
+            expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("new");
+        });
+
+        scopedIt("resets the form when the pk later changes to another record", async () => {
+            const { objectForm, formContext, instanceObject } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+            });
+            objectForm.onSubmissionSuccess = vi.fn();
+            await objectForm.submit();
+            await flushPromises();
+
+            instanceObject.state.pk = "other";
+            await flushPromises();
+
+            expect(formContext.reset).toHaveBeenCalledOnce();
+        });
+    });
+
     scopedIt("defaultOnSubmitNotAnyModified shows toast and returns true", async () => {
         const result = await defaultOnSubmitNotAnyModified({ toast: toastMock });
         expect(result).toBe(true);

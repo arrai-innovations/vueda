@@ -29,9 +29,15 @@ patchTheme({
         editorWrapper: {
             class: ["flex flex-col gap-2"],
         },
-        /** The preview pane uses prose defaults while spanning below the label row. */
+        /**
+         * The preview pane lays out the rendered template with prose spacing, in VUEDA's reading size, line height,
+         * and colors, and spans below the label row.
+         */
         preview: {
-            class: ["prose max-w-full flex flex-col row-start-2 row-end-3 col-start-1 col-end-3"],
+            class: [
+                "prose prose-vueda text-[length:var(--vueda-text-reading)] leading-[1.4]",
+                "max-w-full flex flex-col row-start-2 row-end-3 col-start-1 col-end-3",
+            ],
         },
         /** The preview label matches widget label color and line height for alignment. */
         label: {
