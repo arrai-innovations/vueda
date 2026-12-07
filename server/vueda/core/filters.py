@@ -904,8 +904,9 @@ class VuedaSearchFilterBackend(SearchFilter):
         # sorting by the request. Read from the query parameter rather than from the queryset, because
         # a view's own default `ordering` reaches the queryset the same way an explicit request does
         # and must not outrank the search ranking -- that is why this backend runs after
-        # `VuedaOrderingFilter` (see DEFAULT_FILTER_BACKENDS).
-        ordering_requested = bool(request.query_params.get(api_settings.ORDERING_PARAM))
+        # `VuedaOrderingFilter` (see DEFAULT_FILTER_BACKENDS). The parameter counts only on a view
+        # that runs an ordering backend, because no other view applies it.
+        ordering_requested = bool(request.query_params.get(api_settings.ORDERING_PARAM)) and self.view_orders(view)
 
         # A search field reaching through a multi-valued relation joins one row per matching related
         # row. Those joins stay inside subqueries built from the search queryset, and the result is
@@ -924,7 +925,8 @@ class VuedaSearchFilterBackend(SearchFilter):
                 combined_rank__gte=self.search_threshold
             )
             if not ordering_requested:
-                queryset = queryset.order_by("-combined_rank")
+                # The primary key breaks ties, so objects with the same rank keep their page.
+                queryset = queryset.order_by("-combined_rank", "pk")
             return queryset
 
         # One row per matching related row, each carrying its own rank. The threshold applies to each
@@ -947,6 +949,20 @@ class VuedaSearchFilterBackend(SearchFilter):
         # An object ranks by its best matching row, with the primary key breaking ties between objects.
         best_rank = matching_rows.order_by("-combined_rank").values("combined_rank")[:1]
         return queryset.annotate(combined_rank=Subquery(best_rank)).order_by("-combined_rank", "pk")
+
+    @staticmethod
+    def view_orders(view):
+        """
+        Report whether ``view`` runs an ordering backend, which applies the ordering query parameter.
+
+        A view without ``filter_backends`` runs the ``DEFAULT_FILTER_BACKENDS`` setting, as DRF's
+        generic views do.
+
+        :param view: The view that the search runs for.
+        :rtype: bool
+        """
+        backends = getattr(view, "filter_backends", api_settings.DEFAULT_FILTER_BACKENDS)
+        return any(isinstance(backend, type) and issubclass(backend, OrderingFilter) for backend in backends)
 
     @staticmethod
     def _orders_by_pk(model, term):

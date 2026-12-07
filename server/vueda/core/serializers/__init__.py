@@ -13,9 +13,11 @@ __all__ = (
     "VuedaExpandableFieldsSerializerMixin",
     "VuedaListSerializer",
     "VuedaLookupSerializer",
+    "VuedaPrimaryKeyRelatedField",
     "VuedaReadonlyListSerializer",
     "VuedaReadonlySerializer",
     "VuedaSerializer",
+    "VuedaSlugRelatedField",
     "WorkflowFieldsSerializerMixin",
     "ensure_flex_fields_applied",
 )
@@ -65,6 +67,8 @@ from vueda.core.serializers.fields import CompositePrimaryKeyField
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.serializers.fields import TemplatedTextField
 from vueda.core.serializers.fields import TemplateTagsDataField
+from vueda.core.serializers.fields import VuedaPrimaryKeyRelatedField
+from vueda.core.serializers.fields import VuedaSlugRelatedField
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.revision import REVISION_ANNOTATION
 from vueda.history.revision import ObjectRevisionField
@@ -1369,6 +1373,11 @@ class VuedaSerializer(
 
     available_actions = AvailableActionsField()
     object_revision = ObjectRevisionField()
+
+    # Relations built from the model take the search settings of VuedaRelatedFieldMixin, so
+    # Meta.extra_kwargs can set search_fields and used_without_search on them.
+    serializer_related_field = VuedaPrimaryKeyRelatedField
+    serializer_related_to_field = VuedaSlugRelatedField
 
     def get_fields(self):
         fields = super().get_fields()

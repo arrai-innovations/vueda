@@ -32,7 +32,83 @@ A {@term Choice-Backed Field} carries `choices` in its {@term Model Info} entry.
 
     For the choice endpoints, users need `read` on the source model. When the options are another model's rows, they also need `list` on that model. The filter choices endpoint builds its options only from the rows that the registered viewset's `list` view reads. For another model's rows, the user must also be able to list each related row. [Filter Choices and Permission Surfaces](../core-concepts/filtering-and-ordering-semantics.md#filter-choices-and-permission-surfaces) describes that rule. [`ModelInfoChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoChoicesViewSet} and [`ModelInfoFilterSetChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoFilterSetChoicesViewSet} describe each endpoint's checks, errors, ordering, and filter narrowing.
 
-4. Check the model info. Request `GET /routes/vueda.info/model_info/<app_label>/<model>/` ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}). Find the field under `model_fields` or the filter under `model_filtering`. Fixed choices appear as a list. Another model's rows appear as `"choices": true`, with `app_label` and `model` naming the related model.
+4. Check the model info. Request `GET /routes/vueda.info/model_info/<app_label>/<model>/` ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}). Find the field under `model_fields` or the filter under `model_filtering`. Fixed choices appear as a list. Another model's rows appear as `"choices": true`, with `app_label` and `model` naming the related model. A form field's entry also has `searchable`, which is `true` when the field choices endpoint searches the field's options.
+
+## Search a Relation Field's Options
+
+The field choices endpoint, `GET /routes/vueda.info/model_info_choices/<app_label>/<model>/<field>/`, takes the search parameter `s` for a form field whose options are another model's rows. It searches only the rows that the field's queryset allows, and the related model needs no viewset. The `search_fields` prefixes `^`, `=`, `#`, `~`, and `V:` work as [Search Contract Surface](../core-concepts/filtering-and-ordering-semantics.md#search-contract-surface) describes.
+
+The endpoint sorts the options by label, and the primary key breaks ties. When the related model's formatted name comes from `get_formatted_name()`, the options follow the order of the field's queryset instead, which is the model's `Meta.ordering` unless the queryset sets its own order. A ranked search sorts by rank. `ModelInfoChoicesViewSet` describes the endpoint's pages and its `value` filter.
+
+1. Choose what a search matches. By default, a search matches the related row's formatted name, which is the label that each option shows. To match other columns, give the field `search_fields`:
+
+    ```python
+    from vueda.core.serializers import VuedaPrimaryKeyRelatedField
+    from vueda.core.serializers import VuedaSerializer
+
+
+    class ProductSerializer(VuedaSerializer):
+        special_care = VuedaPrimaryKeyRelatedField(
+            queryset=SpecialCare.objects.filter(active=True),
+            many=True,
+            search_fields=["name", "code"],
+        )
+
+        class Meta(VuedaSerializer.Meta):
+            model = Product
+            fields = ["id", "name", "special_care", "category"]
+            extra_kwargs = {
+                "category": {"search_fields": ["name", "code"]},
+            }
+    ```
+
+    - Declare a relation field with [`VuedaPrimaryKeyRelatedField`]{@api py:class:vueda.core.serializers.VuedaPrimaryKeyRelatedField} or [`VuedaSlugRelatedField`]{@api py:class:vueda.core.serializers.VuedaSlugRelatedField}, and pass `search_fields` as an argument. DRF's own `PrimaryKeyRelatedField` and `SlugRelatedField` do not accept `search_fields`.
+    - `VuedaSerializer` builds the relation fields that you do not declare with these classes, so `Meta.extra_kwargs` can set `search_fields` on them, as for `category` above. DRF ignores `extra_kwargs` for a field that the serializer declares.
+    - With `many=True`, DRF passes `search_fields` to the field that handles each related row.
+    - An entry can follow relations, including a reverse foreign key and a many-to-many relation. An option whose related rows match more than once still appears once. An entry can also name a column that the field's queryset annotates.
+    - PostgreSQL cannot run a "contains" search on a column with a case-insensitive collation. Name a column with the default collation instead.
+
+2. Handle a related model whose formatted name comes from `get_formatted_name()`. The database has no column to match against that label, so the field is not searchable by default. The endpoint ignores `s` for it, and the `vueda_info.W003` system check warns about the field. Fix the warning in one of three ways:
+    - Give the field `search_fields` that name database columns.
+    - Set `formatted_name_lookup_expression` on the related model, as [Create a CRUD Surface](./create-crud-surface.md#the-formatted-name-contract) describes.
+    - Pass `used_without_search=True` to the field when its options need no search, such as a short list. Only the value `True` counts.
+
+    The `vueda_info.W004` system check warns about `used_without_search=True` on a field whose related model has a database label, because the endpoint could search that field. An empty `search_fields` raises `ValueError` when the field is created, so `used_without_search` is the one setting that turns search off.
+
+3. Check the field. Run `python manage.py check`. [`check_relation_search_configuration`]{@api py:function:vueda.info.checks.check_relation_search_configuration} reports `vueda_info.W003` and `vueda_info.W004`. Then request the field's options with a search term, such as `GET /routes/vueda.info/model_info_choices/store/product/special_care/?s=fragile`, as a user who has `read` on the source model and `list` on the related model.
+
+## Narrow a Relation Field's Options by Another Value
+
+A dependent field offers only the rows that match a value chosen elsewhere on the form, such as the cities of the selected country. The field's own `get_queryset()` applies that rule. The field choices endpoint builds the field with the request in its context, so `get_queryset()` can read the value from the query parameters.
+
+1. Write the field. Read the value from the submitted data when the serializer validates a save, and from the query parameters otherwise:
+
+    ```python
+    from vueda.core.serializers import VuedaPrimaryKeyRelatedField
+
+
+    class CountryCityField(VuedaPrimaryKeyRelatedField):
+        def get_queryset(self):
+            queryset = City.objects.all()
+            country = self.selected_country()
+            if country:
+                queryset = queryset.filter(country=country)
+            return queryset
+
+        def selected_country(self):
+            data = getattr(self.root, "initial_data", None)
+            if data is not None:
+                return data.get("country")
+            request = self.context.get("request")
+            if request is None:
+                return None
+            return request.query_params.get("country")
+    ```
+
+    A save sends the country in the request body, not in the query parameters. Reading it from `initial_data` applies the same rule when the form is saved, so the field rejects a city of another country.
+
+2. Declare the field on the serializer, such as `city = CountryCityField()`.
+3. Check the options. Request `GET /routes/vueda.info/model_info_choices/<app_label>/<model>/city/?country=5`. The response lists only the cities of country `5`. The request can also carry `s` to search those cities.
 
 ## Build a Widget That Loads Choices
 
