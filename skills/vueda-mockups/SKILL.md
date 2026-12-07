@@ -120,7 +120,7 @@ not cover, copy it from a snapshot, as the next section describes.
    `python3 scripts/screenshot.py PAGE.html OUT.png --width 1280`. The
    theme's layout rules follow the window width. Check a card-layout mockup
    at a width below 1024 px. Check each arranged form at a width below
-   720 px, where every field takes the full width. With Pillow installed, the
+   720 px, such as `--width 640`, where every field takes the full width. With Pillow installed, the
    script trims the blank space around the content.
 
 ## Arrange forms
@@ -139,12 +139,14 @@ Widths:
 
 - A field spans 3, 4, 6, 8, 9, or 12 of the form's twelve columns. No other
   width exists.
+- The sections set the field order. Within a section, order the fields so
+  that the rows fill.
 - Fields fill each row from left to right. The widths in a row add up to 12.
   Only the last row of a section may add up to less.
 - Below a window width of 720 px, every field takes the full width.
 - Start from the content. Codes, flags, toggles, numbers, money, dates,
-  times, and short choices take 3. Names, email addresses, URLs, phone
-  numbers, and single relations take 4 or 6. Text areas, JSON,
+  times, and short choices take 3. A date with a time takes 4 or 6. Names,
+  email addresses, URLs, phone numbers, and single relations take 4 or 6. Text areas, JSON,
   multi-valued choices and relations, files, and inline rows take 12.
 
 Sections:
@@ -160,7 +162,9 @@ Sections:
 - Editable inline rows get a section of their own.
 - A create form uses the update form's sections, without the
   server-maintained section. A read view uses the update form's sections and
-  widths, so one record keeps one layout across its screens.
+  widths, so one record keeps one layout across its screens. A read view puts
+  each label beside its value, so a value takes more room than on the form.
+  When a value does not fit, widen the field on every screen.
 
 With the helpers, build each section with `section`, and pass the sections
 as the body of `form_view` or `read_view`. By hand, copy a section from
@@ -194,7 +198,8 @@ choices uses the select dropdown. A relation to another model renders the
 same combobox as a many-valued choice field. A single relation uses that
 combobox with one value.
 
-Field order follows the order that the application lists its fields in. Use
+In a form that keeps one field per row, the fields follow the order that the
+application lists them in. An arranged form follows its sections. Use
 each field name exactly as the application's serializer sends it.
 
 ## Show a validation error
