@@ -21,6 +21,7 @@ from tests.conftest import response_body
 from tests.conftest import session_request
 from tests.conftest import sign_in
 from vueda.core.exceptions import VuedaValidationError
+from vueda.user import viewsets as viewsets_module
 from vueda.user.models import TWO_FACTOR_AUTHENTICATION_OPTIONS
 from vueda.user.models import TOTPDevice
 from vueda.user.serializers import TOTPDeviceSerializer
@@ -653,6 +654,19 @@ def emailed_codes(monkeypatch):
 
 
 @pytest.fixture
+def texted_codes(settings, emailed_codes):
+    """Make SMS available, and record each code that ``setup`` and ``totp_code`` send by SMS, in the order sent."""
+    settings.TWILIO_ACCOUNT_SID = "TESTSID"
+    settings.TWILIO_AUTH_TOKEN = "TESTAUTH"
+    settings.TWILIO_CALLER_ID = "TESTCALLER"
+    codes = []
+    # ``emailed_codes`` installs one adapter for both modules, so the SMS sender joins that adapter.
+    adapter = viewsets_module.vueda_get_adapter()
+    adapter.send_sms = lambda to, name, template, context: codes.append(context["code"])
+    return codes
+
+
+@pytest.fixture
 def device_owner(api_client, user, encrypted_mfa_secrets):
     """``user``, signed in through ``api_client`` with a recent password reauthentication and no device yet."""
     api_client.force_login(user)
@@ -752,6 +766,25 @@ def test_email_setup_code_for_an_existing_authenticator_does_not_confirm_sign_in
 
     response = confirm_second_factor(sign_in_to_second_factor(device_owner), emailed_codes[-1])
     assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+
+
+@pytest.mark.django_db(databases=("default", "db_logging"))
+def test_second_factor_code_for_an_existing_device_does_not_activate_a_new_device(
+    api_client, device_owner, emailed_codes, texted_codes
+):
+    add_email_device(api_client, emailed_codes)
+    sent = api_client.post(reverse("totp_code"), {"method": "email"}, format="json")
+    assert sent.status_code == HTTPStatus.NO_CONTENT, response_body(sent)
+    second_factor_code = emailed_codes[-1]
+    setup = post_setup(api_client, "sms", "+18005550100")
+    assert setup.status_code == HTTPStatus.OK, response_body(setup)
+
+    rejected = api_client.post(reverse("vueda_user.totpdevice-activate"), {"code": second_factor_code}, format="json")
+
+    assert rejected.status_code == HTTPStatus.BAD_REQUEST, response_body(rejected)
+    assert not TOTPDevice.objects.filter(user=device_owner, method="sms").exists()
+    accepted = api_client.post(reverse("vueda_user.totpdevice-activate"), {"code": texted_codes[-1]}, format="json")
+    assert accepted.status_code == HTTPStatus.CREATED, response_body(accepted)
 
 
 @pytest.mark.django_db(databases=("default", "db_logging"))
