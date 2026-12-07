@@ -106,6 +106,12 @@ def test_button_names_the_available_combinations_for_an_unknown_one():
         vm.button("Go", tone="primary", emphasis="ghost")
 
 
+def test_buttons_render_enabled():
+    for key in vm.buttons():
+        tone, emphasis, size = key.split("/")
+        assert "disabled" not in vm.button("Go", tone=tone, emphasis=emphasis, size=size), key
+
+
 def test_custom_box_hides_when_show_is_false():
     assert 'data-mockup="custom"' in vm.custom("live totals", "Total")
     assert vm.custom("live totals", "Total", show=False) == "Total"

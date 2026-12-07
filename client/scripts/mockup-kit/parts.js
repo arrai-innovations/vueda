@@ -195,7 +195,7 @@ function buttons(snapshots) {
                 continue;
             }
             const part = button.cloneNode(true);
-            for (const name of ["form", "type", "data-qa", "aria-label", "title"]) {
+            for (const name of ["form", "type", "data-qa", "aria-label", "title", "disabled"]) {
                 part.removeAttribute(name);
             }
             part.setAttribute(ATTRS_MARKER, "");

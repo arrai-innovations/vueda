@@ -23,7 +23,7 @@
   "read_only": "<div data-qa=\"widget-read-only-root\"><div class=\"flex flex-col\" data-qa=\"widget-read-only-inner\"><div class=\"text-[13px]/[1.5] text-foreground\" data-qa=\"widget-read-only-value\">{{value}}</div></div></div>"
  },
  "buttons": {
-  "destructive/fill/default": "<button data-slot=\"button\" data-tone=\"destructive\" data-emphasis=\"fill\" class=\"vk-button-destructive-fill\" disabled=\"\" {{attrs}}>{{label}}</button>",
+  "destructive/fill/default": "<button data-slot=\"button\" data-tone=\"destructive\" data-emphasis=\"fill\" class=\"vk-button-destructive-fill\" {{attrs}}>{{label}}</button>",
   "destructive/outline/default": "<button data-slot=\"button\" data-tone=\"destructive\" data-emphasis=\"outline\" class=\"vk-button-destructive-outline\" {{attrs}}>{{label}}</button>",
   "neutral/ghost/xs": "<button data-slot=\"button\" data-tone=\"neutral\" data-emphasis=\"ghost\" data-size=\"xs\" class=\"vk-button-neutral-ghost-xs\" {{attrs}}>{{label}}</button>",
   "neutral/outline/default": "<button data-slot=\"button\" data-tone=\"neutral\" data-emphasis=\"outline\" class=\"vk-button-neutral-outline\" {{attrs}}>{{label}}</button>",
