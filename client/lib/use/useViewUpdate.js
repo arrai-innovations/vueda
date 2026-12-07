@@ -73,8 +73,8 @@ const VIEW_NAME = "update";
  * @property {object} [widgetProps] - Map of field paths to props for each widget component.
  * @property {string} [formModelVariant] - Theme variant that the FormModel component receives as `variant`.
  * @property {import('@vueda/use/useObjectForm.js').RedirectAfter} [redirectAfter] - Where the view sends the user after
- *  a successful update. Accepts `"read"`, `"list"`, a route location object, or a function that returns a route
- *  location object or `null`. `null` keeps the user on the page.
+ *  a successful update. Accepts `"read"`, `"list"`, a route location object, `null`, or a function. The function
+ *  returns `"read"`, `"list"`, a route location object, or `null`. `null` keeps the user on the page.
  */
 
 /**

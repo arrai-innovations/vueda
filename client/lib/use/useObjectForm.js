@@ -20,17 +20,25 @@ import { useRouter } from "vue-router";
 
 /**
  * A function that picks where to send the user after a successful save. It receives the saved object and an object
- * whose `isUpdate` is `true` for an update and `false` for a create. It returns a route location object. It returns
- * `null` to keep the user on the page. It may return a promise of either value.
+ * whose `isUpdate` is `true` for an update and `false` for a create. It returns a `RedirectAfterResult`, which the form
+ * handles in the same way as a `redirectAfter` value that is not a function.
  *
  * @typedef {(object: object, context: { isUpdate: boolean }) => RedirectAfterResult} RedirectAfterFunction
  */
 
 /**
- * The value that a redirect function returns. A route location object names the destination. `null` keeps the user on
- * the page. A promise resolves to one of those two values.
+ * The value that a redirect function returns. It is one of these values:
  *
- * @typedef {RedirectAfterLocation|null|Promise<RedirectAfterLocation|null>} RedirectAfterResult
+ * - `"list"` opens the model's list view.
+ * - `"read"` opens the saved object's read view.
+ * - `"update"` opens the saved object's update view.
+ * - `null` keeps the user on the page.
+ * - A route location object opens that location.
+ *
+ * The function may also return a promise that resolves to one of these values.
+ *
+ * @typedef {'list'|'update'|'read'|null|RedirectAfterLocation|
+ *  Promise<'list'|'update'|'read'|null|RedirectAfterLocation>} RedirectAfterResult
  */
 
 /**

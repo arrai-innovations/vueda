@@ -62,9 +62,10 @@ const props = defineProps({
     /**
      * Where the view sends the user after a successful update. `null` keeps the user on the page. `"read"` opens the
      * record's read view. `"list"` opens the model's list view. A route location object, such as `{ name: "notice" }`
-     * or `{ path: "/notices" }`, opens that location. A function receives the saved object and `{ isUpdate: true }` and
-     * returns a route location object. When the function returns `null`, the user stays on the page. When it returns a
-     * promise, the view awaits it. A string always names one of the views above, so pass a path as `{ path }`.
+     * or `{ path: "/notices" }`, opens that location. A function receives the saved object and `{ isUpdate: true }`.
+     * It returns `"read"`, `"list"`, or a route location object, which the view handles as it would the same prop
+     * value. When the function returns `null`, the user stays on the page. When it returns a promise, the view awaits
+     * it. A string always names one of the views above, so pass a path as `{ path }`.
      */
     redirectAfter: {
         type: [String, Object, Function],
