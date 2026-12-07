@@ -20,11 +20,14 @@ const toastMock = {
 vi.mock("@arrai-innovations/vue-sonner", () => ({ toast: toastMock }));
 
 const routerPush = vi.fn();
+// an update that stays on the page reads the current route, so the mock router has one. it is not a detail route, so
+//  the route sync after a save leaves it alone
+const currentRoute = ref({ name: "notice-page", params: {}, query: {}, hash: "" });
 vi.mock("vue-router", async () => {
     const actual = await vi.importActual("vue-router");
     return {
         ...actual,
-        useRouter: () => ({ push: routerPush }),
+        useRouter: () => ({ push: routerPush, currentRoute }),
     };
 });
 
@@ -175,9 +178,15 @@ describe("lib/use/useObjectForm.js", () => {
     });
 
     describe("defaultOnSubmissionSuccess after an update that stays on the page", () => {
-        const runUpdateSuccess = async ({ requestedValue, savedValue, route, pkKey = "invoice_sage_id" }) => {
+        const runUpdateSuccess = async ({
+            requestedValue,
+            savedValue,
+            route,
+            pkKey = "invoice_sage_id",
+            redirectAfter = null,
+        }) => {
             const state = reactive({
-                redirectAfter: null,
+                redirectAfter,
                 verboseName: "invoice",
                 app: "billing",
                 model: "invoice",
@@ -213,6 +222,28 @@ describe("lib/use/useObjectForm.js", () => {
             });
             expect(routerPush).not.toHaveBeenCalled();
         });
+
+        scopedIt(
+            "moves a detail route to the saved lookup value when a function returns an unknown value",
+            async () => {
+                const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+                const router = await runUpdateSuccess({
+                    requestedValue: "SAGE-1",
+                    savedValue: "SAGE-2",
+                    route: detailRoute("SAGE-1"),
+                    redirectAfter: () => "/invoices",
+                });
+                expect(toastMock.error).toHaveBeenCalledOnce();
+                expect(router.replace).toHaveBeenCalledWith({
+                    name: DETAIL_VIEW_CRUD_NAME,
+                    params: { ...detailRoute("SAGE-1").params, pk: "SAGE-2" },
+                    query: { tab: "lines" },
+                    hash: undefined,
+                });
+                expect(routerPush).not.toHaveBeenCalled();
+                logSpy.mockRestore();
+            },
+        );
 
         scopedIt("percent-encodes a saved lookup value in the new URL", async () => {
             const { createMemoryHistory, createRouter } = await vi.importActual("vue-router");
@@ -491,15 +522,44 @@ describe("lib/use/useObjectForm.js", () => {
 
                 scopedIt("stays on the page when a function returns null", async () => {
                     await buildSave(pk, () => null).submit();
+                    expect(mockLoadingError.setError).not.toHaveBeenCalled();
                     expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
                     expect(routerPush).not.toHaveBeenCalled();
                 });
 
                 scopedIt("stays on the page when an async function resolves to null", async () => {
                     await buildSave(pk, async () => null).submit();
+                    expect(mockLoadingError.setError).not.toHaveBeenCalled();
                     expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
                     expect(routerPush).not.toHaveBeenCalled();
                 });
+
+                const unknownResults = [
+                    { case: "a path string", redirectAfter: () => "/notices", named: '"/notices"', value: "/notices" },
+                    { case: "no value", redirectAfter: () => {}, named: "undefined", value: undefined },
+                    { case: "an array", redirectAfter: async () => ["list"], named: "an array", value: ["list"] },
+                ];
+                for (const { case: returned, redirectAfter, named, value } of unknownResults) {
+                    scopedIt(
+                        `saves, stays on the page, and reports an error when a function returns ${returned}`,
+                        async () => {
+                            const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+                            await buildSave(pk, redirectAfter).submit();
+                            const message =
+                                `The redirectAfter function returned ${named}. ` +
+                                'It must return "list", "read", "update", a route location object, or null.';
+                            expect(mockLoadingError.setError).not.toHaveBeenCalled();
+                            expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
+                            expect(toastMock.error).toHaveBeenCalledExactlyOnceWith("Unknown Redirect", {
+                                description: message,
+                                duration: 15000,
+                            });
+                            expect(logSpy).toHaveBeenCalledExactlyOnceWith(`useObjectForm: ${message}`, value);
+                            expect(routerPush).not.toHaveBeenCalled();
+                            logSpy.mockRestore();
+                        },
+                    );
+                }
             });
         }
 
@@ -542,6 +602,7 @@ describe("lib/use/useObjectForm.js", () => {
 
             scopedIt("stays on the page for null", async () => {
                 await buildSave("5", null).submit();
+                expect(mockLoadingError.setError).not.toHaveBeenCalled();
                 expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Updated", {
                     description: "",
                     duration: 15000,
