@@ -182,7 +182,7 @@ async function mountParentForm(scenario, layout, configOptions) {
                     h(FormModel, {
                         ...view.instance.combinedFormProps,
                         fieldComponents: { [scenario.relation]: () => layout.component },
-                        fieldProps: { [scenario.relation]: { hidable: false, autoCreateWhenEmpty: false } },
+                        fieldProps: { [scenario.relation]: { hidable: false } },
                     });
             },
         }),
