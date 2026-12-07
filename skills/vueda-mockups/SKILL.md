@@ -120,8 +120,9 @@ not cover, copy it from a snapshot, as the next section describes.
    `python3 scripts/screenshot.py PAGE.html OUT.png --width 1280`. The
    theme's layout rules follow the window width. Check a card-layout mockup
    at a width below 1024 px. Check each arranged form at a width below
-   720 px, such as `--width 640`, where every field takes the full width. With Pillow installed, the
-   script trims the blank space around the content.
+   720 px, such as `--width 640`, where every field takes the full width.
+   With Pillow installed, the script trims the blank space around the
+   content.
 
 ## Arrange forms
 
@@ -146,8 +147,9 @@ Widths:
 - Below a window width of 720 px, every field takes the full width.
 - Start from the content. Codes, flags, toggles, numbers, money, dates,
   times, and short choices take 3. A date with a time takes 4 or 6. Names,
-  email addresses, URLs, phone numbers, and single relations take 4 or 6. Text areas, JSON,
-  multi-valued choices and relations, files, and inline rows take 12.
+  email addresses, URLs, phone numbers, and single relations take 4 or 6.
+  Text areas, JSON, multi-valued choices and relations, files, and inline
+  rows take 12.
 
 Sections:
 
@@ -236,8 +238,8 @@ rules:
   include which fields a view shows, their order, labels, and read-only
   fields.
 - Sections and field widths that you build as "Arrange forms" describes
-  need no mark, because they need no custom code. The project builds them in `FormModel`'s `fields` slot, on its create, update, and read
-  views.
+  need no mark, because they need no custom code. The project builds them
+  in `FormModel`'s `fields` slot, on its create, update, and read views.
 - Anything else needs custom code in the application. Mark it on the mockup
   with `custom(note, body)`, or by hand with the same dashed box. List it in
   your reply, so that reviewers can see the cost. `custom(..., show=False)`
