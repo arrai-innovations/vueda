@@ -306,7 +306,8 @@ const changedLookupValueOf = (state) => {
  *
  * A view built on `useViewUpdate` requests the record by the saved lookup value through the `onLookupValueChange`
  * callback of `useObjectForm`, whether its `pk` comes from the route or from a parent component. For that view, the
- * route change only keeps the address bar in sync.
+ * route change only keeps the address bar in sync. A custom view that calls `useObjectForm` itself passes
+ * `onLookupValueChange` and sets its object instance's `pk` to the saved value.
  *
  * @param {object} options
  * @param {boolean} options.isUpdate - Whether it was a create or update submission.

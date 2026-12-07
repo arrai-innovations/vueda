@@ -114,9 +114,9 @@ export function useViewUpdate(options) {
     const formContextProps = reactive({ initialValues: {} });
     const formContext = useForm(formContextProps);
 
-    // The view requests, saves, and subscribes to the record by this key. It follows the `pk` option, and a save that
-    // changes the record's lookup value moves it to the saved value right away, so the view never requests the old
-    // value while the new `pk` makes its way through the route or a parent component.
+    // The view requests and saves the record by this key. It follows the `pk` option, and a save that changes the
+    // record's lookup value moves it to the saved value right away, so the view never requests the old value while the
+    // new `pk` makes its way through the route or a parent component.
     const currentPk = ref(options.pk);
     watch(
         () => options.pk,
