@@ -136,6 +136,52 @@ describe("lib/views/ViewUpdate.vue", () => {
         });
     });
 
+    describe("redirectAfter prop", () => {
+        const mountWithRedirect = async (redirectAfter) => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1", redirectAfter } });
+            // Vue warns on a failed type check and on a failed validator. Both name the prop.
+            const invalid = warn.mock.calls.some(
+                (c) => String(c[0]).startsWith("[Vue warn]: Invalid prop:") && String(c[0]).includes('"redirectAfter"'),
+            );
+            warn.mockRestore();
+            return { invalid, options: useViewUpdate.mock.calls.at(-1)[0] };
+        };
+
+        scopedIt("defaults to staying on the page", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+            expect(useViewUpdate.mock.calls.at(-1)[0].redirectAfter).toBeNull();
+        });
+
+        for (const value of ["list", "read"]) {
+            scopedIt(`accepts the named view ${value}`, async () => {
+                const { invalid, options } = await mountWithRedirect(value);
+                expect(invalid).toBe(false);
+                expect(options.redirectAfter).toBe(value);
+            });
+        }
+
+        scopedIt("passes a route location object to useViewUpdate", async () => {
+            const location = { name: "notice-page" };
+            const { invalid, options } = await mountWithRedirect(location);
+            expect(invalid).toBe(false);
+            expect(options.redirectAfter).toEqual(location);
+        });
+
+        scopedIt("passes a function to useViewUpdate", async () => {
+            const redirectAfter = async () => null;
+            const { invalid, options } = await mountWithRedirect(redirectAfter);
+            expect(invalid).toBe(false);
+            expect(options.redirectAfter).toBe(redirectAfter);
+        });
+
+        scopedIt("rejects a path string", async () => {
+            expect((await mountWithRedirect("/notices")).invalid).toBe(true);
+        });
+    });
+
     describe("emits", () => {
         scopedIt(
             "emits object, loading, related-object, calculated-object, form-object, form-context on mount",

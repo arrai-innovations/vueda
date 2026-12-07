@@ -201,6 +201,17 @@ After a successful save, `ViewCreate` and `ViewUpdate` go where their `redirectA
 - [`ViewCreate` `redirectAfter`]{@api vue:component:ViewCreate:prop:redirectAfter} defaults to `"update"`, which opens the new record's update view. It also accepts `"read"` and `"list"`.
 - [`ViewUpdate` `redirectAfter`]{@api vue:component:ViewUpdate:prop:redirectAfter} defaults to `null`, which stays on the page. It also accepts `"read"` and `"list"`.
 
+Both props also accept a route location object or a function. Use one of these forms to send the user to a page outside the model's CRUD views, such as a custom page that shows the record:
+
+- A route location object, such as `{ name: "notice" }` or `{ path: "/notices" }`, opens that location. A string always names a CRUD view, so pass a path as `{ path }`.
+- A function receives the saved object and `{ isUpdate }`. It returns a view name or a route location object that the view's prop accepts. It returns `null` to keep the user on the page. The view awaits a promise that the function returns. Any other result, such as a path string or no value, is a mistake. The view then keeps the user on the page and shows an error toast.
+
+```js
+const redirectAfter = (notice) => ({ name: "notice-page", params: { slug: notice.slug } });
+```
+
+The view shows the same success toast for every destination. For a route location object or a function, the toast does not name the destination.
+
 `actionRedirects` sets the {@term Action Redirect} for views that run through {@api vue:component:ModelActionForm}, such as destroy, extra actions, and workflow transitions. Create and update do not read it. [Design Transition UX and Redirects](./transition-ux-and-redirects#redirect-precedence-and-route-targets) describes how an action form picks its redirect.
 
 ## Set List Controls
