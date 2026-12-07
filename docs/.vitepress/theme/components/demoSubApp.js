@@ -55,6 +55,8 @@ export async function installDefaultCrud() {
  * @param {object|((component: import('vue').Component) => object)} [options.viewProps] - Props passed
  *   to the view as the sub-app root props. A function receives the resolved component, so a caller
  *   can decide what to pass by what the view declares (see `ModelDemo`'s `action` forwarding).
+ * @param {Record<string, Function>} [options.viewSlots] - Slot functions passed to the view, keyed by
+ *   slot name. The mockup kit uses them to fill a view's slots, such as `FormModel`'s `fields` slot.
  * @param {import('vue-router').RouteRecordRaw[]} options.routes - Route table for the in-memory router.
  * @param {import('vue-router').RouteLocationRaw} options.initialRoute - Route pushed before mount.
  * @param {(pinia: import('pinia').Pinia) => void} [options.seed] - Runs against the fresh pinia before mount.
@@ -73,6 +75,7 @@ export async function bootDemoSubApp({
     mountPoint,
     view,
     viewProps = {},
+    viewSlots,
     routes,
     initialRoute,
     seed,
@@ -107,7 +110,7 @@ export async function bootDemoSubApp({
 
     const app = createApp({
         render: () => {
-            const view = h(ViewComponent, resolvedViewProps);
+            const view = h(ViewComponent, resolvedViewProps, viewSlots);
             const rendered = chrome ? h(chrome, null, { default: () => view }) : view;
             return SonnerComponent ? [rendered, h(SonnerComponent)] : rendered;
         },
