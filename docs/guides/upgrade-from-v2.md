@@ -70,6 +70,11 @@ These dependencies changed:
 - **Throttle rates.** The `anon`, `user`, and `dj_rest_auth` rates are gone, and several auth rates are new. Override single keys of `DEFAULT_THROTTLE_RATES` instead of replacing the dictionary. [Rate-Limited Auth Endpoints](configure-cache-and-sessions.md#rate-limited-auth-endpoints) lists the rates and the proxy settings that identify a client address.
 - **Anymail webhooks.** When `EMAIL_BACKEND` is the Mailgun backend, server v2 stored the webhook secret under a key that Anymail never read. Server v3 sets `ANYMAIL_WEBHOOK_SECRET` in that case, so Anymail now checks basic authentication on every webhook. Add `user:password@` credentials that match the secret to each Mailgun webhook URL. Without them, Anymail rejects tracking events, and queue items stay in `awaiting`. `get_defaults()` sets no webhook secret for other email backends, so set `ANYMAIL_WEBHOOK_SECRET` yourself when you use one.
 - **Empty choices.** VUEDA no longer reads `EMPTY_CHOICE_LABEL` or `EMPTY_CHOICE_VALUE`. Remove them from your settings.
+- **Private file storage.** `get_defaults()` does not install or configure `django-private-storage`, and the server package does not depend on it. A model that imports `PrivateFileField` fails at startup with `ImportError`. To keep storing files with the library, take these steps in order:
+    1. Set `PRIVATE_STORAGE_ROOT` to a directory in your project that sits outside `MEDIA_ROOT`. Without this setting, the library stores private files in `MEDIA_ROOT`. A project that serves media then serves those files as public files, and nothing reports an error.
+    2. Add `django-private-storage` to your project's dependencies.
+    3. Add `private_storage` to your installed apps.
+    4. Set `PRIVATE_STORAGE_AUTH_FUNCTION` to the function that decides who can download a private file. Without this setting, the library lets only superusers download them.
 
 ### Update Your Code
 

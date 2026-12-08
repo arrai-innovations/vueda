@@ -38,7 +38,6 @@ dependencies = [
     "django-filter>=23.5",
     "django-pghistory>=3.9.2,<4",
     "django-pgtrigger>=4.17,<5",
-    "django-private-storage>=3.1.1,<4",
     "django>=6.1.1,<6.2",
     "dj-database-url>=2.2.0,<3",
     "dj-email-url>=1.0.6,<2",
