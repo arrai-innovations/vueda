@@ -14,6 +14,7 @@ from django.db import DatabaseError
 from django.db import connection
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.settings import api_settings
@@ -900,6 +901,33 @@ class TestWorkflowViewSet(BaseTestUserMixin):
             )
 
         assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR, response_body(response)
+        customer_order.refresh_from_db()
+        another_order.refresh_from_db()
+        assert customer_order.workflow_state.code == "new"
+        assert another_order.workflow_state.code == "new"
+
+    def test_execute_transition_bulk_answers_404_for_a_hook_that_raises_http404(
+        self, api_client, workflow_user, customer_order, another_order
+    ):
+        # Only the permission recheck under the lock becomes a refusal. A hook's own 404 answers for the whole
+        # request, and the request transaction undoes every write.
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+
+        def not_found_on_another_order(instance, transition, user=None, dry_run=False):
+            if instance.pk == another_order.pk:
+                raise Http404("No related invoice.")
+
+        with patch.object(store_models.CustomerOrder, "on_transition", not_found_on_another_order):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND, response_body(response)
         customer_order.refresh_from_db()
         another_order.refresh_from_db()
         assert customer_order.workflow_state.code == "new"

@@ -369,11 +369,6 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                         result = self._apply_transition_to_instance(instance, transition_code, request)
                 except VuedaValidationError as e:
                     _record_refusal(objects[oid], e)
-                except Http404:
-                    # The bulk permission recheck under the lock answers a lost permission with the 404 of a
-                    # missing id. Preflight already read this object, so report it the way a deleted row is
-                    # reported.
-                    _record_refusal(objects[oid], VuedaValidationError(_OBJECT_GONE_MESSAGE))
                 except DatabaseError as e:
                     # A deadlock, a lock timeout, or a serialization failure. Sentry hears of it the way the
                     # exception handler reports a 5xx, and the other objects still commit.
@@ -437,7 +432,14 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
 
         # The object's state may have changed since preflight. Recheck read and any additional
         # permission classes against the instance we will write, while holding its row lock.
-        self.check_object_permissions(request, instance)
+        try:
+            self.check_object_permissions(request, instance)
+        except Http404:
+            if self.kwargs.get("object_id") is not None:
+                raise
+            # A bulk request answers a lost permission with the 404 of a missing id. Preflight already read this
+            # object, so its refusal reads as a deleted row's does, and the other objects of the batch still move.
+            raise VuedaValidationError(_OBJECT_GONE_MESSAGE) from None
         transition, resolved_user = self._check_transition_for_instance(instance, transition_code, request)
         # Name the request's action after the transition, so its state changes and their side effects
         # read as one "approve" in history. Called as a function rather than entered, this adds to the
