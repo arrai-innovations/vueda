@@ -9,6 +9,7 @@ import lowerCase from "lodash-es/lowerCase.js";
 import memoize from "lodash-es/memoize.js";
 import snakeCase from "lodash-es/snakeCase.js";
 import startCase from "lodash-es/startCase.js";
+import upperFirst from "lodash-es/upperFirst.js";
 import pluralize from "pluralize";
 
 /**
@@ -51,6 +52,49 @@ export const getClientRoutePart = memoize((appOrModel) => {
  */
 export const getLowerTitle = memoize((model) => {
     return `${lowerCase(model)}`;
+}, unwrapNested);
+
+/**
+ * Puts a name in sentence case: capitalizes its first letter and keeps the rest of the name as written.
+ *
+ * Use it for text that starts a title, a label, or a sentence. A name that a project supplies, such as a model's
+ * verbose name or a transition's display name, keeps its own capitals and punctuation, so "SKU count" and "Re-open"
+ * stay as they are.
+ *
+ * @param {string} text - The name.
+ * @returns {string} The name with its first letter capitalized. The result is empty when `text` is empty.
+ */
+export const sentenceCase = memoize((text) => {
+    return upperFirst(text ?? "");
+}, unwrapNested);
+
+/**
+ * Puts a name in the case that it takes in the middle of a sentence: lower-cases its first letter and keeps the rest
+ * of the name as written.
+ *
+ * A name that starts with an acronym, such as "SKU recount", keeps its first letter. Only the first letter changes, so
+ * "Re-open" becomes "re-open".
+ *
+ * @param {string} text - The name.
+ * @returns {string} The name for use mid-sentence. The result is empty when `text` is empty.
+ */
+export const midSentenceCase = memoize((text) => {
+    const value = text ?? "";
+    return /^\p{Lu}\p{Lu}/u.test(value) ? value : value.charAt(0).toLowerCase() + value.slice(1);
+}, unwrapNested);
+
+/**
+ * Turns a code name, such as an action name or a field name, into a title in sentence case.
+ *
+ * The code name splits into lower-case words, and the first word is capitalized: `partial_update` becomes
+ * "Partial update", and `sendReminderEmail` becomes "Send reminder email". Use it only for names that come from code.
+ * Use {@link sentenceCase} for a name that a project supplies, so that the name keeps its casing and punctuation.
+ *
+ * @param {string} name - The code name.
+ * @returns {string} The title. The result is empty when `name` is empty.
+ */
+export const getSentenceTitle = memoize((name) => {
+    return sentenceCase(getLowerTitle(name ?? ""));
 }, unwrapNested);
 
 /**

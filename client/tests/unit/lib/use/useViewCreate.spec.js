@@ -107,7 +107,7 @@ describe("lib/use/useViewCreate.js", () => {
 
             mockModelConfig.config.verboseName = "order";
             await flushPromises();
-            expect(result.instance.titleStr).toBe("Create Order");
+            expect(result.instance.titleStr).toBe("Create order");
         });
 
         scopedIt("submits only submitFields, leaving a displayed read-only field out of the body", async () => {

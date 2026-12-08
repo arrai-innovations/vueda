@@ -660,13 +660,13 @@ describe("lib/use/useDetailView.js", () => {
     describe("titleStr", () => {
         scopedIt("combines capitalized viewName with model verbose name", async () => {
             const { instance } = await withSetup(() => useDetailView(props, formInitialValue));
-            expect(instance.titleStr).toBe("Read Widget");
+            expect(instance.titleStr).toBe("Read widget");
         });
 
         scopedIt("uses update viewName correctly", async () => {
             props.viewName = "update";
             const { instance } = await withSetup(() => useDetailView(props, formInitialValue));
-            expect(instance.titleStr).toBe("Update Widget");
+            expect(instance.titleStr).toBe("Update widget");
         });
 
         scopedIt("is empty until the model verbose name is known", async () => {
@@ -676,7 +676,13 @@ describe("lib/use/useDetailView.js", () => {
 
             mockModelConfig.config.verboseName = "widget";
             await nextTick();
-            expect(instance.titleStr).toBe("Read Widget");
+            expect(instance.titleStr).toBe("Read widget");
+        });
+
+        scopedIt("keeps the capitals of a verbose name", async () => {
+            mockModelConfig.config.verboseName = "SKU group";
+            const { instance } = await withSetup(() => useDetailView(props, formInitialValue));
+            expect(instance.titleStr).toBe("Read SKU group");
         });
     });
 

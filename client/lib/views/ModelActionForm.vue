@@ -12,6 +12,7 @@ import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { useIsActive } from "@vueda/use/useIsActive.js";
 import { useModelAction } from "@vueda/use/useModelAction.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { midSentenceCase, sentenceCase } from "@vueda/utils/case.js";
 import { NON_FIELD_ERRORS_KEY } from "@vueda/utils/constants.js";
 import { allPagePaginatedListCrudAdaptor } from "@vueda/utils/listCrud.js";
 import { hasCustomLookupField, lookupValueOf, lookupValuesListParams } from "@vueda/utils/lookupValues.js";
@@ -20,7 +21,6 @@ import ActionForm from "@vueda/views/ActionForm.vue";
 import ActionBanner from "@vueda/views/_ActionBanner.vue";
 import WidgetReadOnly from "@vueda/widgets/WidgetReadOnly.vue";
 import omit from "lodash-es/omit.js";
-import upperFirst from "lodash-es/upperFirst.js";
 import {
     computed,
     inject,
@@ -81,28 +81,33 @@ const props = defineProps({
         default: undefined,
     },
     /**
-     * Human-readable action name shown in confirmation and result messages; defaults to a title-cased version of
-     * `action`.
+     * Human-readable action name, such as "send reminder email". It starts the default confirmation prompt, the toast
+     * summaries, the banner title, and the confirm button label, which capitalize its first letter and keep the rest as
+     * written. Without it, the name is `action` split into lower-case words.
      */
     actionVerboseName: {
         type: String,
         default: undefined,
     },
     /**
-     * Toast summary shown on successful action completion; auto-generated from the action and model name if omitted.
+     * Toast summary shown on successful action completion. It replaces the default, which is the action's name followed
+     * by "succeeded".
      */
     actionSuccessSummary: {
         type: String,
         default: undefined,
     },
-    /** Toast summary shown when the action fails; auto-generated from the action and model name if omitted. */
+    /**
+     * Toast summary shown when the action fails. It replaces the default, which is the action's name followed by
+     * "failed".
+     */
     actionErrorSummary: {
         type: String,
         default: undefined,
     },
     /**
-     * Confirmation message shown to the user before submitting; auto-generated from the action and model name if
-     * omitted.
+     * Confirmation message shown to the user before submitting. It replaces the default, which is the action's name
+     * followed by a question mark, such as "Send reminder email?".
      */
     confirmMessage: {
         type: String,
@@ -334,7 +339,7 @@ const runCount = computed(() => pkCount.value - skippedCount.value);
 // With objects skipped, the label adds how many of the selected objects the action runs on, so the
 // button never reads as acting on the whole selection.
 const confirmLabel = computed(() => {
-    const label = upperFirst(unref(modelAction.state.actionVerboseNameLowerCase));
+    const label = sentenceCase(unref(modelAction.state.actionVerboseNameLowerCase));
     return skippedCount.value > 0 ? `${label} (${runCount.value} of ${pkCount.value})` : label;
 });
 // With nothing left to run, the confirm button is disabled, so the message offers only Go Back.
@@ -342,7 +347,7 @@ const skippedMessage = computed(() => {
     const count = skippedCount.value;
     const name = unref(modelVerboseName);
     if (runCount.value === 0) {
-        const verb = unref(modelAction.state.actionVerboseNameLowerCase);
+        const verb = midSentenceCase(unref(modelAction.state.actionVerboseNameLowerCase));
         const subject = count === 1 ? `The selected ${name} is` : `All of the selected ${name} are`;
         const message = `${subject} skipped, so there is nothing to ${verb}.`;
         // A single primary key comes from a detail page, which has no selection to change.

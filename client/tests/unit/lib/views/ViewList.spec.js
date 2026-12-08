@@ -531,7 +531,7 @@ describe("lib/views/ViewList.vue", () => {
 
             modelConfig.config.verboseNamePlural = "widgets";
             await vue.nextTick();
-            expect(wrapper.vm.list.titleStr).toBe("List Widgets");
+            expect(wrapper.vm.list.titleStr).toBe("List widgets");
         });
 
         scopedIt("renders targetless actions as buttons", async () => {

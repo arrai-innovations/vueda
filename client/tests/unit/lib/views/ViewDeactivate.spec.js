@@ -39,11 +39,6 @@ vi.mock("@vueda/use/useTheme.js", () => ({
     THEME_OVERRIDE_PROPS: {},
 }));
 
-vi.mock("@vueda/utils/case.js", async () => {
-    const { default: startCase } = await import("lodash-es/startCase.js");
-    return { memoizedStartCase: startCase };
-});
-
 const mockedUsePageTitle = vi.fn();
 vi.mock("@vueda/use/usePageTitle.js", () => ({
     usePageTitle: mockedUsePageTitle,
@@ -206,7 +201,7 @@ describe("lib/views/ViewDeactivate.vue", () => {
             mockedInject.mockReturnValueOnce({});
             modelConfig.config.verboseName = "purchase order";
             mount(ViewDeactivate, { props: { app: "catalog", model: "purchaseorder", pk: "4" } });
-            expect(pageTitle()).toBe("Deactivate Purchase Order");
+            expect(pageTitle()).toBe("Deactivate purchase order");
         });
 
         scopedIt("uses the verbose plural name when pk lists more than one object", () => {
@@ -214,7 +209,7 @@ describe("lib/views/ViewDeactivate.vue", () => {
             modelConfig.config.verboseName = "purchase order";
             modelConfig.config.verboseNamePlural = "purchase orders";
             mount(ViewDeactivate, { props: { app: "catalog", model: "purchaseorder", pk: ["4", "5"] } });
-            expect(pageTitle()).toBe("Deactivate Purchase Orders");
+            expect(pageTitle()).toBe("Deactivate purchase orders");
         });
 
         scopedIt("is empty until the verbose name is known, then resolves", () => {
@@ -222,7 +217,7 @@ describe("lib/views/ViewDeactivate.vue", () => {
             mount(ViewDeactivate, { props: { app: "catalog", model: "purchaseorder", pk: "4" } });
             expect(pageTitle()).toBe("");
             modelConfig.config.verboseName = "purchase order";
-            expect(pageTitle()).toBe("Deactivate Purchase Order");
+            expect(pageTitle()).toBe("Deactivate purchase order");
         });
 
         scopedIt("uses the title prop when given, even before the verbose name is known", () => {

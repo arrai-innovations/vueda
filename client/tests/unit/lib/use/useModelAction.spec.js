@@ -365,25 +365,75 @@ describe("lib/use/useModelAction.js", () => {
         expect(mocks.instanceObject.executeAction).toHaveBeenCalledTimes(1);
     });
 
-    describe("Model naming", () => {
-        scopedIt("names the model by its verbose name when the slug differs", async () => {
-            modelConfig.info = { verboseName: "purchase order", verboseNamePlural: "purchase orders" };
+    describe("Default copy", () => {
+        const setUp = (props) =>
+            withSetup(() => useModelAction(reactive({ app: "catalog", model: "purchaseorder", ...props })));
 
-            const single = await withSetup(() =>
-                useModelAction(reactive({ app: "catalog", model: "purchaseorder", action: "destroy", pk: "9" })),
-            );
+        beforeEach(() => {
+            modelConfig.info = { verboseName: "purchase order", verboseNamePlural: "purchase orders", actions: [] };
+        });
+
+        scopedIt("starts the prompt and toasts with a verb-phrase action name, for one record", async () => {
+            const { state } = await setUp({ action: "send_reminder_email", pk: "9" });
+            expect(state.confirmMessage.value).toBe("Send reminder email?");
+            expect(state.actionSuccessSummary.value).toBe("Send reminder email succeeded");
+            expect(state.actionErrorSummary.value).toBe("Send reminder email failed");
+        });
+
+        scopedIt("uses the same prompt and toasts for several records", async () => {
+            const { state } = await setUp({ action: "send_reminder_email", pk: ["4", "7"] });
+            expect(state.confirmMessage.value).toBe("Send reminder email?");
+            expect(state.actionSuccessSummary.value).toBe("Send reminder email succeeded");
+            expect(state.actionErrorSummary.value).toBe("Send reminder email failed");
+        });
+
+        scopedIt("leaves the route's model segment and the raw action name out of the error toast", async () => {
+            const { state } = await setUp({ action: "partial_update", pk: "9" });
+            expect(state.actionErrorSummary.value).toBe("Partial update failed");
+            expect(state.actionErrorSummary.value).not.toContain("purchaseorder");
+            expect(state.actionErrorSummary.value).not.toContain("partial_update");
+        });
+
+        scopedIt("keeps the casing and punctuation of an action verbose name", async () => {
+            const { state } = await setUp({ action: "reopen", actionVerboseName: "Re-open", pk: "9" });
+            expect(state.confirmMessage.value).toBe("Re-open?");
+            expect(state.actionSuccessSummary.value).toBe("Re-open succeeded");
+            expect(state.bannerTitle.value).toBe("Re-open purchase order");
+            expect(state.viewOnlyMessage.value).toBe("Only viewing is permitted. You cannot re-open this record.");
+        });
+
+        scopedIt("names the model by its verbose name in the banner title", async () => {
+            const single = await setUp({ action: "destroy", actionVerboseName: "delete", pk: "9" });
             expect(single.state.modelVerboseName.value).toBe("purchase order");
-            expect(single.state.confirmMessage.value).toBe(
-                "Are you sure you want to destroy the selected purchase order?",
-            );
+            expect(single.state.bannerTitle.value).toBe("Delete purchase order");
+            expect(single.state.confirmMessage.value).toBe("Delete?");
 
-            const bulk = await withSetup(() =>
-                useModelAction(reactive({ app: "catalog", model: "purchaseorder", action: "destroy", pk: ["4", "7"] })),
-            );
+            const bulk = await setUp({ action: "destroy", actionVerboseName: "delete", pk: ["4", "7"] });
             expect(bulk.state.modelVerboseName.value).toBe("purchase orders");
-            expect(bulk.state.confirmMessage.value).toBe(
-                "Are you sure you want to destroy the selected purchase orders?",
-            );
+            expect(bulk.state.bannerTitle.value).toBe("Delete purchase orders");
+        });
+
+        scopedIt("leaves the model out of the banner title until model info gives its verbose name", async () => {
+            modelConfig.loading = true;
+            modelConfig.info = undefined;
+            const { state } = await setUp({ action: "submit_for_approval", pk: "9" });
+            expect(state.bannerTitle.value).toBe("Submit for approval");
+            expect(state.confirmMessage.value).toBe("Submit for approval?");
+        });
+
+        scopedIt("uses the text that the caller passes in place of each default", async () => {
+            const { state } = await setUp({
+                action: "send_reminder_email",
+                pk: "9",
+                confirmMessage: "Email the buyer again?",
+                actionSuccessSummary: "Reminder sent",
+                actionErrorSummary: "Reminder not sent",
+                bannerTitle: "Remind the buyer",
+            });
+            expect(state.confirmMessage.value).toBe("Email the buyer again?");
+            expect(state.actionSuccessSummary.value).toBe("Reminder sent");
+            expect(state.actionErrorSummary.value).toBe("Reminder not sent");
+            expect(state.bannerTitle.value).toBe("Remind the buyer");
         });
     });
 

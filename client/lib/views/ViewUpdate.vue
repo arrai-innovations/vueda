@@ -18,7 +18,7 @@ import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useViewUpdate } from "@vueda/use/useViewUpdate.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import omit from "lodash-es/omit.js";
 import { computed, onMounted, provide, readonly, toRef, useSlots } from "vue";
@@ -145,7 +145,7 @@ onMounted(() => {
             <template v-for="actionName in actions.nonDetailActions" :key="actionName">
                 <slot
                     :app="app"
-                    :label="memoizedStartCase(actionName)"
+                    :label="getSentenceTitle(actionName)"
                     :model="model"
                     name="targetless-action-button"
                     :view="actionName"
@@ -153,7 +153,7 @@ onMounted(() => {
                     <link-model-view
                         :app="app"
                         button
-                        :label="memoizedStartCase(actionName)"
+                        :label="getSentenceTitle(actionName)"
                         :model="model"
                         :view="actionName"
                         emphasis="outline"
@@ -193,7 +193,7 @@ onMounted(() => {
                         <!-- @slot [action-button] Override an individual action link button in the sticky bar. -->
                         <slot
                             :app="app"
-                            :label="memoizedStartCase(actionName)"
+                            :label="getSentenceTitle(actionName)"
                             :model="model"
                             name="action-button"
                             :pk="currentPk"
@@ -202,7 +202,7 @@ onMounted(() => {
                             <link-model-view
                                 :app="app"
                                 button
-                                :label="memoizedStartCase(actionName)"
+                                :label="getSentenceTitle(actionName)"
                                 :model="model"
                                 :pk="currentPk"
                                 :view="actionName"
@@ -214,7 +214,7 @@ onMounted(() => {
                         <!-- @slot [transition-button] Override an individual workflow transition button in the sticky bar. -->
                         <slot
                             :app="app"
-                            :label="memoizedStartCase(transition)"
+                            :label="getSentenceTitle(transition)"
                             :model="model"
                             name="transition-button"
                             :pk="currentPk"
@@ -223,7 +223,7 @@ onMounted(() => {
                             <link-model-view
                                 :app="app"
                                 button
-                                :label="memoizedStartCase(transition)"
+                                :label="getSentenceTitle(transition)"
                                 :model="model"
                                 :pk="currentPk"
                                 :view="transition"

@@ -74,7 +74,7 @@ body = [
         errors={(1, "quantity"): "Must be 500 or less."},
     ),
 ]
-html = vm.page(vm.form_view("Update Quote", "Q-1042", body), title="Update Quote")
+html = vm.page(vm.form_view("Update quote", "Q-1042", body), title="Update quote")
 ```
 
 The module needs Python 3.10 or newer and no packages. Its docstrings list
@@ -114,7 +114,7 @@ not cover, copy it from a snapshot, as the next section describes.
 5. Replace the example fields, as "Replace fields" describes. For an arranged
    form, replace them with the sections that you planned.
 6. Replace the remaining example text. That includes the page title (such as
-   "List Customers") and the record name heading. It also includes the model
+   "List customers") and the record name heading. It also includes the model
    name on buttons and in the delete text, and the sample values.
 7. Check the page in a browser, or save a PNG and look at it:
    `python3 scripts/screenshot.py PAGE.html OUT.png --width 1280`. The
