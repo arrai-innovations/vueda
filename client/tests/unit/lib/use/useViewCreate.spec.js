@@ -1,15 +1,18 @@
 import { useObject } from "@arrai-innovations/reactive-helpers";
+import * as Sentry from "@sentry/vue";
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
+import { mount } from "@vue/test-utils";
+import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import { useFilteredActions } from "@vueda/use/useFilteredActions.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
 import { useViewCreate } from "@vueda/use/useViewCreate.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
-import { FormValidationError } from "@vueda/utils/errors.js";
+import { ConfirmationRequiredError, FormValidationError } from "@vueda/utils/errors.js";
 import flushPromises from "flush-promises";
 import cloneDeep from "lodash-es/cloneDeep.js";
 import { createPinia, setActivePinia } from "pinia";
-import { reactive, readonly, ref } from "vue";
+import { defineComponent, h, reactive, readonly, ref } from "vue";
 
 vi.mock("@arrai-innovations/reactive-helpers", async () => {
     const actual = await vi.importActual("@arrai-innovations/reactive-helpers");
@@ -160,6 +163,94 @@ describe("lib/use/useViewCreate.js", () => {
             await editAndSubmit(result, "quantity", 0);
 
             expect(saves[0].body).toEqual({ quantity: 0, active: false, note: null, tags: [] });
+        });
+
+        describe("warning confirmation", () => {
+            const warningsResponse = (digest) => ({
+                confirmation_required: true,
+                digest,
+                warnings: { quantity: ["Unusually large quantity."] },
+            });
+
+            /**
+             * Mounts the real ErrorDisplay on the view's combined error, the way ViewCreate does. The create handler
+             * answers 409 until a request acknowledges `digest`. A `digest` of undefined stands for a 409 that carries
+             * no digest.
+             */
+            const mountWithErrorDisplay = async (digest) => {
+                const create = ({ object, acknowledgeWarnings }) =>
+                    digest !== undefined && acknowledgeWarnings === digest
+                        ? Promise.resolve({ id: 7, ...object })
+                        : Promise.reject(new ConfirmationRequiredError(warningsResponse(digest), new Response()));
+                useModelConfig.mockReturnValue(mockModelConfig);
+                useFilteredActions.mockReturnValue(reactive({ actions: [] }));
+                useModelInitialValues.mockReturnValue(readonly(ref({ quantity: 1, total: null })));
+                const { useObject: realUseObject } = await vi.importActual("@arrai-innovations/reactive-helpers");
+                const handler = vi.fn(create);
+                useObject.mockImplementation((options) => realUseObject({ ...options, handlers: { create: handler } }));
+
+                let result;
+                const Host = defineComponent({
+                    setup() {
+                        result = useViewCreate(props);
+                        return () =>
+                            h(ErrorDisplay, {
+                                error: result.instance.combinedError,
+                                errored: result.instance.combinedErrored,
+                                ignoreFormValidationErrors: true,
+                                whileText: result.instance.combinedWhileText,
+                            });
+                    },
+                });
+                const wrapper = mount(Host, { global: { stubs: { RouterLink: true } } });
+                onTestFinished(() => wrapper.unmount());
+                await flushPromises();
+                return { result, handler };
+            };
+
+            scopedIt("confirms and saves without reporting the 409 as an error", async () => {
+                const consoleError = vi.spyOn(console, "error");
+                const { result, handler } = await mountWithErrorDisplay("digest-1");
+                result.objectForm.confirmation.register();
+                result.formContext.registerIsModifiedHook("quantity", () => true);
+                result.formContext.updateValue("quantity", 900);
+                await flushPromises();
+
+                const submitted = result.objectForm.submit();
+                await flushPromises();
+                expect(result.objectForm.confirmation.open).toBe(true);
+                expect(result.instance.combinedError).toBeNull();
+
+                result.objectForm.confirmation.confirm();
+                await submitted;
+                await flushPromises();
+
+                expect(handler).toHaveBeenCalledTimes(2);
+                expect(handler.mock.calls[1][0].acknowledgeWarnings).toBe("digest-1");
+                expect(result.objectForm.state.submitErrored).toBe(false);
+                expect(result.instance.combinedError).toBeNull();
+                expect(consoleError).not.toHaveBeenCalled();
+                expect(Sentry.captureException).not.toHaveBeenCalled();
+            });
+
+            scopedIt("shows a 409 without a digest as a submission error", async () => {
+                const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+                const { result, handler } = await mountWithErrorDisplay(undefined);
+                result.objectForm.confirmation.register();
+                result.formContext.registerIsModifiedHook("quantity", () => true);
+                result.formContext.updateValue("quantity", 900);
+                await flushPromises();
+
+                await result.objectForm.submit();
+                await flushPromises();
+
+                expect(handler).toHaveBeenCalledTimes(1);
+                expect(result.objectForm.confirmation.open).toBe(false);
+                expect(result.instance.combinedError).toBeInstanceOf(ConfirmationRequiredError);
+                expect(result.instance.combinedWhileText).toBe("submitting form");
+                expect(Sentry.captureException).toHaveBeenCalledWith(result.instance.combinedError);
+                expect(consoleError).toHaveBeenCalledWith(result.instance.combinedError);
+            });
         });
 
         describe("reverse foreign key submission", () => {
