@@ -4,7 +4,10 @@
  */
 import { requireAuth, requireGroups, requireModelInfo } from "@vueda/router/guards.js";
 import { storeUser } from "@vueda/stores/storeUser.js";
+import { unroutedActionNames } from "@vueda/utils/actionMap.js";
 import { watch } from "vue";
+
+const detailRouteName = "actionrouter.detailview";
 
 /**
  * Run the configured checks against a target route, in order, and return the first result that is
@@ -40,17 +43,24 @@ async function runAccessChecks(to, beforeEnter) {
  * otherwise identical action, skips the checks, since nothing about the checked metadata depends on
  * either.
  *
+ * A detail route whose action has no client route, such as `partial_update`, redirects to the `update`
+ * detail route for the same record before any check runs. The redirect keeps the query string and hash,
+ * and the checks then run on the `update` route.
+ *
  * @param {import('vue-router').RouteLocationNormalized} to - The target route.
  * @param {import('vue-router').RouteLocationNormalized} from - The route being left.
  * @param {((to: import('vue-router').RouteLocationNormalized) => any)[]} beforeEnter - The checks to run, in order.
  * @param {Set<string>} generatedRouteNames - The names of the two generated route records.
- * @returns {true|Promise<true|import('vue-router').RouteLocationNormalizedLoaded|false>} `true` when
- *  the target is not a generated route, or the checks do not need to rerun; otherwise the checks'
- *  result.
+ * @returns {true|import('vue-router').RouteLocationRaw|Promise<true|import('vue-router').RouteLocationNormalizedLoaded|false>}
+ *  `true` when the target is not a generated route, or the checks do not need to rerun. The `update` route
+ *  when the target is a detail route for an action without a client route. Otherwise, the checks' result.
  */
 function recheckOnNavigation(to, from, beforeEnter, generatedRouteNames) {
     if (!generatedRouteNames.has(to.name)) {
         return true;
+    }
+    if (to.name === detailRouteName && unroutedActionNames.has(to.params.action)) {
+        return { name: detailRouteName, params: { ...to.params, action: "update" }, query: to.query, hash: to.hash };
     }
     if (
         to.name === from.name &&
@@ -145,6 +155,10 @@ function selectedKeysFromQuery(value) {
  * route may carry a `returnPath` query value, where an action view goes after it succeeds or is
  * cancelled.
  *
+ * A detail URL whose action has no client route, such as `/shop/order/partial_update/4`, redirects to
+ * the `update` URL for the same record, here `/shop/order/update/4`. The `beforeEach` guard makes this
+ * redirect, so it applies to a navigation by name as well as by path.
+ *
  * @param {object} params - The parameters.
  * @param {object} params.component - The component to use for the routes.
  * @param {string} [params.pathPrefix=''] - The prefix to add to the path.
@@ -225,7 +239,7 @@ export function makeCRUDRoutes({
     }
 
     const routeDetail = {
-        name: "actionrouter.detailview",
+        name: detailRouteName,
         path: `/:app/:model/:action/:pk`,
         component,
         /** @type {{[key: string]: any}} */

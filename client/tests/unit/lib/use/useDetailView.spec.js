@@ -795,6 +795,28 @@ describe("lib/use/useDetailView.js", () => {
             expect(actions.detailActions).not.toContain("create");
         });
 
+        // The `update` route serves `partial_update`, so the bar offers no separate button for it.
+        scopedIt.each(["read", "update"])(
+            "detailActions omits partial_update when viewName is %s",
+            async (viewName) => {
+                props.viewName = viewName;
+                mockModelConfig.config.actionDetails = {
+                    retrieve: { detail: true },
+                    update: { detail: true },
+                    partial_update: { detail: true },
+                    destroy: { detail: true },
+                };
+                mockFilteredActions.actions = ["retrieve", "update", "partial_update", "destroy"];
+                mockInstanceObject.state.object = {
+                    id: "42",
+                    available_actions: ["retrieve", "update", "partial_update", "destroy"],
+                };
+                const { actions } = await withSetup(() => useDetailView(props, formInitialValue));
+                expect(actions.detailActions).not.toContain("partial_update");
+                expect(actions.detailActions).toContain("destroy");
+            },
+        );
+
         scopedIt("availableTransitions maps transition codes from the object's valid_transitions", async () => {
             mockInstanceObject.state.object.valid_transitions = [{ code: "approve" }, { code: "reject" }];
             const { actions } = await withSetup(() => useDetailView(props, formInitialValue));
