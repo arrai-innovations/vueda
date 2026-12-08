@@ -5,10 +5,10 @@ Model info reports the write actions that lock a field or an expand, in ``read_o
 trimmed to the keys that the client's default forms read. The client form tests import that file, so
 ``test_model_info_matches_fixture`` keeps it matched to the server's real response.
 
-``exclude_update_fields`` locks ``employee``. ``exclude_create_fields`` locks ``supervisor`` and
-``timesheet_entries``. ``manager`` expands ``supervisor`` under another name, so it shares the create lock.
-``approved_by`` and ``reviewers`` are ``editable=False``, so they are read-only for every write and get no key.
-``approver`` unlocks ``approved_by`` with ``read_only: False``, and no exclusion names it.
+``exclude_update_fields`` and ``exclude_partial_update_fields`` lock ``employee``. ``exclude_create_fields`` locks
+``supervisor`` and ``timesheet_entries``. ``manager`` expands ``supervisor`` under another name, so it shares the
+create lock. ``approved_by`` and ``reviewers`` are ``editable=False``, so they are read-only for every write and
+get no key. ``approver`` unlocks ``approved_by`` with ``read_only: False``, and no exclusion names it.
 """
 
 import json
@@ -24,7 +24,9 @@ from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.timesheet.serializers import TimesheetLockedExpandsSerializer
 from tests.timesheet.serializers import TimesheetSerializer
+from tests.timesheet.serializers import TimesheetSplitWriteLocksSerializer
 from tests.timesheet.viewsets import TimesheetLockedExpandsViewSet
+from tests.timesheet.viewsets import TimesheetSplitWriteLocksViewSet
 from tests.timesheet.viewsets import TimesheetViewSet
 from vueda import info
 from vueda.core.serializers import WRITE_ACTIONS
@@ -135,6 +137,18 @@ class TestWriteLocksModelInfo(BaseTestUserMixin):
 
         assert [name for name, entry in data["model_fields"].items() if "read_only_actions" in entry] == []
         assert [entry["name"] for entry in data["model_expands"] if "read_only_actions" in entry] == []
+
+    def test_update_and_partial_update_report_their_own_locks(self, client, settings):
+        # exclude_update_fields locks employee and exclude_partial_update_fields locks supervisor.
+        info.register(TimesheetSplitWriteLocksSerializer, TimesheetSplitWriteLocksViewSet)
+
+        data = self.get_model_info(client, settings)
+
+        expands = {entry["name"]: entry for entry in data["model_expands"]}
+        assert data["model_fields"]["employee"]["read_only_actions"] == ["update"]
+        assert data["model_fields"]["supervisor"]["read_only_actions"] == ["partial_update"]
+        assert expands["employee"]["read_only_actions"] == ["update"]
+        assert expands["supervisor"]["read_only_actions"] == ["partial_update"]
 
     def test_model_info_hooks_receive_the_locks(self, client, settings):
         info.register(TimesheetLockOverrideSerializer, TimesheetLockOverrideViewSet)

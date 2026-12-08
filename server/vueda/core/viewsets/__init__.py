@@ -69,6 +69,9 @@ from vueda.core.permissions import permitted_extra_action_methods
 from vueda.core.serializers import GenericForeignKeySerializer
 from vueda.core.serializers import PrimaryKeyListSerializer
 from vueda.core.serializers import ensure_flex_fields_applied
+from vueda.core.utils import PERMIT_EXPANDS_SETTING
+from vueda.core.utils import SERIALIZER_CLASS_SETTING
+from vueda.core.utils import action_setting_name
 from vueda.core.utils import serialized_pk
 from vueda.core.utils import sort_by_dot_count_alphabetically
 from vueda.core.utils import unwrap_expandable_field
@@ -1648,6 +1651,9 @@ class FlexFieldsMixin(DefaultFlexFieldsMixin):
     allows every expandable field, except ``list``: ``permit_list_expands`` defaults to an empty list,
     so a list request expands nothing until the viewset names fields.
 
+    Each action reads only its own setting. A ``PATCH`` runs ``partial_update`` and reads
+    ``permit_partial_update_expands``. It does not read ``permit_update_expands``, which applies only to a ``PUT``.
+
     This replaces `rest_flex_fields2.views.FlexFieldsMixin` and `rest_flex_fields2.views.FlexFieldsModelViewSet` usage.
     """
 
@@ -1655,7 +1661,7 @@ class FlexFieldsMixin(DefaultFlexFieldsMixin):
         default_context = super().get_serializer_context()
         if hasattr(self, "action") and self.action != "list":
             # super deals with permitted list action expands
-            permit_expands_key = f"permit_{self.action}_expands"
+            permit_expands_key = action_setting_name(PERMIT_EXPANDS_SETTING, self.action)
             if hasattr(self, permit_expands_key):
                 default_context["permitted_expands"] = getattr(self, permit_expands_key)
         return default_context
@@ -1668,12 +1674,18 @@ class PerActionSerializerMixin:
     Set ``<action>_serializer_class`` on the viewset, such as ``update_serializer_class`` or
     ``partial_update_serializer_class``, to serialize that action with its own class. An action
     without one uses ``serializer_class``.
+
+    Each action reads only its own setting. A ``PATCH`` runs ``partial_update`` and reads
+    ``partial_update_serializer_class``. It does not read ``update_serializer_class``, which applies only to a
+    ``PUT``.
     """
 
     def get_serializer_class(self):
-        serializer_class_key = f"{self.action}_serializer_class"
-        if hasattr(self, "action") and hasattr(self, serializer_class_key):
-            return getattr(self, serializer_class_key)
+        action = getattr(self, "action", None)
+        if action is not None:
+            serializer_class_key = action_setting_name(SERIALIZER_CLASS_SETTING, action)
+            if hasattr(self, serializer_class_key):
+                return getattr(self, serializer_class_key)
         return super().get_serializer_class()
 
 
