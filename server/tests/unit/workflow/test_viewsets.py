@@ -10,6 +10,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
+from django.db import DatabaseError
+from django.db import connection
+from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 from rest_framework import status
@@ -23,6 +26,7 @@ from tests.store.viewsets import CustomerOrderViewSet
 from vueda import info
 from vueda.core.exceptions import VuedaValidationError
 from vueda.history.revision import object_revision
+from vueda.workflow.exceptions import InvalidTransitionError
 from vueda.workflow.models import ObjectState
 from vueda.workflow.models import State
 from vueda.workflow.models import WorkflowPermission
@@ -705,7 +709,7 @@ class TestWorkflowViewSet(BaseTestUserMixin):
         assert_matches_documented_response(
             response, "/vueda.workflow/workflows/{app_label}/{model}/execute-transition/", "patch"
         )
-        # The batch rolled back, so no object reports the state it was written to before the refusal.
+        # No object moved, so the 400 reports no new state and nothing was written.
         assert all("new_state" not in entry for entry in objects.values())
         customer_order.refresh_from_db()
         another_order.refresh_from_db()
@@ -734,7 +738,7 @@ class TestWorkflowViewSet(BaseTestUserMixin):
                 format="json",
             )
 
-        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        assert response.status_code == status.HTTP_207_MULTI_STATUS, response_body(response)
         entry = response.data["objects"][str(customer_order.pk)]
         assert [str(err) for err in entry["errors"]] == ["This object no longer exists."]
         assert "locked" not in entry
@@ -762,6 +766,194 @@ class TestWorkflowViewSet(BaseTestUserMixin):
         entry = response.data["objects"][str(customer_order.pk)]
         assert [str(err) for err in entry["errors"]] == ["The period is locked."]
         assert "locked" not in entry
+
+    def test_execute_transition_bulk_rolls_back_only_an_object_refused_under_its_lock(
+        self, api_client, workflow_user, customer_order, another_order, assert_matches_documented_response
+    ):
+        # The first check passes for every object. The recheck under the row lock refuses only customer_order.
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+        check_transition = store_models.CustomerOrder.check_transition
+        checked = []
+
+        def refuse_customer_order_under_lock(instance, transition_code, user=None):
+            if instance.pk == customer_order.pk and instance.pk in checked:
+                raise InvalidTransitionError("Pack Order is not available right now.")
+            checked.append(instance.pk)
+            return check_transition(instance, transition_code, user)
+
+        with patch.object(store_models.CustomerOrder, "check_transition", refuse_customer_order_under_lock):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_207_MULTI_STATUS, response_body(response)
+        objects = response.data["objects"]
+        refused = objects[str(customer_order.pk)]
+        assert [str(err) for err in refused["errors"]] == ["Pack Order is not available right now."]
+        assert "new_state" not in refused
+        assert "locked" not in refused
+        assert objects[str(another_order.pk)]["new_state"]["code"] == "packed"
+        assert "errors" not in objects[str(another_order.pk)]
+        customer_order.refresh_from_db()
+        another_order.refresh_from_db()
+        assert customer_order.workflow_state.code == "new"
+        assert another_order.workflow_state.code == "packed"
+        assert_matches_documented_response(
+            response, "/vueda.workflow/workflows/{app_label}/{model}/execute-transition/", "patch"
+        )
+
+    def test_execute_transition_bulk_rolls_back_only_the_object_whose_hook_refuses(
+        self, api_client, workflow_user, customer_order, another_order, django_capture_on_commit_callbacks
+    ):
+        # The refused object comes first, so the objects after it still move and keep their callbacks.
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+        sent = []
+
+        def send_then_maybe_refuse(instance, transition, user=None, dry_run=False):
+            transaction.on_commit(lambda: sent.append(instance.pk))
+            if instance.pk == customer_order.pk:
+                raise VuedaValidationError("The period is closed.")
+
+        with (
+            patch.object(store_models.CustomerOrder, "on_transition", send_then_maybe_refuse),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_207_MULTI_STATUS, response_body(response)
+        refused = response.data["objects"][str(customer_order.pk)]
+        assert [str(err) for err in refused["errors"]] == ["The period is closed."]
+        assert "new_state" not in refused
+        assert response.data["objects"][str(another_order.pk)]["new_state"]["code"] == "packed"
+        # The refused object's savepoint rolled back its callback with its state change.
+        assert sent == [another_order.pk]
+        customer_order.refresh_from_db()
+        another_order.refresh_from_db()
+        assert customer_order.workflow_state.code == "new"
+        assert another_order.workflow_state.code == "packed"
+
+    def test_execute_transition_bulk_rolls_back_only_the_object_whose_write_fails_in_the_database(
+        self, api_client, workflow_user, customer_order, another_order
+    ):
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+
+        def fail_in_the_database(instance, transition, user=None, dry_run=False):
+            if instance.pk == another_order.pk:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1 / 0")
+
+        with (
+            patch.object(store_models.CustomerOrder, "on_transition", fail_in_the_database),
+            patch("vueda.workflow.viewsets._capture_unhandled_exception") as capture,
+        ):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_207_MULTI_STATUS, response_body(response)
+        failed = response.data["objects"][str(another_order.pk)]
+        assert [str(err) for err in failed["errors"]] == ["This object could not be updated. Please try again."]
+        assert "new_state" not in failed
+        assert response.data["objects"][str(customer_order.pk)]["new_state"]["code"] == "packed"
+        capture.assert_called_once()
+        assert isinstance(capture.call_args.args[0], DatabaseError)
+        customer_order.refresh_from_db()
+        another_order.refresh_from_db()
+        assert customer_order.workflow_state.code == "packed"
+        assert another_order.workflow_state.code == "new"
+
+    def test_execute_transition_bulk_rolls_back_every_object_when_a_hook_raises_another_error(
+        self, api_client, workflow_user, customer_order, another_order
+    ):
+        # A programming error in a hook stays a 500, and the request transaction undoes every write.
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+
+        def crash_on_another_order(instance, transition, user=None, dry_run=False):
+            if instance.pk == another_order.pk:
+                raise RuntimeError("hook bug")
+
+        with patch.object(store_models.CustomerOrder, "on_transition", crash_on_another_order):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR, response_body(response)
+        customer_order.refresh_from_db()
+        another_order.refresh_from_db()
+        assert customer_order.workflow_state.code == "new"
+        assert another_order.workflow_state.code == "new"
+
+    def test_execute_transition_bulk_preflight_refusal_runs_no_hook(
+        self, api_client, workflow_user, customer_order, another_order
+    ):
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+        another_order.apply_transition("pack_order")
+        hook = Mock()
+
+        with patch.object(store_models.CustomerOrder, "on_transition", hook):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        hook.assert_not_called()
+        customer_order.refresh_from_db()
+        assert customer_order.workflow_state.code == "new"
+
+    @pytest.mark.parametrize("dry_run", [False, True], ids=["confirm", "dry_run"])
+    def test_execute_transition_bulk_dry_run_reports_a_write_failure_as_a_confirm_does(
+        self, api_client, workflow_user, customer_order, another_order, dry_run
+    ):
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+
+        def refuse_customer_order(instance, transition, user=None, dry_run=False):
+            if instance.pk == customer_order.pk:
+                raise VuedaValidationError("The period is closed.")
+
+        with patch.object(store_models.CustomerOrder, "on_transition", refuse_customer_order):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+                **({"HTTP_DRY_RUN": "true"} if dry_run else {}),
+            )
+
+        assert response.status_code == status.HTTP_207_MULTI_STATUS, response_body(response)
+        objects = response.data["objects"]
+        assert [str(err) for err in objects[str(customer_order.pk)]["errors"]] == ["The period is closed."]
+        assert objects[str(another_order.pk)]["new_state"]["code"] == "packed"
+        another_order.refresh_from_db()
+        assert another_order.workflow_state.code == ("new" if dry_run else "packed")
 
     def test_execute_transition_bulk_returns_validation_error_when_object_ids_not_a_list(
         self, api_client, workflow_user
