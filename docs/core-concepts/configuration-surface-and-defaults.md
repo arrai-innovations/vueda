@@ -76,6 +76,7 @@ The server and client use the same fixed query parameter names, called {@term Wi
 | `e`  | Expand        | `REST_FLEX_FIELDS2["EXPAND_PARAM"]` | {@api js:property:@arrai-innovations/vueda/utils/constants#EXPAND_PARAM}        |
 | `f`  | Fields        | `REST_FLEX_FIELDS2["FIELDS_PARAM"]` | {@api js:property:@arrai-innovations/vueda/utils/constants#FIELDS_PARAM}        |
 | `om` | Omit          | `REST_FLEX_FIELDS2["OMIT_PARAM"]`   | {@api js:property:@arrai-innovations/vueda/utils/constants#OMIT_PARAM}          |
+| `nw` | Nested write  | `NESTED_WRITE_PARAM`                | {@api js:property:@arrai-innovations/vueda/utils/constants#NESTED_WRITE_PARAM}  |
 | `ct` | Column totals | `COLUMN_TOTALS_PARAM`               | {@api js:property:@arrai-innovations/vueda/utils/constants#COLUMN_TOTALS_PARAM} |
 
 {@api py:class:vueda.core.pagination.VUEDAPageNumberPagination} reads `PAGE_QUERY_PARAM` and `PAGE_SIZE_QUERY_PARAM`. DRF's own defaults for search and ordering are `search` and `ordering`; [DRF Ecosystem Compatibility Boundaries](./drf-ecosystem-deviations) describes that departure.
