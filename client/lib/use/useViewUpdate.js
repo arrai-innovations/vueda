@@ -32,7 +32,7 @@ import { useDetailView } from "@vueda/use/useDetailView.js";
 import { useForm } from "@vueda/use/useForm.js";
 import { formModelExpand, formModelSaveExpand } from "@vueda/use/useFormModelProps.js";
 import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
-import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
+import { FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
 import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
 import { computed, reactive, readonly, ref, toRef, unref, watch } from "vue";
@@ -189,7 +189,7 @@ export function useViewUpdate(options) {
                 }
                 return fields;
             }),
-            [EXPAND_PARAM]: computed(() =>
+            [NESTED_WRITE_PARAM]: computed(() =>
                 formModelSaveExpand(expand.value, objectFormSubmitValues(formContext, submitFields.value)),
             ),
         },
