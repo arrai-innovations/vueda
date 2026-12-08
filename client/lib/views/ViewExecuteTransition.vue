@@ -2,7 +2,7 @@
 import { toast } from "@arrai-innovations/vue-sonner";
 import Button from "@vueda/controls/button/Button.vue";
 import PageActions from "@vueda/shell/page-title/PageActions.vue";
-import { storeWorkflow } from "@vueda/stores/storeWorkflow.js";
+import { PartialTransitionError, storeWorkflow } from "@vueda/stores/storeWorkflow.js";
 import "@vueda/theme/vueda-tailwind/views/ViewExecuteTransition.theme.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { actionTargetLookupValues } from "@vueda/use/useModelAction.js";
@@ -35,9 +35,14 @@ import { useRouter } from "vue-router";
  * an error. The confirm button is disabled when no selected object can move. A project can replace
  * the banner text with the `banner-description` attribute.
  *
- * A bulk confirm runs all or nothing. When the server refuses an object that the dry run accepted, such
- * as an object that another request moved after the page opened, nothing is saved. The page then shows
- * a warning toast that says nothing was saved and names those objects, and it skips them from then on.
+ * The server refuses some objects only when the confirm runs, such as an object that another request moved after the
+ * page opened, or one whose row another request holds. When no object moves, nothing is saved. The page then shows a
+ * warning toast that says nothing was saved and names the refused objects. When some objects move and others do not,
+ * the objects that moved are saved, and the page stays open instead of redirecting. A warning toast names the objects
+ * that moved and the objects that did not. Each object that moved shows a notice that names its new state. Each
+ * refused object shows the server's message. The page skips the moved objects and the refused objects from then on,
+ * so the next confirm sends only the objects that did not move. The exception is an object whose row another request
+ * held: it stays in the next confirm, because the same request can succeed once that lock is released.
  *
  * A transition confirmation submits no form values: `run-action` forwards only the dry-run and
  * warning-acknowledgement arguments to `storeWorkflow.executeTransition`. A project supplying
@@ -148,6 +153,9 @@ const handleReturnClick = () => {
 // The objects that the server refused, keyed by primary key. Each entry holds the server's messages and whether the
 // object is already in the target state.
 const refusedObjects = ref(Object.create(null));
+// The objects that a confirm with a mixed result moved, keyed by primary key. Each entry holds the state that the
+// object moved to.
+const movedObjects = ref(Object.create(null));
 // The transition's target state, and each selected object's state keyed by primary key. A run that reports objects
 // fills it. Null until one answers.
 const stateContext = ref(null);
@@ -160,10 +168,14 @@ watch(
     () => {
         outcomeGeneration += 1;
         refusedObjects.value = Object.create(null);
+        movedObjects.value = Object.create(null);
         stateContext.value = null;
     },
 );
-const skippedPks = computed(() => Object.keys(refusedObjects.value));
+const refusedPks = computed(() => Object.keys(refusedObjects.value));
+const movedPks = computed(() => Object.keys(movedObjects.value));
+// A moved object is skipped too, so the next confirm does not move it again.
+const skippedPks = computed(() => [...movedPks.value, ...refusedPks.value]);
 // The selected objects that a confirm sends. A Set, not `in`, so a key such as "constructor" is never mistaken for a
 // refused one.
 const movingPks = computed(() => {
@@ -172,6 +184,9 @@ const movingPks = computed(() => {
 });
 const pkNotices = computed(() => {
     const notices = Object.create(null);
+    for (const [pk, moved] of Object.entries(movedObjects.value)) {
+        notices[pk] = moved.newState?.name ? `Moved to ${moved.newState.name}.` : "Moved.";
+    }
     for (const [pk, refusal] of Object.entries(refusedObjects.value)) {
         if (refusal.alreadyInTargetState) {
             notices[pk] = refusal.errors[0];
@@ -198,6 +213,14 @@ const bannerDescription = computed(() => {
     const target = context.targetState.name;
     // The skipped list decides which objects move, as it does for the confirm button's count.
     const moving = movingPks.value;
+    const movedCount = movedPks.value.length;
+    if (movedCount > 0) {
+        const done = `${movedCount} of the selected ${name} moved to ${target}.`;
+        if (moving.length === 0) {
+            return `${done} The others cannot move.`;
+        }
+        return `${done} Confirm again to move ${moving.length} more.`;
+    }
     if (moving.length === 0) {
         const refusals = Object.values(refusedObjects.value);
         const allAlreadyThere = refusals.length > 0 && refusals.every((refusal) => refusal.alreadyInTargetState);
@@ -255,6 +278,44 @@ const recordOutcome = (body, dryRun) => {
 };
 
 /**
+ * Returns the name of each object, as the form shows it. An object that the form has not fetched shows its primary
+ * key.
+ *
+ * @param {string[]} objectPks - The primary keys of the objects.
+ * @returns {string[]} The names.
+ * @private
+ */
+const objectNames = (objectPks) => {
+    const objectsMap = transitionForm.value?.objectsMap;
+    return objectPks.map((pk) => objectsMap?.get(pk)?.formatted_name || pk);
+};
+
+/**
+ * Records the objects that a confirm with a mixed result moved, and warns that only those were saved.
+ *
+ * The toast names the objects that moved and the objects that did not. Without it, a user could take the page that
+ * stays open for a failure that saved nothing.
+ *
+ * @param {PartialTransitionError} error - The store's rejection, whose `responseData` holds the body.
+ * @private
+ */
+const recordPartlySaved = (error) => {
+    const objects = error.responseData?.objects ?? {};
+    const moved = Object.assign(Object.create(null), movedObjects.value);
+    for (const pk of error.movedPks) {
+        moved[pk] = { newState: objects[pk]?.new_state };
+    }
+    movedObjects.value = moved;
+    const notMovedPks = Object.keys(objects).filter((pk) => !error.movedPks.includes(pk));
+    toast.warning("Partly Saved", {
+        description:
+            `${nameListFormat.format(objectNames(error.movedPks))} moved. ` +
+            `${nameListFormat.format(objectNames(notMovedPks))} did not move.`,
+        duration: 15000,
+    });
+};
+
+/**
  * Warns that a refused confirm saved nothing, and names the objects that it newly refused.
  *
  * A confirm sends only objects that no earlier run refused, so each refusal is for an object that changed after the
@@ -268,8 +329,7 @@ const warnNothingSaved = (newlyRefusedPks) => {
     if (newlyRefusedPks.length === 0) {
         return;
     }
-    const objectsMap = transitionForm.value?.objectsMap;
-    const names = newlyRefusedPks.map((pk) => objectsMap?.get(pk)?.formatted_name || pk);
+    const names = objectNames(newlyRefusedPks);
     const one = names.length === 1;
     toast.warning("Nothing Saved", {
         description:
@@ -336,7 +396,12 @@ const runAction = ({ dryRun = false, acknowledgeWarnings, pks = [] } = {}) => {
             if (generation === outcomeGeneration) {
                 const earlier = new Set(skippedPks.value);
                 recordOutcome(error?.responseData, dryRun);
-                if (!dryRun) {
+                if (dryRun) {
+                    return;
+                }
+                if (error instanceof PartialTransitionError) {
+                    recordPartlySaved(error);
+                } else {
                     warnNothingSaved(skippedPks.value.filter((pk) => !earlier.has(pk)));
                 }
             }

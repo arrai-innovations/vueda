@@ -44,7 +44,8 @@ vi.mock("vue-router", () => ({
 
 const executeTransition = vi.fn();
 const workflowStore = { executeTransition };
-vi.mock("@vueda/stores/storeWorkflow.js", () => ({
+vi.mock("@vueda/stores/storeWorkflow.js", async (importOriginal) => ({
+    PartialTransitionError: (await importOriginal()).PartialTransitionError,
     storeWorkflow: () => workflowStore,
 }));
 
@@ -583,6 +584,30 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             expect(wrapper.findComponent(ModelActionFormStub).props("skippedPks")).toEqual(["2", "3"]);
         });
 
+        scopedIt("skips the refused objects of a dry run with a mixed result and marks none as moved", async () => {
+            const { PartialTransitionError } = await import("@vueda/stores/storeWorkflow.js");
+            const wrapper = mountBulk();
+            executeTransition.mockReturnValueOnce(
+                Promise.reject(
+                    new PartialTransitionError({
+                        target_state: { code: "approved", name: "Approved" },
+                        objects: {
+                            1: { state: { code: "draft", name: "Draft" }, new_state: { code: "approved" } },
+                            2: { state: { code: "draft", name: "Draft" }, new_state: { code: "approved" } },
+                            3: { state: { code: "draft", name: "Draft" }, errors: ["The period is closed."] },
+                        },
+                    }),
+                ),
+            );
+
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
+            await vue.nextTick();
+
+            const form = wrapper.findComponent(ModelActionFormStub);
+            expect(form.props("skippedPks")).toEqual(["3"]);
+            expect(form.props("pkNotices")).toEqual({});
+        });
+
         scopedIt("passes no primary key when none is selected, so the store rejects the run", () => {
             mockedInject.mockReturnValueOnce({});
             const wrapper = mount(ViewExecuteTransition, {
@@ -734,6 +759,35 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
                 "Moves 1 of the selected invoices from Draft to Approved.",
+            );
+        });
+
+        scopedIt("counts the moved objects and says that the others cannot move", async () => {
+            const { PartialTransitionError } = await import("@vueda/stores/storeWorkflow.js");
+            const wrapper = mountWithNames(["1", "2"]);
+            executeTransition.mockReturnValueOnce(
+                Promise.reject(
+                    new PartialTransitionError({
+                        target_state: { code: "approved", name: "Approved" },
+                        objects: {
+                            1: {
+                                state: { code: "draft", name: "Draft" },
+                                new_state: { code: "approved", name: "Approved" },
+                            },
+                            2: { state: { code: "draft", name: "Draft" }, errors: ["The period is closed."] },
+                        },
+                    }),
+                ),
+            );
+
+            await formRunAction(wrapper)().catch(() => {});
+            await vue.nextTick();
+
+            const form = wrapper.findComponent(ModelActionFormStub);
+            expect(form.props("skippedPks")).toEqual(["1", "2"]);
+            expect(form.props("pkNotices")).toEqual({ 1: "Moved to Approved." });
+            expect(form.props("bannerDescription")).toBe(
+                "1 of the selected invoices moved to Approved. The others cannot move.",
             );
         });
 

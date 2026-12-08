@@ -3,6 +3,7 @@ import { getAppModelDotName } from "@vueda/utils/case.js";
 import { createPinia, setActivePinia } from "pinia";
 
 let storeWorkflowModule, storeWorkflow, storeModelInfo, mockedFetchHelper, AuthScopeInvalidatedError;
+let FormValidationError, PartialTransitionError;
 
 describe("lib/stores/storeWorkflow.js", () => {
     beforeEach(async () => {
@@ -17,8 +18,9 @@ describe("lib/stores/storeWorkflow.js", () => {
         });
         storeWorkflowModule = await import("@vueda/stores/storeWorkflow.js");
         storeWorkflow = storeWorkflowModule.storeWorkflow;
+        PartialTransitionError = storeWorkflowModule.PartialTransitionError;
         ({ storeModelInfo } = await import("@vueda/stores/storeModelInfo.js"));
-        ({ AuthScopeInvalidatedError } = await import("@vueda/utils/errors.js"));
+        ({ AuthScopeInvalidatedError, FormValidationError } = await import("@vueda/utils/errors.js"));
         // the store requests workflow data only for a model whose model info reports workflow
         storeModelInfo().infos[getAppModelDotName({ app: "app", model: "model" })] = { workflowEnabled: true };
     });
@@ -398,14 +400,68 @@ describe("lib/stores/storeWorkflow.js", () => {
             await store.fetchObjectHistory("app", "model", "3");
 
             mockedFetchHelper.mockResolvedValue({
-                1: { new_state: { code: "approved", name: "Approved" }, new_transitions: [] },
-                2: { new_state: { code: "approved", name: "Approved" }, new_transitions: [] },
+                target_state: { code: "approved", name: "Approved" },
+                objects: {
+                    1: { state: null, new_state: { code: "approved", name: "Approved" }, new_transitions: [] },
+                    2: { state: null, new_state: { code: "approved", name: "Approved" }, new_transitions: [] },
+                },
             });
             await store.executeTransition("app", "model", ["1", "2"], "approve");
 
             expect(store.objectHistories[key]["1"]).toBeUndefined();
             expect(store.objectHistories[key]["2"]).toBeUndefined();
             expect(store.objectHistories[key]["3"]).toEqual(history);
+        });
+
+        scopedIt("drops only the moved objects' history and rejects a bulk run with a mixed result", async () => {
+            const store = storeWorkflow();
+            const key = getAppModelDotName({ app: "app", model: "model" });
+            mockedFetchHelper.mockResolvedValue(history);
+            await store.fetchObjectHistory("app", "model", "1");
+            await store.fetchObjectHistory("app", "model", "2");
+
+            const body = {
+                target_state: { code: "approved", name: "Approved" },
+                objects: {
+                    1: { state: null, new_state: { code: "approved", name: "Approved" }, new_transitions: [] },
+                    2: {
+                        state: null,
+                        errors: ["This object cannot be updated right now. Please try again."],
+                        locked: true,
+                    },
+                },
+            };
+            mockedFetchHelper.mockResolvedValue(body);
+            const error = await store.executeTransition("app", "model", ["1", "2"], "approve").catch((e) => e);
+
+            expect(error).toBeInstanceOf(PartialTransitionError);
+            expect(error).toBeInstanceOf(FormValidationError);
+            expect(error.movedPks).toEqual(["1"]);
+            expect(error.responseData).toBe(body);
+            expect(error.errors).toEqual({ 2: ["This object cannot be updated right now. Please try again."] });
+            expect(store.objectHistories[key]["1"]).toBeUndefined();
+            expect(store.objectHistories[key]["2"]).toEqual(history);
+        });
+
+        scopedIt("rejects a dry run with a mixed result and keeps every cached history", async () => {
+            const store = storeWorkflow();
+            const key = getAppModelDotName({ app: "app", model: "model" });
+            mockedFetchHelper.mockResolvedValue(history);
+            await store.fetchObjectHistory("app", "model", "1");
+
+            mockedFetchHelper.mockResolvedValue({
+                target_state: { code: "approved", name: "Approved" },
+                objects: {
+                    1: { state: null, new_state: { code: "approved", name: "Approved" }, new_transitions: [] },
+                    2: { state: null, errors: ["The period is closed."] },
+                },
+            });
+            const error = await store
+                .executeTransition("app", "model", ["1", "2"], "approve", undefined, undefined, true)
+                .catch((e) => e);
+
+            expect(error).toBeInstanceOf(PartialTransitionError);
+            expect(store.objectHistories[key]["1"]).toEqual(history);
         });
 
         scopedIt("keeps the cached history after a dry run", async () => {
