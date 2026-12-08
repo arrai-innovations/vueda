@@ -474,9 +474,30 @@ class VuedaBaseAutoSchema:
 
         return get_declared_column_totals()
 
+    def _get_nested_write_names(self):
+        """
+        The relation names that the nested-write parameter accepts on this operation.
+
+        The list is empty for an operation that is not a ``POST``, ``PUT``, or ``PATCH``. It is also empty when the
+        operation's serializer declares no ``Meta.expandable_fields``. When the viewset sets a permit list for the
+        action, the names are the ones whose first level that list holds.
+        """
+        if self.method not in ("POST", "PUT", "PATCH"):
+            return []
+        serializer = self._get_vueda_serializer()
+        expandable_fields = getattr(serializer, "_expandable_fields", None)
+        if not expandable_fields or not hasattr(serializer, "_requested_nested_writes"):
+            return []
+        # Local import: vueda.core.serializers imports this module.
+        from vueda.core.serializers import invalid_nested_write_errors
+
+        invalid = invalid_nested_write_errors(serializer, list(expandable_fields))
+        return [name for name in expandable_fields if name not in invalid]
+
     def get_override_parameters(self):
         """
-        Document the column totals parameter on every ``list`` operation that declares totals.
+        Document the column totals parameter on every ``list`` operation that declares totals, and the
+        nested-write parameter on every write operation whose serializer has expandable relations.
 
         Nothing else discovers it: it is neither a pagination parameter nor a filter backend's, so
         ``_get_pagination_parameters`` and ``_get_filter_parameters`` never see it, and a schema
@@ -488,11 +509,34 @@ class VuedaBaseAutoSchema:
         """
         parameters = super().get_override_parameters()
 
+        from drf_spectacular.utils import OpenApiParameter
+
+        nested_write_names = self._get_nested_write_names()
+        if nested_write_names:
+            parameters = [
+                *parameters,
+                OpenApiParameter(
+                    name=settings.NESTED_WRITE_PARAM,
+                    type=str,
+                    many=True,
+                    enum=nested_write_names,
+                    location=OpenApiParameter.QUERY,
+                    required=False,
+                    style="form",
+                    explode=False,
+                    description=(
+                        "The relations whose request body value holds nested objects, from the "
+                        "`NESTED_WRITE_PARAM` setting. Each named relation accepts an object, or a list of "
+                        "objects, in the shape of its expanded serializer. Every other relation accepts primary "
+                        "keys, and a request that sends an object for one answers `400`. The expand parameter "
+                        "does not change how the body is read. It shapes only the response."
+                    ),
+                ),
+            ]
+
         column_totals = self._get_declared_column_totals()
         if not column_totals:
             return parameters
-
-        from drf_spectacular.utils import OpenApiParameter
 
         return [
             *parameters,

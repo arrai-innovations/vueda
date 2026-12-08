@@ -133,15 +133,16 @@ export function formModelExpand(formModelProps, configExpand) {
 }
 
 /**
- * Returns the relations that a save request names in its expand parameter.
+ * Returns the relations that a save request names in its nested-write parameter, `NESTED_WRITE_PARAM`.
  *
- * The result keeps each relation from `expand` that has a value in `body`. The server treats an expanded relation as
- * a required field, so a relation that the body leaves out must stay out of the expand parameter too. A relation whose
- * value is `undefined` counts as left out, because the request body drops it.
+ * The server reads the body value of each named relation as nested objects. The result keeps each relation from
+ * `expand` that has a value in `body`. The server treats a named relation as a required field, so a relation that the
+ * body leaves out must stay out of the parameter too. A relation whose value is `undefined` counts as left out,
+ * because the request body drops it.
  *
  * A singular inline that holds no object has the value `null`, and the request still names it. The server then reads
  * the `null` through the relation's nested serializer, so the parent saves without a related object. Without the
- * expand, the server reads the `null` as a value for the relation's plain field. Most serializer setups reject that
+ * name, the server reads the `null` as a value for the relation's plain field. Most serializer setups reject that
  * value.
  *
  * @param {string[]} expand - The relations that the form renders as inline fieldsets, from {@link formModelExpand}.

@@ -4,7 +4,7 @@ import { useFilteredActions } from "@vueda/use/useFilteredActions.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
 import { useViewCreate } from "@vueda/use/useViewCreate.js";
-import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
+import { EXPAND_PARAM, FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
 import { FormValidationError } from "@vueda/utils/errors.js";
 import flushPromises from "flush-promises";
 import cloneDeep from "lodash-es/cloneDeep.js";
@@ -80,6 +80,7 @@ describe("lib/use/useViewCreate.js", () => {
                         saves.push({
                             body: cloneDeep(object),
                             fields: [...params[FIELDS_PARAM]],
+                            nestedWrites: params[NESTED_WRITE_PARAM],
                             expand: params[EXPAND_PARAM],
                         });
                         return Promise.resolve({ id: 7, ...object, unit_price: 5, total: 5 * object.quantity });
@@ -188,7 +189,7 @@ describe("lib/use/useViewCreate.js", () => {
                 await editAndSubmit(result, "quantity", 2);
 
                 expect(saves[0].body).toEqual({ quantity: 2 });
-                expect(saves[0].expand).toEqual([]);
+                expect(saves[0].nestedWrites).toEqual([]);
             });
 
             for (const [source, setUp] of [
@@ -204,7 +205,8 @@ describe("lib/use/useViewCreate.js", () => {
                     await editAndSubmit(result, "quantity", 2);
 
                     expect(saves[0].body).toEqual({ quantity: 2, items });
-                    expect(saves[0].expand).toEqual(["items"]);
+                    expect(saves[0].nestedWrites).toEqual(["items"]);
+                    expect(saves[0].expand).toBeUndefined();
                 });
             }
 
@@ -215,7 +217,7 @@ describe("lib/use/useViewCreate.js", () => {
                 await editAndSubmit(result, "quantity", 2);
 
                 expect(saves[0].body).toEqual({ quantity: 2, items: [] });
-                expect(saves[0].expand).toEqual([]);
+                expect(saves[0].nestedWrites).toEqual([]);
             });
         });
     });

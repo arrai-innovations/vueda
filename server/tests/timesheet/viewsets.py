@@ -147,7 +147,10 @@ class TimesheetWildcardWriteViewSet(viewsets.VuedaViewSet):
 
     @action(detail=True, methods=["patch"])
     def save_through_action(self, request, pk=None):
-        """Save without the viewset's own check of ``e``, so the serializer's check is the only one."""
+        """
+        Save without the viewset's own check of ``e``, so the serializer's checks of ``e`` and ``nw`` are the only
+        ones.
+        """
         serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -155,7 +158,7 @@ class TimesheetWildcardWriteViewSet(viewsets.VuedaViewSet):
 
     @action(detail=False, methods=["post"])
     def validate_many_through_action(self, request):
-        """Validate a list of rows with ``many=True``, so each row reads ``e`` as a bulk write does."""
+        """Validate a list of rows with ``many=True``, so each row reads ``e`` and ``nw`` as a bulk write does."""
         serializer = self.get_serializer(data=request.data, many=True)
         serializer.is_valid(raise_exception=True)
         return Response(status=204)

@@ -35,6 +35,18 @@ export const FIELDS_PARAM = "f";
 export const EXPAND_PARAM = "e";
 
 /**
+ * Query string param used on a save to name the relations whose body value holds nested objects.
+ * Each named relation accepts an object, or a list of objects, in the shape of its expanded
+ * serializer. Every other relation accepts primary keys. On a save, `EXPAND_PARAM` shapes only the
+ * response.
+ * e.g., `?nw=lines,contact`
+ *
+ * Must match the server's `NESTED_WRITE_PARAM` setting. A project that changes that setting needs
+ * a matching change here.
+ */
+export const NESTED_WRITE_PARAM = "nw";
+
+/**
  * Query string param used to omit specific fields from the response.
  * Used for optimization in large object structures.
  * e.g., `?om=metadata,history`

@@ -380,6 +380,13 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
             # `@vueda/utils/constants` for VUEDA's client), as they do for every other wire
             # parameter, so changing it here needs a matching client change.
             "COLUMN_TOTALS_PARAM": "ct",
+            # Names the relations whose request body value holds nested objects on a write, e.g.
+            # `?nw=invoice_lines`. Each named relation reads its value through its expanded serializer.
+            # The expand parameter shapes only the response. Not in REST_FLEX_FIELDS2, which
+            # configures drf-flex-fields2, a library that never reads this parameter. Clients hold this
+            # name as a constant of their own (`NESTED_WRITE_PARAM` in `@vueda/utils/constants` for
+            # VUEDA's client), so changing it here needs a matching client change.
+            "NESTED_WRITE_PARAM": "nw",
         },
         **{  # CORS settings, which we use for both django-cors-headers and asgi-cors-middleware
             "CORS_ALLOWED_ORIGINS": env.list("CORS_ALLOWED_ORIGINS"),

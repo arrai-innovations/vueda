@@ -500,7 +500,7 @@ def test_expanded_customer_on_the_cart_route(case, api_client, allowed):
     api_client.force_authenticate(case.user)
     before = rows(models.Customer)
     response = api_client.patch(
-        reverse("store.cart-detail", kwargs={"pk": case.parent.pk}) + "?e=customer",
+        reverse("store.cart-detail", kwargs={"pk": case.parent.pk}) + "?nw=customer",
         {"customer": {"id": case.related.pk, **case.mutation}},
         format="json",
     )

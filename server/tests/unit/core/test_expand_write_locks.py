@@ -8,8 +8,8 @@ An expand cannot write a field that the write may not set (#678).
 also in ``Meta.read_only_fields``, which locks only its list of primary keys, so its expand writes rows on an
 update.
 
-Each request links a different employee by primary key. A pk-only entry links the existing row without
-saving it, so the test shows whether the write set the relation and nothing else.
+Each request names the expand in ``nw`` and links a different employee by primary key. A pk-only entry links the
+existing row without saving it, so the test shows whether the write set the relation and nothing else.
 """
 
 import datetime
@@ -42,6 +42,7 @@ from vueda.workflow.models import ObjectStateProxy
 
 
 EXPAND_PARAM = settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]
+NESTED_WRITE_PARAM = settings.NESTED_WRITE_PARAM
 
 
 @pytest.mark.django_db
@@ -82,7 +83,9 @@ class TestExpandWriteLocks(BaseTestUserMixin):
     ):
         response = authenticated_client.put(
             reverse(
-                "timesheet.timesheetlockedexpands-detail", kwargs={"pk": timesheet.pk}, query={EXPAND_PARAM: "employee"}
+                "timesheet.timesheetlockedexpands-detail",
+                kwargs={"pk": timesheet.pk},
+                query={NESTED_WRITE_PARAM: "employee"},
             ),
             data={
                 "period_start": "2024-02-01",
@@ -101,7 +104,9 @@ class TestExpandWriteLocks(BaseTestUserMixin):
     ):
         response = authenticated_client.patch(
             reverse(
-                "timesheet.timesheetlockedexpands-detail", kwargs={"pk": timesheet.pk}, query={EXPAND_PARAM: "employee"}
+                "timesheet.timesheetlockedexpands-detail",
+                kwargs={"pk": timesheet.pk},
+                query={NESTED_WRITE_PARAM: "employee"},
             ),
             data={"employee": {"id": other_employee.pk}},
             format="json",
@@ -116,7 +121,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
             reverse(
                 "timesheet.timesheetlockedexpands-detail",
                 kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "supervisor"},
+                query={NESTED_WRITE_PARAM: "supervisor"},
             ),
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
@@ -131,7 +136,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
         self, authenticated_client, original_employee, other_employee, expand
     ):
         response = authenticated_client.post(
-            reverse("timesheet.timesheetlockedexpands-list", query={EXPAND_PARAM: expand}),
+            reverse("timesheet.timesheetlockedexpands-list", query={NESTED_WRITE_PARAM: expand}),
             data={
                 "period_start": "2024-03-01",
                 "period_end": "2024-03-15",
@@ -151,7 +156,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
             reverse(
                 "timesheet.timesheetlockedexpands-detail",
                 kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "approved_by"},
+                query={NESTED_WRITE_PARAM: "approved_by"},
             ),
             data={"approved_by": {"id": other_employee.pk}},
             format="json",
@@ -168,7 +173,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
             reverse(
                 "timesheet.timesheetlockedexpands-detail",
                 kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "reviewers"},
+                query={NESTED_WRITE_PARAM: "reviewers"},
             ),
             data={"reviewers": [{"id": other_employee.pk}]},
             format="json",
@@ -180,7 +185,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
     def test_expand_constructor_argument_does_not_set_a_field_that_exclude_update_fields_lists(
         self, timesheet, original_employee, other_employee
     ):
-        # An expand passed to the constructor is built in get_fields(), not from the request's `e` parameter.
+        # An expand passed to the constructor is built in get_fields(), not from the request's `nw` parameter.
         request = Request(APIRequestFactory().patch("/", {}, format="json"))
         request.user = self.users["test_user@domain.invalid"]
         view = TimesheetLockedExpandsViewSet(
@@ -205,7 +210,9 @@ class TestExpandWriteLocks(BaseTestUserMixin):
     ):
         response = authenticated_client.patch(
             reverse(
-                "timesheet.timesheetlockedexpands-detail", kwargs={"pk": timesheet.pk}, query={EXPAND_PARAM: "approver"}
+                "timesheet.timesheetlockedexpands-detail",
+                kwargs={"pk": timesheet.pk},
+                query={NESTED_WRITE_PARAM: "approver"},
             ),
             data={"approver": {"id": other_employee.pk}},
             format="json",
@@ -219,7 +226,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
         self, authenticated_client, original_employee
     ):
         response = authenticated_client.post(
-            reverse("timesheet.timesheetlockedexpands-list", query={EXPAND_PARAM: "timesheet_entries"}),
+            reverse("timesheet.timesheetlockedexpands-list", query={NESTED_WRITE_PARAM: "timesheet_entries"}),
             data={
                 "period_start": "2024-03-01",
                 "period_end": "2024-03-15",
@@ -239,7 +246,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
             reverse(
                 "timesheet.timesheetlockedexpands-detail",
                 kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "timesheet_entries"},
+                query={NESTED_WRITE_PARAM: "timesheet_entries"},
             ),
             data={"timesheet_entries": [{"date": "2024-02-02", "hours": "7.50"}]},
             format="json",
