@@ -66,7 +66,7 @@ The mixin checks the view's serializer and each row of a nested relation whose s
 
 On `list` and `retrieve`, the server rejects unknown query parameters, as [Filtering and Ordering Semantics](./filtering-and-ordering-semantics.md#query-namespace-and-validation-boundary) describes ({@term Query Parameter Validation}).
 
-An invalid `f` or `e` name returns the same shape with `serverStack`, on a read and on a write. Each invalid name is its own key, such as `"amount": ["Invalid field.  Valid fields are ..."]`. One response reports the invalid names from both parameters. A write checks the names before it validates the body, so it saves nothing. [Field and Expand Semantics](./field-and-expand-semantics.md#validation-of-f-and-e) describes which names each action accepts.
+An invalid `f` or `e` name returns the same shape with `serverStack`, on a read and on a write. So does an invalid `nw` name on a write. Each invalid name is its own key, such as `"amount": ["Invalid field.  Valid fields are ..."]`. One response reports the invalid names from both parameters. A write checks the names before it validates the body, so it saves nothing. [Field and Expand Semantics](./field-and-expand-semantics.md#validation-of-f-and-e) describes which names each action accepts.
 
 ### Other error statuses
 
