@@ -2891,7 +2891,6 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
                     "option_type": option_type.pk,
                     "price": product_option.price,
                     "product": product.pk,
-                    "quantity_available": 16,
                     "sku": product_option.sku,
                 },
             },
@@ -2902,6 +2901,57 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
         assert "cart" in response.data
         assert "product_option" in response.data
         assert "name" in response.data["product_option"]
+
+    def test_expand_rejects_field_outside_expanded_fields_cart_item(self, api_client):
+        """An expanded relation's object rejects a key that the expansion's field list leaves out."""
+        user = self.users["test_my_user@domain.invalid"]
+        api_client.force_authenticate(user=user)
+        cart = store_models.Cart.objects.create(customer=store_models.Customer.objects.create(user=user))
+        product = store_models.Product.objects.create(
+            distributor=store_models.Distributor.objects.create(name="Test Distributor"),
+            name="Test Product",
+            tangible_type=store_models.TangibleType.objects.get(code="physical"),
+            order_between=(1, 10),
+        )
+        option_type = store_models.OptionType.objects.get(code="size")
+        product_option = store_models.ProductOption.objects.create(
+            product=product,
+            option_type=option_type,
+            name="Test Option",
+            sku="TEST-SKU-001",
+            gtin="0000000000001",
+            price="9.99",
+        )
+        cart_item = store_models.CartItem.objects.create(cart=cart, product_option=product_option, quantity=1)
+
+        response = api_client.put(
+            reverse(
+                "store.cartitem-detail",
+                kwargs={"pk": cart_item.pk},
+                query={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "product_option"},
+            ),
+            data={
+                "quantity": 2,
+                "cart": cart.pk,
+                "product_option": {
+                    "disabled": False,
+                    "gtin": product_option.gtin,
+                    "id": product_option.pk,
+                    "name": product_option.name,
+                    "option_type": option_type.pk,
+                    "price": product_option.price,
+                    "product": product.pk,
+                    "quantity_available": 16,
+                    "sku": product_option.sku,
+                },
+            },
+            format="json",
+        )
+
+        self.assert_response(response, 400)
+        assert set(response.data["product_option"]) == {"quantity_available"}
+        cart_item.refresh_from_db()
+        assert cart_item.quantity == 1
 
     def test_expand_with_non_existing_fields(self, api_client):
         user = self.users["test_my_user@domain.invalid"]

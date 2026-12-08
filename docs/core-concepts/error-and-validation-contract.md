@@ -60,7 +60,9 @@ A `400` that is not a validation error carries a `detail` string: `{"detail": ".
 
 ### Unknown input fields
 
-{@api py:class:vueda.core.serializers.NoExtraFieldsSerializerMixin}, part of {@api py:class:vueda.core.serializers.VuedaSerializer}, rejects a write body key that the view's serializer does not declare. Each unknown key gets its own entry with the message `Invalid field.  Valid fields are ...`. The mixin checks a key such as `items[0]quantity` or `items.quantity` by its base name, `items`. It does not check keys inside a nested serializer's payload. It always accepts `formatted_name` on a model that has one.
+{@api py:class:vueda.core.serializers.NoExtraFieldsSerializerMixin}, part of {@api py:class:vueda.core.serializers.VuedaSerializer}, rejects a write body key that the serializer does not declare. Each unknown key gets its own entry with the message `Invalid field.  Valid fields are ...`. The mixin checks a key such as `items[0]quantity` or `items.quantity` by its base name, `items`. It always accepts `formatted_name` on a model that has one.
+
+The mixin checks the view's serializer and each row of a nested relation whose serializer uses the mixin, at any depth. A nested row's errors appear under that row's path, such as `{"invoice_lines": {"1": {"bogus": ["Invalid field. ..."]}}}`. A nested row also accepts `pk` and the name of its model's primary key, which identify an existing row. A nested serializer that does not use the mixin, such as a plain DRF `ModelSerializer`, drops an unknown key without an error.
 
 On `list` and `retrieve`, the server rejects unknown query parameters, as [Filtering and Ordering Semantics](./filtering-and-ordering-semantics.md#query-namespace-and-validation-boundary) describes ({@term Query Parameter Validation}).
 

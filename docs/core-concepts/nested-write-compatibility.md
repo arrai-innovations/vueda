@@ -92,12 +92,13 @@ The serializer's `save()` runs inside {@api ext:django:django.db.transaction.ato
 
 ## Save-Time Child Validation
 
-Each nested row is validated twice. The first pass runs inside the parent's `is_valid()`, with the nested serializer field that the parent holds. The second pass runs during `save()`. For each row, the parent serializer builds a new instance of the child serializer class, validates that row's submitted data, and saves it. The new instance receives only the request context, the matched existing row, and the data. On a `PATCH`, an existing row is validated as a partial update, and a new row is validated in full. A direct or many-to-many row that carries only its primary key skips both passes, as [Related-Row Authorization](#related-row-authorization) describes.
+Each nested row is validated twice. The first pass runs inside the parent's `is_valid()`, with the nested serializer field that the parent holds. The second pass runs during `save()`. For each row, the parent serializer builds a new instance of the child serializer class, validates that row's submitted data, and saves it.
 
-The second pass explains two failures that appear after `is_valid()` has passed:
+The new instance receives the request context, the matched existing row, and the data. It also receives the `fields`, `omit`, and `expand` options of the parent's nested serializer field. The field list of an `expandable_fields` entry therefore applies to both passes.
 
-- The parent's foreign key reaches the child through `save()`, after validation. A child serializer that lists that foreign key as a required writable field fails with "This field is required." on each new row, and on every row of a `PUT`.
-- The new instance validates against the child class's full field set. Options from the parent's `expandable_fields` entry, such as a `fields` restriction, and expand names below the child do not reach it.
+On a `PATCH`, an existing row is validated as a partial update, and a new row is validated in full. A direct or many-to-many row that carries only its primary key skips both passes, as [Related-Row Authorization](#related-row-authorization) describes.
+
+The second pass explains a failure that appears after `is_valid()` has passed. The parent's foreign key reaches the child through `save()`, after validation. A child serializer that lists that foreign key as a required writable field fails with "This field is required." on each new row, and on every row of a `PUT`.
 
 The error is a `400` under the relation's key. A list relation holds one entry per row in body order, with an empty object for each row that passed, for example `{"invoice_lines": [{}, {"invoice": ["This field is required."]}]}`. [Error and Validation Contract](./error-and-validation-contract#non-field-and-nested-path-semantics) describes how the client turns these into field paths.
 

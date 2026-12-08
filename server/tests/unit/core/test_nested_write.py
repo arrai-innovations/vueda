@@ -17,6 +17,7 @@ from typing import ClassVar
 
 import pytest
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import serializers
 from rest_framework import status
@@ -25,6 +26,7 @@ from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.store import models as store_models
+from tests.store import serializers as store_serializers
 from tests.utils import FakeRequest
 from tests.utils import FakeView
 from vueda.core.serializers import VuedaReadonlySerializer
@@ -398,3 +400,240 @@ class TestReverseOneToOneRemoval:
         label.refresh_from_db()
         assert label.parcel_id == parcel.pk
         assert label.tracking_number == "T-1"
+
+
+class _ParcelLabelVuedaSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = store_models.ParcelLabel
+        fields = ["id", "tracking_number"] + VuedaSerializer.Meta.fields
+
+
+class _ParcelWithVuedaLabelSerializer(VuedaSerializer):
+    label = _ParcelLabelVuedaSerializer(required=False, allow_null=True)
+
+    class Meta(VuedaSerializer.Meta):
+        model = store_models.Parcel
+        fields = ["id", "reference", "label"] + VuedaSerializer.Meta.fields
+
+
+def _invalid_field_messages(errors):
+    return [str(message) for message in errors]
+
+
+@pytest.mark.django_db
+class TestNestedUnknownKeys(BaseTestUserMixin, BaseTestGroupMixin):
+    """A nested row whose serializer uses NoExtraFieldsSerializerMixin rejects a key that the row does not declare."""
+
+    groups_to_create: ClassVar[dict] = {
+        "Invoice Writer": [
+            ("store", "Invoice", "update"),
+            ("store", "Invoice", "create"),
+            ("store", "Invoice", "read"),
+        ],
+    }
+    users_to_create: ClassVar[dict] = {
+        "invoice_writer@domain.invalid": {
+            "name": "Invoice Writer",
+            "password": "testpass",
+            "groups": ["Invoice Writer"],
+        },
+    }
+
+    def _client(self, api_client):
+        api_client.force_authenticate(user=self.users["invoice_writer@domain.invalid"])
+        return api_client
+
+    def test_update_rejects_unknown_key_in_list_row(self, api_client):
+        invoice = store_models.Invoice.objects.create(name="Test Invoice")
+
+        response = self._client(api_client).patch(
+            reverse("store.invoice-detail", kwargs={"pk": invoice.pk}),
+            data={
+                "invoice_lines": [
+                    {"name": "First line", "amount": "1.00"},
+                    {"name": "Second line", "amount": "2.00", "bogus": 1},
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        # DRF reports a row of a list relation under its index, as an object key.
+        assert set(response.data["invoice_lines"]) == {1}
+        row_errors = response.data["invoice_lines"][1]
+        assert set(row_errors) == {"bogus"}
+        assert _invalid_field_messages(row_errors["bogus"])[0].startswith("Invalid field.  Valid fields are ")
+        assert not store_models.InvoiceLine.objects.filter(invoice=invoice).exists()
+
+    def test_create_rejects_unknown_key_in_list_row(self, api_client):
+        response = self._client(api_client).post(
+            reverse("store.invoice-list"),
+            data={"name": "New Invoice", "invoice_lines": [{"name": "Line", "amount": "1.00", "bogus": 1}]},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        assert set(response.data["invoice_lines"]) == {0}
+        assert set(response.data["invoice_lines"][0]) == {"bogus"}
+        assert not store_models.Invoice.objects.filter(name="New Invoice").exists()
+        assert not store_models.InvoiceLine.objects.exists()
+
+    @pytest.mark.parametrize("body_format", ["multipart-keys", "multipart-json"])
+    def test_multipart_update_rejects_unknown_key_in_list_row(self, api_client, body_format):
+        invoice = store_models.Invoice.objects.create(name="Test Invoice")
+        if body_format == "multipart-keys":
+            payload = {
+                "invoice_lines[0]name": "Line",
+                "invoice_lines[0]amount": "1.00",
+                "invoice_lines[0]bogus": "1",
+            }
+        else:
+            payload = {
+                "invoice_lines": json.dumps([{"name": "Line", "amount": "1.00", "bogus": 1}]),
+                "__vueda_multipart": json.dumps({"version": 1, "files": {}}),
+            }
+
+        response = self._client(api_client).patch(
+            reverse("store.invoice-detail", kwargs={"pk": invoice.pk}), data=payload, format="multipart"
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        assert set(response.data["invoice_lines"]) == {0}
+        assert set(response.data["invoice_lines"][0]) == {"bogus"}
+        assert not store_models.InvoiceLine.objects.filter(invoice=invoice).exists()
+
+    def test_update_accepts_rows_that_the_detail_response_returns(self, api_client):
+        """The client's inline form sends each loaded row back with every key that the detail response gave it."""
+        client = self._client(api_client)
+        invoice = store_models.Invoice.objects.create(name="Test Invoice")
+        store_models.InvoiceLine.objects.create(invoice=invoice, name="First line", amount="10.00")
+        detail_url = reverse("store.invoice-detail", kwargs={"pk": invoice.pk})
+        loaded = client.get(detail_url)
+        assert loaded.status_code == status.HTTP_200_OK, response_body(loaded)
+        rows = loaded.data["invoice_lines"]
+        rows[0]["name"] = "Renamed line"
+
+        response = client.patch(
+            detail_url,
+            data={"invoice_lines": [*rows, {"name": "New line", "amount": "2.00"}]},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK, response_body(response)
+        assert sorted(store_models.InvoiceLine.objects.filter(invoice=invoice).values_list("name", flat=True)) == [
+            "New line",
+            "Renamed line",
+        ]
+
+    def test_update_accepts_pk_in_list_row(self, api_client):
+        invoice = store_models.Invoice.objects.create(name="Test Invoice")
+        line = store_models.InvoiceLine.objects.create(invoice=invoice, name="First line", amount="10.00")
+
+        response = self._client(api_client).patch(
+            reverse("store.invoice-detail", kwargs={"pk": invoice.pk}),
+            data={"invoice_lines": [{"pk": line.pk, "name": "Renamed line", "amount": "10.00"}]},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK, response_body(response)
+        line.refresh_from_db()
+        assert line.name == "Renamed line"
+        assert line.invoice_id == invoice.pk
+
+
+@pytest.mark.django_db
+class TestNestedUnknownKeysSingleRelation:
+    def _serializer(self, serializer_class, parcel, data):
+        request = FakeRequest({}, data, "PATCH")
+        view = FakeView(request, serializer_class, queryset=store_models.Parcel.objects.filter(pk=parcel.pk))
+        return serializer_class(parcel, data=data, partial=True, context={"request": request, "view": view})
+
+    def test_vueda_child_rejects_unknown_key(self):
+        parcel = store_models.Parcel.objects.create(reference="P-1")
+        serializer = self._serializer(
+            _ParcelWithVuedaLabelSerializer, parcel, {"label": {"tracking_number": "T-1", "bogus": 1}}
+        )
+
+        assert not serializer.is_valid()
+        assert set(serializer.errors["label"]) == {"bogus"}
+        assert not store_models.ParcelLabel.objects.filter(parcel=parcel).exists()
+
+    def test_vueda_child_accepts_formatted_name(self):
+        parcel = store_models.Parcel.objects.create(reference="P-1")
+        label = store_models.ParcelLabel.objects.create(parcel=parcel, tracking_number="T-1")
+        serializer = self._serializer(
+            _ParcelWithVuedaLabelSerializer,
+            parcel,
+            {"label": {"id": label.pk, "tracking_number": "T-2", "formatted_name": str(label)}},
+        )
+
+        assert serializer.is_valid(), serializer.errors
+        serializer.save()
+        label.refresh_from_db()
+        assert label.tracking_number == "T-2"
+
+    def test_plain_drf_child_drops_unknown_key(self):
+        """A nested serializer that does not use NoExtraFieldsSerializerMixin keeps DRF's behavior."""
+        parcel = store_models.Parcel.objects.create(reference="P-1")
+        serializer = self._serializer(
+            _ParcelWithOptionalLabelSerializer, parcel, {"label": {"tracking_number": "T-1", "bogus": 1}}
+        )
+
+        assert serializer.is_valid(), serializer.errors
+        serializer.save()
+        assert store_models.ParcelLabel.objects.get(parcel=parcel).tracking_number == "T-1"
+
+
+@pytest.mark.django_db
+class TestSaveTimeSerializerForExpandedRelation:
+    """The serializer that saves an expanded relation's row is built with the expansion's own arguments."""
+
+    def test_save_time_serializer_matches_parent_time_serializer(self):
+        user = get_user_model().objects.create(email="cart_owner@domain.invalid")
+        cart = store_models.Cart.objects.create(customer=store_models.Customer.objects.create(user=user))
+        product = store_models.Product.objects.create(
+            distributor=store_models.Distributor.objects.create(name="Test Distributor"),
+            name="Test Product",
+            tangible_type=store_models.TangibleType.objects.get(code="physical"),
+            order_between=(1, 10),
+        )
+        option_type = store_models.OptionType.objects.get(code="size")
+        product_option = store_models.ProductOption.objects.create(
+            product=product,
+            option_type=option_type,
+            name="Test Option",
+            sku="TEST-SKU-001",
+            gtin="0000000000001",
+            price="9.99",
+        )
+        cart_item = store_models.CartItem.objects.create(cart=cart, product_option=product_option, quantity=1)
+        row = {
+            "disabled": False,
+            "gtin": product_option.gtin,
+            "id": product_option.pk,
+            "name": product_option.name,
+            "option_type": option_type.pk,
+            "price": str(product_option.price),
+            "product": product.pk,
+            "sku": product_option.sku,
+        }
+        data = {"quantity": 2, "cart": cart.pk, "product_option": row}
+        request = FakeRequest({settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "product_option"}, data, "PUT")
+        view = FakeView(
+            request,
+            store_serializers.CartItemSerializer,
+            action="update",
+            queryset=store_models.CartItem.objects.all(),
+        )
+        serializer = store_serializers.CartItemSerializer(
+            cart_item, data=data, context={"request": request, "view": view}
+        )
+        assert serializer.is_valid(), serializer.errors
+        parent_time = serializer.fields["product_option"]
+
+        save_time = serializer._get_serializer_for_field(parent_time, instance=product_option, data=row)
+
+        assert save_time._flex_options_base == parent_time._flex_options_base
+        assert set(save_time.fields) == set(parent_time.fields)
+        assert "quantity_available" not in save_time.fields
+        assert save_time.is_valid(), save_time.errors
