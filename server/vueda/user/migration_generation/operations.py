@@ -71,8 +71,11 @@ def migrate_step(
     """Apply one recorded group change to the database, using the historical ``groups``, ``permissions``, and
     ``content_types`` models passed in.
 
-    Add, associate, and change steps create or rename the group and grant it the permission; unassociate and
-    delete steps revoke it. Generated group migrations copy this function into their own source.
+    Add, associate, and change steps create or rename the group and grant it the permission. When the permission
+    does not exist, the step creates it from the recorded codename and name. When the permission's content type does
+    not exist, the project no longer defines its model, so the step skips the grant and creates no permission.
+    Unassociate and delete steps revoke the permission. Generated group migrations copy this function into their own
+    source.
     """
     group = groups.objects.filter(name=group_name).first()
     group_old = groups.objects.filter(name=group_name_old).first() if group_name_old else None
@@ -96,11 +99,14 @@ def migrate_step(
                 group = groups.objects.create(name=group_name)
 
             if permission is None:
-                # Hopefully this doesn't happen, but if it does, we should add the permission.
-                content_type = content_types.objects.get(
+                content_type = content_types.objects.filter(
                     app_label=historical_permission_content_type_app_label,
                     model=historical_permission_content_type_model_name,
-                )
+                ).first()
+                if content_type is None:
+                    # The project no longer defines the model, so its permission controls nothing. Skip the grant.
+                    return
+                # The model exists but its permission does not, so create the permission that the change recorded.
                 permission = permissions.objects.create(
                     codename=historical_permission_codename,
                     content_type=content_type,
