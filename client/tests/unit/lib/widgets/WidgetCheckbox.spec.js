@@ -44,7 +44,7 @@ const mockedUseWidget = vi.fn(() => {
 });
 vi.mock("@vueda/use/useWidget.js", () => ({
     WIDGET_EMITS: ["update:modelValue"],
-    WIDGET_PROPS: {},
+    WIDGET_PROPS: { contextless: { type: Boolean, default: false } },
     useWidget: mockedUseWidget,
 }));
 
@@ -81,6 +81,25 @@ describe("lib/widgets/WidgetCheckbox.vue", () => {
                 global: { provide: { [FieldContextSymbol]: fc } },
             });
             expect(wrapper.get(QA_SEL).attributes("id")).toBe("field-123");
+        });
+
+        scopedIt("does not take the field context's id when contextless", async () => {
+            const fc = { state: reactive({ fieldId: "field-123" }) };
+            const wrapper = mount(WidgetCheckbox, {
+                props: { contextless: true },
+                global: { provide: { [FieldContextSymbol]: fc } },
+            });
+            expect(wrapper.get(QA_SEL).attributes("id")).toBeUndefined();
+        });
+
+        scopedIt("uses a caller's id when contextless", async () => {
+            const fc = { state: reactive({ fieldId: "field-123" }) };
+            const wrapper = mount(WidgetCheckbox, {
+                props: { contextless: true },
+                attrs: { id: "caller-id" },
+                global: { provide: { [FieldContextSymbol]: fc } },
+            });
+            expect(wrapper.get(QA_SEL).attributes("id")).toBe("caller-id");
         });
 
         scopedIt("renders without field context (id is undefined)", async () => {

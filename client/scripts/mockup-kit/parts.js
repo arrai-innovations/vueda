@@ -320,7 +320,7 @@ export function extractParts(snapshots) {
                 (part) => tokenizeRadioOption(part),
             ),
             checkbox: cut(inline, "view-update-inline-rows.html", '[data-qa="widget-checkbox"]', (part) => {
-                for (const name of ["aria-required", "input-id", "size"]) {
+                for (const name of ["aria-required", "id", "size"]) {
                     part.removeAttribute(name);
                 }
                 part.setAttribute("aria-label", "{{label}}");
