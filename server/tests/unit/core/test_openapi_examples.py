@@ -57,20 +57,22 @@ def error_example_registry():
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures("error_example_registry")
-def test_error_examples_match_the_responses(openapi_document, api_client, django_user_model, settings):
+def test_error_examples_match_the_responses(
+    openapi_document, api_client, django_user_model, user_with_permissions, settings
+):
     """Each error example is the body that its uri answers with when DEBUG is off.
 
     A 403 example is requested as a user with no permissions. Any other error example is requested as a
-    superuser, who passes every permission check.
+    user who may read workflows and customer orders. The workflow endpoints check the workflow read
+    permission before they resolve the model. The examples for a missing customer order need read
+    permission on customer orders, so that the response is a 404 and not a 403.
     """
     settings.DEBUG = False
     settings.IN_TESTS = False
     no_permissions_user = django_user_model.objects.create_user(
         email="no-permissions@domain.invalid", name="No Permissions", password="password"
     )
-    superuser = django_user_model.objects.create_superuser(
-        email="superuser@domain.invalid", name="Superuser", password="password"
-    )
+    order_workflow_reader = user_with_permissions("vueda_workflow.read_workflow", "store.read_customerorder")
     checked = 0
     failures = []
     for path, operations in openapi_document["paths"].items():
@@ -95,7 +97,7 @@ def test_error_examples_match_the_responses(openapi_document, api_client, django
                         continue
                     if name in UNREPLAYABLE_ERROR_EXAMPLES:
                         continue
-                    api_client.force_authenticate(no_permissions_user if status == "403" else superuser)
+                    api_client.force_authenticate(no_permissions_user if status == "403" else order_workflow_reader)
                     request_examples = operation.get("requestBody", {}).get("content", {})
                     request_examples = request_examples.get("application/json", {}).get("examples", {})
                     request_body = next(iter(request_examples.values()), {}).get("value")

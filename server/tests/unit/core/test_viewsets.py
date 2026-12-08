@@ -338,22 +338,24 @@ def test_build_prefetch_plan_joins_the_to_one_relations_before_a_prefetched_to_o
     assert prefetch.queryset.query.annotations.keys() >= {"formatted_name"}
 
 
-class CartFormattedNameSelectRelatedTestData(BaseTestUserMixin, BaseTestGroupMixin):
-    groups_to_create: ClassVar[dict] = {}
-
-    users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
-            "password": "testpass",
-            "is_superuser": True,
-            "groups": [],
-        },
-    }
-
-
 @pytest.fixture
-def cart_formatted_name_select_related_data():
-    return CartFormattedNameSelectRelatedTestData()
+def query_count_client(api_client, user_with_permissions):
+    """
+    Return a function that authenticates `api_client` as a new user who holds only the named
+    permissions, and returns the client.
+
+    Django caches a user's permissions on the user object at the first permission check. The
+    function loads that cache before it returns, so that the first request of a test that counts
+    queries costs the same queries as the later requests.
+    """
+
+    def create(*permission_names):
+        user = user_with_permissions(*permission_names)
+        user.get_all_permissions()
+        api_client.force_authenticate(user=user)
+        return api_client
+
+    return create
 
 
 @pytest.mark.django_db
@@ -373,14 +375,9 @@ class TestCartFormattedNameSelectRelatedQueryCount:
     formatted_name silently resolving to nothing.
     """
 
-    @pytest.fixture(autouse=True)
-    def authenticated_client(self, api_client, cart_formatted_name_select_related_data):
-        user = cart_formatted_name_select_related_data.users["test_super_user@domain.invalid"]
-        api_client.force_authenticate(user=user)
-        return api_client
-
-    def test_list_query_count_does_not_grow_with_row_count(self, authenticated_client, settings):
+    def test_list_query_count_does_not_grow_with_row_count(self, query_count_client, settings):
         """VuedaViewSet.get_queryset's own annotate_formatted_name call."""
+        api_client = query_count_client("store.list_cart")
         settings.ROOT_URLCONF = "tests.unit.core.urls_cart_formatted_name_select_related"
 
         counts = {}
@@ -397,7 +394,7 @@ class TestCartFormattedNameSelectRelatedQueryCount:
                 expected[cart.pk] = user.email
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.cart-list"), format="json")
+                response = api_client.get(reverse("store.cart-list"), format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             assert len(response.data["results"]) == row_count
@@ -408,7 +405,7 @@ class TestCartFormattedNameSelectRelatedQueryCount:
         assert len(set(counts.values())) == 1, f"Cart list query count grows with row count: {counts}"
 
     def test_list_with_to_many_expand_query_count_does_not_grow_with_row_count(
-        self, authenticated_client, settings, monkeypatch
+        self, query_count_client, settings, monkeypatch
     ):
         """The prefetch-plan builder's Prefetch queryset (vueda.core.viewsets.build_prefetch_plan).
 
@@ -420,6 +417,7 @@ class TestCartFormattedNameSelectRelatedQueryCount:
         manager in its place for the duration of this test.
         """
         use_plain_default_manager(store_models.Cart, monkeypatch)
+        api_client = query_count_client("store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_with_carts"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_set"}
 
@@ -437,7 +435,7 @@ class TestCartFormattedNameSelectRelatedQueryCount:
                 expected[customer.pk] = user.email
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.customer-list"), data=query, format="json")
+                response = api_client.get(reverse("store.customer-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             assert len(response.data["results"]) == customer_count
@@ -521,12 +519,6 @@ class TestToOneExpandAnnotatedFormattedName:
     reads load through a join.
     """
 
-    @pytest.fixture(autouse=True)
-    def authenticated_client(self, api_client, cart_formatted_name_select_related_data):
-        user = cart_formatted_name_select_related_data.users["test_super_user@domain.invalid"]
-        api_client.force_authenticate(user=user)
-        return api_client
-
     @staticmethod
     def create_customer(email):
         user = get_user_model().objects.create(email=email, name="Customer", is_active=True)
@@ -573,8 +565,9 @@ class TestToOneExpandAnnotatedFormattedName:
             expected[item.pk] = email
         return expected
 
-    def test_list_returns_expanded_formatted_name(self, authenticated_client, settings):
+    def test_list_returns_expanded_formatted_name(self, query_count_client, settings):
         """No other path on the CustomerOrder queryset joins `customer`."""
+        api_client = query_count_client("store.list_customerorder")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
 
@@ -583,7 +576,7 @@ class TestToOneExpandAnnotatedFormattedName:
             expected = self.create_orders(row_count)
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.customerorder-list"), data=query, format="json")
+                response = api_client.get(reverse("store.customerorder-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {row["id"]: row["customer"]["formatted_name"] for row in response.data["results"]}
@@ -592,11 +585,10 @@ class TestToOneExpandAnnotatedFormattedName:
 
         assert len(set(counts.values())) == 1, f"to-one expand query count grows with row count: {counts}"
 
-    def test_list_returns_expanded_formatted_name_when_queryset_joins_the_relation(
-        self, authenticated_client, settings
-    ):
+    def test_list_returns_expanded_formatted_name_when_queryset_joins_the_relation(self, query_count_client, settings):
         """Cart's `formatted_name_select_related` joins `customer__user` onto the Cart queryset, so
         the queryset caches `customer` before the Prefetch for `customer` runs."""
+        api_client = query_count_client("store.list_cart")
         settings.ROOT_URLCONF = "tests.unit.core.urls_cart_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
 
@@ -611,7 +603,7 @@ class TestToOneExpandAnnotatedFormattedName:
                 expected[cart.pk] = email
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.cart-list"), data=query, format="json")
+                response = api_client.get(reverse("store.cart-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {row["id"]: row["customer"]["formatted_name"] for row in response.data["results"]}
@@ -620,11 +612,12 @@ class TestToOneExpandAnnotatedFormattedName:
 
         assert len(set(counts.values())) == 1, f"to-one expand query count grows with row count: {counts}"
 
-    def test_list_returns_expanded_formatted_name_under_a_to_many_expand(self, authenticated_client, settings):
+    def test_list_returns_expanded_formatted_name_under_a_to_many_expand(self, query_count_client, settings):
         """The `cart_set` Prefetch queryset comes from Cart's manager, which joins `customer__user`.
         Django points each cart back at the customer that `cart_set` loaded it for, so
         `cart_set.customer` renders the Customer rows of the list query, and `user` joins onto that
         query."""
+        api_client = query_count_client("store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_with_annotated_carts"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_set,cart_set.customer"}
 
@@ -640,7 +633,7 @@ class TestToOneExpandAnnotatedFormattedName:
                 expected[customer.pk] = email
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.customer-list"), data=query, format="json")
+                response = api_client.get(reverse("store.customer-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {row["id"]: row["cart_set"][0]["customer"]["formatted_name"] for row in response.data["results"]}
@@ -649,8 +642,9 @@ class TestToOneExpandAnnotatedFormattedName:
 
         assert len(set(counts.values())) == 1, f"nested to-one expand query count grows with row count: {counts}"
 
-    def test_list_returns_a_nested_expand_under_the_expanded_relation(self, authenticated_client, settings):
+    def test_list_returns_a_nested_expand_under_the_expanded_relation(self, query_count_client, settings):
         """`customer.user` loads through a join on the `customer` Prefetch queryset."""
+        api_client = query_count_client("store.list_customerorder")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer,customer.user"}
 
@@ -659,7 +653,7 @@ class TestToOneExpandAnnotatedFormattedName:
             expected = self.create_orders(row_count)
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.customerorder-list"), data=query, format="json")
+                response = api_client.get(reverse("store.customerorder-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {
@@ -671,21 +665,23 @@ class TestToOneExpandAnnotatedFormattedName:
 
         assert len(set(counts.values())) == 1, f"nested expand query count grows with row count: {counts}"
 
-    def test_retrieve_returns_expanded_formatted_name(self, authenticated_client, settings):
+    def test_retrieve_returns_expanded_formatted_name(self, client_with_permissions, settings):
+        api_client = client_with_permissions("store.read_customerorder")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
         ((order_pk, email),) = self.create_orders(1).items()
 
-        response = authenticated_client.get(
-            reverse("store.customerorder-detail", args=[order_pk]), data=query, format="json"
-        )
+        response = api_client.get(reverse("store.customerorder-detail", args=[order_pk]), data=query, format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["customer"]["formatted_name"] == email
 
-    def test_list_returns_a_customer_that_the_default_manager_hides(self, authenticated_client, settings, monkeypatch):
+    def test_list_returns_a_customer_that_the_default_manager_hides(
+        self, client_with_permissions, settings, monkeypatch
+    ):
         """Django loads a related object through the base manager, so a default manager that filters
         rows leaves the expanded customer in the response."""
+        api_client = client_with_permissions("store.list_customerorder")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
         expected = self.create_orders(2)
@@ -700,7 +696,7 @@ class TestToOneExpandAnnotatedFormattedName:
         hiding_manager.model = store_models.Customer
         monkeypatch.setitem(store_models.Customer._meta.__dict__, "default_manager", hiding_manager)
 
-        response = authenticated_client.get(reverse("store.customerorder-list"), data=query, format="json")
+        response = api_client.get(reverse("store.customerorder-list"), data=query, format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         actual = {row["id"]: (row["customer"] or {}).get("formatted_name") for row in response.data["results"]}
@@ -874,13 +870,12 @@ class TestToOneExpandAnnotatedFormattedName:
 
 
 @pytest.mark.django_db
-def test_to_one_expand_keeps_the_viewsets_own_prefetch(api_client, cart_formatted_name_select_related_data, settings):
+def test_to_one_expand_keeps_the_viewsets_own_prefetch(client_with_permissions, settings):
     """A viewset that prefetches a to-one relation with an annotated queryset of its own keeps that
     annotation when a request expands the relation. OrderState stores `formatted_name` as a column,
     so the plan for an `order_state` expand is a `select_related` join, and no `formatted_name`
     annotation is involved."""
-    user = cart_formatted_name_select_related_data.users["test_super_user@domain.invalid"]
-    api_client.force_authenticate(user=user)
+    api_client = client_with_permissions("store.list_customerorder")
     settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_prefetched_order_state"
     query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "order_state"}
 
@@ -1090,12 +1085,6 @@ class TestNestedExpandUnderAnotherPrefetch:
     `quantity_doubled`.
     """
 
-    @pytest.fixture(autouse=True)
-    def authenticated_client(self, api_client, cart_formatted_name_select_related_data):
-        user = cart_formatted_name_select_related_data.users["test_super_user@domain.invalid"]
-        api_client.force_authenticate(user=user)
-        return api_client
-
     @staticmethod
     def create_carts(cart_count):
         """Replace every Cart with `cart_count` carts, each for its own customer.
@@ -1129,9 +1118,10 @@ class TestNestedExpandUnderAnotherPrefetch:
             carts[cart.pk] = (email, items)
         return carts
 
-    def test_nested_expand_loads_after_the_viewsets_prefetch(self, authenticated_client, settings):
+    def test_nested_expand_loads_after_the_viewsets_prefetch(self, query_count_client, settings):
         """The viewset's own Prefetch loads `cart_items` with its filter, ordering, and annotation.
         `cart_items.product_option` loads after it, at one query for the request."""
+        api_client = query_count_client("store.list_cart")
         settings.ROOT_URLCONF = "tests.unit.core.urls_cart_prefetched_items"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_items,cart_items.product_option"}
 
@@ -1140,7 +1130,7 @@ class TestNestedExpandUnderAnotherPrefetch:
             carts = self.create_carts(cart_count)
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.cart-list"), data=query, format="json")
+                response = api_client.get(reverse("store.cart-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {
@@ -1167,7 +1157,7 @@ class TestNestedExpandUnderAnotherPrefetch:
     )
     @pytest.mark.parametrize("nested_name", ["items", "cart_items"])
     def test_both_names_of_one_relation_render_their_nested_expands(
-        self, authenticated_client, settings, urlconf, viewset_prefetch, nested_name
+        self, query_count_client, settings, urlconf, viewset_prefetch, nested_name
     ):
         """`cart_items` and `items` both expand the reverse `cart_items`, and only `nested_name`
         expands `product_option`. One Prefetch loads the relation for both names, the expand's own or
@@ -1176,6 +1166,7 @@ class TestNestedExpandUnderAnotherPrefetch:
         The order of the two names in the serializer's fields follows string hashing, because
         rest_flex_fields2 intersects the expand names with the permit list as sets. Running the test
         with each name as the nested one covers both orders under every hash seed."""
+        api_client = query_count_client("store.list_cart")
         settings.ROOT_URLCONF = urlconf
         plain_name = "cart_items" if nested_name == "items" else "items"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: f"{plain_name},{nested_name},{nested_name}.product_option"}
@@ -1185,7 +1176,7 @@ class TestNestedExpandUnderAnotherPrefetch:
             carts = self.create_carts(cart_count)
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.cart-list"), data=query, format="json")
+                response = api_client.get(reverse("store.cart-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {
@@ -1204,11 +1195,12 @@ class TestNestedExpandUnderAnotherPrefetch:
 
         assert len(set(counts.values())) == 1, f"aliased expand query count grows with row count: {counts}"
 
-    def test_nested_formatted_name_under_the_viewsets_to_many_prefetch(self, authenticated_client, settings):
+    def test_nested_formatted_name_under_the_viewsets_to_many_prefetch(self, query_count_client, settings):
         """The viewset's own `cart_set` Prefetch comes from Cart's manager, which joins
         `customer__user`. The join is split at `customer`. Django points each cart back at the
         customer that `cart_set` loaded it for, so each cart's `customer` is a Customer row of the
         list query, with its `formatted_name` annotation, and `user` joins onto that query."""
+        api_client = query_count_client("store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_prefetched_annotated_carts"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_set,cart_set.customer"}
 
@@ -1217,7 +1209,7 @@ class TestNestedExpandUnderAnotherPrefetch:
             carts = self.create_carts(cart_count)
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.customer-list"), data=query, format="json")
+                response = api_client.get(reverse("store.customer-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {
@@ -1230,10 +1222,11 @@ class TestNestedExpandUnderAnotherPrefetch:
 
         assert len(set(counts.values())) == 1, f"nested to-one expand query count grows with row count: {counts}"
 
-    def test_nested_formatted_name_under_the_viewsets_to_one_prefetch(self, authenticated_client, settings):
+    def test_nested_formatted_name_under_the_viewsets_to_one_prefetch(self, query_count_client, settings):
         """The viewset's own Prefetch for the to-one `cart` comes from Cart's manager, which joins
         `customer__user`. The join is split at `customer`, so the expand's own prefetch loads each
         cart's `customer` with its `formatted_name` annotation."""
+        api_client = query_count_client("store.list_cartitem")
         settings.ROOT_URLCONF = "tests.unit.core.urls_cart_item_prefetched_annotated_cart"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart,cart.customer"}
 
@@ -1242,7 +1235,7 @@ class TestNestedExpandUnderAnotherPrefetch:
             carts = self.create_carts(cart_count)
 
             with CaptureQueriesContext(connection) as captured:
-                response = authenticated_client.get(reverse("store.cartitem-list"), data=query, format="json")
+                response = api_client.get(reverse("store.cartitem-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
             actual = {

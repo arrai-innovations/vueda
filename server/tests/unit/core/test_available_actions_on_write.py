@@ -9,28 +9,16 @@ and every write answered ``500``.
 """
 
 from http import HTTPStatus
-from typing import ClassVar
 
 import pytest
 from django.conf import settings
 from django.urls import reverse
 
-from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.store import models as store_models
 from tests.store import viewsets as store_viewsets
 from vueda.core.serializers import fields as serializer_fields
 from vueda.core.viewsets import VuedaViewSet
-
-
-class SuperuserTestData(BaseTestUserMixin):
-    users_to_create: ClassVar[dict] = {
-        "superuser@domain.invalid": {
-            "name": "Superuser",
-            "password": "testpass",
-            "is_superuser": True,
-        },
-    }
 
 
 @pytest.mark.django_db
@@ -67,14 +55,27 @@ class TestAvailableActionsOnWrite:
         return received
 
     @pytest.fixture
-    def superuser_client(self, api_client):
-        api_client.force_authenticate(user=SuperuserTestData().users["superuser@domain.invalid"])
-        return api_client
+    def creating_client(self, client_with_permissions):
+        return client_with_permissions("store.create_distributor")
+
+    @pytest.fixture
+    def updating_client(self, client_with_permissions):
+        return client_with_permissions("store.update_distributor")
+
+    # history-list is offered to a user who may read the object. With read permission, only the
+    # override decides whether the response offers it.
+    @pytest.fixture
+    def creating_reader_client(self, client_with_permissions):
+        return client_with_permissions("store.create_distributor", "store.read_distributor")
+
+    @pytest.fixture
+    def updating_reader_client(self, client_with_permissions):
+        return client_with_permissions("store.update_distributor", "store.read_distributor")
 
     def test_create_does_not_compute_actions_for_the_request_body(
-        self, superuser_client, extra_actions_instances, permission_check_instances
+        self, creating_client, extra_actions_instances, permission_check_instances
     ):
-        response = superuser_client.post(
+        response = creating_client.post(
             reverse("store.distributor-list"),
             data={"name": "Acme", "description": "locked"},
             format="json",
@@ -85,9 +86,9 @@ class TestAvailableActionsOnWrite:
         assert permission_check_instances == []
 
     def test_invalid_create_does_not_compute_actions_for_the_request_body(
-        self, superuser_client, extra_actions_instances, permission_check_instances
+        self, creating_client, extra_actions_instances, permission_check_instances
     ):
-        response = superuser_client.post(
+        response = creating_client.post(
             reverse("store.distributor-list"),
             data={"description": "locked"},
             format="json",
@@ -100,11 +101,11 @@ class TestAvailableActionsOnWrite:
 
     @pytest.mark.parametrize("method", ("put", "patch"))
     def test_update_does_not_compute_actions_for_the_request_body(
-        self, superuser_client, extra_actions_instances, permission_check_instances, method
+        self, updating_client, extra_actions_instances, permission_check_instances, method
     ):
         distributor = store_models.Distributor.objects.create(name="Acme", description="open")
 
-        response = getattr(superuser_client, method)(
+        response = getattr(updating_client, method)(
             reverse("store.distributor-detail", kwargs={"pk": distributor.pk}),
             data={"name": "Acme", "description": "locked"},
             format="json",
@@ -114,8 +115,10 @@ class TestAvailableActionsOnWrite:
         assert extra_actions_instances == []
         assert permission_check_instances == []
 
-    def test_create_response_reports_actions_for_the_saved_object(self, superuser_client, extra_actions_instances):
-        response = superuser_client.post(
+    def test_create_response_reports_actions_for_the_saved_object(
+        self, creating_reader_client, extra_actions_instances
+    ):
+        response = creating_reader_client.post(
             reverse(
                 "store.distributor-list",
                 query={settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "id,available_actions"},
@@ -129,10 +132,12 @@ class TestAvailableActionsOnWrite:
         assert extra_actions_instances == [distributor]
         assert "history-list" in response.data["available_actions"]
 
-    def test_update_response_reports_actions_for_the_saved_object(self, superuser_client, extra_actions_instances):
+    def test_update_response_reports_actions_for_the_saved_object(
+        self, updating_reader_client, extra_actions_instances
+    ):
         distributor = store_models.Distributor.objects.create(name="Acme", description="open")
 
-        response = superuser_client.patch(
+        response = updating_reader_client.patch(
             reverse(
                 "store.distributor-detail",
                 kwargs={"pk": distributor.pk},
