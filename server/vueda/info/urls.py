@@ -10,12 +10,14 @@ from django.urls import include
 from django.urls import path
 
 from vueda.core.installed_apps import is_installed
+from vueda.info.views import route_names_view
 from vueda.info.views import server_info_view
 
 
 info_patterns = [
     path("", include("vueda.info.routers")),
     path("server_info/", server_info_view),
+    path("route_names/", route_names_view),
 ]
 
 urlpatterns = [
