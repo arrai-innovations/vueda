@@ -108,6 +108,9 @@ class Command(BaseCommand):
         if output_only:
             return
 
+        for tool in self.tools:
+            tool.validate()
+
         tool_changes = tuple(
             ToolChanges(
                 tool_key=tool.key,

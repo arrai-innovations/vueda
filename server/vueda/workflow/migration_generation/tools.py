@@ -21,6 +21,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.management import CommandError
 from django.db.migrations import operations
 from django.db.migrations.loader import MigrationLoader
+from django.db.models import F
 from django.db.models import Q
 
 from vueda.core.audit import audited_action
@@ -319,6 +320,29 @@ class WorkflowChangeTool(MigrationTool):
             )
 
         return False
+
+    def validate(self):
+        """Refuse to run while a transition lists its own target state as a source.
+
+        The check reads the current workflow rows. The recorded history may add such a source and later remove it,
+        and that history does not block the command.
+        """
+        loops = (
+            models.TransitionSource.objects.filter(source_id=F("transition__target_id"))
+            .select_related("transition__workflow", "source")
+            .order_by("transition__workflow__code", "transition__code")
+        )
+        lines = [
+            f"  workflow {loop.transition.workflow.code!r}, transition {loop.transition.code!r}, "
+            f"state {loop.source.code!r}"
+            for loop in loops
+        ]
+        if lines:
+            raise CommandError(
+                "These transitions list their own target state as a source. Applying one would leave the object in "
+                "the state that it started in. Remove the source or change the target, then run the command "
+                f"again.{NEWLINE}{NEWLINE.join(lines)}"
+            )
 
     def debug_names(self):
         """Return every name that ``--workflow-debug`` accepts: ``all``, then ``app.model.workflowmodel`` names."""

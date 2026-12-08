@@ -116,9 +116,9 @@ class TestWorkflowModelMethods(BaseTestGroupMixin, BaseTestUserMixin):
 
     def test_should_ignore_transition_from_state(self, customer_order):
         cancelled_state = State.objects.get(code="cancelled", workflow__code="order_fulfillment")
-        cancel_transition = Transition.objects.get(
+        ship_transition = Transition.objects.get(
             workflow=customer_order.workflow,
-            code="cancel_order",
+            code="ship_order",
         )
 
         object_state = customer_order.object_state
@@ -126,7 +126,7 @@ class TestWorkflowModelMethods(BaseTestGroupMixin, BaseTestUserMixin):
         object_state.save()
 
         assert not customer_order.fast_available_transitions().exists()
-        assert customer_order.should_ignore_transition_from_state(cancel_transition)
+        assert customer_order.should_ignore_transition_from_state(ship_transition)
 
     def test_check_transition_resolves_the_acting_user_from_the_open_action(self, customer_order, workflow_user):
         """A caller that passes no user gets the one the open action records.
@@ -160,9 +160,9 @@ class TestWorkflowModelMethods(BaseTestGroupMixin, BaseTestUserMixin):
 
     def test_fast_transition_handles_ignored_state(self, customer_order):
         cancelled_state = State.objects.get(code="cancelled", workflow__code="order_fulfillment")
-        cancel_transition = Transition.objects.get(
+        ship_transition = Transition.objects.get(
             workflow=customer_order.workflow,
-            code="cancel_order",
+            code="ship_order",
         )
 
         object_state = customer_order.object_state
@@ -172,11 +172,11 @@ class TestWorkflowModelMethods(BaseTestGroupMixin, BaseTestUserMixin):
         on_fail_mock = Mock()
         customer_order.on_transition_ignored = on_fail_mock
 
-        customer_order.fast_transition(cancel_transition.code)
+        customer_order.fast_transition(ship_transition.code)
 
         object_state.refresh_from_db()
         assert object_state.state == cancelled_state
-        on_fail_mock.assert_called_once_with(cancel_transition)
+        on_fail_mock.assert_called_once_with(ship_transition)
 
     def test_apply_transition_succeeds(self, customer_order, workflow_user):
         target_state, history_id = customer_order.apply_transition("pack_order", user=workflow_user)
@@ -309,10 +309,10 @@ class TestWorkflowModelMethods(BaseTestGroupMixin, BaseTestUserMixin):
         object_state = customer_order.object_state
         object_state.state = cancelled_state
         object_state.save()
-        cancel_transition = Transition.objects.get(workflow=customer_order.workflow, code="cancel_order")
+        ship_transition = Transition.objects.get(workflow=customer_order.workflow, code="ship_order")
 
-        assert customer_order.should_ignore_transition_from_state(cancel_transition)
-        assert not customer_order.allow_transition(cancel_transition, user=workflow_user)
+        assert customer_order.should_ignore_transition_from_state(ship_transition)
+        assert not customer_order.allow_transition(ship_transition, user=workflow_user)
 
     def test_allow_transition_denial_message_reaches_invalid_transition_error(
         self, customer_order, workflow_user, monkeypatch
