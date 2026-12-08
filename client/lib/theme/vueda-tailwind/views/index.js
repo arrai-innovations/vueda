@@ -18,6 +18,7 @@ import "./ViewHistoryList.theme.js";
 import "./ViewList.theme.js";
 import "./ViewLoading.theme.js";
 import "./ViewNotFound.theme.js";
+import "./ViewProjectViewNameError.theme.js";
 import "./ViewRead.theme.js";
 import "./ViewRecoveryCodes.theme.js";
 import "./ViewSetupDevice.theme.js";
@@ -51,6 +52,7 @@ export default {
     ViewLoading: {},
     ViewNotFound: {},
     ViewActionNotFound: {},
+    ViewProjectViewNameError: {},
     // ---------- Workflow views ----------
     ViewAction: {},
     ViewActivate: {},

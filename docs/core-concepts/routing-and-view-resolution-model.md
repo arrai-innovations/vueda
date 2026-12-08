@@ -111,22 +111,22 @@ The guards report failures through `toast` from `@arrai-innovations/vue-sonner`.
 
 1. **Unknown action.** If the translated action matches no model info action `name` and no permitted transition `code`, it renders {@api vue:component:ViewActionNotFound}.
 2. **Built-in registry.** If no transition matched and the untranslated route action is a key in [`crudComponents`]{@api js:property:@arrai-innovations/vueda/router/routerComponent#crudComponents}, it calls that entry's loader and renders the component that the loader returns. The default keys are `list`, `create`, `update`, `read`, `destroy`, `activate`, `deactivate`, and `history-list`. A transition with the same code as a registry key skips the registry.
-3. **Model-specific convention.** It renders `@/views/ViewAction<App><Model><Action>.vue`.
-4. **Action convention.** If that file does not exist, it renders `@/views/ViewAction<Action>.vue`.
-5. **Project-wide view.** If neither file exists, it renders `@/views/ViewExecuteTransition.vue` for a transition code, or `@/views/ViewAction.vue` for a model action.
+3. **Model-specific convention.** It renders `@/views/vueda/ViewAction<App><Model><Action>.vue`.
+4. **Action convention.** If that file does not exist, it renders `@/views/vueda/ViewAction<Action>.vue`.
+5. **Project-wide view.** If neither file exists, it renders `@/views/vueda/ViewExecuteTransition.vue` for a transition code, or `@/views/vueda/ViewAction.vue` for a model action.
 6. **VUEDA view.** If that file does not exist either, it renders {@api vue:component:ViewExecuteTransition} for a transition code, or {@api vue:component:ViewAction} for a model action.
 
 Each default registry loader runs its own lookup of project files. For `list`, it renders the first of these that exists:
 
-1. `@/views/ViewList<App><Model>.vue`
-2. `@/views/ViewList.vue`
+1. `@/views/vueda/ViewList<App><Model>.vue`
+2. `@/views/vueda/ViewList.vue`
 3. VUEDA's {@api vue:component:ViewList}
 
 The other default keys follow the same pattern with their own view names: `ViewCreate`, `ViewUpdate`, `ViewRead`, `ViewDestroy`, `ViewActivate`, `ViewDeactivate`, and `ViewHistoryList`.
 
-Each name in a convention path is the route segment in title case with spaces removed. A model with the segment `productoption` becomes `Productoption`, and the action segment `history-list` becomes `HistoryList`. The model-specific view for an `approve` action on `/inventory/productoption/approve/` is `ViewActionInventoryProductoptionApprove.vue`. The model-specific list view for the same model is `ViewListInventoryProductoption.vue`. The router looks for these files in `@/views`. {@api js:function:@arrai-innovations/vueda/vite#vuedaViteConfig} sets `@` to the `src` directory under the project root. To keep view files in another directory, pass that directory as `@` in [`extraAliases`]{@api js:param:@arrai-innovations/vueda/vite#vuedaViteConfig:options.extraAliases}.
+Each name in a convention path is the route segment in title case with spaces removed. A model with the segment `productoption` becomes `Productoption`, and the action segment `history-list` becomes `HistoryList`. The model-specific view for an `approve` action on `/inventory/productoption/approve/` is `ViewActionInventoryProductoptionApprove.vue`. The model-specific list view for the same model is `ViewListInventoryProductoption.vue`. The router looks for these files in `@/views/vueda`. Every file in that directory claims to replace a VUEDA view. Ordinary pages, such as a welcome page, stay in `@/views`, and the router never loads them. {@api js:function:@arrai-innovations/vueda/vite#vuedaViteConfig} sets `@` to the `src` directory under the project root. To keep view files in another directory, pass that directory as `@` in [`extraAliases`]{@api js:param:@arrai-innovations/vueda/vite#vuedaViteConfig:options.extraAliases}. The router then reads `views/vueda` under that directory.
 
-A project view receives the same props as the VUEDA view that it replaces: `app`, `model`, `action`, and `pk`. A project file can wrap the VUEDA view and pass these props through. This `@/views/ViewList.vue` renders VUEDA's `ViewList` on every list page and adds a footer:
+A project view receives the same props as the VUEDA view that it replaces: `app`, `model`, `action`, and `pk`. A project file can wrap the VUEDA view and pass these props through. This `@/views/vueda/ViewList.vue` renders VUEDA's `ViewList` on every list page and adds a footer:
 
 ```vue
 <script setup>
@@ -139,12 +139,30 @@ import ViewList from "@vueda/views/ViewList.vue";
 </template>
 ```
 
-{@api js:function:@arrai-innovations/vueda/router/routerComponent#setCrudComponents} merges entries into the registry, adding keys or replacing the default loader for a key. A registered loader replaces the whole lookup for its key, so it wins over every convention file for that action. The loader receives the route's app, model, action, and pk as its first argument. Its second argument holds `findProjectView(name, fallback)`, which loads `@/views/View<Name><App><Model>.vue`, then `@/views/View<Name>.vue`, then calls `fallback`. It skips a file that does not exist. A registered loader can call it to keep the project-file lookup.
-
-In a development build, `ViewActionRouter` checks the names of the project's view files and reports a misnamed file in the browser console. A production build skips this check. On each model's routes, the router warns about a file in `@/views` that names this model but matches none of its actions or transitions. For example, `ViewLsitInventoryProduct.vue` and `ViewActionInventoryProductAprove.vue` each get a warning on the `inventory` app's `product` routes. The warning lists the file names that would match. The check also warns about `ViewActionInventoryProductList.vue`, because the registry resolves the `list` action and the router never imports that file. A file in `@/views` whose name ends with the app and model, such as `ViewDashboardInventoryProduct.vue`, gets the same warning even when no route uses it.
+{@api js:function:@arrai-innovations/vueda/router/routerComponent#setCrudComponents} merges entries into the registry, adding keys or replacing the default loader for a key. A registered loader replaces the whole lookup for its key, so it wins over every convention file for that action. The loader receives the route's app, model, action, and pk as its first argument. Its second argument holds `findProjectView(name, fallback)`, which loads `@/views/vueda/View<Name><App><Model>.vue`, then `@/views/vueda/View<Name>.vue`, then calls `fallback`. It skips a file that does not exist. A registered loader can call it to keep the project-file lookup.
 
 A project view file that exists but fails to load stops the lookup in every build. For example, the import of a missing module fails, or a chunk returns `404` after a deploy while an open tab still holds the old build. The router does not render the next file or the VUEDA view. It passes the error to the application's error handling, such as `app.config.errorHandler`. The page keeps the view that it showed before the navigation. On first entry, that view is {@api vue:component:ViewLoading}.
 
 `ViewExecuteTransition` submits through [`executeTransition`]{@api js:method:@arrai-innovations/vueda/stores/storeWorkflow#storeWorkflow.executeTransition} with the transition code. `ViewAction` submits to the model's action endpoint.
 
 The resolver does not apply `routeActions`, and it reads the same stores as the guard at a later moment. A route that passed the guard can therefore render `ViewActionNotFound` when the metadata changes between the guard and the resolver, for example after a refresh removes the action.
+
+### Development Check of View File Names
+
+A file in `@/views/vueda` replaces a VUEDA view only through its name. A misspelled name would leave the VUEDA view in place without any message. In a development build, `ViewActionRouter` therefore checks every file name in `@/views/vueda` before it renders a route. A production build runs no check and makes no request for the list described below.
+
+Each file name must have one of these forms. `<Name>` is a key of `crudComponents` in title case with spaces removed, such as `List` or `HistoryList`. It includes the keys that `setCrudComponents` adds.
+
+- `View<Name>.vue` and `View<Name><App><Model>.vue`
+- `ViewAction.vue` and `ViewExecuteTransition.vue`
+- `ViewAction<Action>.vue` and `ViewAction<App><Model><Action>.vue`
+
+The check reads the route names of every registered model from the server's route names endpoint, `vueda.info/route_names/`. The server serves this list only when `DEBUG` is on, and only to a signed-in user. The list names every action and every workflow transition code of each model. It ignores the current user's permissions, so a correct file passes even when the current user may not run its action. The list describes which routes exist. It does not change who may use them, and the server still enforces every permission.
+
+With the list, the check builds every file name that the router looks up for every model. A file whose name matches none of them fails. For example, `ViewLsitInventoryProduct.vue`, `ViewListInventoryProdcut.vue`, and `ViewActionAprove.vue` each fail. `ViewActionInventoryProductList.vue` also fails, because the registry resolves the `list` action and the router never imports that file. An ordinary page such as `ViewWelcome.vue` fails when it is in `@/views/vueda`. Move it to `@/views`.
+
+Each model-specific name must belong to one model. The app label `retail_shop` with the model `order`, and the app label `retail` with the model `shop_order`, both give `RetailShopOrder`. A file named `ViewListRetailShopOrder.vue` then fails, because the router would load it for both models.
+
+While any file fails, every route that `ViewActionRouter` renders shows {@api vue:component:ViewProjectViewNameError} in place of the resolved view. That view names each failing file and the closest file names that would match. The router also logs each failure once with `console.error`. Rename or move each file to clear the error.
+
+When the server does not serve the list, for example because `DEBUG` is off on the server that a development client uses, the check does what it can without it. A file whose name has none of the forms above, such as `ViewLsit.vue`, still fails. For other files, the router falls back to a console warning on each model's routes. The warning names a file that names this model but matches none of the actions and transitions that the current user may run. Because it reads only the current user's routes, this warning can name a correct file.
