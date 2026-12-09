@@ -58,6 +58,11 @@ const props = defineProps({
         type: String,
         default: "responsive-menu-trigger",
     },
+    /** Alignment of the desktop popover against the trigger: `"start"`, `"center"`, or `"end"`. */
+    align: {
+        type: String,
+        default: "center",
+    },
     /** `data-qa` for the popover content / dialog body wrapper. */
     contentQa: {
         type: String,
@@ -103,7 +108,12 @@ const icons = useIcons("ResponsiveMenu", props);
                 </Button>
             </PopoverTrigger>
         </Teleport>
-        <PopoverContent :data-qa="contentQa" @interact-outside="keepOpenOverNestedPopper">
+        <PopoverContent
+            :class="theme('popover')"
+            :align="align"
+            :data-qa="contentQa"
+            @interact-outside="keepOpenOverNestedPopper"
+        >
             <slot />
         </PopoverContent>
     </Popover>

@@ -48,9 +48,13 @@ patchTheme({
                 errored ? "hover:bg-destructive/15" : "hover:bg-primary/15",
             ],
         },
-        /** Edit-popover surface width floor for the embedded filter form. */
+        /**
+         * Edit-popover surface around the embedded filter form. `w-80` gives it a fixed 20rem (320 px) width, the same
+         * width as {@api theme-key:FilterMenu.popover}, and the filter field fills it. `max-w-[calc(100vw-2rem)]` keeps
+         * it inside a narrow viewport with the 1rem page gutter on both sides.
+         */
         popover: {
-            class: ["sm:min-w-[25%]"],
+            class: ["w-80 max-w-[calc(100vw-2rem)]"],
         },
     },
 });
