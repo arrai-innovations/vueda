@@ -112,6 +112,15 @@ def test_spectacular_tags_omit_workflow_when_workflow_app_is_omitted():
     assert "vueda.workflow" not in tag_names
 
 
+def test_the_schema_view_requires_list_permission_by_default():
+    defaults = get_defaults(_env())
+
+    if "SPECTACULAR_SETTINGS" not in defaults:
+        pytest.skip("drf-spectacular is not installed")
+
+    assert defaults["SPECTACULAR_SETTINGS"]["SERVE_PERMISSIONS"] == ["vueda.core.permissions.HasListPermission"]
+
+
 def test_the_history_backend_is_configured_for_every_project():
     defaults = get_defaults(_env())
 
