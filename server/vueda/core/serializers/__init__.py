@@ -22,6 +22,7 @@ __all__ = (
 
 import copy
 import inspect
+from collections import defaultdict
 from collections.abc import Mapping
 from contextlib import contextmanager
 from functools import partial
@@ -1393,7 +1394,47 @@ class VuedaListSerializer(serializers.ListSerializer):
     serving a prefetched relation clones it, discarding the cached prefetch result and forcing a
     fresh query per row. ``vueda.core.viewsets.build_prefetch_plan`` pre-annotates a to-many
     expand's ``Prefetch`` queryset for exactly this reason, so this check finds it already done.
+
+    A ``many=True`` write validates and saves every row through one child serializer. DRF builds that child with the
+    list's ``data=``, so the child's ``initial_data`` is the whole list, and ``get_initial()`` returns ``{}``. The
+    nested-write mixins read each relation's nested data through ``get_initial()``. Before the child validates or saves
+    a row, the list therefore sets the child's ``initial_data`` to that row. This applies to the list that a view or an
+    integrator builds with ``many=True``. A to-many relation inside a row is saved by drf-writable-nested through a new
+    serializer for each of its rows, so a list with a parent leaves its child as it is.
     """
+
+    def to_internal_value(self, data):
+        self._submitted_rows = []
+        return super().to_internal_value(data)
+
+    def run_child_validation(self, data):
+        if self.parent is None:
+            self._submitted_rows.append(data)
+            self.child.initial_data = data
+        return super().run_child_validation(data)
+
+    @transaction.atomic
+    def save(self, **kwargs):
+        """
+        Save every row, and roll back every row if any row's nested write is denied or invalid.
+
+        A single write rolls back the same way. drf-writable-nested reads the keyword arguments of ``save()`` for each
+        relation from the serializer's own ``save()``, which a list write never calls, so the list records them on its
+        child as that method would.
+        """
+        if self.parent is None:
+            self.child._save_kwargs = defaultdict(dict, kwargs)
+        return super().save(**kwargs)
+
+    def create(self, validated_data):
+        rows = getattr(self, "_submitted_rows", None)
+        if self.parent is not None or rows is None:
+            return super().create(validated_data)
+        instances = []
+        for row, attrs in zip(rows, validated_data, strict=True):
+            self.child.initial_data = row
+            instances.append(self.child.create(attrs))
+        return instances
 
     def to_representation(self, data):
         child_model = getattr(getattr(self.child, "Meta", None), "model", None)
