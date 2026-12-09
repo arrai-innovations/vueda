@@ -45,12 +45,13 @@ def register(canonical_serializer, canonical_viewset=None):
     so it takes effect only if something imports that module. To register a model without a viewset, use
     ``register_serializer``.
 
-    :param canonical_serializer: The serializer to use as a reference for the model. Only a ``Meta.model``
-     is required; it does not need to inherit ``VuedaSerializer``. The ``/info/`` meta-API falls back to
-     defaults for any ``VuedaExpandableFieldsSerializerMixin`` hooks (``generate_expand_model_info``,
-     ``get_expand_model_info``, ``get_field_model_info``) that the serializer doesn't define.
-    :param canonical_viewset: The viewset to use as a reference for the model. When omitted, the call
-     returns the class decorator described above.
+    Args:
+        canonical_serializer: The serializer to use as a reference for the model. Only a ``Meta.model``
+            is required; it does not need to inherit ``VuedaSerializer``. The ``/info/`` meta-API falls back to
+            defaults for any ``VuedaExpandableFieldsSerializerMixin`` hooks (``generate_expand_model_info``,
+            ``get_expand_model_info``, ``get_field_model_info``) that the serializer doesn't define.
+        canonical_viewset: The viewset to use as a reference for the model. When omitted, the call
+            returns the class decorator described above.
     """
 
     def decorator(decorated_canonical_viewset):
@@ -102,10 +103,11 @@ def register_serializer(canonical_serializer):
      endpoint work as they do for a model registered with a viewset. The filter choices endpoint answers 404, since
      there is no filterset.
 
-    :param canonical_serializer: The serializer to use as a reference for the model. Only a ``Meta.model``
-     is required; it does not need to inherit ``VuedaSerializer``. The ``/info/`` meta-API falls back to
-     defaults for any ``VuedaExpandableFieldsSerializerMixin`` hooks (``generate_expand_model_info``,
-     ``get_expand_model_info``, ``get_field_model_info``) that the serializer doesn't define.
+    Args:
+        canonical_serializer: The serializer to use as a reference for the model. Only a ``Meta.model``
+            is required; it does not need to inherit ``VuedaSerializer``. The ``/info/`` meta-API falls back to
+            defaults for any ``VuedaExpandableFieldsSerializerMixin`` hooks (``generate_expand_model_info``,
+            ``get_expand_model_info``, ``get_field_model_info``) that the serializer doesn't define.
     """
 
     def decorator(decorated_canonical_serializer):
@@ -144,9 +146,12 @@ def get_registration(content_type):
     """
     Get the registration for a content type.
 
-    :param content_type: The content type to get the registration for, or its primary key. A content type
-     instance needs no query.
-    :return: The registration for the content type.
+    Args:
+        content_type: The content type to get the registration for, or its primary key. A content type
+            instance needs no query.
+
+    Returns:
+        The registration for the content type.
     """
     from django.contrib.contenttypes.models import ContentType
 
@@ -232,7 +237,8 @@ def get_all_registrations():
     """
     Get all the registrations.
 
-    :return: All the registrations.
+    Returns:
+        All the registrations.
     """
     # this deepcopy is defensive to prevent inadvertent modification of the registry
     return deepcopy(_registry)
@@ -242,7 +248,8 @@ def get_registered_content_types():
     """
     Get all the registered content types.
 
-    :return: All the registered content types.
+    Returns:
+        All the registered content types.
     """
     from django.contrib.contenttypes.models import ContentType
     from django.db.models import Q

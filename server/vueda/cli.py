@@ -53,6 +53,11 @@ class BadArgumentError(ValueError):
 
 
 class NoExitArgumentParser(argparse.ArgumentParser):
+    """
+    An ``argparse.ArgumentParser`` that raises ``BadArgumentError`` with the message when parsing fails, so a
+    parse error does not exit the process.
+    """
+
     def error(self, message):
         raise BadArgumentError(message)
 

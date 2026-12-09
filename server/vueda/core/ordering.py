@@ -15,10 +15,17 @@ __all__ = (
     "rewrite_ordering_term_field_names",
 )
 
+from collections.abc import Callable
+from collections.abc import Sequence
+
 from django.contrib.admin.utils import NotRelationField
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import CompositePrimaryKey
 from django.db.models import F
+from django.db.models import Field
+from django.db.models import Model
+from django.db.models import QuerySet
+from django.db.models.expressions import BaseExpression
 from django.db.models.expressions import OrderBy
 
 from vueda.core.formatted_name import resolve_formatted_name_transform_path
@@ -40,7 +47,7 @@ PK_ALIAS = "pk"
 NULLS_PLACEMENTS = {"first": "last", "last": "first"}
 
 
-def ordering_fields_entry_name(entry):
+def ordering_fields_entry_name(entry: str | Sequence) -> str | None:
     """
     The field name an ``ordering_fields`` entry offers to ``?o=``, or ``None`` when it has none.
 
@@ -56,10 +63,11 @@ def ordering_fields_entry_name(entry):
     all — an empty pair, a number — resolves to ``None`` rather than raising: this reports what a
     declaration offers, and a declaration DRF itself can't read a name from offers nothing.
 
-    :param entry: The ``ordering_fields`` entry to read.
-    :type entry: Union[str, Sequence]
-    :return: The field name the entry offers, or None.
-    :rtype: Optional[str]
+    Args:
+        entry: The ``ordering_fields`` entry to read.
+
+    Returns:
+        The field name the entry offers, or None.
     """
     if isinstance(entry, str):
         return entry
@@ -72,7 +80,7 @@ def ordering_fields_entry_name(entry):
     return name if isinstance(name, str) else None
 
 
-def ordering_term_field_names(term):
+def ordering_term_field_names(term: str | F | BaseExpression) -> list[str]:
     """
     The model field paths an ordering term references, in the order they appear in it.
 
@@ -102,10 +110,11 @@ def ordering_term_field_names(term):
     is not reported. The condition decides which value is sorted, not which column the sort reads, and
     Django's own expression walk doesn't surface the left-hand side of a ``Q`` as an ``F``.
 
-    :param term: The ordering term to inspect.
-    :type term: Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]
-    :return: The field paths the term references, without direction prefixes.
-    :rtype: List[str]
+    Args:
+        term: The ordering term to inspect.
+
+    Returns:
+        The field paths the term references, without direction prefixes.
     """
     if isinstance(term, str):
         return [] if term == RANDOM_ORDERING else [term.removeprefix("-")]
@@ -127,7 +136,7 @@ def ordering_term_field_names(term):
     return names
 
 
-def queryset_explicit_ordering(queryset):
+def queryset_explicit_ordering(queryset: QuerySet) -> list[str | F | BaseExpression]:
     """
     The ordering terms that a queryset applies in its own right, with any ``.reverse()`` applied.
 
@@ -173,11 +182,12 @@ def queryset_explicit_ordering(queryset):
     ``Meta.ordering``, so that reversed ordering is reported. It is an ordering that the queryset
     applies in its own right, and it differs from the model's default.
 
-    :param queryset: The queryset to inspect.
-    :type queryset: django.db.models.QuerySet
-    :return: The ordering terms that the queryset applies, with any ``.reverse()`` applied. The list is
+    Args:
+        queryset: The queryset to inspect.
+
+    Returns:
+        The ordering terms that the queryset applies, with any ``.reverse()`` applied. The list is
         empty when the queryset applies none.
-    :rtype: List[Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]]
     """
     query = getattr(queryset, "query", None)
     if query is None:
@@ -217,17 +227,18 @@ def _reversed_ordering_term(term):
     return term
 
 
-def ordering_term_is_ascending(term):
+def ordering_term_is_ascending(term: str | F | BaseExpression) -> bool:
     """
     Whether an ordering term sorts ascending.
 
     A bare expression carries no direction of its own: ``order_by(Lower("name"))`` is ascending,
     because the SQL compiler wraps anything that isn't already an ``OrderBy`` in ``.asc()``.
 
-    :param term: The ordering term to inspect.
-    :type term: Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]
-    :return: True when the term sorts ascending.
-    :rtype: bool
+    Args:
+        term: The ordering term to inspect.
+
+    Returns:
+        True when the term sorts ascending.
     """
     if isinstance(term, str):
         return not term.startswith("-")
@@ -235,7 +246,9 @@ def ordering_term_is_ascending(term):
     return not getattr(term, "descending", False)
 
 
-def rewrite_ordering_term_field_names(term, rewrite):
+def rewrite_ordering_term_field_names(
+    term: str | F | BaseExpression, rewrite: Callable[[str], str | None]
+) -> str | F | BaseExpression:
     """
     The ordering term with every field path it references passed through ``rewrite``.
 
@@ -249,12 +262,12 @@ def rewrite_ordering_term_field_names(term, rewrite):
     wherever it appears: ``Lower("customer__formatted_name")`` becomes
     ``Lower("customer__data__formatted_name")``, and the ``Lower`` still applies.
 
-    :param term: The ordering term to rewrite.
-    :type term: Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]
-    :param rewrite: Called with a field path, returning its replacement or ``None``.
-    :type rewrite: Callable[[str], Optional[str]]
-    :return: The rewritten term, or ``term`` itself when nothing changed.
-    :rtype: Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]
+    Args:
+        term: The ordering term to rewrite.
+        rewrite: Called with a field path, returning its replacement or ``None``.
+
+    Returns:
+        The rewritten term, or ``term`` itself when nothing changed.
     """
     if isinstance(term, str):
         if term == RANDOM_ORDERING:
@@ -286,7 +299,7 @@ def rewrite_ordering_term_field_names(term, rewrite):
     return replace_expressions(replacements)
 
 
-def ordering_pk_field_names(model, field_name):
+def ordering_pk_field_names(model: type[Model], field_name: str) -> list[str]:
     """
     The concrete field name(s) an ordering path resolves to, with a trailing ``"pk"`` replaced by the
     primary key field(s) it stands for. Any other path is returned unchanged.
@@ -295,12 +308,12 @@ def ordering_pk_field_names(model, field_name):
     ordering by such a key into one term per column (``OrderBy.as_sql``), so a single name in can be
     several names out.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param field_name: The ordering path to resolve, e.g. ``"pk"`` or ``"order__pk"``.
-    :type field_name: str
-    :return: The concrete field paths, or ``[field_name]`` when there is no alias to expand.
-    :rtype: List[str]
+    Args:
+        model: The model the path starts from.
+        field_name: The ordering path to resolve, e.g. ``"pk"`` or ``"order__pk"``.
+
+    Returns:
+        The concrete field paths, or ``[field_name]`` when there is no alias to expand.
     """
     try:
         split = split_alias_path(model, field_name, PK_ALIAS)
@@ -323,7 +336,7 @@ def ordering_pk_field_names(model, field_name):
     return [f"{prefix}{pk_field.name}" for pk_field in pk_fields]
 
 
-def ordering_field_key(model, field_name):
+def ordering_field_key(model: type[Model], field_name: str) -> tuple[str, ...]:
     """
     A key that two ordering paths share when they sort by the same field.
 
@@ -336,12 +349,12 @@ def ordering_field_key(model, field_name):
     A path that resolves to nothing is its own key too, rather than raising. Comparing names is not
     where a broken path gets reported.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param field_name: The ordering path, without a direction prefix.
-    :type field_name: str
-    :return: The concrete field path(s) behind the path, as a tuple so that the key is hashable.
-    :rtype: Tuple[str, ...]
+    Args:
+        model: The model the path starts from.
+        field_name: The ordering path, without a direction prefix.
+
+    Returns:
+        The concrete field path(s) behind the path, as a tuple so that the key is hashable.
     """
     try:
         return tuple(ordering_pk_field_names(model, field_name))
@@ -349,7 +362,7 @@ def ordering_field_key(model, field_name):
         return (field_name,)
 
 
-def expand_ordering_pk(model, term):
+def expand_ordering_pk(model: type[Model], term: str | F | BaseExpression) -> list[str | F | BaseExpression]:
     """
     Expand an ordering term of ``"pk"`` into the concrete field name(s) it stands for.
 
@@ -363,12 +376,12 @@ def expand_ordering_pk(model, term):
     One term in can be several terms out, so this always returns a list, holding terms of the same
     kind that came in.
 
-    :param model: The model the term is declared against.
-    :type model: Type[django.db.models.Model]
-    :param term: The ordering term to expand.
-    :type term: Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]
-    :return: The expanded terms, or ``[term]`` when there is no alias to expand.
-    :rtype: List[Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]]
+    Args:
+        model: The model the term is declared against.
+        term: The ordering term to expand.
+
+    Returns:
+        The expanded terms, or ``[term]`` when there is no alias to expand.
     """
     field_names = ordering_term_field_names(term)
     if len(field_names) != 1:
@@ -390,7 +403,7 @@ def expand_ordering_pk(model, term):
     ]
 
 
-def ordering_path_field(model, field_name):
+def ordering_path_field(model: type[Model], field_name: str) -> Field:
     """
     The field that describes the value that an ordering path sorts by, following
     ``formatted_name_lookup_expression`` for a ``formatted_name`` that has no column of its own.
@@ -419,14 +432,16 @@ def ordering_path_field(model, field_name):
     function types is a path that the backend can run. A path that it can't type is one that the
     backend leaves alone.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param field_name: The ordering path to resolve.
-    :type field_name: str
-    :return: The field that describes the value ordered by: the last field that the path names, or the
+    Args:
+        model: The model the path starts from.
+        field_name: The ordering path to resolve.
+
+    Returns:
+        The field that describes the value ordered by: the last field that the path names, or the
         output field of the transform that the path ends in.
-    :rtype: django.db.models.Field
-    :raises django.core.exceptions.FieldDoesNotExist: If Django can't resolve the path on ``model``.
+
+    Raises:
+        django.core.exceptions.FieldDoesNotExist: If Django can't resolve the path on ``model``.
     """
     lookup_path = resolve_formatted_name_transform_path(model, field_name)
 

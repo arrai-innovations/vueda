@@ -236,19 +236,20 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
     def check_permissions(self, request):
         """
         For fields:
-            If the choices are hard coded on a field, then we check 'read' on the current model.
-            If the choices are a foreign key then we check 'read' on the current model and 'list'
-            on the related model.
+
+        - If the choices are hard coded on a field, then we check 'read' on the current model.
+        - If the choices are a foreign key then we check 'read' on the current model and 'list'
+          on the related model.
 
         For filters:
-            If the choices are hard coded on the filter, then we check 'read' on the current model,
-            because you may not be able to 'list' it.
-            If the choices are a foreign key on the filter, then we check 'read' on the current model
-            and 'list' on the related model.
 
-        For serializer-only fields (neither a model field nor a model relation):
-            We check 'read' on the current model, and for a related field also 'list' on the model
-            of the field's queryset.
+        - If the choices are hard coded on the filter, then we check 'read' on the current model,
+          because you may not be able to 'list' it.
+        - If the choices are a foreign key on the filter, then we check 'read' on the current model
+          and 'list' on the related model.
+
+        For serializer-only fields (neither a model field nor a model relation), we check 'read' on
+        the current model, and for a related field also 'list' on the model of the field's queryset.
 
         The ``read`` check on the named model comes before the model and the field are resolved. A user
         without it gets ``403`` for an unknown model or field name, so the response does not tell them
