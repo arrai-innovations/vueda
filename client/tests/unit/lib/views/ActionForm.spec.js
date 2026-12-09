@@ -217,15 +217,18 @@ describe("lib/views/ActionForm.vue", () => {
             expect(wrapper.findComponent({ name: "StickyBar" }).exists()).toBe(false);
         });
 
-        scopedIt("with page, renders the action bar in a StickyBar before the content", () => {
+        scopedIt("with page, renders the action bar in a bottom-zone StickyBar after the content", () => {
             const { wrapper } = mountActionForm({ props: { page: true } });
             const stickyBar = wrapper.findComponent({ name: "StickyBar" });
             expect(stickyBar.exists()).toBe(true);
+            expect(stickyBar.props("zone")).toBe("bottom");
+            expect(stickyBar.props("reveal")).toBe("always");
             const buttons = stickyBar.get('[data-qa="action-form-buttons"]');
-            expect(wrapper.get("form").find('[data-qa="action-form-buttons"]').exists()).toBe(false);
             const content = wrapper.get('[data-qa="action-form-content"]');
+            // Outside the content wrapper, so the bar stays out of the page gutter without a sticky stack.
+            expect(content.find('[data-qa="action-form-buttons"]').exists()).toBe(false);
             const order = buttons.element.compareDocumentPosition(content.element);
-            expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(order & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
         });
 
         scopedIt("ties the confirm button to the form by id, so it submits from outside the form", () => {
