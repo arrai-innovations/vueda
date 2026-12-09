@@ -119,8 +119,8 @@ not cover, copy it from a snapshot, as the next section describes.
 7. Check the page in a browser, or save a PNG and look at it:
    `python3 scripts/screenshot.py PAGE.html OUT.png --width 1280`. The
    theme's layout rules follow the window width. Check a card-layout mockup
-   at a width below 1024 px. Check each arranged form at a width below
-   720 px, such as `--width 640`, where every field takes the full width.
+   at a width below 1024 px. Check each arranged form at a width of 640 px
+   (`--width 640`), where every field takes the full width.
    With Pillow installed, the script trims the blank space around the
    content.
 
@@ -144,7 +144,9 @@ Widths:
   that the rows fill.
 - Fields fill each row from left to right. The widths in a row add up to 12.
   Only the last row of a section may add up to less.
-- Below a window width of 720 px, every field takes the full width.
+- Every field takes the full width while the form is narrower than 768 px.
+  The form's width counts, not the window's. In `page.html`, the form is
+  about 90 px narrower than the window.
 - Start from the content. Codes, flags, toggles, numbers, money, dates,
   times, and short choices take 3. A date with a time takes 4 or 6. Names,
   email addresses, URLs, phone numbers, and single relations take 4 or 6.

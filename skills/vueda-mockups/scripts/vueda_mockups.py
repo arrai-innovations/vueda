@@ -204,7 +204,7 @@ def read_field(name: str, label: str, value: Content) -> Markup:
 
 FULL_WIDTH = 12
 SPANS = (3, 4, 6, 8, 9, FULL_WIDTH)
-"""The column spans, out of twelve, that FormGrid gives a field at 720 px and wider."""
+"""The column spans, out of twelve, that FormGrid gives a field once the form is 768 px wide."""
 
 Cell = Content | tuple[Content, int]
 
@@ -213,8 +213,8 @@ def section(title: str, cells: Iterable[Cell], aside: str | None = None) -> Mark
     """A titled form section, with its fields in a twelve-column grid.
 
     Each cell is a field from field or read_field, which takes the full
-    width, or a (field, span) pair. span is one of SPANS. Below 720 px,
-    every field takes the full width. aside is a short note at the end of
+    width, or a (field, span) pair. span is one of SPANS. While the form is
+    narrower than 768 px, every field takes the full width. aside is a short note at the end of
     the title row. Pass the sections as the body of form_view or read_view.
     """
     rendered = []
