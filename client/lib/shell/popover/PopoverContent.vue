@@ -2,8 +2,10 @@
 import "@vueda/theme/vueda-tailwind/shell/PopoverContent.theme.js";
 import { useForwardPropsEmits } from "@vueda/use/useForwardPropsEmits.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { reactiveOmit } from "@vueuse/core";
 import { PopoverContent, PopoverPortal } from "reka-ui";
+import { provide } from "vue";
 
 /**
  * The floating content panel of a popover, rendered inside a portal.
@@ -64,6 +66,10 @@ const delegatedProps = reactiveOmit(props, "class", "themeOverride");
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 const theme = useTheme("PopoverContent", props);
+
+// An overlay starts its own button context: buttons inside it do not take the default emphasis of an
+// ActionSet that encloses the trigger.
+provide(ActionSetSymbol, null);
 </script>
 
 <template>

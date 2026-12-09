@@ -113,7 +113,7 @@ def form_view(
     actions defaults to an Update button and a Delete button.
     """
     if actions is None:
-        actions = [button("Update", "primary", "fill"), button("Delete", "destructive", "outline")]
+        actions = [button("Update", "primary", "fill"), button("Delete", "destructive", "fill")]
     return _fill(
         PARTS["views"]["form"],
         title=title,

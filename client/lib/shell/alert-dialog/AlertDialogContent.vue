@@ -2,8 +2,10 @@
 import "@vueda/theme/vueda-tailwind/shell/AlertDialogContent.theme.js";
 import { useForwardPropsEmits } from "@vueda/use/useForwardPropsEmits.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { reactiveOmit } from "@vueuse/core";
 import { AlertDialogContent, AlertDialogOverlay, AlertDialogPortal } from "reka-ui";
+import { provide } from "vue";
 
 /**
  * The content panel of an AlertDialog, rendered in a portal with an overlay.
@@ -37,6 +39,10 @@ const delegatedProps = reactiveOmit(props, "class", "themeOverride");
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 const theme = useTheme("AlertDialogContent", props);
+
+// An overlay starts its own button context: buttons inside it do not take the default emphasis of an
+// ActionSet that encloses the trigger.
+provide(ActionSetSymbol, null);
 </script>
 
 <template>

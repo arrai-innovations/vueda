@@ -376,6 +376,11 @@ Give the primary button `emphasis="fill"` itself, so it stays a fill if the
 group's state changes. `ActionSet` does not join button corners; place a
 `ButtonGroup` inside it for that.
 
+The default stops at an overlay. A dialog, alert dialog, sheet, drawer,
+popover, or hover card opened from inside an `ActionSet` gives its own buttons
+the usual defaults, so a slot replacement that opens a confirm dialog keeps a
+filled confirm button.
+
 <VuedaDemo>
   <DemoCard title="with a primary action">
     <div class="flex flex-wrap gap-2">
