@@ -25,6 +25,11 @@ FIXTURES = json.loads((Path(__file__).parents[2] / "fixtures" / "to-many-list-pa
 # The model-info keys that the client reads to choose and drive the column.
 MODEL_INFO_KEYS = ("type_serializer", "type_model", "many", "app_label", "model")
 
+# The model info detail answers when the user may run at least one action of the model's viewset. One read
+# permission passes that check for Product. CartViewSet has extra actions with no permission classes, so a user
+# who holds no permission may already run one, and the cart case grants nothing.
+MODEL_INFO_PERMISSIONS = {"product": ["store.read_product"], "cart": []}
+
 
 def create_payload_rows(cart_owner):
     """Create the products and carts that the fixture's rows describe. ``cart_owner`` owns both carts."""
@@ -90,7 +95,7 @@ class TestToManyListPayloads:
 
     @pytest.mark.parametrize("scenario", FIXTURES, ids=lambda scenario: scenario["scenario"])
     def test_model_info_matches_fixture(self, client_for, settings, scenario):
-        client = client_for(f"store.read_{scenario['model']}")
+        client = client_for(*MODEL_INFO_PERMISSIONS[scenario["model"]])
         response = client.get(
             reverse("info.model_info-detail", args=("store", scenario["model"])),
             data={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "model_fields"},
