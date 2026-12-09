@@ -1,4 +1,5 @@
 <script setup>
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import Button from "@vueda/controls/button/Button.vue";
 import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import LoadingSpinnerInline from "@vueda/display/loading/LoadingSpinnerInline.vue";
@@ -13,6 +14,7 @@ import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useViewCreate } from "@vueda/use/useViewCreate.js";
+import { groupEmphasis } from "@vueda/utils/actionVariant.js";
 import { memoizedStartCase } from "@vueda/utils/case.js";
 import omit from "lodash-es/omit.js";
 import { onMounted, toRef } from "vue";
@@ -105,24 +107,26 @@ onMounted(() => {
     <div :class="[theme('root'), props.class]" data-qa="create-form-root">
         <!-- Page-level actions teleport into the layout's PageTitle action zone. -->
         <page-actions>
-            <template v-for="actionName in actions.nonDetailActions" :key="actionName">
-                <slot
-                    :app="app"
-                    :label="memoizedStartCase(actionName)"
-                    :model="model"
-                    name="targetless-action-button"
-                    :view="actionName"
-                >
-                    <link-model-view
+            <action-set :has-primary="false">
+                <template v-for="actionName in actions.nonDetailActions" :key="actionName">
+                    <slot
                         :app="app"
-                        button
                         :label="memoizedStartCase(actionName)"
                         :model="model"
+                        name="targetless-action-button"
                         :view="actionName"
-                        emphasis="outline"
-                    />
-                </slot>
-            </template>
+                        :emphasis="groupEmphasis(false)"
+                    >
+                        <link-model-view
+                            :app="app"
+                            button
+                            :label="memoizedStartCase(actionName)"
+                            :model="model"
+                            :view="actionName"
+                        />
+                    </slot>
+                </template>
+            </action-set>
         </page-actions>
         <sticky-bar zone="top" reveal="scroll-up-or-idle">
             <template #primary>

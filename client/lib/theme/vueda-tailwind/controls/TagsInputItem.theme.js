@@ -25,7 +25,7 @@ patchTheme({
         root: {
             class: [
                 // Chip shell and active state.
-                "flex h-[var(--vueda-chip-height)] items-center rounded-vueda-pill bg-secondary data-[state=active]:focus-ring",
+                "flex h-[var(--vueda-chip-height)] items-center rounded-vueda-pill bg-muted data-[state=active]:focus-ring",
             ],
         },
     },

@@ -29,6 +29,9 @@ export const PageTitleContextSymbol = Symbol("pageTitleContext");
  */
 export const StickyStackContextSymbol = Symbol("stickyStackContext");
 
+/** @type {symbol} Injection key for the default button emphasis that `ActionSet` provides to its buttons. */
+export const ActionSetSymbol = Symbol("actionSet");
+
 /** @type {symbol} Injection key for the lookup (searchable-select) context. */
 export const LookupContextSymbol = Symbol("lookupContext");
 

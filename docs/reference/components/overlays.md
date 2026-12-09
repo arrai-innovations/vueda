@@ -248,7 +248,7 @@ Theme key: {@api theme-key:HoverCardContent}. Token surface:
           </HoverCardTrigger>
           <HoverCardContent side="bottom" align="center">
             <div class="flex items-center gap-3">
-              <div class="flex size-10 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">JO</div>
+              <div class="flex size-10 items-center justify-center rounded-full bg-muted text-sm font-semibold text-foreground">JO</div>
               <div class="grid gap-0.5">
                 <div class="text-sm font-medium leading-tight">Jadesola Okafor</div>
                 <div class="text-xs text-muted-foreground">j.okafor · Accounts</div>

@@ -24,8 +24,10 @@ patchTheme({
          * Compact slab badge with variant and numeric recipes.
          *
          * Two families of variant share this slot. `default`, `secondary`, and `destructive`
-         * are **solid**: a saturated fill with its own `-foreground` token for the label, and a
-         * transparent hairline so no edge shows. `info`, `success`, and `warning` are **tinted**:
+         * are **solid**: a fill with a matching label colour, and a transparent hairline so no
+         * edge shows. `default` and `destructive` pair a saturated fill with its own `-foreground`
+         * token; `secondary` paints the `--muted` surface with the body text colour, and a linked
+         * one steps through `--accent` and `--accent-active`. `info`, `success`, and `warning` are **tinted**:
          * a 10 % surface, the tone itself as the label colour, and a 50 % hairline, which is the
          * pairing the tone tokens document (see `--success` in `base.css`). Status pills
          * (for example {@api theme-key:ViewHistoryList.typePill}) use this quieter tint;
@@ -64,12 +66,13 @@ patchTheme({
                         variant === "warning",
                     "bg-primary text-primary-foreground [a&]:hover:bg-primary-hover [a&]:active:bg-primary-active":
                         !variant || variant === "default",
-                    "bg-secondary text-secondary-foreground [a&]:hover:bg-secondary-hover [a&]:active:bg-secondary-active":
-                        variant === "secondary",
+                    "bg-muted": variant === "secondary",
                     "bg-destructive text-destructive-foreground [a&]:hover:bg-destructive-hover [a&]:active:bg-destructive-active focus-visible:outline-destructive dark:bg-destructive/60":
                         variant === "destructive",
+                    // Secondary and outline share the body text colour and the neutral hover steps, so
+                    // they share one branch rather than clearing each other's tokens.
                     "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground [a&]:active:bg-accent-active":
-                        variant === "outline",
+                        variant === "secondary" || variant === "outline",
                     // Tinted semantic tones. Each keeps the tone as its label colour and darkens
                     // the surface a step on an anchor badge's hover and active, so a linked status
                     // pill still reads as pressable without changing family.

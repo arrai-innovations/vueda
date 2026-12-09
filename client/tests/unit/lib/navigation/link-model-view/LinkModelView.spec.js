@@ -1,5 +1,6 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { computed, defineComponent, h, ref } from "vue";
 
 const mockedUseLinkModelView = vi.fn();
@@ -195,6 +196,44 @@ describe("lib/navigation/link-model-view/LinkModelView.vue", () => {
             const btn = wrapper.get('[data-qa="prime-button"]');
             expect(btn.attributes("data-tone")).toBe("primary");
             expect(btn.attributes("data-emphasis")).toBe("fill");
+        });
+
+        scopedIt("takes an enclosing ActionSet's emphasis for a button", () => {
+            const wrapper = mount(LinkModelView, {
+                props: { app: "a", model: "m", view: "export", button: true },
+                global: { provide: { [ActionSetSymbol]: computed(() => "fill") } },
+            });
+            const btn = wrapper.get('[data-qa="prime-button"]');
+            expect(btn.attributes("data-tone")).toBe("neutral");
+            expect(btn.attributes("data-emphasis")).toBe("fill");
+        });
+
+        scopedIt("keeps a promoted button at the primary fill inside an ActionSet", () => {
+            const wrapper = mount(LinkModelView, {
+                props: { app: "a", model: "m", view: "create", button: true, primary: true },
+                global: { provide: { [ActionSetSymbol]: computed(() => "fill") } },
+            });
+            const btn = wrapper.get('[data-qa="prime-button"]');
+            expect(btn.attributes("data-tone")).toBe("primary");
+            expect(btn.attributes("data-emphasis")).toBe("fill");
+        });
+
+        scopedIt("lets an explicit emphasis win over an enclosing ActionSet", () => {
+            const wrapper = mount(LinkModelView, {
+                props: { app: "a", model: "m", view: "export", button: true, emphasis: "ghost" },
+                global: { provide: { [ActionSetSymbol]: computed(() => "outline") } },
+            });
+            expect(wrapper.get('[data-qa="prime-button"]').attributes("data-emphasis")).toBe("ghost");
+        });
+
+        scopedIt("keeps an anchor link's link styling inside an ActionSet", () => {
+            const wrapper = mount(LinkModelView, {
+                props: { app: "a", model: "m", view: "export" },
+                global: { provide: { [ActionSetSymbol]: computed(() => "outline") } },
+            });
+            const btn = wrapper.get('[data-qa="prime-button"]');
+            expect(btn.attributes("data-tone")).toBe("primary");
+            expect(btn.attributes("data-emphasis")).toBe("link");
         });
 
         scopedIt("gives a delete action the destructive tone at its placement emphasis", () => {

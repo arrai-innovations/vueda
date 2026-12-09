@@ -2,8 +2,9 @@
 import { resolveButtonVariant } from "@vueda/controls/button/buttonVariant.js";
 import "@vueda/theme/vueda-tailwind/controls/Button.theme.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { Primitive } from "reka-ui";
-import { computed, reactive, toRef } from "vue";
+import { computed, inject, reactive, toRef } from "vue";
 
 /**
  * @typedef {'neutral' | 'primary' | 'destructive'} ButtonTone
@@ -20,8 +21,9 @@ import { computed, reactive, toRef } from "vue";
 /**
  * A button control built on Reka UI's Primitive. Its look resolves on two axes,
  * `tone` (color) and `emphasis` (structure). A bare button rests at neutral fill;
- * the primary fill is opt-in with `tone="primary"`. Size styles also resolve via
- * the theme system.
+ * the primary fill is opt-in with `tone="primary"`. Inside an `ActionSet`, a
+ * button without an `emphasis` prop takes the set's default emphasis. Size
+ * styles also resolve via the theme system.
  */
 defineOptions({});
 
@@ -33,7 +35,7 @@ const props = defineProps({
      */
     tone: { type: String, default: undefined },
     /**
-     * Structure axis.
+     * Structure axis. Wins over the default that an enclosing `ActionSet` provides.
      * @type {'fill' | 'outline' | 'ghost' | 'link'}
      */
     emphasis: { type: String, default: undefined },
@@ -53,19 +55,23 @@ const props = defineProps({
     asChild: { type: Boolean, default: false },
 });
 
+/** @type {import('vue').ComputedRef<'fill' | 'outline'>|null} */
+const actionSetEmphasis = inject(ActionSetSymbol, null);
+const emphasis = computed(() => props.emphasis ?? actionSetEmphasis?.value);
+
 const theme = useTheme(
     "Button",
     props,
     reactive({
         tone: toRef(props, "tone"),
-        emphasis: toRef(props, "emphasis"),
+        emphasis,
         size: toRef(props, "size"),
     }),
 );
 
 // Resolved axes for the `data-tone` / `data-emphasis` attributes; the theme
 // resolves the same pair independently for the composed primitive.
-const resolved = computed(() => resolveButtonVariant(props));
+const resolved = computed(() => resolveButtonVariant({ tone: props.tone, emphasis: emphasis.value }));
 </script>
 
 <template>
