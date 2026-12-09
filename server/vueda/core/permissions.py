@@ -475,10 +475,10 @@ class BaseRowLevelPermissions:
         Use F(state_denied_annotation) / F(state_granted_annotation) in Q expressions.
 
         Returns:
-            None  - no workflow-specific opinion, preserve prior filtering
-            Q     - ANDed with the current queryset
-            True  - no additional restriction
-            False - empty queryset
+            - ``None``: no workflow-specific opinion, preserve prior filtering.
+            - ``Q``: ANDed with the current queryset.
+            - ``True``: no additional restriction.
+            - ``False``: empty queryset.
         """
         if user.is_superuser:
             return None
