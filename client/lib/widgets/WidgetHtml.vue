@@ -6,7 +6,7 @@ import { THEME_OVERRIDE_PROPS } from "@vueda/use/useTheme.js";
 import { WIDGET_EMITS, WIDGET_PROPS, useWidget } from "@vueda/use/useWidget.js";
 import { useWidgetTheme } from "@vueda/use/useWidgetTheme.js";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
-import { inject, watch } from "vue";
+import { computed, inject, watch } from "vue";
 
 /**
  * A rich-text editor widget backed by Tiptap. Stores and emits HTML string
@@ -39,8 +39,33 @@ const theme = useWidgetTheme("WidgetHtml", props, widgetContext.state);
  */
 const editorValue = (ed) => (ed.isEmpty ? "" : ed.getHTML());
 
+/**
+ * Attributes for ProseMirror's contenteditable element, which is the control that the field label names. The
+ * `EditorContent` wrapper is not focusable, so the field id and ARIA state go on the editable element instead.
+ */
+const editorAttributes = computed(() => {
+    /** @type {Record<string, string>} */
+    const attributes = { role: "textbox", "aria-multiline": "true" };
+    if (fieldContext?.state.fieldId) {
+        attributes.id = fieldContext.state.fieldId;
+    }
+    if (fieldContext?.state.labelId) {
+        attributes["aria-labelledby"] = fieldContext.state.labelId;
+    } else if (fieldContext?.state.label) {
+        attributes["aria-label"] = fieldContext.state.label;
+    }
+    if (widgetContext.state.required) {
+        attributes["aria-required"] = "true";
+    }
+    if (widgetContext.state.validationState.invalid) {
+        attributes["aria-invalid"] = "true";
+    }
+    return attributes;
+});
+
 const editor = useEditor({
     extensions: [StarterKit],
+    editorProps: { attributes: editorAttributes.value },
     content: widgetContext.state.combinedValue || "",
     editable: !widgetContext.state.disabled,
     onUpdate: ({ editor: ed }) => {
@@ -56,6 +81,12 @@ watch([() => widgetContext.state.combinedValue, editor], ([value, ed]) => {
     }
 });
 
+// ProseMirror reads the attributes only when the editor updates, so pass it each change. Watching `editor` too applies
+// a change made between setup and mount.
+watch([editorAttributes, editor], ([attributes, ed]) => {
+    ed?.setOptions({ editorProps: { ...ed.options.editorProps, attributes } });
+});
+
 watch(
     () => widgetContext.state.disabled,
     (disabled) => {
@@ -69,10 +100,28 @@ watch(
  * @returns {boolean}
  */
 const isActive = (name, attrs) => editor.value?.isActive(name, attrs) ?? false;
+
+/**
+ * The editor and its toolbar form one control, so the field stays focused while focus moves between them. Moving focus
+ * out of the widget blurs the field, which also marks it touched.
+ *
+ * @param {FocusEvent} event
+ * @returns {void}
+ */
+const onFocusOut = (event) => {
+    if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+        widgetContext.blur();
+    }
+};
 </script>
 <template>
-    <div :class="theme('root')">
-        <div :class="theme('inner')" data-qa="widget-html-inner">
+    <div :class="theme('root')" @focusin="widgetContext.focus()" @focusout="onFocusOut">
+        <div
+            :class="theme('inner')"
+            :data-invalid="widgetContext.state.validationState.invalid || undefined"
+            :data-disabled="widgetContext.state.disabled || undefined"
+            data-qa="widget-html-inner"
+        >
             <div
                 v-if="editor"
                 :class="theme('toolbar')"
@@ -185,10 +234,8 @@ const isActive = (name, attrs) => editor.value?.isActive(name, attrs) ?? false;
                 </button>
             </div>
             <EditorContent
-                :id="fieldContext?.state.fieldId"
                 :editor="editor"
                 :style="{ height: editorHeight }"
-                :aria-required="widgetContext.state.required"
                 data-qa="widget-html-editor"
                 v-bind="$attrs"
             />

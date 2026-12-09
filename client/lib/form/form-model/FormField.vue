@@ -49,9 +49,26 @@ const emit = defineEmits([...FIELD_EMITS]);
 const attrs = useAttrs();
 const slots = useSlots();
 // A hidden field renders its widget alone, so its errors have no inline row and stay with the form-level summary.
-const fieldContext = useField(props, emit, { showsErrors: () => !props.hidden });
+const fieldContext = useField(props, emit, {
+    showsErrors: () => !props.hidden,
+    hasLabel: () => !props.hidden && !props.hideLabel,
+});
 useFieldValidation(props.validation, fieldContext, attrs);
 const fieldId = fieldContext.state.fieldId;
+
+/**
+ * A `<label for>` focuses only labelable elements, such as inputs. A rich-text or code editor puts the field id on a
+ * contenteditable element instead, so focus that element directly.
+ *
+ * @param {MouseEvent} event
+ * @returns {void}
+ */
+const focusEditableControl = (event) => {
+    const control = /** @type {HTMLElement} */ (event.currentTarget).ownerDocument.getElementById(fieldId);
+    if (control?.getAttribute("contenteditable") === "true") {
+        control.focus();
+    }
+};
 const fieldName = computed(() => fieldContext.state.name);
 
 const labelSlot = useSlotNameResolver(
@@ -79,7 +96,7 @@ const warningsSlot = useSlotNameResolver(
         :data-disabled="fieldContext.state.disabled ? 'true' : undefined"
         data-qa="form-field"
     >
-        <FieldLabel v-if="!hideLabel" :for="fieldId">
+        <FieldLabel v-if="!hideLabel" :id="fieldContext.state.labelId" :for="fieldId" @click="focusEditableControl">
             <!-- @slot [field(fieldName)label, field-label] Override the label content for this field. -->
             <slot :name="labelSlot.name" :label="fieldContext.state.label" :required="fieldContext.state.required">
                 {{ fieldContext.state.label }}
