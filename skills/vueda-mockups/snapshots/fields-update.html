@@ -500,6 +500,7 @@
 													></path>
 												</svg></button
 											><input
+												aria-label="releaseDate"
 												aria-hidden="true"
 												tabindex="-1"
 												style="
@@ -746,6 +747,7 @@
 													></path>
 												</svg></button
 											><input
+												aria-label="publishedAt"
 												aria-hidden="true"
 												tabindex="-1"
 												style="
@@ -987,6 +989,7 @@
 													></path>
 												</svg></button
 											><input
+												aria-label="campaignWindow"
 												aria-hidden="true"
 												tabindex="-1"
 												style="
@@ -1119,6 +1122,7 @@
 												class="vk-time-field-input"
 											></div>
 											<input
+												aria-label="opensAt"
 												aria-hidden="true"
 												tabindex="-1"
 												style="
@@ -1246,6 +1250,7 @@
 													class="vk-date-field-input"
 												></div>
 												<input
+													aria-label="serviceWindow_lower"
 													aria-hidden="true"
 													tabindex="-1"
 													style="
@@ -1356,6 +1361,7 @@
 													class="vk-date-field-input"
 												></div>
 												<input
+													aria-label="serviceWindow_upper"
 													aria-hidden="true"
 													tabindex="-1"
 													style="
@@ -1510,6 +1516,8 @@
 												</button>
 											</div>
 											<input
+												aria-label="regions[0]"
+												aria-hidden="true"
 												data-hidden=""
 												tabindex="-1"
 												style="
@@ -1530,6 +1538,8 @@
 												name="regions[0]"
 												value="na"
 											/><input
+												aria-label="regions[1]"
+												aria-hidden="true"
 												data-hidden=""
 												tabindex="-1"
 												style="
@@ -1580,18 +1590,16 @@
 										>
 											<div class="flex items-center gap-2" data-qa="widget-radio-group-option">
 												<button
+													role="radio"
+													type="button"
+													aria-checked="true"
+													data-state="checked"
 													data-reka-collection-item=""
 													tabindex="-1"
 													data-active=""
 													data-slot="radio-group-item"
 													class="vk-radio-group-item"
-													role="radio"
-													type="button"
-													aria-checked="true"
-													data-state="checked"
-													required="false"
 													value="false"
-													aria-label="false"
 												>
 													<span data-state="checked" data-slot="radio-group-indicator" class="vk-radio-group-indicator"
 														><span aria-hidden="true" class="size-3 rounded-full bg-current"></span
@@ -1600,21 +1608,21 @@
 											</div>
 											<div class="flex items-center gap-2" data-qa="widget-radio-group-option">
 												<button
-													data-reka-collection-item=""
-													tabindex="-1"
-													data-slot="radio-group-item"
-													class="vk-radio-group-item"
 													role="radio"
 													type="button"
 													aria-checked="false"
 													data-state="unchecked"
-													required="false"
+													data-reka-collection-item=""
+													tabindex="-1"
+													data-slot="radio-group-item"
+													class="vk-radio-group-item"
 													value="true"
-													aria-label="true"
 												></button
 												><label data-qa="widget-radio-group-label">Expedited handling</label>
 											</div>
 											<input
+												aria-label="expedited"
+												aria-hidden="true"
 												data-hidden=""
 												tabindex="-1"
 												style="

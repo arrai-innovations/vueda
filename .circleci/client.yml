@@ -126,6 +126,30 @@ jobs:
                   name: Check that the committed mockup kit matches a fresh build
                   command: bash client/scripts/mockup-kit/check.sh
 
+    client-browser-test:
+        executor: node
+        resource_class: medium
+        steps:
+            - checkout
+            - utils/add_ssh_config
+            - utils/add_npm_config:
+                  registry: npm.arrai.dev
+                  token: $NPM_ARRAI_DEV_TOKEN
+                  scopes: |
+                      @arrai-innovations:registry=https://npm.arrai.dev/
+            - run:
+                  name: Install Dependencies
+                  command: pnpm install
+            - run:
+                  name: Install Chromium and its system libraries
+                  command: pnpm -C client exec playwright install --with-deps chromium
+            - run:
+                  name: Run Browser Tests
+                  command: pnpm -C client test:browser
+            - store_artifacts:
+                  path: client/.vitest/attachments/failure-screenshots
+                  destination: failure-screenshots
+
     client-publish:
         executor: node
         resource_class: small
@@ -176,6 +200,10 @@ workflows:
                           only: /^client-v.*/
             - client-mockup-kit:
                   name: client-mockup-kit
+                  context:
+                      - arrai-global
+            - client-browser-test:
+                  name: client-browser-test
                   context:
                       - arrai-global
             - client-verify-release-version:

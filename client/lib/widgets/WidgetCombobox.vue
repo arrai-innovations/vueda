@@ -199,11 +199,21 @@ const filteredDisplayOptions = computed(() => {
     });
 });
 
-// Text content accessor for the virtualizer's type-ahead support.
-const textContentFn = computed(() => {
-    const labelKey = isApiMode.value ? comboboxSearch.optionLabel : props.optionLabel;
-    return (opt) => String(opt[labelKey] ?? "");
+// Reka UI's virtualizer treats each entry of its `options` as an item's value. When the list
+// opens, it compares the entries with the model value to find the selected item and scroll to it.
+// So the virtualizer gets the option values, and the item slot looks up each value's option.
+const virtualOptionsByValue = computed(() => {
+    const valueKey = isApiMode.value ? comboboxSearch.optionValue : props.optionValue;
+    return new Map(filteredDisplayOptions.value.map((opt) => [opt[valueKey], opt]));
 });
+const virtualValues = computed(() => [...virtualOptionsByValue.value.keys()]);
+const virtualOptionLabel = (value) => {
+    const labelKey = isApiMode.value ? comboboxSearch.optionLabel : props.optionLabel;
+    return virtualOptionsByValue.value.get(value)?.[labelKey];
+};
+
+// Text content accessor for the virtualizer's type-ahead support.
+const textContentFn = (value) => String(virtualOptionLabel(value) ?? "");
 
 const emptyMessage = computed(() => {
     if (isApiMode.value) {
@@ -308,15 +318,12 @@ const icon = useIcons("WidgetCombobox", props);
                 </template>
                 <ComboboxVirtualizer
                     v-else
-                    v-slot="{ option }"
-                    :options="filteredDisplayOptions"
+                    v-slot="{ option: value }"
+                    :options="virtualValues"
                     :text-content="textContentFn"
                 >
-                    <ComboboxItem
-                        :value="isApiMode ? option[comboboxSearch.optionValue] : option[props.optionValue]"
-                        :text-value="isApiMode ? option[comboboxSearch.optionLabel] : option[props.optionLabel]"
-                    >
-                        {{ isApiMode ? option[comboboxSearch.optionLabel] : option[props.optionLabel] }}
+                    <ComboboxItem :value="value" :text-value="virtualOptionLabel(value)">
+                        {{ virtualOptionLabel(value) }}
                         <ComboboxItemIndicator>
                             <component
                                 :is="icon('check').component"

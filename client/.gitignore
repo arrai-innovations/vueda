@@ -22,6 +22,9 @@ dist
 # unit coverage
 coverage
 
+# browser test failure screenshots
+.vitest
+
 # npm pack'd file
 arrai-innovations-vueda-*.tgz
 

@@ -130,6 +130,7 @@
 															></path>
 														</svg></button
 													><select
+														aria-label="owner"
 														aria-hidden="true"
 														tabindex="-1"
 														style="
@@ -266,6 +267,7 @@
 															></path>
 														</svg></button
 													><select
+														aria-label="tier"
 														aria-hidden="true"
 														tabindex="-1"
 														style="
@@ -368,6 +370,8 @@
 															</button>
 														</div>
 														<input
+															aria-label="mrr"
+															aria-hidden="true"
 															data-hidden=""
 															tabindex="-1"
 															style="
@@ -437,6 +441,7 @@
 															></path>
 														</svg></button
 													><select
+														aria-label="currency"
 														aria-hidden="true"
 														tabindex="-1"
 														style="
@@ -481,39 +486,44 @@
 												<a name="taxExempt" class="absolute"></a>
 												<div data-qa="field-renderer-field-inner">
 													<button
-														data-slot="switch"
-														class="vk-switch peer"
-														data-qa="widget-toggle"
 														role="switch"
 														type="button"
 														aria-checked="false"
 														data-state="unchecked"
+														data-slot="switch"
+														class="vk-switch peer"
+														data-qa="widget-toggle"
 														value="on"
 													>
-														<span data-state="unchecked" data-slot="switch-thumb" class="vk-switch-thumb"></span
-														><input
-															data-hidden=""
-															tabindex="-1"
-															style="
-																position: absolute;
-																border: 0px;
-																width: 1px;
-																height: 1px;
-																padding: 0px;
-																margin: -1px;
-																overflow: hidden;
-																clip: rect(0px, 0px, 0px, 0px);
-																clip-path: inset(50%);
-																white-space: nowrap;
-																word-wrap: normal;
-																top: -1px;
-																left: -1px;
-															"
-															name="taxExempt"
-															type="checkbox"
-															value="on"
-														/>
-													</button>
+														<span
+															data-state="unchecked"
+															data-slot="switch-thumb"
+															class="vk-switch-thumb"
+														></span></button
+													><input
+														aria-label="taxExempt"
+														aria-hidden="true"
+														data-hidden=""
+														tabindex="-1"
+														style="
+															position: absolute;
+															border: 0px;
+															width: 1px;
+															height: 1px;
+															padding: 0px;
+															margin: -1px;
+															overflow: hidden;
+															clip: rect(0px, 0px, 0px, 0px);
+															clip-path: inset(50%);
+															white-space: nowrap;
+															word-wrap: normal;
+															top: -1px;
+															left: -1px;
+														"
+														name="taxExempt"
+														type="checkbox"
+														value="on"
+													/>
 												</div>
 											</div>
 										</div>
