@@ -1,5 +1,5 @@
 <script setup>
-import { parseDate, parseDateTime, toCalendarDateTime } from "@internationalized/date";
+import { toCalendarDateTime } from "@internationalized/date";
 import DateRangeField from "@vueda/controls/date-range-field/DateRangeField.vue";
 import DateRangeFieldInput from "@vueda/controls/date-range-field/DateRangeFieldInput.vue";
 import RangeCalendar from "@vueda/controls/range-calendar/RangeCalendar.vue";
@@ -10,6 +10,7 @@ import "@vueda/theme/vueda-tailwind/widgets/WidgetDateRangeField.theme.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { WIDGET_EMITS, WIDGET_PROPS, useWidget } from "@vueda/use/useWidget.js";
+import { parseISODateValue, serializeISODateValue } from "@vueda/utils/isoDateValue.js";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
 import { computed, inject, ref } from "vue";
 
@@ -49,29 +50,14 @@ const widgetContext = useWidget(props, emit);
 
 const popoverOpen = ref(false);
 
-/**
- * @param {string|null|undefined} raw
- * @returns {import('@internationalized/date').CalendarDate|import('@internationalized/date').CalendarDateTime|undefined}
- */
-function parseISOValue(raw) {
-    if (!raw) {
-        return undefined;
-    }
-    try {
-        return raw.includes("T") ? parseDateTime(raw) : parseDate(raw);
-    } catch {
-        return undefined;
-    }
-}
-
 const rangeValue = computed({
     get: () => {
         const raw = widgetContext.state.combinedValue;
         if (!raw || typeof raw !== "object") {
             return undefined;
         }
-        const start = parseISOValue(raw.lower);
-        const end = parseISOValue(raw.upper);
+        const start = parseISODateValue(raw.lower);
+        const end = parseISODateValue(raw.upper);
         if (!start && !end) {
             return undefined;
         }
@@ -83,8 +69,8 @@ const rangeValue = computed({
             return;
         }
         widgetContext.state.combinedValue = {
-            lower: v.start?.toString() ?? null,
-            upper: v.end?.toString() ?? null,
+            lower: serializeISODateValue(v.start),
+            upper: serializeISODateValue(v.end),
         };
     },
 });

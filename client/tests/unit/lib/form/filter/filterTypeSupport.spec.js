@@ -1,4 +1,4 @@
-import { Time, parseDate, parseDateTime } from "@internationalized/date";
+import { Time, parseDate, parseDateTime, resetLocalTimeZone, setLocalTimeZone } from "@internationalized/date";
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
 import { mount, shallowMount } from "@vue/test-utils";
 import { computed, defineComponent, h, nextTick, reactive, ref, toRaw, unref } from "vue";
@@ -174,15 +174,17 @@ const CASES = [
     {
         typeFilter: "DateTimeField",
         widget: "WidgetDateField",
+        // 10:30 in America/Edmonton (UTC-6 in September), which beforeEach sets as the local time zone.
         inputs: [["DateField", parseDateTime("2026-09-25T10:30:00")]],
-        value: "2026-09-25T10:30:00",
+        value: "2026-09-25T16:30:00.000Z",
         widgetProps: { granularity: "minute" },
     },
     {
         typeFilter: "IsoDateTimeField",
         widget: "WidgetDateField",
+        // 10:30 in America/Edmonton (UTC-6 in September), which beforeEach sets as the local time zone.
         inputs: [["DateField", parseDateTime("2026-09-25T10:30:00")]],
-        value: "2026-09-25T10:30:00",
+        value: "2026-09-25T16:30:00.000Z",
         widgetProps: { granularity: "minute" },
     },
     {
@@ -277,6 +279,7 @@ describe("lib/**/*Filter*", () => {
     let FilterFieldForm, useFilter, filterModule, fieldMappings, listCrud, availableFields, availableWidgets;
 
     beforeEach(async () => {
+        setLocalTimeZone("America/Edmonton");
         formState.submittingValues = {};
         FilterFieldForm = (await import("@vueda/form/filter/FilterFieldForm.vue")).default;
         useFilter = (await import("@vueda/use/useFilter.js")).useFilter;
@@ -287,6 +290,7 @@ describe("lib/**/*Filter*", () => {
     });
 
     afterEach(() => {
+        resetLocalTimeZone();
         vi.clearAllMocks();
         vi.resetModules();
     });
