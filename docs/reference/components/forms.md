@@ -3,6 +3,7 @@ title: Forms
 status: brainstorming
 audience: designer
 type: reference
+aside: false
 ---
 
 <script setup>
@@ -16,6 +17,9 @@ import FieldDescription from "@vueda/shell/field/FieldDescription.vue";
 import FieldGroup from "@vueda/shell/field/FieldGroup.vue";
 import FieldLabel from "@vueda/shell/field/FieldLabel.vue";
 import FieldMessage from "@vueda/shell/field/FieldMessage.vue";
+import FormGrid from "@vueda/form/layout/FormGrid.vue";
+import FormSection from "@vueda/form/layout/FormSection.vue";
+import FormSectionTitle from "@vueda/form/layout/FormSectionTitle.vue";
 import Alert from "@vueda/feedback/alert/Alert.vue";
 import AlertDescription from "@vueda/feedback/alert/AlertDescription.vue";
 import AlertTitle from "@vueda/feedback/alert/AlertTitle.vue";
@@ -369,7 +373,9 @@ Theme keys: {@api theme-key:FormMessage}, {@api theme-key:Alert}.
 
 ## Long-form layout
 
-This demo builds a multi-section form from plain section markup, grids, and the field shell. Each section has a titled header and a divider, and its fields sit in a grid that collapses to one column on narrow screens. VUEDA's layout components for the same structure are {@api vue:component:FormSection}, {@api vue:component:FormSectionTitle}, and {@api vue:component:FormGrid}; the demo does not use them.
+This demo builds a multi-section form from {@api vue:component:FormSection}, {@api vue:component:FormSectionTitle}, and {@api vue:component:FormGrid}. The field shell sits inside the grid. Each section has a title, an aside, and a hairline under its head. A `data-col` attribute on each field sets how many of the grid's twelve columns it takes: 6 for a half row and 4 for a third. A field with no attribute takes the full width. The grid keeps one column until the grid itself is wide enough for the spans, so a narrow window shows the fields stacked.
+
+Theme keys: {@api theme-key:FormSection}, {@api theme-key:FormSectionTitle}, {@api theme-key:FormGrid}.
 
 <VuedaDemo>
   <div class="rounded-vueda-card hairline hairline-border bg-card p-6">
@@ -380,127 +386,123 @@ This demo builds a multi-section form from plain section markup, grids, and the 
       </div>
       <span class="rounded-vueda-control hairline hairline-border bg-muted/50 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unsaved</span>
     </header>
-    <!-- Identity section -->
-    <section class="mb-6">
-      <div class="mb-4 flex items-baseline gap-3 border-b-hairline pb-2">
-        <h4 class="text-sm font-semibold text-foreground">Identity</h4>
-        <span class="text-xs text-muted-foreground">How this customer appears in lists and on documents.</span>
-      </div>
-      <FieldGroup>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel for="nc-name">Display name <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
-            <FieldContent>
-              <Input id="nc-name" placeholder="Granger Holdings" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-code">Customer code</FieldLabel>
-            <FieldContent>
-              <Input id="nc-code" placeholder="auto-generated" />
-              <FieldDescription>Leave blank to use <code>GRG-####</code>.</FieldDescription>
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-tax">Tax ID</FieldLabel>
-            <FieldContent>
-              <Input id="nc-tax" placeholder="12-3456789" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-ccy">Default currency <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
-            <FieldContent>
-              <NativeSelect id="nc-ccy">
-                <NativeSelectOption value="cad">CAD: Canadian Dollar</NativeSelectOption>
-                <NativeSelectOption value="usd">USD: US Dollar</NativeSelectOption>
-                <NativeSelectOption value="eur">EUR: Euro</NativeSelectOption>
-              </NativeSelect>
-            </FieldContent>
-          </Field>
-        </div>
-      </FieldGroup>
-    </section>
-    <!-- Billing address section -->
-    <section class="mb-6">
-      <div class="mb-4 flex items-baseline gap-3 border-b-hairline pb-2">
-        <h4 class="text-sm font-semibold text-foreground">Billing address</h4>
-        <span class="text-xs text-muted-foreground">Used on invoices and statements.</span>
-      </div>
-      <FieldGroup>
-        <Field>
-          <FieldLabel for="nc-addr1">Street address</FieldLabel>
-          <FieldContent>
-            <Input id="nc-addr1" placeholder="100 King Street West" />
-          </FieldContent>
-        </Field>
-        <Field>
-          <FieldLabel for="nc-addr2">Suite / Unit</FieldLabel>
-          <FieldContent>
-            <Input id="nc-addr2" placeholder="Suite 4200" />
-          </FieldContent>
-        </Field>
-        <div class="grid gap-4 sm:grid-cols-3">
-          <Field>
-            <FieldLabel for="nc-city">City</FieldLabel>
-            <FieldContent>
-              <Input id="nc-city" placeholder="Toronto" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-prov">Province</FieldLabel>
-            <FieldContent>
-              <NativeSelect id="nc-prov">
-                <NativeSelectOption value="on">Ontario</NativeSelectOption>
-                <NativeSelectOption value="qc">Quebec</NativeSelectOption>
-                <NativeSelectOption value="bc">British Columbia</NativeSelectOption>
-                <NativeSelectOption value="ab">Alberta</NativeSelectOption>
-              </NativeSelect>
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-pc">Postal code</FieldLabel>
-            <FieldContent>
-              <Input id="nc-pc" placeholder="M5X 1A4" />
-            </FieldContent>
-          </Field>
-        </div>
-      </FieldGroup>
-    </section>
-    <!-- Primary contact section -->
-    <section class="mb-6">
-      <div class="mb-4 flex items-baseline gap-3 border-b-hairline pb-2">
-        <h4 class="text-sm font-semibold text-foreground">Primary contact</h4>
-        <span class="text-xs text-muted-foreground">The person who receives invoices and statements.</span>
-      </div>
-      <FieldGroup>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel for="nc-cname">Name</FieldLabel>
-            <FieldContent>
-              <Input id="nc-cname" placeholder="A/R contact" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-role">Role</FieldLabel>
-            <FieldContent>
-              <Input id="nc-role" placeholder="Accounts Payable" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-email">Email</FieldLabel>
-            <FieldContent>
-              <Input id="nc-email" type="email" placeholder="ar@granger.example" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-phone">Phone</FieldLabel>
-            <FieldContent>
-              <Input id="nc-phone" type="tel" placeholder="+1 (416) 555-0142" />
-            </FieldContent>
-          </Field>
-        </div>
-      </FieldGroup>
-    </section>
+    <div class="mb-6 flex flex-col gap-6">
+      <!-- Identity section -->
+      <FormSection>
+        <template #title><FormSectionTitle>Identity</FormSectionTitle></template>
+        <template #aside>How this customer appears in lists and on documents.</template>
+        <FieldGroup>
+          <FormGrid>
+            <Field data-col="6">
+              <FieldLabel for="nc-name">Display name <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
+              <FieldContent>
+                <Input id="nc-name" placeholder="Granger Holdings" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-code">Customer code</FieldLabel>
+              <FieldContent>
+                <Input id="nc-code" placeholder="auto-generated" />
+                <FieldDescription>Leave blank to use <code>GRG-####</code>.</FieldDescription>
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-tax">Tax ID</FieldLabel>
+              <FieldContent>
+                <Input id="nc-tax" placeholder="12-3456789" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-ccy">Default currency <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
+              <FieldContent>
+                <NativeSelect id="nc-ccy">
+                  <NativeSelectOption value="cad">CAD: Canadian Dollar</NativeSelectOption>
+                  <NativeSelectOption value="usd">USD: US Dollar</NativeSelectOption>
+                  <NativeSelectOption value="eur">EUR: Euro</NativeSelectOption>
+                </NativeSelect>
+              </FieldContent>
+            </Field>
+          </FormGrid>
+        </FieldGroup>
+      </FormSection>
+      <!-- Billing address section -->
+      <FormSection>
+        <template #title><FormSectionTitle>Billing address</FormSectionTitle></template>
+        <template #aside>Used on invoices and statements.</template>
+        <FieldGroup>
+          <FormGrid>
+            <Field>
+              <FieldLabel for="nc-addr1">Street address</FieldLabel>
+              <FieldContent>
+                <Input id="nc-addr1" placeholder="100 King Street West" />
+              </FieldContent>
+            </Field>
+            <Field>
+              <FieldLabel for="nc-addr2">Suite / Unit</FieldLabel>
+              <FieldContent>
+                <Input id="nc-addr2" placeholder="Suite 4200" />
+              </FieldContent>
+            </Field>
+            <Field data-col="4">
+              <FieldLabel for="nc-city">City</FieldLabel>
+              <FieldContent>
+                <Input id="nc-city" placeholder="Toronto" />
+              </FieldContent>
+            </Field>
+            <Field data-col="4">
+              <FieldLabel for="nc-prov">Province</FieldLabel>
+              <FieldContent>
+                <NativeSelect id="nc-prov">
+                  <NativeSelectOption value="on">Ontario</NativeSelectOption>
+                  <NativeSelectOption value="qc">Quebec</NativeSelectOption>
+                  <NativeSelectOption value="bc">British Columbia</NativeSelectOption>
+                  <NativeSelectOption value="ab">Alberta</NativeSelectOption>
+                </NativeSelect>
+              </FieldContent>
+            </Field>
+            <Field data-col="4">
+              <FieldLabel for="nc-pc">Postal code</FieldLabel>
+              <FieldContent>
+                <Input id="nc-pc" placeholder="M5X 1A4" />
+              </FieldContent>
+            </Field>
+          </FormGrid>
+        </FieldGroup>
+      </FormSection>
+      <!-- Primary contact section -->
+      <FormSection>
+        <template #title><FormSectionTitle>Primary contact</FormSectionTitle></template>
+        <template #aside>The person who receives invoices and statements.</template>
+        <FieldGroup>
+          <FormGrid>
+            <Field data-col="6">
+              <FieldLabel for="nc-cname">Name</FieldLabel>
+              <FieldContent>
+                <Input id="nc-cname" placeholder="A/R contact" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-role">Role</FieldLabel>
+              <FieldContent>
+                <Input id="nc-role" placeholder="Accounts Payable" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-email">Email</FieldLabel>
+              <FieldContent>
+                <Input id="nc-email" type="email" placeholder="ar@granger.example" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-phone">Phone</FieldLabel>
+              <FieldContent>
+                <Input id="nc-phone" type="tel" placeholder="+1 (416) 555-0142" />
+              </FieldContent>
+            </Field>
+          </FormGrid>
+        </FieldGroup>
+      </FormSection>
+    </div>
     <!-- Form actions -->
     <div class="flex flex-wrap items-center gap-2 pt-2 border-t-hairline">
       <Button type="submit" tone="primary">Create customer</Button>
