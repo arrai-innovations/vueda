@@ -1,0 +1,5 @@
+/* The theme stylesheet for browser tests. base.css sources the whole client library, so every class
+ * that the theme can emit gets a rule. */
+@import "tailwindcss";
+@import "../../lib/theme/vueda-tailwind/base.css";
+@import "@fortawesome/fontawesome-svg-core/styles.css";

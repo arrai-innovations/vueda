@@ -18,9 +18,11 @@ bootstrap: # for development environment setup
   cd {{justfile_directory()}} && pnpm install
   pnpm -C {{justfile_directory()}} exec lefthook install
   cd {{justfile_directory()}} && uv sync --all-groups --all-packages
+  # Chromium for the client's browser tests.
+  pnpm -C {{justfile_directory()}}/client exec playwright install chromium
 
 test:
-  pnpx concurrently -n server,client,docs-tooling -c green,cyan,magenta "just test-server" "just test-client" "just test-docs-tooling"
+  pnpx concurrently -n server,client,client-browser,docs-tooling -c green,cyan,blue,magenta "just test-server" "just test-client" "just test-client-browser" "just test-docs-tooling"
 
 [positional-arguments]
 test-server *args:
@@ -29,6 +31,11 @@ test-server *args:
 [positional-arguments]
 test-client *args:
   cd {{justfile_directory()}}/client && pnpm test "$@"
+
+# Client tests that need real layout, in headless Chromium.
+[positional-arguments]
+test-client-browser *args:
+  cd {{justfile_directory()}}/client && pnpm test:browser "$@"
 
 test-docs-tooling:
   pnpx concurrently -n js,py -c cyan,green "just test-docs-tooling-js" "just test-docs-tooling-py"

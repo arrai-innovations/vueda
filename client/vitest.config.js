@@ -1,5 +1,5 @@
 import viteConfig from "./vite.config.js";
-import { defineConfig, mergeConfig } from "vitest/config";
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 
 export default defineConfig((configEnv) => {
     const testViteConfig = viteConfig(configEnv);
@@ -14,6 +14,8 @@ export default defineConfig((configEnv) => {
                 watch: false,
                 globals: true,
                 environment: "jsdom",
+                // vitest.browser.config.js runs these in a real browser.
+                exclude: [...configDefaults.exclude, "tests/browser/**"],
                 // vmThreads builds the jsdom environment once per worker and
                 // still runs each spec file in its own VM context. The default
                 // pool builds jsdom again for every file, which took about half

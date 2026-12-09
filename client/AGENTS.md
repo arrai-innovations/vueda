@@ -16,13 +16,17 @@ To get started:
 
 - Run tests: `just test-client` (accepts extra vitest args, paths relative to `client/`)
 
-    **Testing scope:** this is a component library with no standalone dev app. Vitest unit tests are the primary verification. For rendered or visual behavior (layout, borders, fonts, theme tokens), check the component in the docs site or in a consuming app, for example by screenshotting a running `just docs-serve`. When reporting, say which results came from unit tests and which from a rendered check.
+    **Testing scope:** this is a component library with no standalone dev app. Vitest unit tests are the primary verification. They run in jsdom, which computes no layout. For rendered or visual behavior (layout, borders, fonts, theme tokens), check the component in the docs site or in a consuming app, for example by screenshotting a running `just docs-serve`. When reporting, say which results came from unit tests and which from a rendered check.
 
 
     ```bash
     just test-client
     just test-client tests/unit/lib/views/ViewActionRouter.spec.js
     ```
+
+- Run browser tests: `just test-client-browser` (accepts extra vitest args, paths relative to `client/`)
+
+    Specs in `tests/browser/` run in headless Chromium through Playwright, with the default theme's stylesheet. Use them to check layout that a component must keep, such as element sizes and overlap. `vitest.browser.config.js` configures them, and `just test-client` skips them. `just bootstrap` installs Chromium. To install it alone, run `pnpm -C client exec playwright install chromium`.
 
 - View coverage: `just coverage-client` (accepts extra vitest args)
 
@@ -39,6 +43,8 @@ To get started:
 Scripts defined in `package.json`:
 
 - **test** - `npx --no-install vitest run`
+
+- **test:browser** - `npx --no-install vitest run --config vitest.browser.config.js`
 
 - **coverage** - `npm test -- run --coverage`
 
