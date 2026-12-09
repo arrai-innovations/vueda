@@ -1,7 +1,7 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
 import { useViewUpdate } from "@vueda/use/useViewUpdate.js";
-import { defineComponent, h, reactive } from "vue";
+import { defineComponent, h, reactive, ref } from "vue";
 
 vi.mock("@vueda/use/useViewUpdate.js", async () => {
     const actual = await vi.importActual("@vueda/use/useViewUpdate.js");
@@ -97,6 +97,7 @@ beforeEach(async () => {
             availableTransitions: [],
         }),
         changeNotice: reactive({ changed: false, deleted: false, reload: vi.fn() }),
+        currentPk: ref("1"),
     };
     useViewUpdate.mockReturnValue(mockComposableResult);
 });
@@ -132,6 +133,52 @@ describe("lib/views/ViewUpdate.vue", () => {
             // If provide was not called, child injection would silently return null.
             // Verify the component set up correctly (rendered, provide wired without throwing).
             expect(wrapper.exists()).toBe(true);
+        });
+    });
+
+    describe("redirectAfter prop", () => {
+        const mountWithRedirect = async (redirectAfter) => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1", redirectAfter } });
+            // Vue warns on a failed type check and on a failed validator. Both name the prop.
+            const invalid = warn.mock.calls.some(
+                (c) => String(c[0]).startsWith("[Vue warn]: Invalid prop:") && String(c[0]).includes('"redirectAfter"'),
+            );
+            warn.mockRestore();
+            return { invalid, options: useViewUpdate.mock.calls.at(-1)[0] };
+        };
+
+        scopedIt("defaults to staying on the page", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+            expect(useViewUpdate.mock.calls.at(-1)[0].redirectAfter).toBeNull();
+        });
+
+        for (const value of ["list", "read"]) {
+            scopedIt(`accepts the named view ${value}`, async () => {
+                const { invalid, options } = await mountWithRedirect(value);
+                expect(invalid).toBe(false);
+                expect(options.redirectAfter).toBe(value);
+            });
+        }
+
+        scopedIt("passes a route location object to useViewUpdate", async () => {
+            const location = { name: "notice-page" };
+            const { invalid, options } = await mountWithRedirect(location);
+            expect(invalid).toBe(false);
+            expect(options.redirectAfter).toEqual(location);
+        });
+
+        scopedIt("passes a function to useViewUpdate", async () => {
+            const redirectAfter = async () => null;
+            const { invalid, options } = await mountWithRedirect(redirectAfter);
+            expect(invalid).toBe(false);
+            expect(options.redirectAfter).toBe(redirectAfter);
+        });
+
+        scopedIt("rejects a path string", async () => {
+            expect((await mountWithRedirect("/notices")).invalid).toBe(true);
         });
     });
 
@@ -231,6 +278,20 @@ describe("lib/views/ViewUpdate.vue", () => {
                 .findAllComponents({ name: "LinkModelView" })
                 .find((link) => link.attributes("view") === "create");
             expect(create.attributes("button")).toBe("");
+        });
+
+        scopedIt("links the record's actions and transitions by its current lookup value", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            // A save moved the record from "old" to "new" before the `pk` prop caught up.
+            mockComposableResult.currentPk = ref("new");
+            mockComposableResult.actions.detailActions = ["read"];
+            mockComposableResult.actions.availableTransitions = ["submit"];
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "old" } });
+            const links = wrapper.findAllComponents({ name: "LinkModelView" });
+            const read = links.find((link) => link.attributes("view") === "read");
+            const submit = links.find((link) => link.attributes("view") === "submit");
+            expect(read.attributes("pk")).toBe("new");
+            expect(submit.attributes("pk")).toBe("new");
         });
 
         scopedIt("names the record in a heading above the body", async () => {
@@ -401,6 +462,22 @@ describe("lib/views/ViewUpdate.vue", () => {
             });
             expect(wrapper.find('[data-qa="update-unavailable-notice"]').exists()).toBe(false);
             expect(wrapper.get('[data-qa="custom-unavailable"]').text()).toBe("a/m/1/purchase order");
+        });
+
+        scopedIt("passes the current lookup value to the update-unavailable slot", async () => {
+            mockComposableResult.instance.currentActionAvailable = false;
+            // A save moved the record from "old" to "new" before the `pk` prop caught up.
+            mockComposableResult.currentPk = ref("new");
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const wrapper = mount(ViewUpdate, {
+                props: { app: "a", model: "m", pk: "old" },
+                slots: {
+                    "update-unavailable": `<template #update-unavailable="{ pk }">
+                        <div data-qa="custom-unavailable">{{ pk }}</div>
+                    </template>`,
+                },
+            });
+            expect(wrapper.get('[data-qa="custom-unavailable"]').text()).toBe("new");
         });
     });
 

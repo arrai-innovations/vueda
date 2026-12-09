@@ -11,6 +11,7 @@ import { memoizedStartCase } from "@vueda/utils/case.js";
 import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
+import { ignoredArrayItems, toDisplayedPaths } from "@vueda/utils/submittedPaths.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import omit from "lodash-es/omit.js";
 import pick from "lodash-es/pick.js";
@@ -18,11 +19,57 @@ import { computed, nextTick, onScopeDispose, reactive, watch } from "vue";
 import { useRouter } from "vue-router";
 
 /**
+ * A function that picks where to send the user after a successful save. It receives the saved object and an object
+ * whose `isUpdate` is `true` for an update and `false` for a create. It returns a `RedirectAfterResult`, which the form
+ * handles in the same way as a `redirectAfter` value that is not a function.
+ *
+ * @typedef {(object: object, context: { isUpdate: boolean }) => RedirectAfterResult} RedirectAfterFunction
+ */
+
+/**
+ * The value that a redirect function returns. It is one of these values:
+ *
+ * - `"list"` opens the model's list view.
+ * - `"read"` opens the saved object's read view.
+ * - `"update"` opens the saved object's update view.
+ * - `null` keeps the user on the page.
+ * - A route location object opens that location.
+ *
+ * The function may also return a promise that resolves to one of these values. Any other result, such as a path string
+ * or `undefined` from a function with no `return`, is a mistake in the function. The form still shows the success
+ * toast, and it keeps the user on the page. It also shows an error toast and logs an error to the console.
+ *
+ * @typedef {'list'|'update'|'read'|null|RedirectAfterLocation|
+ *  Promise<'list'|'update'|'read'|null|RedirectAfterLocation>} RedirectAfterResult
+ */
+
+/**
+ * A route location object for `router.push`, such as `{ name: "notice" }` or `{ path: "/notices" }`.
+ *
+ * @typedef {import('vue-router').RouteLocationAsRelative|import('vue-router').RouteLocationAsPath} RedirectAfterLocation
+ */
+
+/**
+ * Where an object form sends the user after a successful save. It accepts these values:
+ *
+ * - `"list"` opens the model's list view.
+ * - `"read"` opens the saved object's read view.
+ * - `"update"` opens the saved object's update view.
+ * - `null` keeps the user on the page.
+ * - A route location object opens that location.
+ * - A function returns the destination. The form awaits the function before it shows the success toast.
+ *
+ * A string always names one of the views above. A path goes in a route location object.
+ *
+ * @typedef {'list'|'update'|'read'|null|RedirectAfterLocation|RedirectAfterFunction} RedirectAfter
+ */
+
+/**
  * @typedef {object} ObjectFormRawProps
  * @property {string} app - The app name.
  * @property {string} model - The model name.
  * @property {string} verboseName - The verbose name of the model.
- * @property {'list'|'update'|'read'|null} redirectAfter - The view/route to redirect to after creating the object.
+ * @property {RedirectAfter} redirectAfter - Where the form sends the user after a successful save.
  * @property {string[]} [submitFields] - Field paths to send in the request body. A top-level name sends that
  *  field's whole value; a dotted path sends only that nested value. When omitted, every non-ignored form value
  *  is sent.
@@ -47,7 +94,7 @@ import { useRouter } from "vue-router";
  * @property {string} verboseName - The verbose name of the model.
  * @property {boolean} modified - Whether the form has changes from the initial values.
  * @property {string} firstErrorField - The name of the first field with an error.
- * @property {'list'|'update'|'read'|null} redirectAfter - The view/route to redirect to after creating the object.
+ * @property {RedirectAfter} redirectAfter - Where the form sends the user after a successful save.
  * @property {string} pkKey - The primary key field name.
  * @property {string} pk - The primary key value.
  * @property {object} object - The object being edited.
@@ -278,17 +325,73 @@ export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, fo
 };
 
 /**
+ * Whether a value is one that `RedirectAfterResult` lists, after the hook awaits it.
+ *
+ * @param {*} value - The value that a redirect function returned.
+ * @returns {boolean}
+ */
+const isRedirectAfterResult = (value) =>
+    value === null ||
+    ["list", "read", "update"].includes(value) ||
+    (typeof value === "object" && !Array.isArray(value));
+
+/**
+ * Names a value for the error toast and console message. A string keeps its quotes, so a path string reads as a string.
+ *
+ * @param {*} value - The value that a redirect function returned.
+ * @returns {string}
+ */
+const describeRedirectAfterValue = (value) => {
+    if (typeof value === "string") {
+        return JSON.stringify(value);
+    }
+    if (Array.isArray(value)) {
+        return "an array";
+    }
+    if (typeof value === "function") {
+        return "a function";
+    }
+    return String(value);
+};
+
+/**
+ * The lookup value that an update saved, when it differs from the lookup value that the update requested. A lookup
+ * value is the value of the model's lookup field (`lookupField` in model info). The saved value is a string, the form
+ * that a route carries.
+ *
+ * @param {ObjectFormState} state - The form state after the update.
+ * @returns {string|undefined} The saved lookup value, or undefined when the update kept the requested value.
+ */
+const changedLookupValueOf = (state) => {
+    const savedValue = state.object?.[state.pkKey];
+    if (savedValue == null || savedValue === "") {
+        return undefined;
+    }
+    // `comparableLookupValue` gives two spellings of one composite key the same form, so an unchanged composite key
+    // counts as unchanged.
+    return comparableLookupValue(savedValue) === comparableLookupValue(state.pk) ? undefined : String(savedValue);
+};
+
+/**
  * Default implementation for onSubmissionSuccess hook.
  *
- * It shows a success toast, then goes to the view that `redirectAfter` names. An update with no `redirectAfter`
- * stays on the page. When that update changed the object's lookup value, the hook replaces the current detail route
- * with one that carries the saved lookup value. It does this only when the current route is the detail route of this
- * form's app, model, and requested lookup value. A lookup value is the value of the model's lookup field
- * (`lookupField` in model info).
+ * It shows a success toast, then sends the user where `state.redirectAfter` says. When `redirectAfter` is a function,
+ * the hook awaits it before it shows the toast, and it uses the returned value as the destination. For a named view,
+ * the toast says which view opens next. For a route location object, the toast has no description.
  *
- * A view that takes its lookup value from the route receives the saved value through that route. A view that gets its
- * lookup value from somewhere else, such as a parent component's prop, keeps the old value. That view must update its
- * own `pk` after a save that changes the value. One way is to pass an `onSubmissionSuccess` hook that does so.
+ * When the function returns a value that `RedirectAfterResult` does not list, the hook treats the result as `null`.
+ * It also shows an error toast and logs an error to the console, so that a developer sees the mistake while testing.
+ *
+ * An update stays on the page when `redirectAfter` gives no destination. When that update changed the object's lookup
+ * value, the hook replaces the current detail route with one that carries the saved lookup value. The address bar then
+ * names the saved record. The hook does this only when the current route is the detail route of this form's app,
+ * model, and requested lookup value. A lookup value is the value of the model's lookup field (`lookupField` in model
+ * info).
+ *
+ * A view built on `useViewUpdate` requests the record by the saved lookup value through the `onLookupValueChange`
+ * callback of `useObjectForm`, whether its `pk` comes from the route or from a parent component. For that view, the
+ * route change only keeps the address bar in sync. A custom view that calls `useObjectForm` itself passes
+ * `onLookupValueChange` and sets its object instance's `pk` to the saved value.
  *
  * @param {object} options
  * @param {boolean} options.isUpdate - Whether it was a create or update submission.
@@ -298,7 +401,17 @@ export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, fo
  * @returns {Promise<void>}
  */
 export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, router }) => {
-    const redirectAfter = state.redirectAfter;
+    let redirectAfter = state.redirectAfter;
+    let unknownResult = null;
+    if (typeof redirectAfter === "function") {
+        redirectAfter = await redirectAfter(state.object, { isUpdate });
+        if (!isRedirectAfterResult(redirectAfter)) {
+            // the save succeeded, so a mistake in the redirect function must not read as a failed save. stay on the
+            //  page, and tell the developer about the mistake after the success toast
+            unknownResult = { value: redirectAfter };
+            redirectAfter = null;
+        }
+    }
     let detailMsg = "";
     if (redirectAfter === "update") {
         detailMsg = "Redirecting to update view.";
@@ -312,6 +425,13 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
         description: detailMsg,
         duration: 15000,
     });
+    if (unknownResult) {
+        const message =
+            `The redirectAfter function returned ${describeRedirectAfterValue(unknownResult.value)}. ` +
+            'It must return "list", "read", "update", a route location object, or null.';
+        console.error(`useObjectForm: ${message}`, unknownResult.value);
+        toast.error("Unknown Redirect", { description: message, duration: 15000 });
+    }
     if (redirectAfter === "list") {
         await router.push({
             name: LIST_VIEW_CRUD_NAME,
@@ -341,26 +461,24 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
                 pk: state.object[state.pkKey],
             },
         });
+    } else if (redirectAfter && typeof redirectAfter === "object") {
+        await router.push(redirectAfter);
     } else if (isUpdate) {
         // Stay on the same page. A save that changed the object's lookup field changed its lookup value, so the detail
         // route of this form's object moves to the saved value. That route names the form's app, model, and old value.
-        // `comparableLookupValue` gives two spellings of one composite key the same form, so an unchanged composite key
-        // keeps its route.
-        const savedValue = state.object[state.pkKey];
+        const savedValue = changedLookupValueOf(state);
         const route = router.currentRoute.value;
         if (
             route.name === DETAIL_VIEW_CRUD_NAME &&
-            savedValue != null &&
-            savedValue !== "" &&
+            savedValue !== undefined &&
             String(route.params.app) === String(state.app) &&
             String(route.params.model) === String(state.model) &&
-            comparableLookupValue(route.params.pk) === comparableLookupValue(state.pk) &&
-            comparableLookupValue(savedValue) !== comparableLookupValue(state.pk)
+            comparableLookupValue(route.params.pk) === comparableLookupValue(state.pk)
         ) {
             // A named location lets the router percent-encode the value in the URL.
             await router.replace({
                 name: route.name,
-                params: { ...route.params, pk: String(savedValue) },
+                params: { ...route.params, pk: savedValue },
                 query: route.query,
                 hash: route.hash,
             });
@@ -439,9 +557,13 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
  * @param {ObjectFormProps} options.props - The props object.
  * @param {import('./useForm.js').FormContext} options.formContext - The form context object.
  * @param {import("@arrai-innovations/reactive-helpers").ObjectInstance} options.instanceObject - The object instance.
+ * @param {(lookupValue: string) => void} [options.onLookupValueChange] - Called after an update that changed the
+ *  object's lookup value, with the saved value, once `onSubmissionSuccess` returns and while the form still counts as
+ *  submitting. A caller that sets the object instance's `pk` to that value requests the record by its saved lookup
+ *  value from then on. The form keeps its state through that `pk` change, because the record stays the same.
  * @returns {ObjectFormInstance} The object form instance.
  */
-export function useObjectForm({ props, formContext, instanceObject }) {
+export function useObjectForm({ props, formContext, instanceObject, onLookupValueChange }) {
     const loadingError = useLoadingError();
     /** @type{ObjectFormState} */
     const state = reactive({
@@ -503,7 +625,20 @@ export function useObjectForm({ props, formContext, instanceObject }) {
         loadingError.clearLoading();
     };
     onScopeDispose(cancelSubmission);
-    watch([() => props.app, () => props.model, () => state.pk], () => {
+    // The lookup value that this form's last update moved the record to, until the object instance's `pk` changes.
+    let savedLookupValue;
+    // A new app, model, or `pk` names another record, so the form drops its submission and edits. A `pk` change to the
+    // lookup value that this form's own update saved names the same record, so the form keeps its state.
+    watch([() => props.app, () => props.model, () => state.pk], ([app, model, pk], [previousApp, previousModel]) => {
+        const followsOwnSave =
+            app === previousApp &&
+            model === previousModel &&
+            savedLookupValue !== undefined &&
+            comparableLookupValue(pk) === comparableLookupValue(savedLookupValue);
+        savedLookupValue = undefined;
+        if (followsOwnSave) {
+            return;
+        }
         cancelSubmission();
         state.submitErrored = false;
         loadingError.clearError();
@@ -515,17 +650,39 @@ export function useObjectForm({ props, formContext, instanceObject }) {
     // (server 409: valid but unacknowledged warnings) it asks the confirmation hook and, if the user
     // confirms, retries once with the warnings digest acknowledged. A changed warning set yields a
     // new digest and re-prompts, so this terminates on either a clean save, a real error, or a cancel.
-    const performAndHandle = async (createOrUpdate, args, isUpdate, generation) => {
+    // `ignoredItems` lists the array items that the request left out, as the form held them when it built
+    // the request. The retry sends the same body, so it passes the same list.
+    const performAndHandle = async (createOrUpdate, args, isUpdate, generation, ignoredItems) => {
         request = createOrUpdate(args);
         await request;
         if (generation !== targetGeneration) {
             return;
         }
         if (!instanceObject.state.errored) {
-            await returnObject.onSubmissionSuccess({ formContext, toast, router, isUpdate, state });
+            // Read before the hook runs, while `state.pk` is still the requested lookup value.
+            const changedLookupValue = isUpdate ? changedLookupValueOf(state) : undefined;
+            // The record moved to its saved lookup value as soon as the update succeeded, so a `pk` change to that
+            // value keeps the form's state, whether the hook, the route, or the callback below makes it.
+            savedLookupValue = changedLookupValue;
+            try {
+                await returnObject.onSubmissionSuccess({ formContext, toast, router, isUpdate, state });
+            } finally {
+                // The form still counts as submitting here, so a view that waits for the submission to end before it
+                // requests the record requests it by the saved value.
+                if (changedLookupValue !== undefined && generation === targetGeneration) {
+                    onLookupValueChange?.(changedLookupValue);
+                }
+            }
             return;
         }
         const error = instanceObject.state.error;
+        // The server names a list item by its index in the submitted list. The form shows the ignored items
+        // too, so each index moves past the ignored items before any hook reads the feedback. A bulk 409 keys
+        // its warnings by object id and has no list indexes to map.
+        if (error instanceof ServerFeedbackError && !error.bulk) {
+            error.errors = toDisplayedPaths(error.errors, ignoredItems);
+            error.messages = toDisplayedPaths(error.messages, ignoredItems);
+        }
         // Only enter the confirmation flow when we have a digest to acknowledge with. A 409 without
         // one (e.g. a project with a custom EXCEPTION_HANDLER that drops it) would otherwise retry
         // without the header, be gated again, and loop forever; fall through to the error path instead.
@@ -548,6 +705,7 @@ export function useObjectForm({ props, formContext, instanceObject }) {
                     { ...args, acknowledgeWarnings: error.digest },
                     isUpdate,
                     generation,
+                    ignoredItems,
                 );
             } else {
                 state.submitErrored = true;
@@ -609,6 +767,7 @@ export function useObjectForm({ props, formContext, instanceObject }) {
             const isUpdate = !!instanceObject.state.pk;
             const createOrUpdate = isUpdate ? instanceObject.update : instanceObject.create;
             const formValues = objectFormSubmitValues(formContext, props.submitFields);
+            const ignoredItems = ignoredArrayItems(formContext.state.ignored);
             const { pk } = instanceObject.state;
             // The request URL carries the instance's `pk`, the lookup value that the route names. The body carries
             // the form values and, when the caller passes it, the primary key, last, so the body names the object that
@@ -618,7 +777,7 @@ export function useObjectForm({ props, formContext, instanceObject }) {
             const args = isUpdate
                 ? { object: { ...formValues, ...primaryKeyEntry }, pk }
                 : { object: { ...formValues } };
-            await performAndHandle(createOrUpdate, args, isUpdate, generation);
+            await performAndHandle(createOrUpdate, args, isUpdate, generation, ignoredItems);
         } catch (e) {
             // errors here are outside the normal course for expected errors
             if (generation === targetGeneration) {

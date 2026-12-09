@@ -4,14 +4,11 @@ forward relations and reverse relations alike.
 """
 
 from http import HTTPStatus
-from typing import ClassVar
 
 import pytest
 from django.urls import reverse
 from rest_framework import serializers
 
-from tests.conftest import BaseTestGroupMixin
-from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.store.models import Cart
 from tests.store.models import Product
@@ -59,19 +56,6 @@ class CartWithReadOnlyItemsViewSet(CartViewSet):
     serializer_class = CartWithReadOnlyItemsSerializer
 
 
-class ReadOnlyRelationsTestData(BaseTestUserMixin, BaseTestGroupMixin):
-    groups_to_create: ClassVar[dict] = {}
-
-    users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
-            "password": "testpass",
-            "is_superuser": True,
-            "groups": [],
-        },
-    }
-
-
 @pytest.mark.django_db
 class TestModelInfoReadOnlyRelations:
     @pytest.fixture(autouse=True)
@@ -83,18 +67,24 @@ class TestModelInfoReadOnlyRelations:
         yield
         info.registration.get_empty_registry()
 
+    # The model info detail answers when the user may run at least one action of the model's viewset. One read
+    # permission passes that check for Product and Customer. CartViewSet has extra actions with no permission
+    # classes, so a user who holds no permission may already run one, and the cart case grants nothing.
     @pytest.mark.parametrize(
-        ("model_name", "field_name", "expected_model"),
+        ("model_name", "field_name", "expected_model", "permissions"),
         [
-            pytest.param("product", "distributor", "distributor", id="forward-foreign-key"),
-            pytest.param("product", "product_options", "productoption", id="reverse-foreign-key"),
-            pytest.param("customer", "customer_data", "customerdata", id="reverse-one-to-one"),
-            pytest.param("cart", "cart_items", "cartitem", id="reverse-foreign-key-meta-read-only-fields"),
+            pytest.param("product", "distributor", "distributor", ["store.read_product"], id="forward-foreign-key"),
+            pytest.param(
+                "product", "product_options", "productoption", ["store.read_product"], id="reverse-foreign-key"
+            ),
+            pytest.param("customer", "customer_data", "customerdata", ["store.read_customer"], id="reverse-one-to-one"),
+            pytest.param("cart", "cart_items", "cartitem", [], id="reverse-foreign-key-meta-read-only-fields"),
         ],
     )
-    def test_reports_related_model(self, api_client, settings, model_name, field_name, expected_model):
-        test_data = ReadOnlyRelationsTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+    def test_reports_related_model(
+        self, client_with_permissions, settings, model_name, field_name, expected_model, permissions
+    ):
+        api_client = client_with_permissions(*permissions)
 
         response = api_client.get(
             reverse("info.model_info-detail", args=("store", model_name)),

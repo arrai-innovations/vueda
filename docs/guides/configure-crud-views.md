@@ -37,7 +37,7 @@ This guide assumes a working CRUD surface: the model is registered with a viewse
 
 ## Register Overrides with `setConfig`
 
-Call [`setConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig} when the application starts, before any view of the model renders. It takes the model, a model-wide override, and a map of per-view overrides:
+Call [`setConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig} when the application starts. A later call also works: each view of the model that is already on screen rebuilds its config with the new overrides. [Model Config Lifecycle](../core-concepts/reactive-data-flow#model-config-lifecycle) describes the rebuild. `setConfig` takes the model, a model-wide override, and a map of per-view overrides:
 
 ```js
 import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";
@@ -200,6 +200,17 @@ After a successful save, `ViewCreate` and `ViewUpdate` go where their `redirectA
 
 - [`ViewCreate` `redirectAfter`]{@api vue:component:ViewCreate:prop:redirectAfter} defaults to `"update"`, which opens the new record's update view. It also accepts `"read"` and `"list"`.
 - [`ViewUpdate` `redirectAfter`]{@api vue:component:ViewUpdate:prop:redirectAfter} defaults to `null`, which stays on the page. It also accepts `"read"` and `"list"`.
+
+Both props also accept a route location object or a function. Use one of these forms to send the user to a page outside the model's CRUD views, such as a custom page that shows the record:
+
+- A route location object, such as `{ name: "notice" }` or `{ path: "/notices" }`, opens that location. A string always names a CRUD view, so pass a path as `{ path }`.
+- A function receives the saved object and `{ isUpdate }`. It returns a view name or a route location object that the view's prop accepts. It returns `null` to keep the user on the page. The view awaits a promise that the function returns. Any other result, such as a path string or no value, is a mistake. The view then keeps the user on the page and shows an error toast.
+
+```js
+const redirectAfter = (notice) => ({ name: "notice-page", params: { slug: notice.slug } });
+```
+
+The view shows the same success toast for every destination. For a route location object or a function, the toast does not name the destination.
 
 `actionRedirects` sets the {@term Action Redirect} for views that run through {@api vue:component:ModelActionForm}, such as destroy, extra actions, and workflow transitions. Create and update do not read it. [Design Transition UX and Redirects](./transition-ux-and-redirects#redirect-precedence-and-route-targets) describes how an action form picks its redirect.
 

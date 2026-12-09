@@ -60,13 +60,20 @@ VUEDA and allauth find a client's IP address the same way, through allauth's `ge
 
 To change a VUEDA limit, set its single key in your settings module. Replacing the whole `DEFAULT_THROTTLE_RATES` dictionary drops VUEDA's other rates, and the endpoints that use them then fail when a request arrives. allauth merges `ACCOUNT_RATE_LIMITS` over its own defaults, so that dictionary holds only the keys you change. The allauth [rate limits reference](https://docs.allauth.org/en/dev/account/rate_limits.html) covers its rate format.
 
+## Two-Factor Code Lifetimes
+
+VUEDA accepts two kinds of two-factor codes, and each kind has its own window:
+
+- **Authenticator app codes.** An authenticator app shows a new code every 30 seconds. The server accepts the code for the current 30-second step and for one step before or after it, so a phone whose clock is up to 30 seconds off still works. `MFA_TOTP_TOLERANCE` sets the number of steps on each side, and VUEDA sets it to 1. Each extra step adds two codes that a guess can match.
+- **Codes sent by email or SMS.** `totp_code/` and `totpdevice/setup/` send a random code. The code works for `VUEDA_MFA_SENT_CODE_TIMEOUT` seconds, 300 by default, which gives the message time to arrive. It works once, and only in the session that asked for it. A new code from the same endpoint differs from the earlier one and replaces it, so only the newest code works. When the user confirms the second factor another way, such as with an authenticator app code, the sent code stops working.
+
 ## Point `CACHE_URL` at Redis
 
 Install VUEDA with the `redis` extra, which installs the Redis client. Django's `RedisCache` backend imports the client only when the cache is first used. The scaffolded project's `server/pyproject.toml` already lists the extra:
 
 ```toml
 dependencies = [
-    "vueda[redis] >=3.0.0b2,<4",
+    "vueda[redis] >=3.0.0b3,<4",
 ]
 ```
 

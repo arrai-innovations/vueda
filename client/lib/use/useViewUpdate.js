@@ -35,7 +35,7 @@ import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
-import { computed, reactive, toRef, unref } from "vue";
+import { computed, reactive, readonly, ref, toRef, unref, watch } from "vue";
 
 /** @type {"update"} */
 const VIEW_NAME = "update";
@@ -72,8 +72,9 @@ const VIEW_NAME = "update";
  * @property {object} [fieldProps] - Map of field paths to props for each field component.
  * @property {object} [widgetProps] - Map of field paths to props for each widget component.
  * @property {string} [formModelVariant] - Theme variant that the FormModel component receives as `variant`.
- * @property {'list'|'read'|null} [redirectAfter] - Named view to redirect to after a successful update; null stays on
- *  the current page.
+ * @property {import('@vueda/use/useObjectForm.js').RedirectAfter} [redirectAfter] - Where the view sends the user after
+ *  a successful update. Accepts `"read"`, `"list"`, a route location object, `null`, or a function. The function
+ *  returns `"read"`, `"list"`, a route location object, or `null`. `null` keeps the user on the page.
  */
 
 /**
@@ -94,6 +95,9 @@ const VIEW_NAME = "update";
  * @property {import('@vueda/use/useObjectChangeNotice.js').ObjectChangeNotice} changeNotice - Whether someone else
  *  saved or deleted the record since it loaded, and `reload`, which discards the form's edits and loads the saved
  *  record.
+ * @property {Readonly<import('vue').Ref<string>>} currentPk - Lookup value of the record that the view edits. It
+ *  follows the `pk` option, and a save that changes the record's lookup value moves it to the saved value. Links to the
+ *  record's other views should use it in place of `pk`.
  */
 
 /**
@@ -111,11 +115,22 @@ export function useViewUpdate(options) {
     const formContextProps = reactive({ initialValues: {} });
     const formContext = useForm(formContextProps);
 
+    // The view requests and saves the record by this key. It follows the `pk` option, and a save that changes the
+    // record's lookup value moves it to the saved value right away, so the view never requests the old value while the
+    // new `pk` makes its way through the route or a parent component.
+    const currentPk = ref(options.pk);
+    watch(
+        () => options.pk,
+        (pk) => {
+            currentPk.value = pk;
+        },
+    );
+
     const internalOptions = reactive({
         app: toRef(options, "app"),
         model: toRef(options, "model"),
         viewName: VIEW_NAME,
-        pk: toRef(options, "pk"),
+        pk: currentPk,
         relatedObjectRules: computed(() => options.relatedObjectRules ?? {}),
         calculatedObjectRules: computed(() => options.calculatedObjectRules ?? {}),
         fetchFields: toRef(options, "fetchFields"),
@@ -160,10 +175,10 @@ export function useViewUpdate(options) {
             app: toRef(options, "app"),
             model: toRef(options, "model"),
         },
-        // The route's `pk` is the lookup value, so a save's URL carries it. The saved object carries its primary key
-        // and its lookup value, so a redirect after the save can name the object.
+        // The view's current `pk` is the lookup value, so a save's URL carries it. The saved object carries its primary
+        // key and its lookup value, so a redirect after the save can name the object.
         pkKey: computed(() => lookupFieldOf(modelConfig.info)),
-        pk: toRef(options, "pk"),
+        pk: currentPk,
         params: {
             [FIELDS_PARAM]: computed(() => {
                 const fields = [...(fetchFields.value ?? [])];
@@ -216,6 +231,9 @@ export function useViewUpdate(options) {
         props: objectFormProps,
         formContext,
         instanceObject: instanceObjectForSubmit,
+        onLookupValueChange: (lookupValue) => {
+            currentPk.value = lookupValue;
+        },
     });
 
     internalOptions.objectForm = objectForm;
@@ -229,5 +247,6 @@ export function useViewUpdate(options) {
         instance,
         actions,
         changeNotice,
+        currentPk: readonly(currentPk),
     };
 }

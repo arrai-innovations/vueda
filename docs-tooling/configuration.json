@@ -217,6 +217,10 @@
             "description": "VUEDA applications included in INSTALLED_APPS. The factory requires vueda.history because the shipped migrations depend on it. Including vueda.workflow also adds its OpenAPI tag when drf_spectacular is available.",
             "settings": ["VUEDA_APPS"]
         },
+        "VUEDA_MFA_SENT_CODE_TIMEOUT": {
+            "description": "Seconds that a two-factor code sent by email or SMS works after it is sent.",
+            "settings": ["VUEDA_MFA_SENT_CODE_TIMEOUT"]
+        },
         "VUEDA_USER_ADAPTER": {
             "description": "Class path for the user adapter that implements VUEDA account operations.",
             "settings": ["VUEDA_USER_ADAPTER"]
@@ -378,6 +382,9 @@
         },
         "VDQ_URL": {
             "description": "VDQ URL prefix used to build attachment download URLs. Supply it when serializing queue attachments; neither get_defaults nor the read site supplies a fallback."
+        },
+        "VUEDA_MFA_SENT_CODE_TIMEOUT": {
+            "configKey": "VUEDA_MFA_SENT_CODE_TIMEOUT"
         },
         "VUEDA_USER_ADAPTER": {
             "configKey": "VUEDA_USER_ADAPTER"

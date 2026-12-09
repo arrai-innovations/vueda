@@ -2929,6 +2929,941 @@ Renewal review each March.</textarea
 "></iframe>
 </section>
 <section class="flex flex-col gap-2">
+<h2 class="text-heading font-semibold">Customer update form arranged in sections and columns <code class="font-mono text-muted-foreground">snapshots/view-update-sections.html</code></h2>
+<iframe title="Customer update form arranged in sections and columns" class="hairline hairline-border rounded-vueda-card bg-background" style="width: 1280px; max-width: 100%; border: 0" onload="fitFrame(this)" srcdoc="<!doctype html>
+<html lang=&quot;en&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>Customer update form arranged in sections and columns</title>
+<link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;>
+<link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin>
+<link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap&quot;>
+<link rel=&quot;stylesheet&quot; href=&quot;assets/vueda-mockups.css&quot;>
+
+</head>
+<body class=&quot;bg-background text-foreground font-sans text-body&quot;>
+<div class=&quot;p-4&quot;>
+<div>
+	<div class=&quot;flex flex-col&quot;>
+		<div class=&quot;border-b-hairline&quot;>
+			<div class=&quot;flex flex-col&quot;>
+				<div class=&quot;vk-div&quot;>
+					<div class=&quot;flex flex-col gap-1 min-w-min&quot;>
+						<div class=&quot;vk-div-2&quot;>
+							<h1 class=&quot;vk-h1&quot;>Update Customer</h1>
+							<span class=&quot;vk-page-title-loading&quot; data-qa=&quot;page-title-loading&quot;></span>
+						</div>
+					</div>
+					<div class=&quot;vk-page-title-actions&quot; data-qa=&quot;page-title-actions&quot;>
+						<button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							Create</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							List
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div data-qa=&quot;update-form-root&quot;>
+			<div class=&quot;vk-sticky-bar-inner&quot; data-qa=&quot;sticky-bar-inner&quot;>
+				<div class=&quot;flex flex-wrap gap-1.5 mr-auto&quot; data-qa=&quot;sticky-bar-primary&quot;>
+					<div class=&quot;vk-read-action-buttons&quot; data-qa=&quot;update-action-buttons&quot;>
+						<button
+							data-slot=&quot;button&quot;
+							data-tone=&quot;primary&quot;
+							data-emphasis=&quot;fill&quot;
+							class=&quot;vk-button-primary-fill&quot;
+							form=&quot;kitupdatesections-customer-1-update&quot;
+							type=&quot;submit&quot;
+						>
+							Update</button
+						><button
+							data-slot=&quot;button&quot;
+							data-tone=&quot;destructive&quot;
+							data-emphasis=&quot;outline&quot;
+							class=&quot;vk-button-destructive-outline&quot;
+						>
+							Destroy</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							Partial Update</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							Retrieve
+						</button>
+					</div>
+				</div>
+				<div class=&quot;flex flex-wrap gap-1.5 items-center&quot; data-qa=&quot;sticky-bar-secondary&quot;></div>
+			</div>
+			<div class=&quot;px-5 py-5&quot; data-qa=&quot;update-form&quot;>
+				<h2 class=&quot;vk-record-name&quot; data-qa=&quot;record-name&quot;>Northwind Logistics</h2>
+				<form id=&quot;kitupdatesections-customer-1-update&quot;>
+					<div data-qa=&quot;form-model&quot;>
+						<div class=&quot;flex w-full flex-col gap-7&quot;>
+							<section data-slot=&quot;form-section&quot; class=&quot;flex flex-col gap-3 [&amp;amp;+&amp;amp;]:mt-2&quot; data-qa=&quot;form-section&quot;>
+								<div class=&quot;vk-form-section-head&quot; data-qa=&quot;form-section-head&quot;>
+									<h3 data-slot=&quot;form-section-title&quot; class=&quot;vk-form-section-title&quot; data-qa=&quot;form-section-title&quot;>
+										Account
+									</h3>
+								</div>
+								<div data-slot=&quot;form-grid&quot; class=&quot;vk-form-grid&quot; data-qa=&quot;form-grid&quot;>
+									<div data-col=&quot;8&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;account&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Account name <span aria-hidden=&quot;true&quot; class=&quot;text-destructive font-medium&quot;>*</span></label
+											>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;account&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<input
+														data-slot=&quot;input&quot;
+														name=&quot;account&quot;
+														data-qa=&quot;widget-text-input&quot;
+														class=&quot;vk-input&quot;
+														aria-required=&quot;true&quot;
+														value=&quot;Northwind Logistics&quot;
+													/>
+												</div>
+											</div>
+										</div>
+									</div>
+									<div data-col=&quot;4&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;owner&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Owner <span aria-hidden=&quot;true&quot; class=&quot;text-destructive font-medium&quot;>*</span></label
+											>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;owner&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<button
+														data-slot=&quot;select-trigger&quot;
+														data-size=&quot;default&quot;
+														class=&quot;vk-select-trigger-default&quot;
+														aria-required=&quot;false&quot;
+														data-qa=&quot;widget-select-dropdown&quot;
+														role=&quot;combobox&quot;
+														type=&quot;button&quot;
+														aria-expanded=&quot;false&quot;
+														aria-autocomplete=&quot;none&quot;
+														dir=&quot;ltr&quot;
+														data-state=&quot;closed&quot;
+													>
+														<span style=&quot;pointer-events: none&quot; data-slot=&quot;select-value&quot;>Mara Tani</span
+														><svg
+															class=&quot;svg-inline--fa fa-caret-down size-4 opacity-50&quot;
+															data-prefix=&quot;fas&quot;
+															data-icon=&quot;caret-down&quot;
+															role=&quot;img&quot;
+															viewBox=&quot;0 0 320 512&quot;
+															aria-hidden=&quot;true&quot;
+														>
+															<path
+																fill=&quot;currentColor&quot;
+																d=&quot;M140.3 376.8c12.6 10.2 31.1 9.5 42.8-2.2l128-128c9.2-9.2 11.9-22.9 6.9-34.9S301.4 192 288.5 192l-256 0c-12.9 0-24.6 7.8-29.6 19.8S.7 237.5 9.9 246.6l128 128 2.4 2.2z&quot;
+															></path>
+														</svg></button
+													><select
+														aria-hidden=&quot;true&quot;
+														tabindex=&quot;-1&quot;
+														style=&quot;
+															position: absolute;
+															border: 0px;
+															width: 1px;
+															height: 1px;
+															padding: 0px;
+															margin: -1px;
+															overflow: hidden;
+															clip: rect(0px, 0px, 0px, 0px);
+															clip-path: inset(50%);
+															white-space: nowrap;
+															word-wrap: normal;
+															top: -1px;
+															left: -1px;
+														&quot;
+														name=&quot;owner&quot;
+														value=&quot;mt&quot;
+													>
+														<option value=&quot;mt&quot; selected=&quot;&quot;>Mara Tani</option>
+														<option value=&quot;jr&quot;>Jordan Reyes</option>
+														<option value=&quot;ps&quot;>Priya Subramanian</option>
+														<option value=&quot;lb&quot;>Linnea Borg</option>
+													</select>
+												</div>
+											</div>
+										</div>
+									</div>
+									<div data-col=&quot;6&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;domain&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Primary domain
+											</label>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;domain&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<input
+														data-slot=&quot;input&quot;
+														name=&quot;domain&quot;
+														type=&quot;url&quot;
+														data-qa=&quot;widget-text-input&quot;
+														class=&quot;vk-input&quot;
+														value=&quot;https://northwind.domain.invalid&quot;
+													/>
+												</div>
+											</div>
+										</div>
+									</div>
+									<div data-col=&quot;6&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;contactEmail&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Billing email
+											</label>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;contactEmail&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<input
+														data-slot=&quot;input&quot;
+														name=&quot;contactEmail&quot;
+														type=&quot;email&quot;
+														data-qa=&quot;widget-text-input&quot;
+														class=&quot;vk-input&quot;
+														value=&quot;billing@northwind.domain.invalid&quot;
+													/>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</section>
+							<section data-slot=&quot;form-section&quot; class=&quot;flex flex-col gap-3 [&amp;amp;+&amp;amp;]:mt-2&quot; data-qa=&quot;form-section&quot;>
+								<div class=&quot;vk-form-section-head&quot; data-qa=&quot;form-section-head&quot;>
+									<h3 data-slot=&quot;form-section-title&quot; class=&quot;vk-form-section-title&quot; data-qa=&quot;form-section-title&quot;>
+										Billing
+									</h3>
+									<span class=&quot;vk-form-section-aside&quot; data-qa=&quot;form-section-aside&quot;>applies to new invoices</span>
+								</div>
+								<div data-slot=&quot;form-grid&quot; class=&quot;vk-form-grid&quot; data-qa=&quot;form-grid&quot;>
+									<div data-col=&quot;3&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;tier&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Plan tier
+											</label>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;tier&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<button
+														data-slot=&quot;select-trigger&quot;
+														data-size=&quot;default&quot;
+														class=&quot;vk-select-trigger-default&quot;
+														aria-required=&quot;false&quot;
+														data-qa=&quot;widget-select-dropdown&quot;
+														role=&quot;combobox&quot;
+														type=&quot;button&quot;
+														aria-expanded=&quot;false&quot;
+														aria-autocomplete=&quot;none&quot;
+														dir=&quot;ltr&quot;
+														data-state=&quot;closed&quot;
+													>
+														<span style=&quot;pointer-events: none&quot; data-slot=&quot;select-value&quot;>Enterprise</span
+														><svg
+															class=&quot;svg-inline--fa fa-caret-down size-4 opacity-50&quot;
+															data-prefix=&quot;fas&quot;
+															data-icon=&quot;caret-down&quot;
+															role=&quot;img&quot;
+															viewBox=&quot;0 0 320 512&quot;
+															aria-hidden=&quot;true&quot;
+														>
+															<path
+																fill=&quot;currentColor&quot;
+																d=&quot;M140.3 376.8c12.6 10.2 31.1 9.5 42.8-2.2l128-128c9.2-9.2 11.9-22.9 6.9-34.9S301.4 192 288.5 192l-256 0c-12.9 0-24.6 7.8-29.6 19.8S.7 237.5 9.9 246.6l128 128 2.4 2.2z&quot;
+															></path>
+														</svg></button
+													><select
+														aria-hidden=&quot;true&quot;
+														tabindex=&quot;-1&quot;
+														style=&quot;
+															position: absolute;
+															border: 0px;
+															width: 1px;
+															height: 1px;
+															padding: 0px;
+															margin: -1px;
+															overflow: hidden;
+															clip: rect(0px, 0px, 0px, 0px);
+															clip-path: inset(50%);
+															white-space: nowrap;
+															word-wrap: normal;
+															top: -1px;
+															left: -1px;
+														&quot;
+														name=&quot;tier&quot;
+														value=&quot;enterprise&quot;
+													>
+														<option value=&quot;trial&quot;>Trial</option>
+														<option value=&quot;standard&quot;>Standard</option>
+														<option value=&quot;enterprise&quot; selected=&quot;&quot;>Enterprise</option>
+													</select>
+												</div>
+											</div>
+										</div>
+									</div>
+									<div data-col=&quot;3&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;mrr&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>MRR
+											</label>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;mrr&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<div data-slot=&quot;number-field&quot; class=&quot;grid gap-1.5&quot; role=&quot;group&quot;>
+														<div data-slot=&quot;number-field-content&quot; class=&quot;vk-number-field-content&quot;>
+															<button
+																tabindex=&quot;-1&quot;
+																aria-label=&quot;Decrease&quot;
+																type=&quot;button&quot;
+																data-slot=&quot;decrement&quot;
+																class=&quot;vk-decrement&quot;
+															>
+																<svg
+																	class=&quot;svg-inline--fa fa-minus&quot;
+																	data-prefix=&quot;fas&quot;
+																	data-icon=&quot;minus&quot;
+																	role=&quot;img&quot;
+																	viewBox=&quot;0 0 448 512&quot;
+																	aria-hidden=&quot;true&quot;
+																>
+																	<path
+																		fill=&quot;currentColor&quot;
+																		d=&quot;M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z&quot;
+																	></path>
+																</svg></button
+															><input
+																role=&quot;spinbutton&quot;
+																type=&quot;text&quot;
+																tabindex=&quot;0&quot;
+																inputmode=&quot;decimal&quot;
+																autocomplete=&quot;off&quot;
+																autocorrect=&quot;off&quot;
+																spellcheck=&quot;false&quot;
+																aria-roledescription=&quot;Number field&quot;
+																data-slot=&quot;input&quot;
+																class=&quot;vk-input-2&quot;
+																data-qa=&quot;widget-number-input&quot;
+																value=&quot;18,400&quot;
+																aria-valuenow=&quot;18400&quot;
+															/><button
+																tabindex=&quot;-1&quot;
+																aria-label=&quot;Increase&quot;
+																type=&quot;button&quot;
+																data-slot=&quot;increment&quot;
+																class=&quot;vk-increment&quot;
+															>
+																<svg
+																	class=&quot;svg-inline--fa fa-plus&quot;
+																	data-prefix=&quot;fas&quot;
+																	data-icon=&quot;plus&quot;
+																	role=&quot;img&quot;
+																	viewBox=&quot;0 0 448 512&quot;
+																	aria-hidden=&quot;true&quot;
+																>
+																	<path
+																		fill=&quot;currentColor&quot;
+																		d=&quot;M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z&quot;
+																	></path>
+																</svg>
+															</button>
+														</div>
+														<input
+															data-hidden=&quot;&quot;
+															tabindex=&quot;-1&quot;
+															style=&quot;
+																position: absolute;
+																border: 0px;
+																width: 1px;
+																height: 1px;
+																padding: 0px;
+																margin: -1px;
+																overflow: hidden;
+																clip: rect(0px, 0px, 0px, 0px);
+																clip-path: inset(50%);
+																white-space: nowrap;
+																word-wrap: normal;
+																top: -1px;
+																left: -1px;
+															&quot;
+															name=&quot;mrr&quot;
+															type=&quot;text&quot;
+															value=&quot;18400&quot;
+														/>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+									<div data-col=&quot;3&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;currency&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Currency
+											</label>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;currency&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<button
+														data-slot=&quot;select-trigger&quot;
+														data-size=&quot;default&quot;
+														class=&quot;vk-select-trigger-default&quot;
+														aria-required=&quot;false&quot;
+														data-qa=&quot;widget-select-dropdown&quot;
+														role=&quot;combobox&quot;
+														type=&quot;button&quot;
+														aria-expanded=&quot;false&quot;
+														aria-autocomplete=&quot;none&quot;
+														dir=&quot;ltr&quot;
+														data-state=&quot;closed&quot;
+													>
+														<span style=&quot;pointer-events: none&quot; data-slot=&quot;select-value&quot;>USD</span
+														><svg
+															class=&quot;svg-inline--fa fa-caret-down size-4 opacity-50&quot;
+															data-prefix=&quot;fas&quot;
+															data-icon=&quot;caret-down&quot;
+															role=&quot;img&quot;
+															viewBox=&quot;0 0 320 512&quot;
+															aria-hidden=&quot;true&quot;
+														>
+															<path
+																fill=&quot;currentColor&quot;
+																d=&quot;M140.3 376.8c12.6 10.2 31.1 9.5 42.8-2.2l128-128c9.2-9.2 11.9-22.9 6.9-34.9S301.4 192 288.5 192l-256 0c-12.9 0-24.6 7.8-29.6 19.8S.7 237.5 9.9 246.6l128 128 2.4 2.2z&quot;
+															></path>
+														</svg></button
+													><select
+														aria-hidden=&quot;true&quot;
+														tabindex=&quot;-1&quot;
+														style=&quot;
+															position: absolute;
+															border: 0px;
+															width: 1px;
+															height: 1px;
+															padding: 0px;
+															margin: -1px;
+															overflow: hidden;
+															clip: rect(0px, 0px, 0px, 0px);
+															clip-path: inset(50%);
+															white-space: nowrap;
+															word-wrap: normal;
+															top: -1px;
+															left: -1px;
+														&quot;
+														name=&quot;currency&quot;
+														value=&quot;usd&quot;
+													>
+														<option value=&quot;usd&quot; selected=&quot;&quot;>USD</option>
+														<option value=&quot;eur&quot;>EUR</option>
+														<option value=&quot;gbp&quot;>GBP</option>
+													</select>
+												</div>
+											</div>
+										</div>
+									</div>
+									<div data-col=&quot;3&quot;>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;taxExempt&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Tax-exempt
+											</label>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<button
+														data-slot=&quot;switch&quot;
+														class=&quot;vk-switch peer&quot;
+														data-qa=&quot;widget-toggle&quot;
+														role=&quot;switch&quot;
+														type=&quot;button&quot;
+														aria-checked=&quot;false&quot;
+														data-state=&quot;unchecked&quot;
+														value=&quot;on&quot;
+													>
+														<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span
+														><input
+															data-hidden=&quot;&quot;
+															tabindex=&quot;-1&quot;
+															style=&quot;
+																position: absolute;
+																border: 0px;
+																width: 1px;
+																height: 1px;
+																padding: 0px;
+																margin: -1px;
+																overflow: hidden;
+																clip: rect(0px, 0px, 0px, 0px);
+																clip-path: inset(50%);
+																white-space: nowrap;
+																word-wrap: normal;
+																top: -1px;
+																left: -1px;
+															&quot;
+															name=&quot;taxExempt&quot;
+															type=&quot;checkbox&quot;
+															value=&quot;on&quot;
+														/>
+													</button>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</section>
+							<section data-slot=&quot;form-section&quot; class=&quot;flex flex-col gap-3 [&amp;amp;+&amp;amp;]:mt-2&quot; data-qa=&quot;form-section&quot;>
+								<div class=&quot;vk-form-section-head&quot; data-qa=&quot;form-section-head&quot;>
+									<h3 data-slot=&quot;form-section-title&quot; class=&quot;vk-form-section-title&quot; data-qa=&quot;form-section-title&quot;>
+										Notes
+									</h3>
+								</div>
+								<div data-slot=&quot;form-grid&quot; class=&quot;vk-form-grid&quot; data-qa=&quot;form-grid&quot;>
+									<div>
+										<div
+											role=&quot;group&quot;
+											data-slot=&quot;field&quot;
+											data-orientation=&quot;vertical&quot;
+											class=&quot;vk-field-2 group/field&quot;
+											data-qa=&quot;form-field&quot;
+											data-field=&quot;notes&quot;
+										>
+											<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+												>Internal note
+											</label>
+											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+												<a name=&quot;notes&quot; class=&quot;absolute&quot;></a>
+												<div data-qa=&quot;field-renderer-field-inner&quot;>
+													<textarea
+														data-slot=&quot;textarea&quot;
+														name=&quot;notes&quot;
+														data-qa=&quot;widget-text-textarea&quot;
+														class=&quot;vk-textarea&quot;
+													>
+Renewal review each March.</textarea
+													>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</section>
+						</div>
+					</div>
+				</form>
+			</div>
+		</div>
+	</div>
+</div>
+<div></div>
+<div></div>
+<div></div>
+</div>
+</body>
+</html>
+"></iframe>
+</section>
+<section class="flex flex-col gap-2">
+<h2 class="text-heading font-semibold">Customer read view arranged in sections and columns <code class="font-mono text-muted-foreground">snapshots/view-read-sections.html</code></h2>
+<iframe title="Customer read view arranged in sections and columns" class="hairline hairline-border rounded-vueda-card bg-background" style="width: 1280px; max-width: 100%; border: 0" onload="fitFrame(this)" srcdoc="<!doctype html>
+<html lang=&quot;en&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>Customer read view arranged in sections and columns</title>
+<link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;>
+<link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin>
+<link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap&quot;>
+<link rel=&quot;stylesheet&quot; href=&quot;assets/vueda-mockups.css&quot;>
+
+</head>
+<body class=&quot;bg-background text-foreground font-sans text-body&quot;>
+<div class=&quot;p-4&quot;>
+<div>
+	<div class=&quot;flex flex-col&quot;>
+		<div class=&quot;border-b-hairline&quot;>
+			<div class=&quot;flex flex-col&quot;>
+				<div class=&quot;vk-div&quot;>
+					<div class=&quot;flex flex-col gap-1 min-w-min&quot;>
+						<div class=&quot;vk-div-2&quot;>
+							<h1 class=&quot;vk-h1&quot;>Read Customer</h1>
+							<span class=&quot;vk-page-title-loading&quot; data-qa=&quot;page-title-loading&quot;></span>
+						</div>
+					</div>
+					<div class=&quot;vk-page-title-actions&quot; data-qa=&quot;page-title-actions&quot;>
+						<button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							Create</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							List
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div data-qa=&quot;read-form-root&quot;>
+			<div class=&quot;vk-sticky-bar-inner&quot; data-qa=&quot;sticky-bar-inner&quot;>
+				<div class=&quot;flex flex-wrap gap-1.5 mr-auto&quot; data-qa=&quot;sticky-bar-primary&quot;>
+					<div class=&quot;vk-read-action-buttons&quot; data-qa=&quot;read-action-buttons&quot;>
+						<button
+							data-slot=&quot;button&quot;
+							data-tone=&quot;destructive&quot;
+							data-emphasis=&quot;outline&quot;
+							class=&quot;vk-button-destructive-outline&quot;
+						>
+							Destroy</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							Partial Update</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;primary&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-primary-fill&quot;>
+							Update
+						</button>
+					</div>
+				</div>
+			</div>
+			<div class=&quot;px-5 py-5&quot; data-qa=&quot;read-form&quot;>
+				<h2 class=&quot;vk-record-name&quot; data-qa=&quot;record-name&quot;>Northwind Logistics</h2>
+				<div data-qa=&quot;form-model&quot;>
+					<div class=&quot;flex w-full flex-col gap-7&quot;>
+						<section data-slot=&quot;form-section&quot; class=&quot;flex flex-col gap-3 [&amp;amp;+&amp;amp;]:mt-2&quot; data-qa=&quot;form-section&quot;>
+							<div class=&quot;vk-form-section-head&quot; data-qa=&quot;form-section-head&quot;>
+								<h3 data-slot=&quot;form-section-title&quot; class=&quot;vk-form-section-title&quot; data-qa=&quot;form-section-title&quot;>
+									Account
+								</h3>
+							</div>
+							<div data-slot=&quot;form-grid&quot; class=&quot;vk-form-grid&quot; data-qa=&quot;form-grid&quot;>
+								<div data-col=&quot;8&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;account&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Account name
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;account&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span>Northwind Logistics</span>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+								<div data-col=&quot;4&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;owner&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Owner
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;owner&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span>Mara Tani</span>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+								<div data-col=&quot;6&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;domain&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Primary domain
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;domain&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span
+																><a
+																	class=&quot;vk-url-display-link&quot;
+																	href=&quot;https://northwind.domain.invalid&quot;
+																	data-qa=&quot;url-display-link&quot;
+																	rel=&quot;noopener noreferrer&quot;
+																	>https://northwind.domain.invalid</a
+																></span
+															>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+								<div data-col=&quot;6&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;contactEmail&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Billing email
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;contactEmail&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span
+																><a
+																	class=&quot;vk-url-display-link&quot;
+																	href=&quot;mailto:billing@northwind.domain.invalid&quot;
+																	data-qa=&quot;email-display-link&quot;
+																	>billing@northwind.domain.invalid</a
+																></span
+															>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</section>
+						<section data-slot=&quot;form-section&quot; class=&quot;flex flex-col gap-3 [&amp;amp;+&amp;amp;]:mt-2&quot; data-qa=&quot;form-section&quot;>
+							<div class=&quot;vk-form-section-head&quot; data-qa=&quot;form-section-head&quot;>
+								<h3 data-slot=&quot;form-section-title&quot; class=&quot;vk-form-section-title&quot; data-qa=&quot;form-section-title&quot;>
+									Billing
+								</h3>
+								<span class=&quot;vk-form-section-aside&quot; data-qa=&quot;form-section-aside&quot;>applies to new invoices</span>
+							</div>
+							<div data-slot=&quot;form-grid&quot; class=&quot;vk-form-grid&quot; data-qa=&quot;form-grid&quot;>
+								<div data-col=&quot;3&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;tier&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Plan tier
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;tier&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span>Enterprise</span>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+								<div data-col=&quot;3&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;mrr&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>MRR
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;mrr&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span>18400.00</span>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+								<div data-col=&quot;3&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;currency&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Currency
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;currency&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span>USD</span>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+								<div data-col=&quot;3&quot;>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;taxExempt&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Tax-exempt
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span><span data-qa=&quot;boolean-display-value&quot;>No</span></span>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</section>
+						<section data-slot=&quot;form-section&quot; class=&quot;flex flex-col gap-3 [&amp;amp;+&amp;amp;]:mt-2&quot; data-qa=&quot;form-section&quot;>
+							<div class=&quot;vk-form-section-head&quot; data-qa=&quot;form-section-head&quot;>
+								<h3 data-slot=&quot;form-section-title&quot; class=&quot;vk-form-section-title&quot; data-qa=&quot;form-section-title&quot;>Notes</h3>
+							</div>
+							<div data-slot=&quot;form-grid&quot; class=&quot;vk-form-grid&quot; data-qa=&quot;form-grid&quot;>
+								<div>
+									<div
+										role=&quot;group&quot;
+										data-slot=&quot;field&quot;
+										data-orientation=&quot;read&quot;
+										class=&quot;vk-field group/field&quot;
+										data-qa=&quot;form-field&quot;
+										data-field=&quot;notes&quot;
+									>
+										<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+											>Internal note
+										</label>
+										<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+											<a name=&quot;notes&quot; class=&quot;absolute&quot;></a>
+											<div data-qa=&quot;field-renderer-field-inner&quot;>
+												<div data-qa=&quot;widget-read-only-root&quot;>
+													<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+														<div class=&quot;text-[13px]/[1.5] text-foreground&quot; data-qa=&quot;widget-read-only-value&quot;>
+															<span>Renewal review each March.</span>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</section>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+</div>
+</body>
+</html>
+"></iframe>
+</section>
+<section class="flex flex-col gap-2">
 <h2 class="text-heading font-semibold">Delete confirmation for two customers <code class="font-mono text-muted-foreground">snapshots/view-destroy.html</code></h2>
 <iframe title="Delete confirmation for two customers" class="hairline hairline-border rounded-vueda-card bg-background" style="width: 1280px; max-width: 100%; border: 0" onload="fitFrame(this)" srcdoc="<!doctype html>
 <html lang=&quot;en&quot;>
@@ -3145,6 +4080,1137 @@ Renewal review each March.</textarea
 						</form>
 					</div>
 				</div>
+			</div>
+		</div>
+	</div>
+</div>
+</div>
+</body>
+</html>
+"></iframe>
+</section>
+<section class="flex flex-col gap-2">
+<h2 class="text-heading font-semibold">Update form with inline rows, one row showing a validation error <code class="font-mono text-muted-foreground">snapshots/view-update-inline-rows.html</code></h2>
+<iframe title="Update form with inline rows, one row showing a validation error" class="hairline hairline-border rounded-vueda-card bg-background" style="width: 1280px; max-width: 100%; border: 0" onload="fitFrame(this)" srcdoc="<!doctype html>
+<html lang=&quot;en&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>Update form with inline rows, one row showing a validation error</title>
+<link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;>
+<link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin>
+<link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap&quot;>
+<link rel=&quot;stylesheet&quot; href=&quot;assets/vueda-mockups.css&quot;>
+
+</head>
+<body class=&quot;bg-background text-foreground font-sans text-body&quot;>
+<div class=&quot;p-4&quot;>
+<div>
+	<div class=&quot;flex flex-col&quot;>
+		<div class=&quot;border-b-hairline&quot;>
+			<div class=&quot;flex flex-col&quot;>
+				<div class=&quot;vk-div&quot;>
+					<div class=&quot;flex flex-col gap-1 min-w-min&quot;>
+						<div class=&quot;vk-div-2&quot;>
+							<h1 class=&quot;vk-h1&quot;>Update Quote</h1>
+							<span class=&quot;vk-page-title-loading&quot; data-qa=&quot;page-title-loading&quot;></span>
+						</div>
+					</div>
+					<div class=&quot;vk-page-title-actions&quot; data-qa=&quot;page-title-actions&quot;></div>
+				</div>
+			</div>
+		</div>
+		<div data-qa=&quot;update-form-root&quot;>
+			<div class=&quot;vk-sticky-bar-inner&quot; data-qa=&quot;sticky-bar-inner&quot;>
+				<div class=&quot;flex flex-wrap gap-1.5 mr-auto&quot; data-qa=&quot;sticky-bar-primary&quot;>
+					<div class=&quot;vk-read-action-buttons&quot; data-qa=&quot;update-action-buttons&quot;>
+						<button
+							data-slot=&quot;button&quot;
+							data-tone=&quot;primary&quot;
+							data-emphasis=&quot;fill&quot;
+							class=&quot;vk-button-primary-fill&quot;
+							form=&quot;kitinlinerows-quote-1-update&quot;
+							type=&quot;submit&quot;
+						>
+							Update</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							Retrieve</button
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+							Partial Update
+						</button>
+					</div>
+				</div>
+				<div class=&quot;flex flex-wrap gap-1.5 items-center&quot; data-qa=&quot;sticky-bar-secondary&quot;></div>
+			</div>
+			<div class=&quot;px-5 py-5&quot; data-qa=&quot;update-form&quot;>
+				<form id=&quot;kitinlinerows-quote-1-update&quot;>
+					<div data-qa=&quot;form-model&quot;>
+						<div class=&quot;flex w-full flex-col gap-7&quot;>
+							<div
+								role=&quot;group&quot;
+								data-slot=&quot;field&quot;
+								data-orientation=&quot;vertical&quot;
+								class=&quot;vk-field-2 group/field&quot;
+								data-qa=&quot;form-field&quot;
+								data-field=&quot;reference&quot;
+							>
+								<label data-slot=&quot;field-label&quot; class=&quot;vk-field-label group/field-label peer/field-label&quot;
+									>Reference <span aria-hidden=&quot;true&quot; class=&quot;text-destructive font-medium&quot;>*</span></label
+								>
+								<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+									<a name=&quot;reference&quot; class=&quot;absolute&quot;></a>
+									<div data-qa=&quot;field-renderer-field-inner&quot;>
+										<input
+											data-slot=&quot;input&quot;
+											name=&quot;reference&quot;
+											data-qa=&quot;widget-text-input&quot;
+											class=&quot;vk-input&quot;
+											aria-required=&quot;true&quot;
+											value=&quot;Q-1042&quot;
+										/>
+									</div>
+								</div>
+							</div>
+							<div
+								data-state=&quot;open&quot;
+								data-slot=&quot;collapsible&quot;
+								class=&quot;vk-collapsible&quot;
+								data-vueda-fieldset=&quot;&quot;
+								data-qa=&quot;field-set-tabular-inline-root&quot;
+								typedb=&quot;&quot;
+								typemodel=&quot;&quot;
+								typeserializer=&quot;ListSerializer&quot;
+								many=&quot;true&quot;
+								applabel=&quot;kitinlinerows&quot;
+								model=&quot;quoteline&quot;
+								tablebreakpoint=&quot;xs&quot;
+							>
+								<div class=&quot;flex flex-col&quot; data-qa=&quot;field-set-tabular-inline-inner&quot;>
+									<div class=&quot;vk-field-set-tabular-inline-inner-div&quot;>
+										<button
+											type=&quot;button&quot;
+											aria-controls=&quot;vueda-collapsible-content-v-1-1&quot;
+											aria-expanded=&quot;true&quot;
+											data-state=&quot;open&quot;
+											data-slot=&quot;collapsible-trigger&quot;
+											class=&quot;vk-collapsible-trigger&quot;
+											data-qa=&quot;field-set-tabular-inline-title-bar&quot;
+										>
+											<span
+												class=&quot;vk-field-set-tabular-inline-header-toggle&quot;
+												data-qa=&quot;field-set-tabular-inline-header-toggle&quot;
+												aria-hidden=&quot;true&quot;
+												><svg
+													class=&quot;svg-inline--fa fa-chevron-down&quot;
+													data-prefix=&quot;fas&quot;
+													data-icon=&quot;chevron-down&quot;
+													role=&quot;img&quot;
+													viewBox=&quot;0 0 448 512&quot;
+													aria-hidden=&quot;true&quot;
+												>
+													<path
+														fill=&quot;currentColor&quot;
+														d=&quot;M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z&quot;
+													></path></svg></span
+											><span data-qa=&quot;field-set-tabular-inline-title&quot;>Lines</span>
+										</button>
+										<div class=&quot;vk-field-set-tabular-inline-action-bar&quot; data-qa=&quot;field-set-tabular-inline-action-bar&quot;>
+											<button
+												data-slot=&quot;button&quot;
+												data-tone=&quot;neutral&quot;
+												data-emphasis=&quot;outline&quot;
+												data-size=&quot;sm&quot;
+												class=&quot;vk-popover-trigger-neutral-outline-sm&quot;
+												type=&quot;button&quot;
+											>
+												Create
+											</button>
+										</div>
+									</div>
+									<div
+										data-slot=&quot;collapsible-content&quot;
+										class=&quot;flex flex-col&quot;
+										style=&quot;
+											--reka-collapsible-content-height: 0px;
+											--reka-collapsible-content-width: 0px;
+											transition-duration: 0s;
+											animation-name: none;
+										&quot;
+										data-flush=&quot;true&quot;
+										data-qa=&quot;field-set-tabular-inline-body&quot;
+										id=&quot;vueda-collapsible-content-v-1-1&quot;
+										data-state=&quot;open&quot;
+									>
+										<div
+											class=&quot;vk-objects-grid-root-3&quot;
+											data-density=&quot;default&quot;
+											data-qa=&quot;objects-grid-root&quot;
+											typedb=&quot;&quot;
+											typemodel=&quot;&quot;
+											typeserializer=&quot;ListSerializer&quot;
+											many=&quot;true&quot;
+											applabel=&quot;kitinlinerows&quot;
+											model=&quot;quoteline&quot;
+										>
+											<div class=&quot;vk-objects-grid-table&quot; data-qa=&quot;objects-grid-table&quot; role=&quot;table&quot;>
+												<div
+													class=&quot;vk-objects-grid-header-row-group&quot;
+													data-qa=&quot;objects-grid-header-row-group&quot;
+													role=&quot;rowgroup&quot;
+												>
+													<div
+														class=&quot;!table-row [&amp;amp;&amp;gt;*]:border-b-hairline&quot;
+														data-qa=&quot;objects-grid-header-row&quot;
+														role=&quot;row&quot;
+													>
+														<div
+															class=&quot;vk-objects-grid-header&quot;
+															data-header=&quot;item-action-bar&quot;
+															data-qa=&quot;objects-grid-header&quot;
+															role=&quot;columnheader&quot;
+														>
+															<div class=&quot;vk-objects-grid-table-header-root&quot; data-qa=&quot;objects-grid-table-header-root&quot;>
+																<span data-qa=&quot;objects-grid-table-header-label&quot;></span>
+															</div>
+														</div>
+														<div
+															class=&quot;vk-objects-grid-header&quot;
+															data-header=&quot;lines.id&quot;
+															data-qa=&quot;objects-grid-header&quot;
+															role=&quot;columnheader&quot;
+														>
+															<div class=&quot;vk-objects-grid-table-header-root&quot; data-qa=&quot;objects-grid-table-header-root&quot;>
+																<span data-qa=&quot;objects-grid-table-header-label&quot;>ID</span>
+															</div>
+														</div>
+														<div
+															class=&quot;vk-objects-grid-header&quot;
+															data-header=&quot;lines.description&quot;
+															data-qa=&quot;objects-grid-header&quot;
+															role=&quot;columnheader&quot;
+														>
+															<div class=&quot;vk-objects-grid-table-header-root&quot; data-qa=&quot;objects-grid-table-header-root&quot;>
+																<span data-qa=&quot;objects-grid-table-header-label&quot;>Description</span>
+															</div>
+														</div>
+														<div
+															class=&quot;vk-objects-grid-header&quot;
+															data-header=&quot;lines.quantity&quot;
+															data-qa=&quot;objects-grid-header&quot;
+															role=&quot;columnheader&quot;
+														>
+															<div class=&quot;vk-objects-grid-table-header-root&quot; data-qa=&quot;objects-grid-table-header-root&quot;>
+																<span data-qa=&quot;objects-grid-table-header-label&quot;>Quantity</span>
+															</div>
+														</div>
+														<div
+															class=&quot;vk-objects-grid-header&quot;
+															data-header=&quot;lines.unitPrice&quot;
+															data-qa=&quot;objects-grid-header&quot;
+															role=&quot;columnheader&quot;
+														>
+															<div class=&quot;vk-objects-grid-table-header-root&quot; data-qa=&quot;objects-grid-table-header-root&quot;>
+																<span data-qa=&quot;objects-grid-table-header-label&quot;>Unit price</span>
+															</div>
+														</div>
+													</div>
+												</div>
+												<div
+													class=&quot;vk-objects-grid-body-row-group&quot;
+													data-qa=&quot;objects-grid-body-row-group&quot;
+													role=&quot;rowgroup&quot;
+												>
+													<div class=&quot;vk-objects-grid-row group/row&quot; data-qa=&quot;objects-grid-row&quot; role=&quot;row&quot;>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;item-action-bar&quot; role=&quot;cell&quot;>
+															<div
+																class=&quot;vk-field-set-tabular-inline-item-action-bar&quot;
+																data-qa=&quot;field-set-tabular-inline-item-action-bar&quot;
+															>
+																<label
+																	><button
+																		data-slot=&quot;checkbox&quot;
+																		class=&quot;vk-checkbox peer&quot;
+																		aria-required=&quot;false&quot;
+																		aria-label=&quot;Delete row 1 on save&quot;
+																		size=&quot;small&quot;
+																		data-qa=&quot;widget-checkbox&quot;
+																		id=&quot;vueda-inline-destroy-2-0&quot;
+																		role=&quot;checkbox&quot;
+																		type=&quot;button&quot;
+																		aria-checked=&quot;false&quot;
+																		data-state=&quot;unchecked&quot;
+																	>
+																		<input
+																			data-hidden=&quot;&quot;
+																			tabindex=&quot;-1&quot;
+																			style=&quot;
+																				position: absolute;
+																				border: 0px;
+																				width: 1px;
+																				height: 1px;
+																				padding: 0px;
+																				margin: -1px;
+																				overflow: hidden;
+																				clip: rect(0px, 0px, 0px, 0px);
+																				clip-path: inset(50%);
+																				white-space: nowrap;
+																				word-wrap: normal;
+																				top: -1px;
+																				left: -1px;
+																			&quot;
+																			name=&quot;destroy-checkbox&quot;
+																			type=&quot;checkbox&quot;
+																			value=&quot;0&quot;
+																		/>
+																	</button>
+																	Delete?
+																</label>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.id&quot; role=&quot;cell&quot;>
+															<a
+																id=&quot;field-set-tabular-inline-anchor-lines.id-0&quot;
+																data-qa=&quot;field-set-tabular-inline-anchor&quot;
+																data-row-index=&quot;0&quot;
+															></a>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[0].id&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[0].id&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div data-qa=&quot;widget-read-only-root&quot;>
+																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+																				<div
+																					columnindex=&quot;1&quot;
+																					istablelayout=&quot;true&quot;
+																					iscardlayout=&quot;false&quot;
+																					pk=&quot;11&quot;
+																					pkkey=&quot;id&quot;
+																					lookupvalue=&quot;11&quot;
+																					rowindex=&quot;0&quot;
+																					rowcount=&quot;3&quot;
+																					columncount=&quot;5&quot;
+																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
+																					data-qa=&quot;widget-read-only-value&quot;
+																				>
+																					<span>11</span>
+																				</div>
+																			</div>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[0].description&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[0].description&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<input
+																			data-slot=&quot;input&quot;
+																			name=&quot;lines[0].description&quot;
+																			columnindex=&quot;2&quot;
+																			istablelayout=&quot;true&quot;
+																			iscardlayout=&quot;false&quot;
+																			pk=&quot;11&quot;
+																			pkkey=&quot;id&quot;
+																			lookupvalue=&quot;11&quot;
+																			rowindex=&quot;0&quot;
+																			rowcount=&quot;3&quot;
+																			columncount=&quot;5&quot;
+																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																			data-qa=&quot;widget-text-input&quot;
+																			class=&quot;vk-input&quot;
+																			aria-required=&quot;true&quot;
+																			value=&quot;Front print, 10 x 4 in&quot;
+																		/>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.quantity&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[0].quantity&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[0].quantity&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div
+																			data-slot=&quot;number-field&quot;
+																			class=&quot;grid gap-1.5&quot;
+																			columnindex=&quot;3&quot;
+																			istablelayout=&quot;true&quot;
+																			iscardlayout=&quot;false&quot;
+																			pk=&quot;11&quot;
+																			pkkey=&quot;id&quot;
+																			lookupvalue=&quot;11&quot;
+																			rowindex=&quot;0&quot;
+																			rowcount=&quot;3&quot;
+																			columncount=&quot;5&quot;
+																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																			role=&quot;group&quot;
+																		>
+																			<div data-slot=&quot;number-field-content&quot; class=&quot;vk-number-field-content&quot;>
+																				<button
+																					tabindex=&quot;-1&quot;
+																					aria-label=&quot;Decrease&quot;
+																					type=&quot;button&quot;
+																					data-slot=&quot;decrement&quot;
+																					class=&quot;vk-decrement&quot;
+																				>
+																					<svg
+																						class=&quot;svg-inline--fa fa-minus&quot;
+																						data-prefix=&quot;fas&quot;
+																						data-icon=&quot;minus&quot;
+																						role=&quot;img&quot;
+																						viewBox=&quot;0 0 448 512&quot;
+																						aria-hidden=&quot;true&quot;
+																					>
+																						<path
+																							fill=&quot;currentColor&quot;
+																							d=&quot;M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z&quot;
+																						></path>
+																					</svg></button
+																				><input
+																					role=&quot;spinbutton&quot;
+																					type=&quot;text&quot;
+																					tabindex=&quot;0&quot;
+																					inputmode=&quot;decimal&quot;
+																					autocomplete=&quot;off&quot;
+																					autocorrect=&quot;off&quot;
+																					spellcheck=&quot;false&quot;
+																					aria-roledescription=&quot;Number field&quot;
+																					aria-valuenow=&quot;48&quot;
+																					data-slot=&quot;input&quot;
+																					class=&quot;vk-input-2&quot;
+																					data-qa=&quot;widget-number-input&quot;
+																					value=&quot;48&quot;
+																					aria-required=&quot;true&quot;
+																				/><button
+																					tabindex=&quot;-1&quot;
+																					aria-label=&quot;Increase&quot;
+																					type=&quot;button&quot;
+																					data-slot=&quot;increment&quot;
+																					class=&quot;vk-increment&quot;
+																				>
+																					<svg
+																						class=&quot;svg-inline--fa fa-plus&quot;
+																						data-prefix=&quot;fas&quot;
+																						data-icon=&quot;plus&quot;
+																						role=&quot;img&quot;
+																						viewBox=&quot;0 0 448 512&quot;
+																						aria-hidden=&quot;true&quot;
+																					>
+																						<path
+																							fill=&quot;currentColor&quot;
+																							d=&quot;M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z&quot;
+																						></path>
+																					</svg>
+																				</button>
+																			</div>
+																			<input
+																				data-hidden=&quot;&quot;
+																				tabindex=&quot;-1&quot;
+																				style=&quot;
+																					position: absolute;
+																					border: 0px;
+																					width: 1px;
+																					height: 1px;
+																					padding: 0px;
+																					margin: -1px;
+																					overflow: hidden;
+																					clip: rect(0px, 0px, 0px, 0px);
+																					clip-path: inset(50%);
+																					white-space: nowrap;
+																					word-wrap: normal;
+																					top: -1px;
+																					left: -1px;
+																				&quot;
+																				name=&quot;lines[0].quantity&quot;
+																				type=&quot;text&quot;
+																				value=&quot;48&quot;
+																			/>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.unitPrice&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[0].unitPrice&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[0].unitPrice&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div data-qa=&quot;widget-read-only-root&quot;>
+																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+																				<div
+																					columnindex=&quot;4&quot;
+																					istablelayout=&quot;true&quot;
+																					iscardlayout=&quot;false&quot;
+																					pk=&quot;11&quot;
+																					pkkey=&quot;id&quot;
+																					lookupvalue=&quot;11&quot;
+																					rowindex=&quot;0&quot;
+																					rowcount=&quot;3&quot;
+																					columncount=&quot;5&quot;
+																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
+																					data-qa=&quot;widget-read-only-value&quot;
+																				>
+																					<span>2.31</span>
+																				</div>
+																			</div>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+													</div>
+													<div class=&quot;vk-objects-grid-row group/row&quot; data-qa=&quot;objects-grid-row&quot; role=&quot;row&quot;>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;item-action-bar&quot; role=&quot;cell&quot;>
+															<div
+																class=&quot;vk-field-set-tabular-inline-item-action-bar&quot;
+																data-qa=&quot;field-set-tabular-inline-item-action-bar&quot;
+															>
+																<label
+																	><button
+																		data-slot=&quot;checkbox&quot;
+																		class=&quot;vk-checkbox peer&quot;
+																		aria-required=&quot;false&quot;
+																		aria-label=&quot;Delete row 2 on save&quot;
+																		size=&quot;small&quot;
+																		data-qa=&quot;widget-checkbox&quot;
+																		id=&quot;vueda-inline-destroy-2-1&quot;
+																		role=&quot;checkbox&quot;
+																		type=&quot;button&quot;
+																		aria-checked=&quot;false&quot;
+																		data-state=&quot;unchecked&quot;
+																	>
+																		<input
+																			data-hidden=&quot;&quot;
+																			tabindex=&quot;-1&quot;
+																			style=&quot;
+																				position: absolute;
+																				border: 0px;
+																				width: 1px;
+																				height: 1px;
+																				padding: 0px;
+																				margin: -1px;
+																				overflow: hidden;
+																				clip: rect(0px, 0px, 0px, 0px);
+																				clip-path: inset(50%);
+																				white-space: nowrap;
+																				word-wrap: normal;
+																				top: -1px;
+																				left: -1px;
+																			&quot;
+																			name=&quot;destroy-checkbox&quot;
+																			type=&quot;checkbox&quot;
+																			value=&quot;1&quot;
+																		/>
+																	</button>
+																	Delete?
+																</label>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.id&quot; role=&quot;cell&quot;>
+															<a
+																id=&quot;field-set-tabular-inline-anchor-lines.id-1&quot;
+																data-qa=&quot;field-set-tabular-inline-anchor&quot;
+																data-row-index=&quot;1&quot;
+															></a>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[1].id&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[1].id&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div data-qa=&quot;widget-read-only-root&quot;>
+																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+																				<div
+																					columnindex=&quot;1&quot;
+																					istablelayout=&quot;true&quot;
+																					iscardlayout=&quot;false&quot;
+																					pk=&quot;12&quot;
+																					pkkey=&quot;id&quot;
+																					lookupvalue=&quot;12&quot;
+																					rowindex=&quot;1&quot;
+																					rowcount=&quot;3&quot;
+																					columncount=&quot;5&quot;
+																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
+																					data-qa=&quot;widget-read-only-value&quot;
+																				>
+																					<span>12</span>
+																				</div>
+																			</div>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[1].description&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[1].description&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<input
+																			data-slot=&quot;input&quot;
+																			name=&quot;lines[1].description&quot;
+																			columnindex=&quot;2&quot;
+																			istablelayout=&quot;true&quot;
+																			iscardlayout=&quot;false&quot;
+																			pk=&quot;12&quot;
+																			pkkey=&quot;id&quot;
+																			lookupvalue=&quot;12&quot;
+																			rowindex=&quot;1&quot;
+																			rowcount=&quot;3&quot;
+																			columncount=&quot;5&quot;
+																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																			data-qa=&quot;widget-text-input&quot;
+																			class=&quot;vk-input&quot;
+																			aria-required=&quot;true&quot;
+																			value=&quot;Sleeve print, 3 x 3 in&quot;
+																		/>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.quantity&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[1].quantity&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[1].quantity&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div
+																			data-slot=&quot;number-field&quot;
+																			class=&quot;grid gap-1.5&quot;
+																			columnindex=&quot;3&quot;
+																			istablelayout=&quot;true&quot;
+																			iscardlayout=&quot;false&quot;
+																			pk=&quot;12&quot;
+																			pkkey=&quot;id&quot;
+																			lookupvalue=&quot;12&quot;
+																			rowindex=&quot;1&quot;
+																			rowcount=&quot;3&quot;
+																			columncount=&quot;5&quot;
+																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																			role=&quot;group&quot;
+																		>
+																			<div data-slot=&quot;number-field-content&quot; class=&quot;vk-number-field-content&quot;>
+																				<button
+																					tabindex=&quot;-1&quot;
+																					aria-label=&quot;Decrease&quot;
+																					type=&quot;button&quot;
+																					data-slot=&quot;decrement&quot;
+																					class=&quot;vk-decrement&quot;
+																				>
+																					<svg
+																						class=&quot;svg-inline--fa fa-minus&quot;
+																						data-prefix=&quot;fas&quot;
+																						data-icon=&quot;minus&quot;
+																						role=&quot;img&quot;
+																						viewBox=&quot;0 0 448 512&quot;
+																						aria-hidden=&quot;true&quot;
+																					>
+																						<path
+																							fill=&quot;currentColor&quot;
+																							d=&quot;M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z&quot;
+																						></path>
+																					</svg></button
+																				><input
+																					role=&quot;spinbutton&quot;
+																					type=&quot;text&quot;
+																					tabindex=&quot;0&quot;
+																					inputmode=&quot;decimal&quot;
+																					autocomplete=&quot;off&quot;
+																					autocorrect=&quot;off&quot;
+																					spellcheck=&quot;false&quot;
+																					aria-roledescription=&quot;Number field&quot;
+																					aria-valuenow=&quot;650&quot;
+																					data-slot=&quot;input&quot;
+																					class=&quot;vk-input-2&quot;
+																					aria-invalid=&quot;true&quot;
+																					data-qa=&quot;widget-number-input&quot;
+																					value=&quot;650&quot;
+																					aria-required=&quot;true&quot;
+																				/><button
+																					tabindex=&quot;-1&quot;
+																					aria-label=&quot;Increase&quot;
+																					type=&quot;button&quot;
+																					data-slot=&quot;increment&quot;
+																					class=&quot;vk-increment&quot;
+																				>
+																					<svg
+																						class=&quot;svg-inline--fa fa-plus&quot;
+																						data-prefix=&quot;fas&quot;
+																						data-icon=&quot;plus&quot;
+																						role=&quot;img&quot;
+																						viewBox=&quot;0 0 448 512&quot;
+																						aria-hidden=&quot;true&quot;
+																					>
+																						<path
+																							fill=&quot;currentColor&quot;
+																							d=&quot;M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z&quot;
+																						></path>
+																					</svg>
+																				</button>
+																			</div>
+																			<input
+																				data-hidden=&quot;&quot;
+																				tabindex=&quot;-1&quot;
+																				style=&quot;
+																					position: absolute;
+																					border: 0px;
+																					width: 1px;
+																					height: 1px;
+																					padding: 0px;
+																					margin: -1px;
+																					overflow: hidden;
+																					clip: rect(0px, 0px, 0px, 0px);
+																					clip-path: inset(50%);
+																					white-space: nowrap;
+																					word-wrap: normal;
+																					top: -1px;
+																					left: -1px;
+																				&quot;
+																				name=&quot;lines[1].quantity&quot;
+																				type=&quot;text&quot;
+																				value=&quot;650&quot;
+																			/>
+																		</div>
+																	</div>
+																	<div
+																		role=&quot;alert&quot;
+																		data-slot=&quot;field-message&quot;
+																		data-severity=&quot;error&quot;
+																		class=&quot;vk-field-message&quot;
+																	>
+																		Must be 500 or less.
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.unitPrice&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[1].unitPrice&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[1].unitPrice&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div data-qa=&quot;widget-read-only-root&quot;>
+																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+																				<div
+																					columnindex=&quot;4&quot;
+																					istablelayout=&quot;true&quot;
+																					iscardlayout=&quot;false&quot;
+																					pk=&quot;12&quot;
+																					pkkey=&quot;id&quot;
+																					lookupvalue=&quot;12&quot;
+																					rowindex=&quot;1&quot;
+																					rowcount=&quot;3&quot;
+																					columncount=&quot;5&quot;
+																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
+																					data-qa=&quot;widget-read-only-value&quot;
+																				>
+																					<span>0.59</span>
+																				</div>
+																			</div>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+													</div>
+													<div class=&quot;vk-objects-grid-row group/row&quot; data-qa=&quot;objects-grid-row&quot; role=&quot;row&quot;>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;item-action-bar&quot; role=&quot;cell&quot;>
+															<div
+																class=&quot;vk-field-set-tabular-inline-item-action-bar&quot;
+																data-qa=&quot;field-set-tabular-inline-item-action-bar&quot;
+															>
+																<label
+																	><button
+																		data-slot=&quot;checkbox&quot;
+																		class=&quot;vk-checkbox peer&quot;
+																		aria-required=&quot;false&quot;
+																		aria-label=&quot;Delete row 3 on save&quot;
+																		size=&quot;small&quot;
+																		data-qa=&quot;widget-checkbox&quot;
+																		id=&quot;vueda-inline-destroy-2-2&quot;
+																		role=&quot;checkbox&quot;
+																		type=&quot;button&quot;
+																		aria-checked=&quot;false&quot;
+																		data-state=&quot;unchecked&quot;
+																	>
+																		<input
+																			data-hidden=&quot;&quot;
+																			tabindex=&quot;-1&quot;
+																			style=&quot;
+																				position: absolute;
+																				border: 0px;
+																				width: 1px;
+																				height: 1px;
+																				padding: 0px;
+																				margin: -1px;
+																				overflow: hidden;
+																				clip: rect(0px, 0px, 0px, 0px);
+																				clip-path: inset(50%);
+																				white-space: nowrap;
+																				word-wrap: normal;
+																				top: -1px;
+																				left: -1px;
+																			&quot;
+																			name=&quot;destroy-checkbox&quot;
+																			type=&quot;checkbox&quot;
+																			value=&quot;2&quot;
+																		/>
+																	</button>
+																	Delete?
+																</label>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.id&quot; role=&quot;cell&quot;>
+															<a
+																id=&quot;field-set-tabular-inline-anchor-lines.id-2&quot;
+																data-qa=&quot;field-set-tabular-inline-anchor&quot;
+																data-row-index=&quot;2&quot;
+															></a>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[2].id&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[2].id&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div data-qa=&quot;widget-read-only-root&quot;>
+																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+																				<div
+																					columnindex=&quot;1&quot;
+																					istablelayout=&quot;true&quot;
+																					iscardlayout=&quot;false&quot;
+																					pk=&quot;13&quot;
+																					pkkey=&quot;id&quot;
+																					lookupvalue=&quot;13&quot;
+																					rowindex=&quot;2&quot;
+																					rowcount=&quot;3&quot;
+																					columncount=&quot;5&quot;
+																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
+																					data-qa=&quot;widget-read-only-value&quot;
+																				>
+																					<span>13</span>
+																				</div>
+																			</div>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[2].description&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[2].description&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<input
+																			data-slot=&quot;input&quot;
+																			name=&quot;lines[2].description&quot;
+																			columnindex=&quot;2&quot;
+																			istablelayout=&quot;true&quot;
+																			iscardlayout=&quot;false&quot;
+																			pk=&quot;13&quot;
+																			pkkey=&quot;id&quot;
+																			lookupvalue=&quot;13&quot;
+																			rowindex=&quot;2&quot;
+																			rowcount=&quot;3&quot;
+																			columncount=&quot;5&quot;
+																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																			data-qa=&quot;widget-text-input&quot;
+																			class=&quot;vk-input&quot;
+																			aria-required=&quot;true&quot;
+																			value=&quot;Back print, 11 x 11 in&quot;
+																		/>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.quantity&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[2].quantity&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[2].quantity&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div
+																			data-slot=&quot;number-field&quot;
+																			class=&quot;grid gap-1.5&quot;
+																			columnindex=&quot;3&quot;
+																			istablelayout=&quot;true&quot;
+																			iscardlayout=&quot;false&quot;
+																			pk=&quot;13&quot;
+																			pkkey=&quot;id&quot;
+																			lookupvalue=&quot;13&quot;
+																			rowindex=&quot;2&quot;
+																			rowcount=&quot;3&quot;
+																			columncount=&quot;5&quot;
+																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																			role=&quot;group&quot;
+																		>
+																			<div data-slot=&quot;number-field-content&quot; class=&quot;vk-number-field-content&quot;>
+																				<button
+																					tabindex=&quot;-1&quot;
+																					aria-label=&quot;Decrease&quot;
+																					type=&quot;button&quot;
+																					data-slot=&quot;decrement&quot;
+																					class=&quot;vk-decrement&quot;
+																				>
+																					<svg
+																						class=&quot;svg-inline--fa fa-minus&quot;
+																						data-prefix=&quot;fas&quot;
+																						data-icon=&quot;minus&quot;
+																						role=&quot;img&quot;
+																						viewBox=&quot;0 0 448 512&quot;
+																						aria-hidden=&quot;true&quot;
+																					>
+																						<path
+																							fill=&quot;currentColor&quot;
+																							d=&quot;M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z&quot;
+																						></path>
+																					</svg></button
+																				><input
+																					role=&quot;spinbutton&quot;
+																					type=&quot;text&quot;
+																					tabindex=&quot;0&quot;
+																					inputmode=&quot;decimal&quot;
+																					autocomplete=&quot;off&quot;
+																					autocorrect=&quot;off&quot;
+																					spellcheck=&quot;false&quot;
+																					aria-roledescription=&quot;Number field&quot;
+																					aria-valuenow=&quot;120&quot;
+																					data-slot=&quot;input&quot;
+																					class=&quot;vk-input-2&quot;
+																					data-qa=&quot;widget-number-input&quot;
+																					value=&quot;120&quot;
+																					aria-required=&quot;true&quot;
+																				/><button
+																					tabindex=&quot;-1&quot;
+																					aria-label=&quot;Increase&quot;
+																					type=&quot;button&quot;
+																					data-slot=&quot;increment&quot;
+																					class=&quot;vk-increment&quot;
+																				>
+																					<svg
+																						class=&quot;svg-inline--fa fa-plus&quot;
+																						data-prefix=&quot;fas&quot;
+																						data-icon=&quot;plus&quot;
+																						role=&quot;img&quot;
+																						viewBox=&quot;0 0 448 512&quot;
+																						aria-hidden=&quot;true&quot;
+																					>
+																						<path
+																							fill=&quot;currentColor&quot;
+																							d=&quot;M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z&quot;
+																						></path>
+																					</svg>
+																				</button>
+																			</div>
+																			<input
+																				data-hidden=&quot;&quot;
+																				tabindex=&quot;-1&quot;
+																				style=&quot;
+																					position: absolute;
+																					border: 0px;
+																					width: 1px;
+																					height: 1px;
+																					padding: 0px;
+																					margin: -1px;
+																					overflow: hidden;
+																					clip: rect(0px, 0px, 0px, 0px);
+																					clip-path: inset(50%);
+																					white-space: nowrap;
+																					word-wrap: normal;
+																					top: -1px;
+																					left: -1px;
+																				&quot;
+																				name=&quot;lines[2].quantity&quot;
+																				type=&quot;text&quot;
+																				value=&quot;120&quot;
+																			/>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.unitPrice&quot; role=&quot;cell&quot;>
+															<div
+																role=&quot;group&quot;
+																data-slot=&quot;field&quot;
+																data-orientation=&quot;vertical&quot;
+																class=&quot;vk-field-2 group/field&quot;
+																data-qa=&quot;form-field&quot;
+																data-field=&quot;lines[2].unitPrice&quot;
+															>
+																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
+																	<a name=&quot;lines[2].unitPrice&quot; class=&quot;absolute&quot;></a>
+																	<div data-qa=&quot;field-renderer-field-inner&quot;>
+																		<div data-qa=&quot;widget-read-only-root&quot;>
+																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
+																				<div
+																					columnindex=&quot;4&quot;
+																					istablelayout=&quot;true&quot;
+																					iscardlayout=&quot;false&quot;
+																					pk=&quot;13&quot;
+																					pkkey=&quot;id&quot;
+																					lookupvalue=&quot;13&quot;
+																					rowindex=&quot;2&quot;
+																					rowcount=&quot;3&quot;
+																					columncount=&quot;5&quot;
+																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }&quot;
+																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
+																					data-qa=&quot;widget-read-only-value&quot;
+																				>
+																					<span>6.55</span>
+																				</div>
+																			</div>
+																		</div>
+																	</div>
+																</div>
+															</div>
+														</div>
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</form>
 			</div>
 		</div>
 	</div>
@@ -4670,14 +6736,13 @@ Renewal review each March.</textarea
 												aria-label=&quot;month, &quot;
 												aria-valuemin=&quot;1&quot;
 												aria-valuemax=&quot;12&quot;
-												aria-valuenow=&quot;10&quot;
-												aria-valuetext=&quot;Empty&quot;
-												data-placeholder=&quot;&quot;
+												aria-valuenow=&quot;1&quot;
+												aria-valuetext=&quot;1 - January&quot;
 												data-reka-date-field-segment=&quot;month&quot;
 												data-slot=&quot;date-field-input&quot;
 												class=&quot;vk-date-field-input&quot;
 											>
-												mm
+												1
 											</div>
 											<div
 												aria-hidden=&quot;true&quot;
@@ -4701,14 +6766,13 @@ Renewal review each March.</textarea
 												aria-label=&quot;day,&quot;
 												aria-valuemin=&quot;1&quot;
 												aria-valuemax=&quot;31&quot;
-												aria-valuenow=&quot;1&quot;
-												aria-valuetext=&quot;Empty&quot;
-												data-placeholder=&quot;&quot;
+												aria-valuenow=&quot;15&quot;
+												aria-valuetext=&quot;15&quot;
 												data-reka-date-field-segment=&quot;day&quot;
 												data-slot=&quot;date-field-input&quot;
 												class=&quot;vk-date-field-input&quot;
 											>
-												dd
+												15
 											</div>
 											<div
 												aria-hidden=&quot;true&quot;
@@ -4733,13 +6797,12 @@ Renewal review each March.</textarea
 												aria-valuemin=&quot;1&quot;
 												aria-valuemax=&quot;9999&quot;
 												aria-valuenow=&quot;2026&quot;
-												aria-valuetext=&quot;Empty&quot;
-												data-placeholder=&quot;&quot;
+												aria-valuetext=&quot;2026&quot;
 												data-reka-date-field-segment=&quot;year&quot;
 												data-slot=&quot;date-field-input&quot;
 												class=&quot;vk-date-field-input&quot;
 											>
-												yyyy
+												2026
 											</div>
 											<div
 												aria-hidden=&quot;true&quot;
@@ -4763,14 +6826,13 @@ Renewal review each March.</textarea
 												aria-label=&quot;hour, &quot;
 												aria-valuemin=&quot;0&quot;
 												aria-valuemax=&quot;23&quot;
-												aria-valuenow=&quot;0&quot;
-												aria-valuetext=&quot;Empty&quot;
-												data-placeholder=&quot;&quot;
+												aria-valuenow=&quot;14&quot;
+												aria-valuetext=&quot;14 PM&quot;
 												data-reka-date-field-segment=&quot;hour&quot;
 												data-slot=&quot;date-field-input&quot;
 												class=&quot;vk-date-field-input&quot;
 											>
-												––
+												2
 											</div>
 											<div
 												aria-hidden=&quot;true&quot;
@@ -4795,13 +6857,12 @@ Renewal review each March.</textarea
 												aria-valuemin=&quot;0&quot;
 												aria-valuemax=&quot;59&quot;
 												aria-valuenow=&quot;0&quot;
-												aria-valuetext=&quot;Empty&quot;
-												data-placeholder=&quot;&quot;
+												aria-valuetext=&quot;0&quot;
 												data-reka-date-field-segment=&quot;minute&quot;
 												data-slot=&quot;date-field-input&quot;
 												class=&quot;vk-date-field-input&quot;
 											>
-												––
+												00
 											</div>
 											<div
 												aria-hidden=&quot;true&quot;
@@ -4823,13 +6884,13 @@ Renewal review each March.</textarea
 												aria-label=&quot;AM/PM&quot;
 												aria-valuemin=&quot;0&quot;
 												aria-valuemax=&quot;12&quot;
-												aria-valuenow=&quot;0&quot;
-												aria-valuetext=&quot;AM&quot;
+												aria-valuenow=&quot;2&quot;
+												aria-valuetext=&quot;PM&quot;
 												data-reka-date-field-segment=&quot;dayPeriod&quot;
 												data-slot=&quot;date-field-input&quot;
 												class=&quot;vk-date-field-input&quot;
 											>
-												AM
+												PM
 											</div>
 											<div
 												aria-hidden=&quot;true&quot;
@@ -4882,7 +6943,7 @@ Renewal review each March.</textarea
 												&quot;
 												type=&quot;datetime-local&quot;
 												name=&quot;publishedAt&quot;
-												value=&quot;&quot;
+												value=&quot;2026-01-15T14:00&quot;
 											/>
 										</div>
 									</div>

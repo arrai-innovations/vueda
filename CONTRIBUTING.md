@@ -3,6 +3,26 @@
 Thank you for contributing to VUEDA. The root [README](README.md) explains how
 to install the workspace and run its checks and tests.
 
+## Who can contribute
+
+The maintainers write most changes to VUEDA. Pull requests from outside the
+team are welcome from people who build applications with VUEDA and need a fix
+or a feature in it.
+
+- Work on an issue that has the `good first issue` or `help wanted` label, or
+  on a problem that you found in your own VUEDA application. The maintainers
+  handle all other issues, and they may close a pull request for one of them
+  without review.
+- When no issue describes your problem, open one before you write code.
+  Describe what your application needs and what VUEDA does instead. Wait for a
+  maintainer to agree on an approach.
+- Do not ask a maintainer to assign an issue to you. The maintainers do not
+  assign issues on request. Ask questions about the work in the issue, and
+  open a pull request when the change is ready.
+- A pull request must complete the steps in [Make a change](#make-a-change),
+  including the tests, checks, and changelog fragment. The maintainers may
+  close a pull request that does not.
+
 ## Make a change
 
 These steps follow one change from a working checkout to a pull request. Each
@@ -123,17 +143,17 @@ Classify an issue with GitHub's native issue type:
 Do not add `bug` or `enhancement` labels; the issue type already carries that
 meaning. Labels describe everything else:
 
-| Family                  | Labels                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| Area                    | `area:client`, `area:server`, `area:docs`, `area:docs-tooling`, `area:templates`, `area:ci` |
-| Topic                   | `topic:*`, listed under [Topic labels](#topic-labels)                                       |
-| Work character          | `maintenance`, `investigation`, `release`                                                   |
-| Impact                  | `impact:breaking`                                                                           |
-| Changelog               | `changelog:none`                                                                            |
-| Workflow state          | `status:needs-info`, `status:needs-decision`                                                |
-| Contributor suitability | `good first issue`, `help wanted`                                                           |
-| Resolution              | `resolution:duplicate`, `resolution:invalid`, `resolution:wontfix`, `resolution:superseded` |
-| Automation              | `dependencies`, `python:uv` (applied by Dependabot)                                         |
+| Family                  | Labels                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Area                    | `area:client`, `area:server`, `area:docs`, `area:docs-tooling`, `area:templates`, `area:skills`, `area:ci` |
+| Topic                   | `topic:*`, listed under [Topic labels](#topic-labels)                                                      |
+| Work character          | `maintenance`, `investigation`, `release`                                                                  |
+| Impact                  | `impact:breaking`                                                                                          |
+| Changelog               | `changelog:none`                                                                                           |
+| Workflow state          | `status:needs-info`, `status:needs-decision`                                                               |
+| Contributor suitability | `good first issue`, `help wanted`, explained under [Who can contribute](#who-can-contribute)               |
+| Resolution              | `resolution:duplicate`, `resolution:invalid`, `resolution:wontfix`, `resolution:superseded`                |
+| Automation              | `dependencies`, `python:uv` (applied by Dependabot)                                                        |
 
 Use `status:needs-decision` only when an unresolved choice prevents
 implementation. Name that choice in a `## Decision required` section. A known
@@ -145,6 +165,12 @@ the decision.
 An `area:*` label names a package that the work changes. Give an issue each
 area whose package its fix is expected to change: an issue that needs a client
 change and a server change carries `area:client` and `area:server`.
+
+`area:skills` covers the agent skills under `skills/`. Integrators install a
+skill from the repository with `npx skills add`, and no package release ships
+it. A change that touches only `skills/` therefore needs no changelog fragment
+and carries `changelog:none`. It also takes no `topic:*` label, because topics
+group the package changelogs.
 
 `area:docs` is the exception. It marks work whose main deliverable is
 documentation, such as a new guide, a page review, or corrected OpenAPI

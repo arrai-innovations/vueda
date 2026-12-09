@@ -1,6 +1,6 @@
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
 import { DETAIL_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
-import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
+import { ConfirmationRequiredError, FormValidationError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import flushPromises from "flush-promises";
 import { reactive, ref } from "vue";
 
@@ -20,11 +20,14 @@ const toastMock = {
 vi.mock("@arrai-innovations/vue-sonner", () => ({ toast: toastMock }));
 
 const routerPush = vi.fn();
+// an update that stays on the page reads the current route, so the mock router has one. it is not a detail route, so
+//  the route sync after a save leaves it alone
+const currentRoute = ref({ name: "notice-page", params: {}, query: {}, hash: "" });
 vi.mock("vue-router", async () => {
     const actual = await vi.importActual("vue-router");
     return {
         ...actual,
-        useRouter: () => ({ push: routerPush }),
+        useRouter: () => ({ push: routerPush, currentRoute }),
     };
 });
 
@@ -117,6 +120,149 @@ describe("lib/use/useObjectForm.js", () => {
         expect(objectForm.onSubmissionSuccess).not.toHaveBeenCalled();
     });
 
+    describe("onLookupValueChange after an update", () => {
+        /**
+         * An update form whose lookup field is `slug`. The update handler stores `savedObject` on the instance, as the
+         * object instance stores a save's response. `onLookupValueChange` sets the instance's `pk`, as useViewUpdate
+         * does.
+         */
+        const buildUpdateForm = ({ savedObject, isUpdate = true } = {}) => {
+            const props = reactive({ app: "catalog", model: "product", verboseName: "product", redirectAfter: null });
+            const formContext = {
+                state: reactive({
+                    anyModified: true,
+                    anyError: false,
+                    submittingValues: { slug: savedObject.slug },
+                    errors: {},
+                }),
+                setAllTouched: vi.fn(),
+                reset: vi.fn(),
+            };
+            const instanceObject = {
+                state: reactive({
+                    pkKey: "slug",
+                    pk: isUpdate ? "old" : "",
+                    object: {},
+                    errored: false,
+                    error: null,
+                }),
+                create: vi.fn(async () => {
+                    instanceObject.state.object = { ...savedObject };
+                }),
+                update: vi.fn(async () => {
+                    instanceObject.state.object = { ...savedObject };
+                }),
+                clearError: vi.fn(),
+            };
+            const onLookupValueChange = vi.fn((lookupValue) => {
+                instanceObject.state.pk = lookupValue;
+            });
+            const objectForm = useObjectForm({ props, formContext, instanceObject, onLookupValueChange });
+            return { objectForm, formContext, instanceObject, onLookupValueChange };
+        };
+
+        scopedIt(
+            "passes the saved lookup value after the success hook, which still sees the requested one",
+            async () => {
+                const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: "new" } });
+                const seenInHook = [];
+                objectForm.onSubmissionSuccess = vi.fn(({ state }) => {
+                    seenInHook.push({ pk: state.pk, followed: onLookupValueChange.mock.calls.length > 0 });
+                });
+
+                await objectForm.submit();
+
+                expect(seenInHook).toEqual([{ pk: "old", followed: false }]);
+                expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("new");
+            },
+        );
+
+        scopedIt("passes the saved lookup value as a string", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: 12 } });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("12");
+        });
+
+        scopedIt("passes the saved lookup value when the success hook throws", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: "new" } });
+            objectForm.onSubmissionSuccess = vi.fn(() => {
+                throw new Error("hook failed");
+            });
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("new");
+        });
+
+        scopedIt("is not called after an update that keeps the lookup value", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({ savedObject: { id: 7, slug: "old" } });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).not.toHaveBeenCalled();
+        });
+
+        scopedIt("is not called after a create", async () => {
+            const { objectForm, onLookupValueChange } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+                isUpdate: false,
+            });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+
+            expect(onLookupValueChange).not.toHaveBeenCalled();
+        });
+
+        scopedIt("keeps the form through the pk change to the saved lookup value", async () => {
+            const { objectForm, formContext, instanceObject } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+            });
+            objectForm.onSubmissionSuccess = vi.fn();
+
+            await objectForm.submit();
+            await flushPromises();
+
+            expect(instanceObject.state.pk).toBe("new");
+            expect(formContext.reset).not.toHaveBeenCalled();
+        });
+
+        scopedIt("keeps the form when the success hook moves the pk to the saved lookup value", async () => {
+            const { objectForm, formContext, instanceObject, onLookupValueChange } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+            });
+            // A hook that moves the key itself, as a parent that passes the view's pk can.
+            objectForm.onSubmissionSuccess = vi.fn(async () => {
+                instanceObject.state.pk = "new";
+                await flushPromises();
+            });
+
+            await objectForm.submit();
+            await flushPromises();
+
+            expect(formContext.reset).not.toHaveBeenCalled();
+            expect(onLookupValueChange).toHaveBeenCalledExactlyOnceWith("new");
+        });
+
+        scopedIt("resets the form when the pk later changes to another record", async () => {
+            const { objectForm, formContext, instanceObject } = buildUpdateForm({
+                savedObject: { id: 7, slug: "new" },
+            });
+            objectForm.onSubmissionSuccess = vi.fn();
+            await objectForm.submit();
+            await flushPromises();
+
+            instanceObject.state.pk = "other";
+            await flushPromises();
+
+            expect(formContext.reset).toHaveBeenCalledOnce();
+        });
+    });
+
     scopedIt("defaultOnSubmitNotAnyModified shows toast and returns true", async () => {
         const result = await defaultOnSubmitNotAnyModified({ toast: toastMock });
         expect(result).toBe(true);
@@ -175,9 +321,15 @@ describe("lib/use/useObjectForm.js", () => {
     });
 
     describe("defaultOnSubmissionSuccess after an update that stays on the page", () => {
-        const runUpdateSuccess = async ({ requestedValue, savedValue, route, pkKey = "invoice_sage_id" }) => {
+        const runUpdateSuccess = async ({
+            requestedValue,
+            savedValue,
+            route,
+            pkKey = "invoice_sage_id",
+            redirectAfter = null,
+        }) => {
             const state = reactive({
-                redirectAfter: null,
+                redirectAfter,
                 verboseName: "invoice",
                 app: "billing",
                 model: "invoice",
@@ -213,6 +365,28 @@ describe("lib/use/useObjectForm.js", () => {
             });
             expect(routerPush).not.toHaveBeenCalled();
         });
+
+        scopedIt(
+            "moves a detail route to the saved lookup value when a function returns an unknown value",
+            async () => {
+                const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+                const router = await runUpdateSuccess({
+                    requestedValue: "SAGE-1",
+                    savedValue: "SAGE-2",
+                    route: detailRoute("SAGE-1"),
+                    redirectAfter: () => "/invoices",
+                });
+                expect(toastMock.error).toHaveBeenCalledOnce();
+                expect(router.replace).toHaveBeenCalledWith({
+                    name: DETAIL_VIEW_CRUD_NAME,
+                    params: { ...detailRoute("SAGE-1").params, pk: "SAGE-2" },
+                    query: { tab: "lines" },
+                    hash: undefined,
+                });
+                expect(routerPush).not.toHaveBeenCalled();
+                logSpy.mockRestore();
+            },
+        );
 
         scopedIt("percent-encodes a saved lookup value in the new URL", async () => {
             const { createMemoryHistory, createRouter } = await vi.importActual("vue-router");
@@ -420,6 +594,163 @@ describe("lib/use/useObjectForm.js", () => {
             expect(instanceObject.update).toHaveBeenCalledWith({
                 object: { sage_id: "SAGE-9", name: "test", id: 7 },
                 pk: "SAGE-1",
+            });
+        });
+    });
+
+    describe("redirect after a save", () => {
+        const savedObject = { id: 5, title: "Maintenance" };
+        const buildSave = (pk, redirectAfter) => {
+            const props = reactive({ app: "app", model: "notice", verboseName: "notice", redirectAfter });
+            const formContext = {
+                state: reactive({
+                    anyModified: true,
+                    anyError: false,
+                    submittingValues: { title: "Maintenance" },
+                    errors: {},
+                    anyIgnored: false,
+                    ignored: {},
+                }),
+                setAllTouched: vi.fn(),
+                handleServerFormValidationError: vi.fn(),
+            };
+            const instanceObject = {
+                state: reactive({ pkKey: "id", pk, object: savedObject, errored: false, error: null }),
+                create: vi.fn().mockResolvedValue(),
+                update: vi.fn().mockResolvedValue(),
+                clearError: vi.fn(),
+            };
+            return useObjectForm({ props, formContext, instanceObject });
+        };
+        const saves = [
+            { label: "create", pk: "", isUpdate: false, title: "Verbose Successfully Created" },
+            { label: "update", pk: "5", isUpdate: true, title: "Verbose Successfully Updated" },
+        ];
+
+        for (const { label, pk, isUpdate, title } of saves) {
+            describe(`after a ${label}`, () => {
+                scopedIt("pushes a route location object as given, with no toast description", async () => {
+                    const location = { name: "notice-page", query: { tab: "current" } };
+                    await buildSave(pk, location).submit();
+                    expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
+                    expect(routerPush).toHaveBeenCalledExactlyOnceWith(location);
+                });
+
+                scopedIt("pushes the location that a function returns, with no toast description", async () => {
+                    const redirectAfter = vi.fn(() => ({ path: "/notices" }));
+                    await buildSave(pk, redirectAfter).submit();
+                    expect(redirectAfter).toHaveBeenCalledExactlyOnceWith(savedObject, { isUpdate });
+                    expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
+                    expect(routerPush).toHaveBeenCalledExactlyOnceWith({ path: "/notices" });
+                });
+
+                scopedIt("awaits an async function before it shows the toast and pushes", async () => {
+                    let resolveLocation;
+                    const redirectAfter = vi.fn(
+                        () =>
+                            new Promise((resolve) => {
+                                resolveLocation = resolve;
+                            }),
+                    );
+                    const saved = buildSave(pk, redirectAfter).submit();
+                    await flushPromises();
+                    expect(redirectAfter).toHaveBeenCalledOnce();
+                    expect(toastMock.success).not.toHaveBeenCalled();
+                    expect(routerPush).not.toHaveBeenCalled();
+                    resolveLocation({ name: "notice-page" });
+                    await saved;
+                    expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
+                    expect(routerPush).toHaveBeenCalledExactlyOnceWith({ name: "notice-page" });
+                });
+
+                scopedIt("stays on the page when a function returns null", async () => {
+                    await buildSave(pk, () => null).submit();
+                    expect(mockLoadingError.setError).not.toHaveBeenCalled();
+                    expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
+                    expect(routerPush).not.toHaveBeenCalled();
+                });
+
+                scopedIt("stays on the page when an async function resolves to null", async () => {
+                    await buildSave(pk, async () => null).submit();
+                    expect(mockLoadingError.setError).not.toHaveBeenCalled();
+                    expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
+                    expect(routerPush).not.toHaveBeenCalled();
+                });
+
+                const unknownResults = [
+                    { case: "a path string", redirectAfter: () => "/notices", named: '"/notices"', value: "/notices" },
+                    { case: "no value", redirectAfter: () => {}, named: "undefined", value: undefined },
+                    { case: "an array", redirectAfter: async () => ["list"], named: "an array", value: ["list"] },
+                ];
+                for (const { case: returned, redirectAfter, named, value } of unknownResults) {
+                    scopedIt(
+                        `saves, stays on the page, and reports an error when a function returns ${returned}`,
+                        async () => {
+                            const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+                            await buildSave(pk, redirectAfter).submit();
+                            const message =
+                                `The redirectAfter function returned ${named}. ` +
+                                'It must return "list", "read", "update", a route location object, or null.';
+                            expect(mockLoadingError.setError).not.toHaveBeenCalled();
+                            expect(toastMock.success).toHaveBeenCalledWith(title, { description: "", duration: 15000 });
+                            expect(toastMock.error).toHaveBeenCalledExactlyOnceWith("Unknown Redirect", {
+                                description: message,
+                                duration: 15000,
+                            });
+                            expect(logSpy).toHaveBeenCalledExactlyOnceWith(`useObjectForm: ${message}`, value);
+                            expect(routerPush).not.toHaveBeenCalled();
+                            logSpy.mockRestore();
+                        },
+                    );
+                }
+            });
+        }
+
+        describe("named views", () => {
+            scopedIt("opens the model's list view for list", async () => {
+                await buildSave("5", "list").submit();
+                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Updated", {
+                    description: "Returning to the list view.",
+                    duration: 15000,
+                });
+                expect(routerPush).toHaveBeenCalledExactlyOnceWith({
+                    name: "actionrouter.listview",
+                    params: { app: "app", model: "notice", action: "list" },
+                });
+            });
+
+            scopedIt("opens the saved object's read view for read", async () => {
+                await buildSave("5", "read").submit();
+                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Updated", {
+                    description: "Redirecting to read view.",
+                    duration: 15000,
+                });
+                expect(routerPush).toHaveBeenCalledExactlyOnceWith({
+                    name: "actionrouter.detailview",
+                    params: { app: "app", model: "notice", action: "read", pk: 5 },
+                });
+            });
+
+            scopedIt("opens the saved object's update view for update", async () => {
+                await buildSave("", "update").submit();
+                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Created", {
+                    description: "Redirecting to update view.",
+                    duration: 15000,
+                });
+                expect(routerPush).toHaveBeenCalledExactlyOnceWith({
+                    name: "actionrouter.detailview",
+                    params: { app: "app", model: "notice", action: "update", pk: 5 },
+                });
+            });
+
+            scopedIt("stays on the page for null", async () => {
+                await buildSave("5", null).submit();
+                expect(mockLoadingError.setError).not.toHaveBeenCalled();
+                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Updated", {
+                    description: "",
+                    duration: 15000,
+                });
+                expect(routerPush).not.toHaveBeenCalled();
             });
         });
     });
@@ -784,5 +1115,119 @@ describe("lib/use/useObjectForm.js", () => {
         expect(routerPush).toHaveBeenCalled();
         // Both rounds of warnings rendered into the form; no duplicate generic error alongside them.
         expect(mockLoadingError.setError).not.toHaveBeenCalled();
+    });
+    describe("server feedback for rows marked for deletion", () => {
+        const rows = () => [
+            { id: 1, q: "a" },
+            { id: 2, q: "b" },
+            { id: 3, q: "c" },
+            { id: 4, q: "d" },
+        ];
+        const props = () => reactive({ app: "app", model: "model", verboseName: "model", redirectAfter: "list" });
+
+        // A real form whose update answers with each response in turn. The update records each body it sends.
+        const buildRowsScenario = async (responses) => {
+            const { useForm } = await import("@vueda/use/useForm.js");
+            const instanceObject = {
+                state: reactive({ pkKey: "id", pk: 7, object: {}, errored: false, error: null }),
+                create: vi.fn().mockResolvedValue(),
+                update: vi.fn(() => {
+                    const error = responses.shift() ?? null;
+                    instanceObject.state.errored = !!error;
+                    instanceObject.state.error = error;
+                    return Promise.resolve();
+                }),
+                clearError: vi.fn(() => {
+                    instanceObject.state.errored = false;
+                    instanceObject.state.error = null;
+                }),
+            };
+            const { formContext, objectForm } = await withSetup(() => {
+                const formContext = useForm(reactive({ initialValues: { name: "n", rows: rows() } }));
+                return { formContext, objectForm: useObjectForm({ props: props(), formContext, instanceObject }) };
+            });
+            // No field components register here, so the form tracks no modified fields. Let the save proceed.
+            objectForm.onSubmitNotAnyModified = async () => false;
+            return { formContext, objectForm, instanceObject };
+        };
+
+        scopedIt("shows a 400 error on the displayed row below a marked row", async () => {
+            const { formContext, objectForm, instanceObject } = await buildRowsScenario([
+                new FormValidationError({ rows: [{}, { q: ["bad"] }] }),
+            ]);
+            formContext.ignore("rows[0]");
+
+            await objectForm.submit();
+
+            expect(instanceObject.update.mock.calls[0][0].object.rows.map((row) => row.id)).toEqual([2, 3, 4]);
+            expect(Object.keys(formContext.state.errors)).toEqual(["rows[2].q"]);
+            expect(formContext.state.errors["rows[2].q"].server).toEqual(["bad"]);
+        });
+
+        scopedIt("skips every marked row at or above the error's row", async () => {
+            const { formContext, objectForm } = await buildRowsScenario([
+                new FormValidationError({ rows: [{}, { q: ["bad"] }] }),
+            ]);
+            formContext.ignore("rows[0]");
+            formContext.ignore("rows[2]");
+
+            await objectForm.submit();
+
+            expect(Object.keys(formContext.state.errors)).toEqual(["rows[3].q"]);
+        });
+
+        scopedIt("keeps each server path when no row is marked", async () => {
+            const { formContext, objectForm } = await buildRowsScenario([
+                new FormValidationError({ name: ["bad name"], rows: [{}, { q: ["bad"] }] }),
+            ]);
+
+            await objectForm.submit();
+
+            expect(Object.keys(formContext.state.errors).sort()).toEqual(["name", "rows[1].q"]);
+        });
+
+        scopedIt("shows a 409 warning on the displayed row in the form and in the confirmation", async () => {
+            const warning = new ConfirmationRequiredError(
+                { confirmation_required: true, digest: "d1", warnings: { "rows[1].q": ["unusual"] } },
+                {},
+            );
+            const { formContext, objectForm } = await buildRowsScenario([warning]);
+            formContext.ignore("rows[0]");
+            objectForm.confirmation.register();
+
+            const submitPromise = objectForm.submit();
+            await flushPromises();
+
+            expect(objectForm.confirmation.open).toBe(true);
+            expect(objectForm.confirmation.messages).toEqual({ "rows[2].q": ["unusual"] });
+            expect(Object.keys(formContext.state.messages)).toEqual(["rows[2].q"]);
+
+            objectForm.confirmation.cancel();
+            await submitPromise;
+        });
+
+        scopedIt("maps the confirmed retry's errors by the rows marked when the request was built", async () => {
+            const { formContext, objectForm, instanceObject } = await buildRowsScenario([
+                new ConfirmationRequiredError(
+                    { confirmation_required: true, digest: "d1", warnings: { name: ["unusual"] } },
+                    {},
+                ),
+                new FormValidationError({ rows: [{}, { q: ["bad"] }] }),
+            ]);
+            formContext.ignore("rows[0]");
+            objectForm.confirmation.register();
+
+            const submitPromise = objectForm.submit();
+            await flushPromises();
+            // The user unmarks the row while the dialog is open. The retry still sends the body without it.
+            formContext.removeIgnore("rows[0]");
+            objectForm.confirmation.confirm();
+            await submitPromise;
+
+            expect(instanceObject.update).toHaveBeenCalledTimes(2);
+            expect(instanceObject.update.mock.calls[1][0].object.rows.map((row) => row.id)).toEqual([2, 3, 4]);
+            expect(formContext.state.errors["rows[2].q"].server).toEqual(["bad"]);
+            expect(formContext.state.errors["rows[1].q"]).toBeUndefined();
+        });
     });
 });

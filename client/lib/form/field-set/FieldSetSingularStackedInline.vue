@@ -18,8 +18,13 @@ import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
  * A stacked inline fieldset for editing a single related object (one-to-one
  * style). Renders a separator with a title, an optional Create button when no
  * value is present, and a single stacked-inline row when a value exists.
- * Supports show/hide toggling and auto-creates the initial object when the
- * field is required or `autoCreateWhenEmpty` is set.
+ * Supports show/hide toggling.
+ *
+ * An inline whose field is required starts with an auto-created object, because
+ * the relation must hold one. An optional inline starts empty, with its empty
+ * state and Create button, unless `autoCreateWhenEmpty` is set. The field
+ * context decides whether the field is required, from the `required` prop and
+ * `shouldRequireFn`. A read-only field is never required.
  *
  * A writable inline whose field is not required offers removal of its row. An
  * unsaved row has a Delete button that clears the field. A saved row has a
@@ -34,10 +39,13 @@ const props = defineProps({
     ...ICON_OVERRIDE_PROPS,
     ...THEME_OVERRIDE_PROPS,
     ...FIELD_SET_INLINE_PROPS,
-    /** When true, automatically creates an empty inline object if none exists and field objects are available. */
+    /**
+     * When true, an optional inline auto-creates an empty object when its field holds none and its field objects are
+     * available. A required inline auto-creates its object whatever this prop says.
+     */
     autoCreateWhenEmpty: {
         type: Boolean,
-        default: true,
+        default: false,
     },
 });
 const emit = defineEmits([...FIELD_EMITS, "update:visible"]);
@@ -104,7 +112,11 @@ const addInline = () => {
 };
 
 watch(
-    [toRef(props, "autoCreateWhenEmpty"), toRef(props, "required"), toRef(fieldSetInline.state, "fieldObjects")],
+    [
+        toRef(props, "autoCreateWhenEmpty"),
+        toRef(fieldSetContext.state, "required"),
+        toRef(fieldSetInline.state, "fieldObjects"),
+    ],
     ([autoCreateWhenEmpty, required, fieldObjects]) => {
         if ((autoCreateWhenEmpty || required) && !fieldSetContext.state.value && fieldObjects?.length) {
             fieldSetContext.updateInitialValue(fieldSetInline.getEmptyFieldObject());

@@ -95,7 +95,9 @@ const VIEW_NAME = "create";
  *  when non-empty.
  * @property {string[]} [fetchFields] - Field names the server returns in the create response; overrides the model
  *  config default when non-empty.
- * @property {'list'|'update'|'read'} [redirectAfter] - Named view to redirect to after a successful create.
+ * @property {import('@vueda/use/useObjectForm.js').RedirectAfter} [redirectAfter] - Where the view sends the user after
+ *  a successful create. Accepts `"update"`, `"read"`, `"list"`, a route location object, or a function. The function
+ *  returns `"update"`, `"read"`, `"list"`, a route location object, or `null`. `null` keeps the user on the page.
  * @property {object} [formProps] - Extra props for the FormModel component. They win over the model config's
  *  `formProps` and lose to the form props below. The `app`, `model`, and `view` keys are ignored, because the view sets
  *  them.

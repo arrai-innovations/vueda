@@ -114,6 +114,28 @@ To keep a child, send it with its primary key. To leave every child unchanged, l
 
 A single-object relation, such as a reverse one-to-one, holds one child instead of a list. To remove that child, send `null` in place of an empty list. [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md#write-order) describes the order of these steps, which relations accept `null`, and what `null` removes.
 
+## Start a Singular Inline With or Without an Object
+
+{@api vue:component:FieldSetSingularStackedInline} edits a single-object relation. When the relation holds no object, the inline starts in one of two ways. This applies to a create form, and to an update form for a parent without a related object.
+
+- **Optional relation:** the inline starts empty. It shows its empty state and a Create button. Clicking Create adds an object that holds the related fields' initial values. When the user saves without clicking Create, the form sends the relation as `null`, and the parent saves without a related object.
+- **Required relation:** the inline starts with an object that holds the related fields' initial values, because the relation must hold one. The form saves that object even when the user leaves it unchanged.
+
+The relation's `required` value in model info decides between the two. Model info reports the `required` value of the parent serializer's plain field for the relation, not of its expand. DRF's default plain field for a reverse one-to-one is required, so its inline starts with an object. To make the relation optional, set `"required": False` and `"allow_null": True` for it in `Meta.extra_kwargs`:
+
+```python
+class OwnerSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = Owner
+        fields = ["id", "name", "profile"] + VuedaSerializer.Meta.fields
+        extra_kwargs = {"profile": {"required": False, "allow_null": True}}
+        expandable_fields = {"profile": (ProfileSerializer, {})}
+```
+
+On the client, a `required` or `shouldRequireFn` entry in the relation's [`fieldProps`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#OverridingModelConfig.fieldProps} replaces the model info value. A read-only inline never counts as required, so it starts empty.
+
+To start an optional inline with an object, set `autoCreateWhenEmpty: true` in its `fieldProps`, such as `fieldProps: { profile: { autoCreateWhenEmpty: true } }`. The form then saves that object even when the user leaves it unchanged. The user can still click the row's Delete button to remove it before saving.
+
 ## Keep a Relation Read-Only
 
 Use {@api py:class:vueda.core.serializers.VuedaReadonlySerializer} for a relation that reads as nested objects but never takes writes. With `"many": True`, it uses {@api py:class:vueda.core.serializers.VuedaReadonlyListSerializer}.

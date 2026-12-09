@@ -48,19 +48,45 @@ SHARED_ROW_REGISTRATIONS = (
 )
 
 
+SHARED_ROW_RELATIONS = frozenset({"contact", "address", "tags"})
+
+UPDATE_PARENT = "inline.update_inlineparent"
+
+
 @pytest.fixture
-def superuser_client(api_client, monkeypatch):
+def client_with_inline_permissions(client_with_permissions, monkeypatch):
+    """Register the shared-row models, and return ``client_with_permissions``."""
     for serializer, viewset in SHARED_ROW_REGISTRATIONS:
         monkeypatch.setitem(
             registration._registry,
             serializer.Meta.model._meta.label_lower,
             {"serializer": serializer, "viewset": viewset},
         )
-    user = get_user_model().objects.create_superuser(
-        email="inline_admin@domain.invalid", name="Inline Admin", password="testpass"
-    )
-    api_client.force_authenticate(user=user)
-    return api_client
+    return client_with_permissions
+
+
+def scenario_permissions(scenario):
+    """
+    Return the permissions that the scenario's request needs.
+
+    The request needs the scenario's view permission on the parent. A forward or many-to-many row in the body also
+    needs a permission on the related model. A row without a primary key needs create, and a row with a primary key
+    and other fields needs update. A row that holds only its primary key links a saved row and needs no permission.
+    Reverse relation rows get no permission check of their own.
+    """
+    permissions = [f"inline.{scenario['view']}_inlineparent"]
+    relation = scenario["relation"]
+    if relation not in SHARED_ROW_RELATIONS:
+        return permissions
+    value = scenario["request"]["body"][relation]
+    rows = value if isinstance(value, list) else [value] if value else []
+    model_name = RELATED_MODELS[relation]._meta.model_name
+    for row in rows:
+        if set(row) - {"id"}:
+            permission = f"inline.{'update' if 'id' in row else 'create'}_{model_name}"
+            if permission not in permissions:
+                permissions.append(permission)
+    return permissions
 
 
 def save_parent_and_related(relation, saved):
@@ -125,8 +151,9 @@ def assert_scenario_saves(client, scenario, route):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("scenario", FIXTURE["scenarios"], ids=lambda scenario: scenario["name"])
-def test_inline_save_request(superuser_client, scenario):
-    assert_scenario_saves(superuser_client, scenario, f"inline.parent-{scenario['relation']}")
+def test_inline_save_request(client_with_inline_permissions, scenario):
+    client = client_with_inline_permissions(*scenario_permissions(scenario))
+    assert_scenario_saves(client, scenario, f"inline.parent-{scenario['relation']}")
 
 
 @pytest.mark.django_db
@@ -136,7 +163,7 @@ def test_inline_save_request(superuser_client, scenario):
     [scenario for scenario in FIXTURE["scenarios"] if scenario["relation"] == "note"],
     ids=lambda scenario: scenario["name"],
 )
-def test_reverse_one_to_one_request_saves_for_each_plain_field(superuser_client, scenario, route):
+def test_reverse_one_to_one_request_saves_for_each_plain_field(client_with_inline_permissions, scenario, route):
     """
     Each reverse one-to-one request saves whichever way the serializer declares the relation's plain field.
 
@@ -145,11 +172,12 @@ def test_reverse_one_to_one_request_saves_for_each_plain_field(superuser_client,
     ``null``, and through a field that ``Meta.extra_kwargs`` makes optional and nullable. Each request that holds
     ``note`` names it in ``e``, so the nested serializer reads it and the plain field never does.
     """
-    assert_scenario_saves(superuser_client, scenario, route)
+    client = client_with_inline_permissions(*scenario_permissions(scenario))
+    assert_scenario_saves(client, scenario, route)
 
 
 @pytest.mark.django_db
-def test_a_new_reverse_one_to_one_object_replaces_the_saved_child(superuser_client):
+def test_a_new_reverse_one_to_one_object_replaces_the_saved_child(client_with_inline_permissions):
     """
     A reverse one-to-one body without a primary key replaces the parent's saved child: the update deletes the saved
     child and creates a new one.
@@ -165,7 +193,8 @@ def test_a_new_reverse_one_to_one_object_replaces_the_saved_child(superuser_clie
     save_parent_and_related("note", {"name": "Parent", "note": {"id": saved_note_pk, "name": "Saved"}})
     url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?e=note"
 
-    response = superuser_client.put(url, data={"name": "Parent", "note": {"name": "Replacement"}}, format="json")
+    client = client_with_inline_permissions(UPDATE_PARENT)
+    response = client.put(url, data={"name": "Parent", "note": {"name": "Replacement"}}, format="json")
 
     assert response.status_code == status.HTTP_200_OK, response_body(response)
     [(note_pk, note_name)] = models.InlineNote.objects.filter(parent_id=PARENT_PK).values_list("id", "name")
@@ -184,7 +213,7 @@ def test_a_new_reverse_one_to_one_object_replaces_the_saved_child(superuser_clie
     ids=["set-null", "set-default"],
 )
 def test_null_keeps_a_reverse_one_to_one_child_whose_field_sets_null_or_default(
-    superuser_client, relation, child_model, parent_pk_after
+    client_with_inline_permissions, relation, child_model, parent_pk_after
 ):
     """
     ``null`` through the expand removes the parent's reverse one-to-one child. ``InlineMemo`` uses ``SET_NULL``, so
@@ -196,7 +225,8 @@ def test_null_keeps_a_reverse_one_to_one_child_whose_field_sets_null_or_default(
     child_model.objects.create(id=9101, parent=parent, name="Saved")
     url = reverse(f"inline.parent-{relation}-detail", kwargs={"pk": PARENT_PK}) + f"?e={relation}"
 
-    response = superuser_client.put(url, data={"name": "Parent", relation: None}, format="json")
+    client = client_with_inline_permissions(UPDATE_PARENT)
+    response = client.put(url, data={"name": "Parent", relation: None}, format="json")
 
     assert response.status_code == status.HTTP_200_OK, response_body(response)
     assert response.data[relation] is None
@@ -229,7 +259,7 @@ def test_null_deletes_a_reverse_one_to_one_child_without_the_child_delete_permis
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("expand", ["contact", "contact_detail"])
-def test_an_expand_keeps_a_declared_field_that_rejects_null(superuser_client, expand):
+def test_an_expand_keeps_a_declared_field_that_rejects_null(client_with_inline_permissions, expand):
     """
     The serializer declares ``contact_ref`` for ``contact`` with ``allow_null=False``, although the model field allows
     null. Naming an expand of ``contact`` in ``e`` keeps that rule, so ``null`` cannot clear the link through the
@@ -239,7 +269,8 @@ def test_an_expand_keeps_a_declared_field_that_rejects_null(superuser_client, ex
     save_parent_and_related("contact", {"name": "Parent", "contact": {"id": 9101, "name": "Saved"}})
     url = reverse("inline.parent-declared-contact-detail", kwargs={"pk": PARENT_PK}) + f"?e={expand}"
 
-    response = superuser_client.put(url, data={"name": "Parent", expand: None}, format="json")
+    client = client_with_inline_permissions(UPDATE_PARENT)
+    response = client.put(url, data={"name": "Parent", expand: None}, format="json")
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert response.data[expand] == ["This field may not be null."]
@@ -247,7 +278,7 @@ def test_an_expand_keeps_a_declared_field_that_rejects_null(superuser_client, ex
 
 
 @pytest.mark.django_db
-def test_an_expand_keeps_an_extra_kwargs_rule_that_rejects_null(superuser_client):
+def test_an_expand_keeps_an_extra_kwargs_rule_that_rejects_null(client_with_inline_permissions):
     """
     ``Meta.extra_kwargs`` gives ``contact`` ``allow_null=False``, although the model field allows null. Naming it in
     ``e`` keeps that rule, so ``null`` cannot clear the link through the expand.
@@ -255,7 +286,8 @@ def test_an_expand_keeps_an_extra_kwargs_rule_that_rejects_null(superuser_client
     save_parent_and_related("contact", {"name": "Parent", "contact": {"id": 9101, "name": "Saved"}})
     url = reverse("inline.parent-not-null-contact-detail", kwargs={"pk": PARENT_PK}) + "?e=contact"
 
-    response = superuser_client.put(url, data={"name": "Parent", "contact": None}, format="json")
+    client = client_with_inline_permissions(UPDATE_PARENT)
+    response = client.put(url, data={"name": "Parent", "contact": None}, format="json")
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert response.data["contact"] == ["This field may not be null."]
@@ -263,7 +295,7 @@ def test_an_expand_keeps_an_extra_kwargs_rule_that_rejects_null(superuser_client
 
 
 @pytest.mark.django_db
-def test_a_second_expand_of_the_same_field_keeps_the_extra_kwargs_rule(superuser_client):
+def test_a_second_expand_of_the_same_field_keeps_the_extra_kwargs_rule(client_with_inline_permissions):
     """
     ``e=contact,contact_detail`` swaps ``contact`` for its nested serializer before ``contact_detail`` is built. The
     ``contact_detail`` expand still reads the plain ``contact`` field's ``allow_null=False``, so ``null`` through it
@@ -272,7 +304,8 @@ def test_a_second_expand_of_the_same_field_keeps_the_extra_kwargs_rule(superuser
     save_parent_and_related("contact", {"name": "Parent", "contact": {"id": 9101, "name": "Saved"}})
     url = reverse("inline.parent-not-null-contact-detail", kwargs={"pk": PARENT_PK}) + "?e=contact,contact_detail"
 
-    response = superuser_client.put(
+    client = client_with_inline_permissions(UPDATE_PARENT)
+    response = client.put(
         url,
         data={"name": "Parent", "contact": {"id": 9101, "name": "Saved"}, "contact_detail": None},
         format="json",
@@ -284,7 +317,7 @@ def test_a_second_expand_of_the_same_field_keeps_the_extra_kwargs_rule(superuser
 
 
 @pytest.mark.django_db
-def test_null_for_a_restricted_reverse_one_to_one_child_returns_400(superuser_client):
+def test_null_for_a_restricted_reverse_one_to_one_child_returns_400(client_with_inline_permissions):
     """
     Another row holds the saved note with ``on_delete=RESTRICT``, so the note cannot be deleted. ``null`` through the
     expand returns a ``400``, as a ``PROTECT`` hold does, and the note stays. The message names the holding row,
@@ -294,7 +327,8 @@ def test_null_for_a_restricted_reverse_one_to_one_child_returns_400(superuser_cl
     models.InlineNoteHold.objects.create(note=parent.note, name="Hold")
     url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?e=note"
 
-    response = superuser_client.put(url, data={"name": "Parent", "note": None}, format="json")
+    client = client_with_inline_permissions(UPDATE_PARENT)
+    response = client.put(url, data={"name": "Parent", "note": None}, format="json")
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
     assert response.data["non_field_errors"] == ["Cannot delete Hold because protected relation exists"], response_body(

@@ -59,11 +59,22 @@ const props = defineProps({
         type: Array,
         default: undefined,
     },
-    /** Named view to redirect to after a successful update; `null` stays on the current page. */
+    /**
+     * Where the view sends the user after a successful update. `null` keeps the user on the page. `"read"` opens the
+     * record's read view. `"list"` opens the model's list view. A route location object, such as `{ name: "notice" }`
+     * or `{ path: "/notices" }`, opens that location. A function receives the saved object and `{ isUpdate: true }`.
+     * It returns `"read"`, `"list"`, or a route location object, which the view handles as it would the same prop
+     * value. When the function returns `null`, the user stays on the page. When it returns a promise, the view awaits
+     * it. A string always names one of the views above, so pass a path as `{ path }`.
+     */
     redirectAfter: {
-        type: String,
+        type: [String, Object, Function],
         default: null,
-        validator: (value) => ["list", "read", null].includes(value),
+        validator: (value) =>
+            value === null ||
+            typeof value === "function" ||
+            (typeof value === "object" && !Array.isArray(value)) ||
+            ["list", "read"].includes(value),
     },
     /** CSS class(es) applied to the outermost root element. */
     class: {
@@ -96,7 +107,8 @@ const emit = defineEmits(["object", "loading", "related-object", "calculated-obj
 
 const slots = useSlots();
 
-const { formContext, objectForm, instanceObject, instance, actions, modelConfig, changeNotice } = useViewUpdate(props);
+const { formContext, objectForm, instanceObject, instance, actions, modelConfig, changeNotice, currentPk } =
+    useViewUpdate(props);
 
 // Contribute the page title and loading state to the layout's PageTitle display.
 usePageTitle(() => ({ title: instance.titleStr, loading: instance.pageLoading }));
@@ -184,7 +196,7 @@ onMounted(() => {
                             :label="memoizedStartCase(actionName)"
                             :model="model"
                             name="action-button"
-                            :pk="pk"
+                            :pk="currentPk"
                             :view="actionName"
                         >
                             <link-model-view
@@ -192,7 +204,7 @@ onMounted(() => {
                                 button
                                 :label="memoizedStartCase(actionName)"
                                 :model="model"
-                                :pk="pk"
+                                :pk="currentPk"
                                 :view="actionName"
                                 emphasis="outline"
                             />
@@ -205,7 +217,7 @@ onMounted(() => {
                             :label="memoizedStartCase(transition)"
                             :model="model"
                             name="transition-button"
-                            :pk="pk"
+                            :pk="currentPk"
                             :view="transition"
                         >
                             <link-model-view
@@ -213,7 +225,7 @@ onMounted(() => {
                                 button
                                 :label="memoizedStartCase(transition)"
                                 :model="model"
-                                :pk="pk"
+                                :pk="currentPk"
                                 :view="transition"
                                 emphasis="outline"
                             />
@@ -289,7 +301,7 @@ onMounted(() => {
                 :app="app"
                 :model="model"
                 name="update-unavailable"
-                :pk="pk"
+                :pk="currentPk"
                 :verbose-name="modelConfig.config?.verboseName"
             >
                 <Alert data-qa="update-unavailable-notice" variant="warning">

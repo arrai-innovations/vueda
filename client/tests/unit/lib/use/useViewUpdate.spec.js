@@ -183,6 +183,7 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(result).toHaveProperty("instanceObject");
             expect(result).toHaveProperty("instance");
             expect(result).toHaveProperty("actions");
+            expect(result).toHaveProperty("currentPk");
         });
 
         scopedIt("formContext is the useForm return value", () => {
@@ -833,6 +834,137 @@ describe("lib/use/useViewUpdate.js", () => {
             } finally {
                 vi.unstubAllGlobals();
             }
+        });
+    });
+
+    describe("real composition: a save that changes the lookup value", () => {
+        /**
+         * Wires the real useViewUpdate() for a model whose lookup field is `slug`. The server stub keeps its rows by
+         * slug, records the lookup value of each retrieve and update, and rejects a retrieve of a slug that names no
+         * row, as the server answers 404.
+         */
+        const buildLookupViewUpdate = async () => {
+            setActivePinia(createPinia());
+            const { useDetailView: realUseDetailView } = await vi.importActual("@vueda/use/useDetailView.js");
+            const { useObjectForm: realUseObjectForm } = await vi.importActual("@vueda/use/useObjectForm.js");
+            const { useForm: realUseForm } = await vi.importActual("@vueda/use/useForm.js");
+            const { useObject: realUseObject } = await vi.importActual("@arrai-innovations/reactive-helpers");
+
+            mockModelConfig.info = { pk: "id", lookupField: "slug" };
+            Object.assign(mockModelConfig.config, {
+                fetchFields: ["slug", "name"],
+                submitFields: ["slug", "name"],
+                fields: ["slug", "name"],
+            });
+            useModelConfig.mockReturnValue(mockModelConfig);
+            useIsActive.mockReturnValue(ref(true));
+            useFilteredActions.mockReturnValue(reactive({ actions: [] }));
+            useObject404.mockReturnValue(undefined);
+            useDetailView.mockImplementation(realUseDetailView);
+            useObjectForm.mockImplementation(realUseObjectForm);
+            useForm.mockImplementation(realUseForm);
+
+            const rows = {
+                old: { id: 7, slug: "old", name: "Widget" },
+                other: { id: 8, slug: "other", name: "Gadget" },
+            };
+            const retrievedKeys = [];
+            const updatedKeys = [];
+            const retrieve = vi.fn(({ pk }) => {
+                retrievedKeys.push(pk);
+                return rows[pk] ? Promise.resolve({ ...rows[pk] }) : Promise.reject(new Error(`No row ${pk}`));
+            });
+            const update = vi.fn(({ object, pk }) => {
+                updatedKeys.push(pk);
+                const saved = { ...rows[pk], ...object };
+                delete rows[pk];
+                rows[saved.slug] = saved;
+                return Promise.resolve({ ...saved });
+            });
+            let callCount = 0;
+            useObject.mockImplementation((options) => {
+                callCount += 1;
+                return callCount === 1
+                    ? realUseObject({ ...options, handlers: { retrieve } })
+                    : realUseObject({ ...options, handlers: { update } });
+            });
+
+            props.pk = "old";
+            const result = await withSetup(() => useViewUpdate(props));
+            const { default: flushPromises } = await import("flush-promises");
+            await flushPromises();
+            return { result, retrievedKeys, updatedKeys, flushPromises };
+        };
+
+        const saveValues = async (result, values, flushPromises) => {
+            for (const [name, value] of Object.entries(values)) {
+                result.formContext.registerIsModifiedHook(name, () => true);
+                result.formContext.updateValue(name, value);
+            }
+            await flushPromises();
+            await result.objectForm.submit();
+            await flushPromises();
+        };
+
+        scopedIt("requests the record by the saved lookup value when the pk comes from a parent", async () => {
+            const { result, retrievedKeys, updatedKeys, flushPromises } = await buildLookupViewUpdate();
+            const reset = vi.spyOn(result.formContext, "reset");
+
+            await saveValues(result, { slug: "new" }, flushPromises);
+
+            // The parent keeps passing "old", and the view requests only the saved value after the save.
+            expect(props.pk).toBe("old");
+            expect(updatedKeys).toEqual(["old"]);
+            expect(retrievedKeys).toEqual(["old", "new"]);
+            expect(result.currentPk.value).toBe("new");
+            expect(result.instance.combinedError).toBeFalsy();
+            expect(reset).not.toHaveBeenCalled();
+        });
+
+        scopedIt("sends no further request when the route's pk reaches the view after the save", async () => {
+            const { result, retrievedKeys, flushPromises } = await buildLookupViewUpdate();
+
+            await saveValues(result, { slug: "new" }, flushPromises);
+            // The route update reaches the view after the submission has ended.
+            props.pk = "new";
+            await flushPromises();
+
+            expect(retrievedKeys).toEqual(["old", "new"]);
+            expect(result.currentPk.value).toBe("new");
+            expect(result.instance.combinedError).toBeFalsy();
+        });
+
+        scopedIt("saves to the saved lookup value on the next save", async () => {
+            const { result, updatedKeys, flushPromises } = await buildLookupViewUpdate();
+
+            await saveValues(result, { slug: "new" }, flushPromises);
+            await saveValues(result, { name: "Renamed" }, flushPromises);
+
+            expect(updatedKeys).toEqual(["old", "new"]);
+        });
+
+        scopedIt("loads the record that a later pk change names and resets the form", async () => {
+            const { result, retrievedKeys, flushPromises } = await buildLookupViewUpdate();
+            await saveValues(result, { slug: "new" }, flushPromises);
+            const reset = vi.spyOn(result.formContext, "reset");
+
+            props.pk = "other";
+            await flushPromises();
+
+            expect(retrievedKeys).toEqual(["old", "new", "other"]);
+            expect(result.currentPk.value).toBe("other");
+            expect(result.formInitialValue).toMatchObject({ slug: "other", name: "Gadget" });
+            expect(reset).toHaveBeenCalled();
+        });
+
+        scopedIt("keeps the requested lookup value after a save that leaves it unchanged", async () => {
+            const { result, retrievedKeys, updatedKeys, flushPromises } = await buildLookupViewUpdate();
+
+            await saveValues(result, { name: "Renamed" }, flushPromises);
+
+            expect(updatedKeys).toEqual(["old"]);
+            expect(retrievedKeys).toEqual(["old", "old"]);
+            expect(result.currentPk.value).toBe("old");
         });
     });
 

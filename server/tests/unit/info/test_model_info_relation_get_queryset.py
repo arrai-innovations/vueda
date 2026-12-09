@@ -7,15 +7,12 @@ no model field behind it calls `get_queryset()`, so a request-narrowed relation 
 """
 
 from http import HTTPStatus
-from typing import ClassVar
 
 import pytest
 from django.conf import settings
 from django.urls import reverse
 from rest_framework import serializers
 
-from tests.conftest import BaseTestGroupMixin
-from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.store.models import CartItem
 from tests.store.models import Customer
@@ -98,19 +95,6 @@ class CartItemExpandingQuerysetAndRequestRelationsViewSet(CartItemViewSet):
     serializer_class = CartItemExpandingQuerysetAndRequestRelationsSerializer
 
 
-class RelationGetQuerysetTestData(BaseTestUserMixin, BaseTestGroupMixin):
-    groups_to_create: ClassVar[dict] = {}
-
-    users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
-            "password": "testpass",
-            "is_superuser": True,
-            "groups": [],
-        },
-    }
-
-
 @pytest.mark.django_db
 class TestModelInfoRelationGetQueryset:
     @pytest.fixture(autouse=True)
@@ -130,13 +114,14 @@ class TestModelInfoRelationGetQueryset:
         ],
     )
     def test_reports_related_model_from_request_queryset(
-        self, api_client, settings, field_name, expected_model, expected_many
+        self, client_with_permissions, settings, field_name, expected_model, expected_many
     ):
         # transfer_customer has no model field behind it, so model info calls its get_queryset(). That override
         # reads the request from the serializer context, so it raises a KeyError unless model info binds the field
         # to a serializer whose context holds the request.
-        test_data = RelationGetQuerysetTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        # The user holds no permission. CartViewSet has extra actions with no permission classes, so any signed-in
+        # user may run one, and that passes the model info check on the cart model.
+        api_client = client_with_permissions()
 
         response = api_client.get(
             reverse("info.model_info-detail", args=("store", "cart")),
@@ -161,13 +146,14 @@ class TestModelInfoRelationGetQueryset:
         ],
     )
     def test_reports_related_model_from_request_queryset_in_expand(
-        self, api_client, settings, field_name, expected_model, expected_many
+        self, client_with_permissions, settings, field_name, expected_model, expected_many
     ):
         # The expand's serializer is built for its field metadata, not bound to the canonical serializer. So
         # transfer_customer's get_queryset() sees the request only if model info passes the request to that
         # serializer's context.
-        test_data = RelationGetQuerysetTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        # The model info detail answers when the user may run at least one action of the model's viewset. Read on
+        # CartItem passes that check.
+        api_client = client_with_permissions("store.read_cartitem")
 
         response = api_client.get(
             reverse("info.model_info-detail", args=("store", "cartitem")),

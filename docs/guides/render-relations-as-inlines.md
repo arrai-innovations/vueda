@@ -55,7 +55,7 @@ The update and read forms now show:
 - `items` as a {@api vue:component:FieldSetStackedInline}: a card for each related row, with a Create button for a new row.
 - `customer` as a {@api vue:component:FieldSetSingularStackedInline}: one card for the related object.
 
-The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card shows every field of the related serializer, and the primary key is read-only. On the create form, `items` starts empty and shows its Create button.
+The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card shows every field of the related serializer, and the primary key is read-only. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
 
 ## Show the Rows as a Table
 

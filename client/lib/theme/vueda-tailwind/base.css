@@ -60,6 +60,33 @@
  * compiles them. */
 @import "tw-animate-css";
 
+/* Typography utility (`prose`) that the template preview theme uses. Loaded here so every
+ * stylesheet that loads base.css compiles it. */
+@plugin "@tailwindcss/typography";
+
+/* `prose-vueda` colours `prose` content with VUEDA's tokens instead of the plugin's gray scale. The tokens change in
+ * `.dark`, so the same mapping serves both modes. Pair it with `prose`. */
+@utility prose-vueda {
+    --tw-prose-body: var(--foreground);
+    --tw-prose-headings: var(--foreground);
+    --tw-prose-lead: var(--muted-foreground);
+    --tw-prose-links: var(--primary-text);
+    --tw-prose-bold: var(--foreground);
+    --tw-prose-counters: var(--muted-foreground);
+    --tw-prose-bullets: var(--border-strong);
+    --tw-prose-hr: var(--border);
+    --tw-prose-quotes: var(--foreground);
+    --tw-prose-quote-borders: var(--border);
+    --tw-prose-captions: var(--muted-foreground);
+    --tw-prose-kbd: var(--foreground);
+    --tw-prose-kbd-shadows: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --tw-prose-code: var(--foreground);
+    --tw-prose-pre-code: var(--foreground);
+    --tw-prose-pre-bg: var(--sunken);
+    --tw-prose-th-borders: var(--border-strong);
+    --tw-prose-td-borders: var(--border);
+}
+
 /* Tell Tailwind CSS v4 to scan vueda's lib directory for component class names.
  * Tailwind excludes node_modules from automatic scanning, so without this, class
  * names that appear only in vueda theme files (e.g. sidebar collapse variants) are
@@ -306,6 +333,18 @@
 }
 @utility focus-ring-shadow-destructive {
     --vueda-focus-ring-color: var(--destructive);
+}
+
+/* `form-col-<span>` gives a direct child of `FormGrid` that many of the grid's
+ * twelve columns. It applies at the same container size as FormGrid's own
+ * `data-col` spans, so changing `--container-3xl` moves both. Below that size,
+ * and outside a `FormGrid`, the child keeps its full width. The spans are 3, 4,
+ * 6, 8, 9, and 12; any other value generates no CSS. Put the class on
+ * `FormModelField` in a `#fields` layout, as in `form-col-6`. */
+@utility form-col-* {
+    @variant @3xl/form-grid {
+        grid-column: span --value("3", "4", "6", "8", "9", "12") / span --value("3", "4", "6", "8", "9", "12");
+    }
 }
 
 @theme inline {

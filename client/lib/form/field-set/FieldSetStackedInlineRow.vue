@@ -9,6 +9,7 @@ import { useSlotNameResolver } from "@vueda/use/useSlotNameResolver.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { FormModelSymbol } from "@vueda/utils/symbols.js";
 import WidgetCheckbox from "@vueda/widgets/WidgetCheckbox.vue";
+import uniqueId from "lodash-es/uniqueId.js";
 import { computed, inject, unref, useSlots } from "vue";
 
 /**
@@ -77,6 +78,9 @@ const props = defineProps({
     ...ICON_OVERRIDE_PROPS,
 });
 const formModel = inject(FormModelSymbol, null);
+// The destroy checkbox id has to be unique on the whole page. useId() restarts in each Vue app, and a page can run
+// several.
+const destroyCheckboxId = uniqueId("vueda-inline-destroy-");
 const theme = useTheme("FieldSetStackedInlineRow", props);
 const icon = useIcons("FieldSetStackedInlineRow", props);
 
@@ -228,10 +232,10 @@ const rowState = computed(() => {
                         >
                             <label :key="action.fieldName">
                                 <widget-checkbox
+                                    :id="destroyCheckboxId"
                                     :aria-label="`Delete row ${index + 1} on save`"
                                     :skip-feedback="true"
                                     :contextless="true"
-                                    :input-id="`selected-inline-row-${index}`"
                                     label="Destroy?"
                                     :model-value="fieldSetContextState?.selected.includes(index)"
                                     name="destroy-checkbox"

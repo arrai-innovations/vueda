@@ -24,10 +24,12 @@ class ModelFilteringDottedAliasTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {}
 
     users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
+        # The list permission gives the user an action on the model, which lets the user read the
+        # model's info. The list requests need the same permission.
+        "product_lister@domain.invalid": {
+            "name": "Product Lister",
             "password": "testpass",
-            "is_superuser": True,
+            "permissions": ["store.list_product"],
             "groups": [],
         },
     }
@@ -36,7 +38,7 @@ class ModelFilteringDottedAliasTestData(BaseTestUserMixin, BaseTestGroupMixin):
 def get_product_filtering_response(api_client, settings):
     """The model-info response for ProductAutoDerivedFilterViewSet, expanded onto `model_filtering`."""
     test_data = ModelFilteringDottedAliasTestData()
-    api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+    api_client.force_authenticate(user=test_data.users["product_lister@domain.invalid"])
 
     return api_client.get(
         reverse("info.model_info-detail", args=("store", "product")),
@@ -105,7 +107,7 @@ class TestModelFilteringAutoDerivedAlias:
         # wires this same viewset under `store.product-list` too.
         settings.ROOT_URLCONF = "tests.unit.filtering.urls_product_auto_derived_filter"
         test_data = ModelFilteringDottedAliasTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client.force_authenticate(user=test_data.users["product_lister@domain.invalid"])
 
         response = api_client.get(
             reverse("store.product-list"),
@@ -134,7 +136,7 @@ class TestModelFilteringAutoDerivedAlias:
         `PublicFilterAliasMixin` not renamed the filter away from it first."""
         settings.ROOT_URLCONF = "tests.unit.filtering.urls_product_auto_derived_filter"
         test_data = ModelFilteringDottedAliasTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client.force_authenticate(user=test_data.users["product_lister@domain.invalid"])
 
         response = api_client.get(
             reverse("store.product-list"),
@@ -149,7 +151,7 @@ class TestModelFilteringAutoDerivedAlias:
         way a `Meta.fields`-generated name is -- there is no compatibility period where both work."""
         settings.ROOT_URLCONF = "tests.unit.filtering.urls_product_auto_derived_filter"
         test_data = ModelFilteringDottedAliasTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client.force_authenticate(user=test_data.users["product_lister@domain.invalid"])
 
         response = api_client.get(
             reverse("store.product-list"),
@@ -165,7 +167,7 @@ class TestModelFilteringAutoDerivedAlias:
         is -- the rename applies uniformly regardless of the filter's own class."""
         settings.ROOT_URLCONF = "tests.unit.filtering.urls_product_auto_derived_filter"
         test_data = ModelFilteringDottedAliasTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client.force_authenticate(user=test_data.users["product_lister@domain.invalid"])
 
         response = api_client.get(
             reverse("store.product-list"),
@@ -181,7 +183,7 @@ class TestModelFilteringAutoDerivedAlias:
         signal to skip the rename, and the old name is rejected exactly like `tangible_type__code`."""
         settings.ROOT_URLCONF = "tests.unit.filtering.urls_product_auto_derived_filter"
         test_data = ModelFilteringDottedAliasTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client.force_authenticate(user=test_data.users["product_lister@domain.invalid"])
 
         response = api_client.get(
             reverse("store.product-list"),

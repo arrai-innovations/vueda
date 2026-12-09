@@ -77,6 +77,11 @@ ignore = [
 "scripts/*" = [
     "T201",
 ]
+# Skill scripts run on their own, outside any package, and report on stdout.
+"skills/*/scripts/*" = [
+    "INP001",
+    "T201",
+]
 
 [lint.pycodestyle]
 max-doc-length = 120
