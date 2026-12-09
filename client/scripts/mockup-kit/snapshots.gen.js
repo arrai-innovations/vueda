@@ -26,6 +26,10 @@ import {
 import { hoistClasses, hoistedClassesCss, utilityClassNames } from "./hoistClasses.js";
 import { galleryPage, starterPage } from "./pages.js";
 import { extractParts } from "./parts.js";
+import FormModelField from "@vueda/form/form-model/FormModelField.vue";
+import FormGrid from "@vueda/form/layout/FormGrid.vue";
+import FormSection from "@vueda/form/layout/FormSection.vue";
+import FormSectionTitle from "@vueda/form/layout/FormSectionTitle.vue";
 import fontAwesomeFreeIcons from "@vueda/theme/vueda-tailwind/icons/fontAwesomeFree.js";
 import "@vueda/theme/vueda-tailwind/index.js";
 import { setIcons } from "@vueda/use/useIcons.js";
@@ -34,6 +38,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "prettier";
 import { afterAll, beforeAll, describe, test, vi } from "vitest";
+import { h } from "vue";
 
 setIcons(fontAwesomeFreeIcons);
 
@@ -76,6 +81,95 @@ const FIELD_TYPE_VIEW_CONFIGS = {
     read: { displayFields: FIELD_TYPE_FIELDS },
     update: { displayFields: FIELD_TYPE_FIELDS },
 };
+
+/**
+ * The Customer fields arranged in titled sections, as a project arranges a form
+ * in `FormModel`'s `fields` slot. Each field is `[name, span]`, where the span
+ * is out of twelve columns, or a bare name for the full width.
+ */
+const CUSTOMER_SECTIONS = [
+    {
+        title: "Account",
+        fields: [
+            ["account", 8],
+            ["owner", 4],
+            ["domain", 6],
+            ["contactEmail", 6],
+        ],
+    },
+    {
+        title: "Billing",
+        aside: "applies to new invoices",
+        fields: [
+            ["tier", 3],
+            ["mrr", 3],
+            ["currency", 3],
+            ["taxExempt", 3],
+        ],
+    },
+    { title: "Notes", fields: ["notes"] },
+];
+
+/**
+ * Build a `fields` slot that renders `sections` with `FormSection`,
+ * `FormSectionTitle`, and `FormGrid`. A wrapper element around each field
+ * carries its span, because a span cannot reach the grid cell otherwise. A
+ * field that the view does not render is skipped; `checkSections` fails the
+ * build when that happens.
+ *
+ * @param {{ title: string, aside?: string, fields: (string|[string, number])[] }[]} sections
+ * @returns {{ fields: (bindings: { formModel: object, fieldNames: Iterable<string> }) => import('vue').VNode[] }}
+ *   The slot functions for the view.
+ */
+function sectionedFieldsSlot(sections) {
+    return {
+        fields: ({ formModel, fieldNames }) => {
+            const rendered = new Set(fieldNames);
+            return sections.map(({ title, aside, fields }) =>
+                h(FormSection, null, {
+                    title: () => h(FormSectionTitle, null, { default: () => title }),
+                    ...(aside ? { aside: () => aside } : {}),
+                    default: () =>
+                        h(FormGrid, null, {
+                            default: () =>
+                                fields
+                                    .map((entry) => (Array.isArray(entry) ? entry : [entry, undefined]))
+                                    .filter(([name]) => rendered.has(name))
+                                    .map(([name, span]) =>
+                                        h("div", span ? { "data-col": String(span) } : null, [
+                                            h(FormModelField, { formModel, formModelName: name }),
+                                        ]),
+                                    ),
+                        }),
+                }),
+            );
+        },
+    };
+}
+
+/**
+ * Fail when a sectioned snapshot leaves out a field that `sections` places, or
+ * renders a field outside the sections.
+ *
+ * @param {Element} root - The snapshot, after `markFields`.
+ * @param {{ fields: (string|[string, number])[] }[]} sections
+ * @returns {void}
+ */
+function checkSections(root, sections) {
+    const placed = sections.flatMap(({ fields }) => fields.map((entry) => (Array.isArray(entry) ? entry[0] : entry)));
+    const fields = [...root.querySelectorAll('[data-qa="form-model"] [data-slot="field"][data-field]')];
+    const rendered = fields.map((element) => element.dataset.field);
+    const missing = placed.filter((name) => !rendered.includes(name));
+    const outside = fields
+        .filter((element) => !element.closest('[data-qa="form-grid"]'))
+        .map((element) => element.dataset.field);
+    if (missing.length || outside.length) {
+        throw new Error(
+            `Sectioned snapshot does not match its sections. ` +
+                `Not rendered: ${missing.join(", ") || "none"}. Outside the sections: ${outside.join(", ") || "none"}.`,
+        );
+    }
+}
 
 /** Frame width for snapshots of the narrow card layout. */
 const NARROW_WIDTH = 420;
@@ -131,6 +225,26 @@ const SNAPSHOTS = [
         scenario: customerScenario({ app: "kitupdate" }),
         action: "update",
         pk: "1",
+    },
+    {
+        file: "view-update-sections.html",
+        title: "Customer update form arranged in sections and columns",
+        modelInfo: customerModelInfo,
+        view: () => import("@vueda/views/ViewUpdate.vue"),
+        scenario: customerScenario({ app: "kitupdatesections" }),
+        action: "update",
+        pk: "1",
+        sections: CUSTOMER_SECTIONS,
+    },
+    {
+        file: "view-read-sections.html",
+        title: "Customer read view arranged in sections and columns",
+        modelInfo: customerModelInfo,
+        view: () => import("@vueda/views/ViewRead.vue"),
+        scenario: customerScenario({ app: "kitreadsections" }),
+        action: "read",
+        pk: "1",
+        sections: CUSTOMER_SECTIONS,
     },
     {
         file: "view-destroy.html",
@@ -467,7 +581,18 @@ describe("mockup kit snapshots", () => {
     });
 
     test.each(SNAPSHOTS)("$file", async (entry) => {
-        const { file, title, modelInfo, width = WIDE_WIDTH, view, scenario, action, pk, viewProps = {} } = entry;
+        const {
+            file,
+            title,
+            modelInfo,
+            width = WIDE_WIDTH,
+            view,
+            scenario,
+            action,
+            pk,
+            viewProps = {},
+            sections,
+        } = entry;
         const unregister = registerDemoRoutes(scenario.api);
         const headBefore = new Set(document.head.children);
         const mountPoint = document.createElement("div");
@@ -483,6 +608,7 @@ describe("mockup kit snapshots", () => {
                 ...(declaresProp(ViewComponent, "action") ? { action } : {}),
                 ...viewProps,
             }),
+            viewSlots: sections ? sectionedFieldsSlot(sections) : undefined,
             routes: ROUTES,
             initialRoute: {
                 name: pk === undefined ? "actionrouter.listview" : "actionrouter.detailview",
@@ -503,6 +629,9 @@ describe("mockup kit snapshots", () => {
             stripRuntimeDetail(snapshot);
             replaceFixtureImages(snapshot);
             markFields(snapshot);
+            if (sections) {
+                checkSections(snapshot, sections);
+            }
             // Styles that components add at runtime (CodeMirror's, for one) are
             // not in the kit stylesheet, so each snapshot carries its own. Font
             // Awesome's runtime copy is skipped, because kit.css imports it.

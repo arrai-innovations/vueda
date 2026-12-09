@@ -556,21 +556,10 @@ class TestModelInfoChoicesInvalidField(BaseModelInfoChoices):
         assert response.data["detail"] == "Invalid field 'named'. No choice fields found on store.Distributor."
 
 
-class BaseManagerChoiceTestData(BaseTestUserMixin, BaseTestGroupMixin):
-    """A superuser, so these tests aren't tangled up in exactly which permissions
-    ModelInfoChoicesViewSet.resolve_choices computes for a field -- which model-introspected name a
-    field's choices are checked against is not what any of these tests are about."""
-
-    groups_to_create: ClassVar[dict] = {}
-
-    users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
-            "password": "testpass",
-            "is_superuser": True,
-            "groups": [],
-        },
-    }
+# The choices of a relation need read on the model that the URL names and list on the related model. The tests
+# below list the Cart choices of a CartItem field or a Customer field.
+CART_ITEM_CART_CHOICES_PERMISSIONS = ("store.read_cartitem", "store.list_cart")
+CUSTOMER_CARTS_CHOICES_PERMISSIONS = ("store.read_customer", "store.list_cart")
 
 
 def _make_carts(row_count):
@@ -594,7 +583,7 @@ def _make_carts(row_count):
 
 
 @pytest.mark.django_db
-def test_field_choices_query_count_does_not_grow_with_row_count_for_the_plain_queryset_branch(api_client):
+def test_field_choices_query_count_does_not_grow_with_row_count_for_the_plain_queryset_branch(client_with_permissions):
     """ModelInfoChoicesViewSet.get_queryset's own annotate_formatted_name call, on the plain
     (non-`slug_field`) `hasattr(field, "queryset")` branch.
 
@@ -609,10 +598,14 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_plain_qu
             store_serializers.CartItemCartBaseManagerSerializer, store_viewsets.CartItemCartBaseManagerViewSet
         )
 
-        test_data = BaseManagerChoiceTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client = client_with_permissions(*CART_ITEM_CART_CHOICES_PERMISSIONS)
 
         url = reverse("info.model_info_choices-list", args=("store", "cartitem", "cart"))
+
+        # The first request loads the user's permissions, and the user object keeps them for later requests. A
+        # request before the counted ones keeps those queries out of the counts.
+        warm_up_response = api_client.get(url, format="json")
+        assert warm_up_response.status_code == HTTPStatus.OK, response_body(warm_up_response)
 
         counts = {}
         for row_count in (2, 10):
@@ -634,7 +627,7 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_plain_qu
 
 
 @pytest.mark.django_db
-def test_field_choices_query_count_does_not_grow_with_row_count_for_the_slug_field_branch(api_client):
+def test_field_choices_query_count_does_not_grow_with_row_count_for_the_slug_field_branch(client_with_permissions):
     """ModelInfoChoicesViewSet.get_queryset's own annotate_formatted_name call, on the `slug_field`
     (`SlugRelatedField`) branch -- also covers the fix to that branch's "value", which previously read
     the literal attribute `instance.key_field` instead of `getattr(instance, key_field)` and so raised
@@ -649,10 +642,14 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_slug_fie
             store_serializers.CartItemCartSlugBaseManagerSerializer, store_viewsets.CartItemCartSlugBaseManagerViewSet
         )
 
-        test_data = BaseManagerChoiceTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client = client_with_permissions(*CART_ITEM_CART_CHOICES_PERMISSIONS)
 
         url = reverse("info.model_info_choices-list", args=("store", "cartitem", "cart"))
+
+        # The first request loads the user's permissions, and the user object keeps them for later requests. A
+        # request before the counted ones keeps those queries out of the counts.
+        warm_up_response = api_client.get(url, format="json")
+        assert warm_up_response.status_code == HTTPStatus.OK, response_body(warm_up_response)
 
         counts = {}
         for row_count in (2, 10):
@@ -674,7 +671,7 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_slug_fie
 
 
 @pytest.mark.django_db
-def test_field_choices_query_count_does_not_grow_with_row_count_for_the_child_relation_branch(api_client):
+def test_field_choices_query_count_does_not_grow_with_row_count_for_the_child_relation_branch(client_with_permissions):
     """ModelInfoChoicesViewSet.get_queryset's own annotate_formatted_name call, on the
     `hasattr(field, "child_relation")` (`ManyRelatedField`) branch.
 
@@ -687,10 +684,14 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_child_re
             store_serializers.CustomerCartsBaseManagerSerializer, store_viewsets.CustomerCartsBaseManagerViewSet
         )
 
-        test_data = BaseManagerChoiceTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client = client_with_permissions(*CUSTOMER_CARTS_CHOICES_PERMISSIONS)
 
         url = reverse("info.model_info_choices-list", args=("store", "customer", "carts"))
+
+        # The first request loads the user's permissions, and the user object keeps them for later requests. A
+        # request before the counted ones keeps those queries out of the counts.
+        warm_up_response = api_client.get(url, format="json")
+        assert warm_up_response.status_code == HTTPStatus.OK, response_body(warm_up_response)
 
         counts = {}
         for row_count in (2, 10):
@@ -713,30 +714,33 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_child_re
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("serializer_class", "viewset_class", "url_args"),
+    ("serializer_class", "viewset_class", "url_args", "permissions"),
     [
         pytest.param(
             store_serializers.CartItemCartBaseManagerSerializer,
             store_viewsets.CartItemCartBaseManagerViewSet,
             ("store", "cartitem", "cart"),
+            CART_ITEM_CART_CHOICES_PERMISSIONS,
             id="plain_queryset_branch",
         ),
         pytest.param(
             store_serializers.CartItemCartSlugBaseManagerSerializer,
             store_viewsets.CartItemCartSlugBaseManagerViewSet,
             ("store", "cartitem", "cart"),
+            CART_ITEM_CART_CHOICES_PERMISSIONS,
             id="slug_field_branch",
         ),
         pytest.param(
             store_serializers.CustomerCartsBaseManagerSerializer,
             store_viewsets.CustomerCartsBaseManagerViewSet,
             ("store", "customer", "carts"),
+            CUSTOMER_CARTS_CHOICES_PERMISSIONS,
             id="child_relation_branch",
         ),
     ],
 )
 def test_field_choices_from_get_formatted_name_are_sorted_by_label(
-    api_client, serializer_class, viewset_class, url_args
+    client_with_permissions, serializer_class, viewset_class, url_args, permissions
 ):
     """Choices whose labels come from ``get_formatted_name()`` are sorted by label, as the
     ``F()``-annotated branches and the filter-choices endpoint already are. The carts are created in
@@ -745,8 +749,7 @@ def test_field_choices_from_get_formatted_name_are_sorted_by_label(
     try:
         info.register(serializer_class, viewset_class)
 
-        test_data = BaseManagerChoiceTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client = client_with_permissions(*permissions)
 
         for letter in ("c", "b", "a"):
             user = get_user_model().objects.create(
@@ -922,13 +925,24 @@ class TestModelInfoChoicesValueFilter:
         yield
         info.registration.get_empty_registry()
 
+    # Each field needs read on Distributor, the serializer's model. A related field also needs list on the model of
+    # its queryset. The static choices client grants read only, and each other client also grants list on one
+    # related model.
     @pytest.fixture
-    def superuser_client(self, api_client):
-        user = get_user_model().objects.create_superuser(
-            email="value-filter@domain.invalid", name="Value Filter User", password="testpass"
-        )
-        api_client.force_authenticate(user=user)
-        return api_client
+    def static_choices_client(self, client_with_permissions):
+        return client_with_permissions("store.read_distributor")
+
+    @pytest.fixture
+    def special_care_client(self, client_with_permissions):
+        return client_with_permissions("store.read_distributor", "store.list_specialcare")
+
+    @pytest.fixture
+    def cart_client(self, client_with_permissions):
+        return client_with_permissions("store.read_distributor", "store.list_cart")
+
+    @pytest.fixture
+    def product_option_client(self, client_with_permissions):
+        return client_with_permissions("store.read_distributor", "store.list_productoption")
 
     @pytest.fixture
     def special_cares(self):
@@ -947,16 +961,16 @@ class TestModelInfoChoicesValueFilter:
             carts[letter] = store_models.Cart.objects.create(customer=store_models.Customer.objects.create(user=user))
         return carts
 
-    def test_static_choices_keep_the_matching_entries(self, superuser_client):
-        response = superuser_client.get(
+    def test_static_choices_keep_the_matching_entries(self, static_choices_client):
+        response = static_choices_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "priority")) + "?value=high"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == [{"label": "High", "value": "high"}]
 
-    def test_repeated_values_return_every_match_sorted_by_label(self, superuser_client, special_cares):
-        response = superuser_client.get(
+    def test_repeated_values_return_every_match_sorted_by_label(self, special_care_client, special_cares):
+        response = special_care_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_code"))
             + "?value=ON&value=CT"
         )
@@ -967,34 +981,34 @@ class TestModelInfoChoicesValueFilter:
             {"label": "Ontario", "value": "ON"},
         ]
 
-    def test_a_many_related_slug_field_is_keyed_by_its_slug(self, superuser_client, special_cares):
-        response = superuser_client.get(
+    def test_a_many_related_slug_field_is_keyed_by_its_slug(self, special_care_client, special_cares):
+        response = special_care_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_codes")) + "?value=BC"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == [{"label": "British Columbia", "value": "BC"}]
 
-    def test_a_primary_key_relation_is_filtered_by_primary_key(self, superuser_client, special_cares):
+    def test_a_primary_key_relation_is_filtered_by_primary_key(self, special_care_client, special_cares):
         pk = special_cares["ON"].pk
 
-        response = superuser_client.get(
+        response = special_care_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_pk")) + f"?value={pk}"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == [{"label": "Ontario", "value": str(pk)}]
 
-    def test_a_value_that_the_key_cannot_hold_matches_nothing(self, superuser_client, special_cares):
-        response = superuser_client.get(
+    def test_a_value_that_the_key_cannot_hold_matches_nothing(self, special_care_client, special_cares):
+        response = special_care_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_pk")) + "?value=abc"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == []
 
-    def test_a_value_outside_the_integer_range_matches_nothing(self, superuser_client, special_cares):
-        response = superuser_client.get(
+    def test_a_value_outside_the_integer_range_matches_nothing(self, special_care_client, special_cares):
+        response = special_care_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_pk"))
             + "?value=99999999999999999999999"
         )
@@ -1002,23 +1016,23 @@ class TestModelInfoChoicesValueFilter:
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == []
 
-    def test_a_value_with_a_nul_character_matches_nothing(self, superuser_client, special_cares):
-        response = superuser_client.get(
+    def test_a_value_with_a_nul_character_matches_nothing(self, special_care_client, special_cares):
+        response = special_care_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_code")) + "?value=C%00T"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == []
 
-    def test_a_value_with_no_match_returns_an_empty_list(self, superuser_client, special_cares):
-        response = superuser_client.get(
+    def test_a_value_with_no_match_returns_an_empty_list(self, special_care_client, special_cares):
+        response = special_care_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_code")) + "?value=XX"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == []
 
-    def test_get_formatted_name_runs_only_for_the_matching_rows(self, superuser_client, carts, monkeypatch):
+    def test_get_formatted_name_runs_only_for_the_matching_rows(self, cart_client, carts, monkeypatch):
         labelled = []
         get_formatted_name = store_models.Cart.get_formatted_name
 
@@ -1028,7 +1042,7 @@ class TestModelInfoChoicesValueFilter:
 
         monkeypatch.setattr(store_models.Cart, "get_formatted_name", recording_get_formatted_name)
 
-        response = superuser_client.get(
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_pks"))
             + f"?value={carts['b'].pk}"
         )
@@ -1037,12 +1051,12 @@ class TestModelInfoChoicesValueFilter:
         assert response.data["results"] == [{"label": "b-value-filter@domain.invalid", "value": str(carts["b"].pk)}]
         assert labelled == [carts["b"].pk]
 
-    def test_a_stored_key_that_the_field_validators_reject_still_matches(self, superuser_client):
+    def test_a_stored_key_that_the_field_validators_reject_still_matches(self, cart_client):
         # objects.create skips validation, as rows saved before a validator existed did.
         user = get_user_model().objects.create(email="legacy-address", name="Legacy Owner", is_active=True)
         store_models.Cart.objects.create(customer=store_models.Customer.objects.create(user=user))
 
-        response = superuser_client.get(
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_owner_email"))
             + "?value=legacy-address"
         )
@@ -1050,7 +1064,7 @@ class TestModelInfoChoicesValueFilter:
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == [{"label": "legacy-address", "value": "legacy-address"}]
 
-    def test_a_null_relation_in_the_key_path_gives_a_null_value(self, superuser_client, monkeypatch):
+    def test_a_null_relation_in_the_key_path_gives_a_null_value(self, product_option_client, monkeypatch):
         # ProductOption labels through get_formatted_name here, so its key is read row by row.
         monkeypatch.setattr(store_models.ProductOption, "get_formatted_name", lambda option: option.name, raising=False)
         product = store_models.Product.objects.create(
@@ -1061,17 +1075,17 @@ class TestModelInfoChoicesValueFilter:
         )
         store_models.ProductOption.objects.create(product=product, name="No Type", sku="NT", gtin="value-filter-nt")
 
-        response = superuser_client.get(
+        response = product_option_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "option_type_code"))
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == [{"label": "No Type", "value": None}]
 
-    def test_a_slug_field_that_names_a_property_lists_its_options(self, superuser_client, carts, monkeypatch):
+    def test_a_slug_field_that_names_a_property_lists_its_options(self, cart_client, carts, monkeypatch):
         monkeypatch.setattr(store_models.Cart, "cart_number", property(lambda cart: f"cart-{cart.pk}"), raising=False)
 
-        response = superuser_client.get(
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_number"))
         )
 
@@ -1080,10 +1094,10 @@ class TestModelInfoChoicesValueFilter:
             f"cart-{cart.pk}" for cart in carts.values()
         }
 
-    def test_a_value_filter_on_a_transform_slug_field_filters_in_the_database(self, superuser_client, special_cares):
+    def test_a_value_filter_on_a_transform_slug_field_filters_in_the_database(self, special_care_client, special_cares):
         # Django does not register `lower` on CharField by default.
         with register_lookup(models.CharField, Lower):
-            response = superuser_client.get(
+            response = special_care_client.get(
                 reverse("info.model_info_choices-list", args=("store", "distributor", "special_care_code_lower"))
                 + "?value=ct"
             )
@@ -1091,12 +1105,12 @@ class TestModelInfoChoicesValueFilter:
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == [{"label": "Connecticut", "value": "ct"}]
 
-    def test_a_value_filter_on_a_transform_slug_field_converts_the_values(self, superuser_client, carts):
+    def test_a_value_filter_on_a_transform_slug_field_converts_the_values(self, cart_client, carts):
         # Mid-year, so the database's local-time year and the UTC year read from the row agree.
         store_models.Cart.objects.update(last_modified=datetime.datetime(2026, 6, 15, 12, tzinfo=datetime.UTC))
         year = 2026
 
-        response = superuser_client.get(
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_modified_year"))
             + f"?value=abc&value={year}"
         )
@@ -1105,28 +1119,26 @@ class TestModelInfoChoicesValueFilter:
         assert {result["value"] for result in response.data["results"]} == {str(year)}
         assert len(response.data["results"]) == len(carts)
 
-    def test_a_value_filter_on_a_transform_slug_field_drops_a_value_it_cannot_convert(self, superuser_client, carts):
-        response = superuser_client.get(
+    def test_a_value_filter_on_a_transform_slug_field_drops_a_value_it_cannot_convert(self, cart_client, carts):
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_modified_year")) + "?value=abc"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == []
 
-    def test_a_value_filter_on_a_property_slug_field_reads_the_property(self, superuser_client, carts, monkeypatch):
+    def test_a_value_filter_on_a_property_slug_field_reads_the_property(self, cart_client, carts, monkeypatch):
         monkeypatch.setattr(store_models.Cart, "cart_number", property(lambda cart: f"cart-{cart.pk}"), raising=False)
         pk = carts["b"].pk
 
-        response = superuser_client.get(
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_number")) + f"?value=cart-{pk}"
         )
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["results"] == [{"label": "b-value-filter@domain.invalid", "value": f"cart-{pk}"}]
 
-    def test_a_value_filter_on_a_property_after_a_relation_reads_the_property(
-        self, superuser_client, carts, monkeypatch
-    ):
+    def test_a_value_filter_on_a_property_after_a_relation_reads_the_property(self, cart_client, carts, monkeypatch):
         monkeypatch.setattr(
             store_models.Customer,
             "customer_number",
@@ -1135,7 +1147,7 @@ class TestModelInfoChoicesValueFilter:
         )
         customer_pk = carts["c"].customer.pk
 
-        response = superuser_client.get(
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_customer_number"))
             + f"?value=customer-{customer_pk}"
         )
@@ -1145,8 +1157,8 @@ class TestModelInfoChoicesValueFilter:
             {"label": "c-value-filter@domain.invalid", "value": f"customer-{customer_pk}"}
         ]
 
-    def test_a_slug_through_a_relation_keys_get_formatted_name_options_by_the_slug(self, superuser_client, carts):
-        response = superuser_client.get(
+    def test_a_slug_through_a_relation_keys_get_formatted_name_options_by_the_slug(self, cart_client, carts):
+        response = cart_client.get(
             reverse("info.model_info_choices-list", args=("store", "distributor", "cart_owner_email"))
             + "?value=c-value-filter@domain.invalid"
         )

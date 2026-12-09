@@ -14,13 +14,11 @@ trimmed to the keys that the client's default forms read. The client form tests 
 import json
 from http import HTTPStatus
 from pathlib import Path
-from typing import ClassVar
 from unittest.mock import patch
 
 import pytest
 from django.urls import reverse
 
-from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.timesheet.serializers import TimesheetLockedExpandsSerializer
 from tests.timesheet.serializers import TimesheetSerializer
@@ -72,16 +70,7 @@ class TimesheetLockOverrideViewSet(TimesheetLockedExpandsViewSet):
 
 
 @pytest.mark.django_db
-class TestWriteLocksModelInfo(BaseTestUserMixin):
-    users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
-            "password": "testpass",
-            "is_superuser": True,
-            "groups": [],
-        },
-    }
-
+class TestWriteLocksModelInfo:
     @pytest.fixture(autouse=True)
     def empty_registry(self):
         info.registration.get_empty_registry()
@@ -89,9 +78,10 @@ class TestWriteLocksModelInfo(BaseTestUserMixin):
         info.registration.get_empty_registry()
 
     @pytest.fixture
-    def client(self, api_client):
-        api_client.force_authenticate(user=self.users["test_super_user@domain.invalid"])
-        return api_client
+    def client(self, client_with_permissions):
+        # TimesheetLockedExpandsViewSet and its subclass check only that the user is signed in, so a user who holds
+        # no permission may run their actions and read their model info.
+        return client_with_permissions()
 
     def get_model_info(self, client, settings):
         response = client.get(
@@ -116,9 +106,11 @@ class TestWriteLocksModelInfo(BaseTestUserMixin):
         assert fields == FIXTURE["model_fields"]
         assert expands == FIXTURE["model_expands"]
 
-    def test_serializer_registered_without_a_viewset_reports_no_locks(self, client, settings):
+    def test_serializer_registered_without_a_viewset_reports_no_locks(self, client_with_permissions, settings):
         # Without a ViewSet, the serializer never receives a create or update request.
         info.register_serializer(TimesheetLockedExpandsSerializer)
+        # Without a ViewSet, model info answers a user who holds one of the model's CRUD permissions.
+        client = client_with_permissions("timesheet.read_timesheet")
 
         data = self.get_model_info(client, settings)
 
@@ -128,8 +120,10 @@ class TestWriteLocksModelInfo(BaseTestUserMixin):
         assert data["model_fields"]["employee"]["read_only"] is False
         assert data["model_fields"]["supervisor"]["read_only"] is False
 
-    def test_serializer_without_exclusions_reports_no_locks(self, client, settings):
+    def test_serializer_without_exclusions_reports_no_locks(self, client_with_permissions, settings):
         info.register(TimesheetSerializer, TimesheetViewSet)
+        # TimesheetViewSet checks the model permission of each action, so the user needs one to read the model info.
+        client = client_with_permissions("timesheet.read_timesheet")
 
         data = self.get_model_info(client, settings)
 

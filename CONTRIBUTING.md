@@ -143,17 +143,17 @@ Classify an issue with GitHub's native issue type:
 Do not add `bug` or `enhancement` labels; the issue type already carries that
 meaning. Labels describe everything else:
 
-| Family                  | Labels                                                                                       |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| Area                    | `area:client`, `area:server`, `area:docs`, `area:docs-tooling`, `area:templates`, `area:ci`  |
-| Topic                   | `topic:*`, listed under [Topic labels](#topic-labels)                                        |
-| Work character          | `maintenance`, `investigation`, `release`                                                    |
-| Impact                  | `impact:breaking`                                                                            |
-| Changelog               | `changelog:none`                                                                             |
-| Workflow state          | `status:needs-info`, `status:needs-decision`                                                 |
-| Contributor suitability | `good first issue`, `help wanted`, explained under [Who can contribute](#who-can-contribute) |
-| Resolution              | `resolution:duplicate`, `resolution:invalid`, `resolution:wontfix`, `resolution:superseded`  |
-| Automation              | `dependencies`, `python:uv` (applied by Dependabot)                                          |
+| Family                  | Labels                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Area                    | `area:client`, `area:server`, `area:docs`, `area:docs-tooling`, `area:templates`, `area:skills`, `area:ci` |
+| Topic                   | `topic:*`, listed under [Topic labels](#topic-labels)                                                      |
+| Work character          | `maintenance`, `investigation`, `release`                                                                  |
+| Impact                  | `impact:breaking`                                                                                          |
+| Changelog               | `changelog:none`                                                                                           |
+| Workflow state          | `status:needs-info`, `status:needs-decision`                                                               |
+| Contributor suitability | `good first issue`, `help wanted`, explained under [Who can contribute](#who-can-contribute)               |
+| Resolution              | `resolution:duplicate`, `resolution:invalid`, `resolution:wontfix`, `resolution:superseded`                |
+| Automation              | `dependencies`, `python:uv` (applied by Dependabot)                                                        |
 
 Use `status:needs-decision` only when an unresolved choice prevents
 implementation. Name that choice in a `## Decision required` section. A known
@@ -165,6 +165,12 @@ the decision.
 An `area:*` label names a package that the work changes. Give an issue each
 area whose package its fix is expected to change: an issue that needs a client
 change and a server change carries `area:client` and `area:server`.
+
+`area:skills` covers the agent skills under `skills/`. Integrators install a
+skill from the repository with `npx skills add`, and no package release ships
+it. A change that touches only `skills/` therefore needs no changelog fragment
+and carries `changelog:none`. It also takes no `topic:*` label, because topics
+group the package changelogs.
 
 `area:docs` is the exception. It marks work whose main deliverable is
 documentation, such as a new guide, a page review, or corrected OpenAPI

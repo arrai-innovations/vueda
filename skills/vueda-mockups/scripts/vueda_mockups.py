@@ -200,6 +200,41 @@ def read_field(name: str, label: str, value: Content) -> Markup:
     return _fill(PARTS["read_field"], name=name, label=label, required=None, widget=widget, message=None)
 
 
+# Form layout ---------------------------------------------------------------
+
+FULL_WIDTH = 12
+SPANS = (3, 4, 6, 8, 9, FULL_WIDTH)
+"""The column spans, out of twelve, that FormGrid gives a field at 720 px and wider."""
+
+Cell = Content | tuple[Content, int]
+
+
+def section(title: str, cells: Iterable[Cell], aside: str | None = None) -> Markup:
+    """A titled form section, with its fields in a twelve-column grid.
+
+    Each cell is a field from field or read_field, which takes the full
+    width, or a (field, span) pair. span is one of SPANS. Below 720 px,
+    every field takes the full width. aside is a short note at the end of
+    the title row. Pass the sections as the body of form_view or read_view.
+    """
+    rendered = []
+    for cell in cells:
+        has_span = isinstance(cell, tuple) and isinstance(cell[-1], int) and not isinstance(cell[-1], bool)
+        content, span = cell if has_span else (cell, FULL_WIDTH)
+        if span not in SPANS:
+            raise ValueError(f"span must be one of {SPANS}, not {span}")
+        if span == FULL_WIDTH:
+            rendered.append(_fill(PARTS["layout"]["full_cell"], field=content))
+        else:
+            rendered.append(_fill(PARTS["layout"]["cell"], span=str(span), field=content))
+    return _fill(
+        PARTS["layout"]["section"],
+        title=title,
+        aside=_fill(PARTS["layout"]["section_aside"], aside=aside) if aside else None,
+        body=_fill(PARTS["layout"]["grid"], cells=rendered),
+    )
+
+
 # Widgets -------------------------------------------------------------------
 
 
