@@ -30,7 +30,7 @@ patchTheme({
         },
         /**
          * Bordered row card with dirty and selected-for-destroy state chrome. The row wraps so that the action bar can
-         * take its own line below the fields.
+         * take its own line above the fields.
          */
         root: {
             class: [
@@ -63,19 +63,19 @@ patchTheme({
             class: ["flex flex-col flex-1 min-w-0 gap-4"],
         },
         /**
-         * Outer action group for row controls. In a row list narrower than the `md` container size, it is a full-width
-         * footer below the fields, with its controls at the end. From `md` up, it sits beside the fields at the top end
-         * of the row.
+         * Outer action group for row controls, on the row's leading edge. In a row list narrower than the `md`
+         * container size, it is a full-width header above the fields, with its controls at the start. From `md` up, it
+         * is a column to the left of the fields, at the top of the row.
          */
         actionBarOuter: {
             class: [
-                "flex gap-1 2xs:gap-2 items-start shrink-0",
+                "flex gap-1 2xs:gap-2 items-start justify-start shrink-0",
 
-                // Footer below the fields in a narrow row list.
-                "basis-full justify-end pt-2 border-t-hairline",
+                // Header above the fields in a narrow row list.
+                "basis-full pb-2 border-b-hairline",
 
-                // Beside the fields from the `md` container size up.
-                "@md/inline-rows:basis-auto @md/inline-rows:justify-start @md/inline-rows:pt-0 @md/inline-rows:border-t-0",
+                // Left of the fields from the `md` container size up.
+                "@md/inline-rows:basis-auto @md/inline-rows:pb-0 @md/inline-rows:border-b-0",
             ],
         },
     },
