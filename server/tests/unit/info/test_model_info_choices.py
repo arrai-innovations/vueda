@@ -169,19 +169,23 @@ class CustomerTestData(BaseTestUserMixin, BaseTestGroupMixin):
         create_test_data(self)
 
 
-class InvalidFieldTestData(BaseTestUserMixin):
+class InvalidFieldTestData(BaseTestUserMixin, BaseTestGroupMixin):
     """
-    One user, no group, and none of the store objects.
+    One user who holds ``read`` on the models that the tests address, and none of the store objects.
 
-    The invalid-field responses are raised while the choices queryset is being built, before any
-    permission is checked and without reading a row, so neither the group nor the test data is
-    needed to reach them.
+    The endpoint resolves the field after it checks ``read`` on the model, and it raises the
+    invalid-field response without reading a row, so the test data is not needed to reach it.
     """
+
+    groups_to_create: ClassVar[dict] = {
+        "Reader": (("store", "Product", "read"), ("store", "Distributor", "read")),
+    }
 
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
             "password": "testpass",
+            "groups": ["Reader"],
         },
     }
 
@@ -472,7 +476,7 @@ class TestModelInfoChoicesAdmin(BaseModelInfoChoices):
 
 @pytest.mark.django_db
 class TestModelInfoChoicesInvalidField(BaseModelInfoChoices):
-    """The invalid-field responses, which are raised before permissions and before any row is read."""
+    """The invalid-field responses to a user with ``read`` on the model, which come before any row is read."""
 
     test_data_class = InvalidFieldTestData
     user_email = "test_admin@domain.invalid"
