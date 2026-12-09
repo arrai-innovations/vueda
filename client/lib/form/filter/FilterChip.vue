@@ -162,7 +162,8 @@ const slots = useSlots();
                 <span v-else aria-hidden="true">&times;</span>
             </button>
         </span>
-        <PopoverContent :class="theme('popover')" @interact-outside="keepOpenOverNestedPopper">
+        <!-- The 16 px collision padding matches the page gutter, so a popover near the viewport edge keeps that gutter. -->
+        <PopoverContent :class="theme('popover')" :collision-padding="16" @interact-outside="keepOpenOverNestedPopper">
             <FilterFieldForm
                 v-model="addedFilters"
                 :filter-name="filter.field"
