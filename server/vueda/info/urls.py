@@ -32,6 +32,14 @@ if settings.DEBUG:
     if is_installed("drf_spectacular"):
         from drf_spectacular.views import SpectacularAPIView
 
+        from vueda.core.permissions import HasListPermission
+
+        # The route names its permission so that a project that makes its own schema view public
+        # through SERVE_PERMISSIONS does not make this route public too.
         urlpatterns += [
-            path("vueda.info/schema/", SpectacularAPIView.as_view(), name="info-schema"),
+            path(
+                "vueda.info/schema/",
+                SpectacularAPIView.as_view(permission_classes=[HasListPermission]),
+                name="info-schema",
+            ),
         ]

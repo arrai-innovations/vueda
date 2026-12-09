@@ -2,6 +2,7 @@ import importlib
 from http import HTTPStatus
 
 import pytest
+from rest_framework.permissions import AllowAny
 
 from tests.conftest import BaseTestUserMixin
 from vueda.info import urls as info_urls
@@ -63,6 +64,18 @@ class TestSchemaRoute(BaseTestUserMixin):
         assert response.status_code == HTTPStatus.FORBIDDEN
 
     def test_a_requester_with_no_credentials_is_refused(self, info_urlconf, api_client):
+        info_urlconf(debug=True)
+
+        response = api_client.get(SCHEMA_URL)
+
+        assert response.status_code == HTTPStatus.FORBIDDEN
+
+    def test_a_public_schema_view_setting_leaves_the_route_restricted(self, info_urlconf, api_client, monkeypatch):
+        # drf-spectacular copies SERVE_PERMISSIONS onto the view class when it is imported, so the test
+        # patches the class attribute that a project's AllowAny setting would produce.
+        from drf_spectacular.views import SpectacularAPIView
+
+        monkeypatch.setattr(SpectacularAPIView, "permission_classes", [AllowAny])
         info_urlconf(debug=True)
 
         response = api_client.get(SCHEMA_URL)

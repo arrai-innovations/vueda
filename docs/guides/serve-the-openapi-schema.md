@@ -46,3 +46,5 @@ SPECTACULAR_SETTINGS["SERVE_PERMISSIONS"] = ["rest_framework.permissions.AllowAn
 ```
 
 A public schema shows every model, field name, and filter name to requesters who cannot read those models. Make the schema public only when your API has no such information to protect.
+
+The setting applies only to schema views that your project mounts. The debug route at `/routes/vueda.info/schema/` requires `auth.list_permission` whatever `SERVE_PERMISSIONS` holds.
