@@ -48,10 +48,14 @@ __all__ = (
     "split_ordering_direction",
 )
 
+from collections.abc import Container
+
 from django.contrib.admin.utils import NotRelationField
 from django.contrib.admin.utils import get_fields_from_path
 from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import FieldError
+from django.db.models import Field
+from django.db.models import Model
 from django.db.models.constants import LOOKUP_SEP
 from django.db.models.sql import Query
 
@@ -71,7 +75,7 @@ ORDERING_TERM_SEP = ","
 WILDCARD_SEGMENT = "*"
 
 
-def split_ordering_direction(term):
+def split_ordering_direction(term: str) -> tuple[bool, str]:
     """
     An ordering term's direction and the path behind it, split apart.
 
@@ -80,16 +84,17 @@ def split_ordering_direction(term):
     term unchanged would leave the marker exactly where it was, but only by accident, and a filter
     grammar that changes the marker's position (there is none today) would need this to still hold.
 
-    :param term: An ordering term as it arrives on ``?o=``, e.g. ``"-employee.name"``.
-    :type term: str
-    :return: Whether the term is descending, and the path with any ``-`` removed.
-    :rtype: Tuple[bool, str]
+    Args:
+        term: An ordering term as it arrives on ``?o=``, e.g. ``"-employee.name"``.
+
+    Returns:
+        Whether the term is descending, and the path with any ``-`` removed.
     """
     descending = term.startswith(ORDERING_DIRECTION_PREFIX)
     return descending, term.removeprefix(ORDERING_DIRECTION_PREFIX)
 
 
-def join_ordering_direction(descending, path):
+def join_ordering_direction(descending: bool, path: str) -> str:
     """
     An ordering term built from a path and the direction it sorts in.
 
@@ -97,42 +102,44 @@ def join_ordering_direction(descending, path):
     carries the same direction out that it carried in, regardless of what the translation did to the
     path itself.
 
-    :param descending: Whether the term should sort descending.
-    :type descending: bool
-    :param path: The path to sort by.
-    :type path: str
-    :return: The ordering term, ``-`` prefixed when descending.
-    :rtype: str
+    Args:
+        descending: Whether the term should sort descending.
+        path: The path to sort by.
+
+    Returns:
+        The ordering term, ``-`` prefixed when descending.
     """
     return f"{ORDERING_DIRECTION_PREFIX}{path}" if descending else path
 
 
-def public_ordering_path_to_orm(path):
+def public_ordering_path_to_orm(path: str) -> str:
     """
     A dotted ``?o=`` path translated to the ``__``-joined path ``order_by()`` accepts.
 
-    :param path: A dotted ordering path, with any leading ``-`` already removed by
-        :func:`split_ordering_direction`.
-    :type path: str
-    :return: The path with ``.`` replaced by ``__``.
-    :rtype: str
+    Args:
+        path: A dotted ordering path, with any leading ``-`` already removed by
+            :func:`split_ordering_direction`.
+
+    Returns:
+        The path with ``.`` replaced by ``__``.
     """
     return path.replace(PUBLIC_PATH_SEP, LOOKUP_SEP)
 
 
-def orm_ordering_path_to_public(path):
+def orm_ordering_path_to_public(path: str) -> str:
     """
     A ``__``-joined ordering path translated to the dotted form ``model_ordering`` publishes.
 
-    :param path: An ORM ordering path, e.g. as reported by :func:`vueda.core.ordering.ordering_term_field_names`.
-    :type path: str
-    :return: The path with ``__`` replaced by ``.``.
-    :rtype: str
+    Args:
+        path: An ORM ordering path, e.g. as reported by :func:`vueda.core.ordering.ordering_term_field_names`.
+
+    Returns:
+        The path with ``__`` replaced by ``.``.
     """
     return path.replace(LOOKUP_SEP, PUBLIC_PATH_SEP)
 
 
-def has_public_ordering_name(path):
+def has_public_ordering_name(path: str) -> bool:
     """
     Whether a ``__``-joined ordering path has a ``?o=`` name that reads back as the same path.
 
@@ -142,15 +149,16 @@ def has_public_ordering_name(path):
     different path. A name that contains ``,`` can't be sent at all, because DRF splits ``?o=`` on
     commas into separate terms. The client sends dotted names, so no client can request such a path.
 
-    :param path: An ORM ordering path, without a direction prefix.
-    :type path: str
-    :return: True when the path's public name reads back as the same path.
-    :rtype: bool
+    Args:
+        path: An ORM ordering path, without a direction prefix.
+
+    Returns:
+        True when the path's public name reads back as the same path.
     """
     return PUBLIC_PATH_SEP not in path and ORDERING_TERM_SEP not in path
 
 
-def orm_filter_path_to_public(path):
+def orm_filter_path_to_public(path: str) -> str:
     """
     A ``__``-joined filter path, translated to the dotted form the public wire uses for it.
 
@@ -164,15 +172,16 @@ def orm_filter_path_to_public(path):
     expression to split off first: a filter's lookup expression is a separate, fixed attribute
     (``lookup_expr``), not a segment threaded through the name being translated here.
 
-    :param path: A ``__``-joined filter name or path.
-    :type path: str
-    :return: The path with ``__`` replaced by ``.``.
-    :rtype: str
+    Args:
+        path: A ``__``-joined filter name or path.
+
+    Returns:
+        The path with ``__`` replaced by ``.``.
     """
     return path.replace(LOOKUP_SEP, PUBLIC_PATH_SEP)
 
 
-def reject_wildcard(path):
+def reject_wildcard(path: str):
     """
     Raise when a path carries the ``*`` wildcard segment sparse fields and expands accept.
 
@@ -180,15 +189,17 @@ def reject_wildcard(path):
     wildcard reaching either one names nothing rather than naming everything, and is rejected here
     rather than silently resolving to no field.
 
-    :param path: The path to check.
-    :type path: str
-    :raises ValueError: If ``path`` contains the wildcard segment.
+    Args:
+        path: The path to check.
+
+    Raises:
+        ValueError: If ``path`` contains the wildcard segment.
     """
     if WILDCARD_SEGMENT in path:
         raise ValueError(f"{path!r} is not a valid path: wildcards are only permitted in `f` and `e`.")
 
 
-def path_annotation_name(annotations, path):
+def path_annotation_name(annotations: Container[str], path: str) -> str | None:
     """
     The name of the queryset annotation that a query path starts with.
 
@@ -199,18 +210,18 @@ def path_annotation_name(annotations, path):
 
     ``None`` when the first segment of the path names no annotation.
 
-    :param annotations: The annotation names to look in, such as ``queryset.query.annotations``.
-    :type annotations: Container[str]
-    :param path: The ``__``-joined path to read.
-    :type path: str
-    :return: The annotation name. None when the path doesn't start with one.
-    :rtype: Optional[str]
+    Args:
+        annotations: The annotation names to look in, such as ``queryset.query.annotations``.
+        path: The ``__``-joined path to read.
+
+    Returns:
+        The annotation name. None when the path doesn't start with one.
     """
     name = path.partition(LOOKUP_SEP)[0]
     return name if name in annotations else None
 
 
-def query_path_field(model, path):
+def query_path_field(model: type[Model], path: str) -> Field:
     """
     The field that describes the value that a query path names on ``model``.
 
@@ -236,13 +247,15 @@ def query_path_field(model, path):
     such as the ``TypeError`` of a transform class that can't be built from the one value a path
     gives it, is Django's to raise and passes through unchanged.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param path: The ``__``-joined path to resolve.
-    :type path: str
-    :return: The field that describes the value that the path names.
-    :rtype: django.db.models.Field
-    :raises django.core.exceptions.FieldDoesNotExist: If Django can't resolve the path on ``model``.
+    Args:
+        model: The model the path starts from.
+        path: The ``__``-joined path to resolve.
+
+    Returns:
+        The field that describes the value that the path names.
+
+    Raises:
+        django.core.exceptions.FieldDoesNotExist: If Django can't resolve the path on ``model``.
     """
     query = Query(model)
     try:
@@ -260,7 +273,7 @@ def query_path_field(model, path):
         return final_field
 
 
-def query_path_multiplies_rows(model, path):
+def query_path_multiplies_rows(model: type[Model], path: str) -> bool:
     """
     Whether a query path joins through a relation that can match more than one row.
 
@@ -268,18 +281,18 @@ def query_path_multiplies_rows(model, path):
     per related object. ``Query.names_to_path`` marks each such join, and this reads that mark, so a
     path that ends in transforms is judged by the relations before them.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param path: A ``__``-joined path that :func:`query_path_field` resolves.
-    :type path: str
-    :return: True when any relation the path joins through can match more than one row.
-    :rtype: bool
+    Args:
+        model: The model the path starts from.
+        path: A ``__``-joined path that :func:`query_path_field` resolves.
+
+    Returns:
+        True when any relation the path joins through can match more than one row.
     """
     path_infos = Query(model).names_to_path(path.split(LOOKUP_SEP), model._meta, fail_on_missing=False)[0]
     return any(path_info.m2m for path_info in path_infos)
 
 
-def annotation_path_field(query, path):
+def annotation_path_field(query: Query, path: str) -> Field:
     """
     The output field of a path that starts with a queryset annotation: the annotation's own output
     field for a plain name such as ``launched``, or the output field of the last transform for a
@@ -295,13 +308,15 @@ def annotation_path_field(query, path):
     and an annotation whose output type Django can't determine, such as a ``Coalesce`` over mixed
     types.
 
-    :param query: The query whose annotations the path starts with, such as ``queryset.query``.
-    :type query: django.db.models.sql.Query
-    :param path: The ``__``-joined path to resolve.
-    :type path: str
-    :return: The output field of the annotation or of its last transform.
-    :rtype: django.db.models.Field
-    :raises django.core.exceptions.FieldDoesNotExist: If Django can't resolve the path on ``query``.
+    Args:
+        query: The query whose annotations the path starts with, such as ``queryset.query``.
+        path: The ``__``-joined path to resolve.
+
+    Returns:
+        The output field of the annotation or of its last transform.
+
+    Raises:
+        django.core.exceptions.FieldDoesNotExist: If Django can't resolve the path on ``query``.
     """
     try:
         # A plain annotation name is already resolved on the query, so it needs no clone.
@@ -314,7 +329,7 @@ def annotation_path_field(query, path):
         raise FieldDoesNotExist(str(error)) from error
 
 
-def annotation_path_output_field(query, path):
+def annotation_path_output_field(query: Query, path: str) -> Field | None:
     """
     The output field of a path that starts with a queryset annotation, as
     :func:`annotation_path_field` resolves it.
@@ -323,13 +338,13 @@ def annotation_path_output_field(query, path):
     the rest of the path as transforms, or can't determine the output field. A caller that needs
     Django's reason calls :func:`annotation_path_field` instead.
 
-    :param query: The query whose annotations the path may start with, such as ``queryset.query``.
-    :type query: django.db.models.sql.Query
-    :param path: The ``__``-joined path to resolve.
-    :type path: str
-    :return: The output field of the annotation or of its last transform. None when the path doesn't
+    Args:
+        query: The query whose annotations the path may start with, such as ``queryset.query``.
+        path: The ``__``-joined path to resolve.
+
+    Returns:
+        The output field of the annotation or of its last transform. None when the path doesn't
         resolve this way.
-    :rtype: Optional[django.db.models.Field]
     """
     if path_annotation_name(query.annotations, path) is None:
         return None

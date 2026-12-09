@@ -911,7 +911,8 @@ class ExcludeFieldsSerializerMixin:
         returns ``Meta.exclude_partial_update_fields``. The set is empty when the list is not set, when the
         action is not one of these, or when the context has no view.
 
-        :raises ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
+        Raises:
+            ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
         """
         view = self.context.get("view")
         if view is not None and not hasattr(view, "action"):
