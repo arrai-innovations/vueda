@@ -20,7 +20,7 @@ import { computed, inject, reactive, toRef } from "vue";
  * confirm and cancel button slots.
  *
  * Renders a pinned actions strip (confirm + cancel + optional hint) below the
- * form, or, with the `page` prop, a sticky action bar above it. When the form
+ * form, or, with the `page` prop, a sticky action bar after it. When the form
  * has per-field errors that no rendered field shows beside itself, it also
  * renders a structured validation alert sourced from `formContext.state.errors`. The
  * alert sits with the non-field error block above the fields, so a reader meets
@@ -128,11 +128,11 @@ const props = defineProps({
         default: true,
     },
     /**
-     * When `true`, the form fills a view's page. The default action bar renders first, in a top-zone StickyBar that
-     * stacks with the page title, and the confirm button stays tied to the form through its `form` attribute. The error
-     * display, the validation summary, and the form follow in the page gutter. Without a sticky stack, the bar still
-     * renders first and spans the page, as the detail views' action bar does. A form inside a dialog or a card leaves
-     * this off.
+     * When `true`, the form fills a view's page. The error display, the validation summary, and the form render in the
+     * page gutter. The default action bar follows them in a bottom-zone StickyBar that stays in view, so the user
+     * reads what the action targets before reaching the confirm button. The confirm button stays tied to the form
+     * through its `form` attribute. Without a sticky stack, the bar renders after the content and spans the page. A
+     * form inside a dialog or a card leaves this off.
      */
     page: {
         type: Boolean,
@@ -177,7 +177,7 @@ const theme = useTheme("ActionForm", props, reactive({ page: toRef(props, "page"
 const formId = uniqueId("vueda-action-form-");
 // Only a button outside the form needs the attribute. In a card the button sits inside its form.
 const confirmFormId = computed(() => (props.page ? formId : undefined));
-// The action bar renders in one of two places: in a StickyBar above the content, or as a strip below it.
+// The action bar renders in one of two places: in a StickyBar after the content, or as a strip at the end of the form.
 const [DefineActionBar, ReuseActionBar] = createReusableTemplate();
 const icon = useIcons("ActionForm", props);
 
@@ -287,10 +287,6 @@ const validationTitle = computed(() => {
                 </div>
             </slot>
         </define-action-bar>
-        <!-- On a page, the bar comes first, so a page with no sticky stack still shows it above the content, as the detail views do. -->
-        <sticky-bar v-if="page" zone="top" reveal="scroll-up-or-idle">
-            <reuse-action-bar />
-        </sticky-bar>
         <div :class="theme('content')" data-qa="action-form-content">
             <error-display :error="combinedError" :errored="combinedErrored" :ignore-form-validation-errors="true" />
             <div :class="theme('inner')" data-qa="action-form-inner">
@@ -360,6 +356,10 @@ const validationTitle = computed(() => {
                 </form>
             </div>
         </div>
+        <!-- On a page, the bar follows the content, so the user reads the banner, the records, and the prompt before reaching the confirm button. It renders outside the content wrapper, so a page with no sticky stack shows it after the content and outside the page gutter. -->
+        <sticky-bar v-if="page" zone="bottom" reveal="always">
+            <reuse-action-bar />
+        </sticky-bar>
         <!-- Resolves submit-time warning confirmations (HTTP 409); without it warned actions would be cancelled. -->
         <form-confirm-dialog :controller="confirmation">
             <!-- @slot [form-confirm-dialog-warnings] Override how warning messages render inside the confirmation dialog entirely; receives FormConfirmDialog's `warnings` slot scope (`warnings`, the controller's raw warnings mapping; `bulk`, whether it uses the per-object shape). Falls through to FormConfirmDialog's own default rendering when not provided. -->

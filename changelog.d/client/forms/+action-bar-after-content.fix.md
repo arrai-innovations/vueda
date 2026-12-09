@@ -1,0 +1,3 @@
+- **Action confirmation pages put the confirm button after the content**:
+    - `ViewAction`, `ViewExecuteTransition`, `ViewActivate`, `ViewDeactivate`, and `ViewDestroy` now place their action bar after the banner, the selected records, and the prompt. The bar joins the bottom zone of the sticky stack and stays in view. Before, the bar sat under the page title, so the confirm button came before the question it answers. Without a `StickyStackProvider`, the bar renders after the content. `ActionForm` with `page` makes this change for any page that uses it.
+    - A `StickyBar` in the bottom zone draws its divider on its top edge, so the divider faces the content.

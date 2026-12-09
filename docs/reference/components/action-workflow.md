@@ -50,11 +50,11 @@ This page shows the action confirmation views and the history view in the defaul
 
 ## Action card
 
-Every action view renders its confirmation in {@api vue:component:ModelActionForm}, with the [`page`]{@api vue:component:ModelActionForm:prop:page} prop set. The page follows the layout of `ViewRead` and `ViewUpdate`:
+Every action view renders its confirmation in {@api vue:component:ModelActionForm}, with the [`page`]{@api vue:component:ModelActionForm:prop:page} prop set. The page has the same title and gutter as `ViewRead` and `ViewUpdate`, but its action bar follows the body:
 
 - The page title holds the title and a "Go Back" button.
-- The sticky action bar from {@api vue:component:ActionForm} holds the confirm button. The button names the action in sentence case, such as "Archive" or "Submit for approval". The page has no separate cancel button, because "Go Back" leaves the page.
 - The page body, in the page gutter, holds the banner, the selected-records panel, the prompt "Are you sure you want to ...", and any fields the action collects.
+- The sticky action bar from {@api vue:component:ActionForm} follows the body and holds the confirm button. It joins the bottom of the layout's sticky stack and stays in view, so the user reads what the action targets before reaching the button. Without a sticky stack, the bar renders after the body. The button names the action in sentence case, such as "Archive" or "Submit for approval". The page has no separate cancel button, because "Go Back" leaves the page.
 
 The banner is an icon tile, a title, and a one-line description. The title combines the action name and the model's verbose name. The description defaults to "Review the selected records before continuing." The banner is a required part of every action view. It states the action and the records it targets before the user reaches the confirm button, and its tone signals the action's risk.
 
