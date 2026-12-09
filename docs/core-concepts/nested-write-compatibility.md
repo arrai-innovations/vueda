@@ -74,6 +74,12 @@ After a create or an update, `VuedaSerializer` reads the saved row again when it
 
 Each request runs in one database transaction ([Configuration Surface and Defaults](./configuration-surface-and-defaults#request-transactions)), and the serializer's `save()` runs in its own, as [Related-Row Authorization](#related-row-authorization) describes. A validation error raised partway through either sequence rolls back the rows written before it.
 
+## Writes of Many Rows
+
+A view or a custom action can validate and save a list of rows by building its serializer with `many=True`. Each row reads `nw` from the request, and each row saves its nested data with the same write order and checks as a single write. A `PATCH` or `PUT` of many rows is not supported, because DRF's list serializer does not implement `update`.
+
+DRF validates and saves every row through one child serializer, and builds that child with the whole list as its `initial_data`. {@api py:class:vueda.core.serializers.VuedaListSerializer} sets the child's `initial_data` to each row before the child validates or saves it, so the mixin reads that row's nested data. Its `save()` runs in one transaction, so an error in a later row rolls back the rows saved before it. A to-many relation inside a row keeps drf-writable-nested's own handling, which saves each of its rows through a new serializer.
+
 ## Related-Row Authorization
 
 A direct relation or a many-to-many relation can name a row that other parents also use, such as a customer that many invoices share. Before the mixin creates or updates such a row, it checks the related model's permissions. Rows of a reverse foreign key, reverse one-to-one, or generic relation belong to the parent, and the mixin does not check them separately.
