@@ -1,9 +1,9 @@
 """
-A write accepts a wildcard and dotted names in ``e`` (#682).
+A write reads ``e`` for the response and ``nw`` for the body.
 
-On a write, a wildcard shapes only the response, which expands every permitted relation as on a read. The
-body is read as if ``e`` held only the first level of each name that is not a wildcard. ``e=*`` alone
-therefore reads every relation as a primary key, and ``e=supervisor,*`` reads ``supervisor`` as a nested object.
+On a write, ``e`` shapes only the response. It accepts wildcards and dotted names as a read does, and it swaps no
+relation for its nested serializer. ``nw`` names the relations whose body value holds nested objects. A relation that
+``nw`` does not name reads a primary key, and a nested object for it answers ``400``.
 
 ``TimesheetWildcardWriteViewSet`` sets no write permit list. ``TimesheetPermittedWildcardWriteViewSet``
 permits only ``employee`` and the ``manager`` alias on ``PUT`` and ``PATCH``. One test writes through
@@ -30,6 +30,13 @@ from tests.timesheet.viewsets import TimesheetWildcardWriteViewSet
 
 
 EXPAND_PARAM = settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]
+NESTED_WRITE_PARAM = settings.NESTED_WRITE_PARAM
+
+
+def assert_names_nested_write_param(errors):
+    """Assert that ``errors`` holds one message, and that the message names the nested-write parameter."""
+    assert len(errors) == 1
+    assert f"`{NESTED_WRITE_PARAM}`" in str(errors[0])
 
 
 @pytest.mark.django_db
@@ -83,32 +90,54 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert response.data["manager"]["id"] == other_employee.pk
         assert response.data["employee"]["id"] == original_employee.pk
 
-    def test_wildcard_reads_a_nested_object_as_an_invalid_primary_key(
-        self, authenticated_client, timesheet, original_employee, other_employee
+    def test_named_expand_shapes_the_response_and_reads_its_relation_as_a_primary_key(
+        self, authenticated_client, timesheet, other_employee
     ):
         response = authenticated_client.patch(
-            reverse("timesheet.timesheetwildcardwrite-detail", kwargs={"pk": timesheet.pk}, query={EXPAND_PARAM: "*"}),
+            reverse(
+                "timesheet.timesheetwildcardwrite-detail",
+                kwargs={"pk": timesheet.pk},
+                query={EXPAND_PARAM: "supervisor"},
+            ),
+            data={"supervisor": other_employee.pk},
+            format="json",
+        )
+
+        assert response.status_code == HTTPStatus.OK, response_body(response)
+        timesheet.refresh_from_db()
+        assert timesheet.supervisor_id == other_employee.pk
+        assert response.data["supervisor"]["id"] == other_employee.pk
+
+    @pytest.mark.parametrize("expand", ["*", "supervisor", "supervisor.user"])
+    def test_nested_object_without_nw_answers_400_naming_nw(
+        self, authenticated_client, timesheet, original_employee, other_employee, expand
+    ):
+        response = authenticated_client.patch(
+            reverse(
+                "timesheet.timesheetwildcardwrite-detail", kwargs={"pk": timesheet.pk}, query={EXPAND_PARAM: expand}
+            ),
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
         )
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
-        assert [error.code for error in response.data["supervisor"]] == ["incorrect_type"]
+        assert_names_nested_write_param(response.data["supervisor"])
         timesheet.refresh_from_db()
         assert timesheet.supervisor_id == original_employee.pk
 
-    def test_wildcard_ignores_echoed_rows_of_a_read_only_relation(self, authenticated_client, timesheet):
-        # A client that sends back a response it read with `e=*` echoes the expanded rows. `timesheet_entries`
-        # is read-only without its own expand, so the write ignores them.
+    def test_rows_for_a_read_only_relation_without_nw_answer_400_naming_nw(self, authenticated_client, timesheet):
+        # `timesheet_entries` is read-only without its own swap. A body that sends its rows without `nw` would
+        # otherwise lose them without an error.
         response = authenticated_client.patch(
             reverse("timesheet.timesheetwildcardwrite-detail", kwargs={"pk": timesheet.pk}, query={EXPAND_PARAM: "*"}),
             data={"period_end": "2024-02-20", "timesheet_entries": [{"date": "2024-02-02", "hours": "7.50"}]},
             format="json",
         )
 
-        assert response.status_code == HTTPStatus.OK, response_body(response)
+        assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+        assert_names_nested_write_param(response.data["timesheet_entries"])
         timesheet.refresh_from_db()
-        assert timesheet.period_end == datetime.date(2024, 2, 20)
+        assert timesheet.period_end == datetime.date(2024, 2, 15)
         assert not timesheet.timesheet_entries.exists()
 
     @pytest.mark.parametrize("method", ["patch", "put"])
@@ -138,11 +167,10 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert response.data["manager"]["id"] == other_employee.pk
         assert response.data["supervisor"] == other_employee.pk
 
-    def test_wildcard_with_a_permit_list_rejects_an_expand_only_name_in_the_body(
+    def test_expand_only_name_without_nw_answers_400_naming_nw(
         self, authenticated_client, timesheet, original_employee, other_employee
     ):
-        # Before #682, the permit list replaced `*`, so `manager` was swapped in and wrote `supervisor` through
-        # its `source`. A wildcard now swaps nothing, so `manager` is not a field of the body.
+        # `manager` is an alias of `supervisor` and has no plain field. Without `nw`, an object for it fails.
         response = authenticated_client.patch(
             reverse(
                 "timesheet.timesheetpermittedwildcardwrite-detail",
@@ -154,10 +182,26 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         )
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
-        assert len(response.data["manager"]) == 1
-        assert str(response.data["manager"][0]).startswith("Invalid field.")
+        assert_names_nested_write_param(response.data["manager"])
         timesheet.refresh_from_db()
         assert timesheet.supervisor_id == original_employee.pk
+
+    def test_permitted_expand_only_name_in_nw_writes_through_its_source(
+        self, authenticated_client, timesheet, other_employee
+    ):
+        response = authenticated_client.patch(
+            reverse(
+                "timesheet.timesheetpermittedwildcardwrite-detail",
+                kwargs={"pk": timesheet.pk},
+                query={NESTED_WRITE_PARAM: "manager"},
+            ),
+            data={"manager": {"id": other_employee.pk}},
+            format="json",
+        )
+
+        assert response.status_code == HTTPStatus.OK, response_body(response)
+        timesheet.refresh_from_db()
+        assert timesheet.supervisor_id == other_employee.pk
 
     def test_wildcard_create_requires_no_relation_beyond_the_plain_fields(
         self, authenticated_client, original_employee
@@ -176,15 +220,13 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert created.supervisor_id is None
         assert response.data["employee"]["id"] == original_employee.pk
 
-    def test_name_listed_next_to_a_wildcard_reads_a_nested_object(
-        self, authenticated_client, timesheet, other_employee
-    ):
+    @pytest.mark.parametrize("expand", [None, "*", "employee"])
+    def test_nw_reads_a_nested_object_whatever_e_names(self, authenticated_client, timesheet, other_employee, expand):
+        query = {NESTED_WRITE_PARAM: "supervisor"}
+        if expand:
+            query[EXPAND_PARAM] = expand
         response = authenticated_client.patch(
-            reverse(
-                "timesheet.timesheetwildcardwrite-detail",
-                kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "supervisor,*"},
-            ),
+            reverse("timesheet.timesheetwildcardwrite-detail", kwargs={"pk": timesheet.pk}, query=query),
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
         )
@@ -192,11 +234,12 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert response.status_code == HTTPStatus.OK, response_body(response)
         timesheet.refresh_from_db()
         assert timesheet.supervisor_id == other_employee.pk
-        assert response.data["employee"]["id"] == timesheet.employee_id
 
-    def test_name_listed_next_to_a_wildcard_is_required_on_a_create(self, authenticated_client, original_employee):
+    def test_nw_name_is_required_on_a_create(self, authenticated_client, original_employee):
         response = authenticated_client.post(
-            reverse("timesheet.timesheetwildcardwrite-list", query={EXPAND_PARAM: "supervisor,*"}),
+            reverse(
+                "timesheet.timesheetwildcardwrite-list", query={EXPAND_PARAM: "*", NESTED_WRITE_PARAM: "supervisor"}
+            ),
             data={"period_start": "2024-03-01", "period_end": "2024-03-15", "employee": original_employee.pk},
             format="json",
         )
@@ -220,16 +263,15 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         timesheet.refresh_from_db()
         assert timesheet.supervisor_id == original_employee.pk
 
-    def test_dotted_wildcard_reads_its_relation_as_a_nested_object(
-        self, authenticated_client, timesheet, other_employee
+    @pytest.mark.parametrize("expand", ["supervisor.*", "supervisor.user"])
+    def test_dotted_expand_expands_the_response_of_a_nested_write(
+        self, authenticated_client, timesheet, other_employee, expand
     ):
-        # `supervisor.*` reads `supervisor` as a nested object. Its own `user` stays a primary key in the body,
-        # and the response expands it.
         response = authenticated_client.patch(
             reverse(
                 "timesheet.timesheetwildcardwrite-detail",
                 kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "supervisor.*"},
+                query={EXPAND_PARAM: expand, NESTED_WRITE_PARAM: "supervisor"},
             ),
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
@@ -240,18 +282,16 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert timesheet.supervisor_id == other_employee.pk
         assert response.data["supervisor"]["user"]["id"] == other_employee.user_id
 
-    def test_dotted_wildcard_that_a_permit_list_holds_reads_its_relation_as_a_nested_object(
-        self, authenticated_client, timesheet, other_employee, monkeypatch
+    @pytest.mark.parametrize("permitted", ["supervisor", "supervisor.*", "supervisor.user"])
+    def test_permit_list_path_permits_the_nw_name_of_its_first_level(
+        self, authenticated_client, timesheet, other_employee, monkeypatch, permitted
     ):
-        # The permit list holds `supervisor.*` as the request writes it, not the `supervisor` that it cuts to.
-        monkeypatch.setattr(
-            TimesheetWildcardWriteViewSet, "permit_partial_update_expands", ["supervisor.*"], raising=False
-        )
+        monkeypatch.setattr(TimesheetWildcardWriteViewSet, "permit_partial_update_expands", [permitted], raising=False)
         response = authenticated_client.patch(
             reverse(
                 "timesheet.timesheetwildcardwrite-detail",
                 kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "supervisor.*"},
+                query={NESTED_WRITE_PARAM: "supervisor"},
             ),
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
@@ -260,23 +300,6 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert response.status_code == HTTPStatus.OK, response_body(response)
         timesheet.refresh_from_db()
         assert timesheet.supervisor_id == other_employee.pk
-        assert response.data["supervisor"]["user"]["id"] == other_employee.user_id
-
-    def test_dotted_name_writes_through_its_relation(self, authenticated_client, timesheet, other_employee):
-        response = authenticated_client.patch(
-            reverse(
-                "timesheet.timesheetwildcardwrite-detail",
-                kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "supervisor.user"},
-            ),
-            data={"supervisor": {"id": other_employee.pk}},
-            format="json",
-        )
-
-        assert response.status_code == HTTPStatus.OK, response_body(response)
-        timesheet.refresh_from_db()
-        assert timesheet.supervisor_id == other_employee.pk
-        assert response.data["supervisor"]["user"]["id"] == other_employee.user_id
 
     @pytest.mark.parametrize("expand", ["*.*", "supervisor.nope"])
     def test_invalid_nested_name_is_rejected_and_saves_nothing(
@@ -284,7 +307,9 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
     ):
         response = authenticated_client.patch(
             reverse(
-                "timesheet.timesheetwildcardwrite-detail", kwargs={"pk": timesheet.pk}, query={EXPAND_PARAM: expand}
+                "timesheet.timesheetwildcardwrite-detail",
+                kwargs={"pk": timesheet.pk},
+                query={EXPAND_PARAM: expand, NESTED_WRITE_PARAM: "supervisor"},
             ),
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
@@ -296,22 +321,18 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert timesheet.supervisor_id == original_employee.pk
 
     @pytest.mark.parametrize(
-        "expand, supervisor",
+        "query, supervisor",
         [
-            ("*", "pk"),
-            ("supervisor.user", "object"),
+            ({EXPAND_PARAM: "*"}, "pk"),
+            ({EXPAND_PARAM: "supervisor.user", NESTED_WRITE_PARAM: "supervisor"}, "object"),
         ],
     )
     def test_action_that_runs_no_viewset_check_accepts_valid_names(
-        self, authenticated_client, timesheet, other_employee, expand, supervisor
+        self, authenticated_client, timesheet, other_employee, query, supervisor
     ):
         body = other_employee.pk if supervisor == "pk" else {"id": other_employee.pk}
         response = authenticated_client.patch(
-            reverse(
-                "timesheet.timesheetwildcardwrite-save-through-action",
-                kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: expand},
-            ),
+            reverse("timesheet.timesheetwildcardwrite-save-through-action", kwargs={"pk": timesheet.pk}, query=query),
             data={"supervisor": body},
             format="json",
         )
@@ -320,11 +341,9 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         timesheet.refresh_from_db()
         assert timesheet.supervisor_id == other_employee.pk
 
-    def build_serializer_with_expand_argument(self, timesheet, request_expand, data):
-        """Build the view's serializer for a `PATCH` whose request sends `request_expand`, with `expand=supervisor`."""
-        request = Request(
-            APIRequestFactory().patch("/", {}, format="json", QUERY_STRING=f"{EXPAND_PARAM}={request_expand}")
-        )
+    def build_serializer_with_expand_argument(self, timesheet, query_string, data):
+        """Build the view's serializer for a `PATCH` whose request sends `query_string`, with `expand=supervisor`."""
+        request = Request(APIRequestFactory().patch("/", {}, format="json", QUERY_STRING=query_string))
         request.user = self.users["test_user@domain.invalid"]
         view = TimesheetWildcardWriteViewSet(
             request=request, action="partial_update", format_kwarg=None, kwargs={"pk": timesheet.pk}
@@ -341,7 +360,7 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         # The request's `e=nope` would fail the `e` check. The `expand` argument replaces it, so the check
         # sees only `supervisor`, and `supervisor` reads a nested object.
         serializer = self.build_serializer_with_expand_argument(
-            timesheet, "nope", {"supervisor": {"id": other_employee.pk}}
+            timesheet, f"{EXPAND_PARAM}=nope", {"supervisor": {"id": other_employee.pk}}
         )
 
         serializer.is_valid(raise_exception=True)
@@ -350,19 +369,20 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         timesheet.refresh_from_db()
         assert timesheet.supervisor_id == other_employee.pk
 
-    def test_expand_argument_replaces_the_request_e_in_the_body_swap(
-        self, timesheet, original_employee, other_employee
-    ):
-        # The request's `e=employee` would swap `employee` for a nested serializer. The `expand` argument
-        # replaces it, so `employee` stays a primary key field and rejects the object.
+    def test_request_nw_swaps_beside_the_expand_argument(self, timesheet, other_employee):
+        # The `expand` argument swaps `supervisor`, and the request's `nw=employee` swaps `employee`.
         serializer = self.build_serializer_with_expand_argument(
-            timesheet, "employee", {"employee": {"id": other_employee.pk}}
+            timesheet,
+            f"{NESTED_WRITE_PARAM}=employee",
+            {"employee": {"id": other_employee.pk}, "supervisor": {"id": other_employee.pk}},
         )
 
-        assert not serializer.is_valid()
-        assert [error.code for error in serializer.errors["employee"]] == ["incorrect_type"]
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
         timesheet.refresh_from_db()
-        assert timesheet.employee_id == original_employee.pk
+        assert timesheet.employee_id == other_employee.pk
+        assert timesheet.supervisor_id == other_employee.pk
 
     @pytest.mark.parametrize("expand", ["nope", "supervisor.nope", "*.*"])
     def test_action_that_runs_no_viewset_check_rejects_invalid_names_like_a_read(
@@ -374,8 +394,8 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
                 kwargs={"pk": timesheet.pk},
                 query={EXPAND_PARAM: expand},
             ),
-            # With `e=nope`, `supervisor` keeps its pk field and this object would fail it. The `e` check runs
-            # before the body is read, so the response names the invalid expand.
+            # The `e` check runs before the body is read, so the response names the invalid expand, not the
+            # nested object that `supervisor` may not accept.
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
         )
@@ -387,32 +407,33 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         assert timesheet.supervisor_id == original_employee.pk
 
     @pytest.mark.parametrize(
-        "expand, supervisor, status",
+        "query, supervisor, status",
         [
-            # Each row reads the request's `e`, so `supervisor` takes a nested object in every row.
-            ("supervisor", "object", HTTPStatus.NO_CONTENT),
-            # A wildcard reads no relation as a nested object in a bulk write either.
-            ("*", "object", HTTPStatus.BAD_REQUEST),
-            ("*", "pk", HTTPStatus.NO_CONTENT),
+            # Each row reads the request's `nw`, so `supervisor` takes a nested object in every row.
+            ({NESTED_WRITE_PARAM: "supervisor"}, "object", HTTPStatus.NO_CONTENT),
+            # A wildcard in `e` reads no relation as a nested object in a bulk write either.
+            ({EXPAND_PARAM: "*"}, "object", HTTPStatus.BAD_REQUEST),
+            ({EXPAND_PARAM: "*"}, "pk", HTTPStatus.NO_CONTENT),
         ],
     )
-    def test_bulk_write_reads_e_in_every_row(
-        self, authenticated_client, original_employee, other_employee, expand, supervisor, status
+    def test_bulk_write_reads_nw_in_every_row(
+        self, authenticated_client, original_employee, other_employee, query, supervisor, status
     ):
         value = other_employee.pk if supervisor == "pk" else {"id": other_employee.pk}
         row = {"period_start": "2024-03-01", "period_end": "2024-03-15", "employee": original_employee.pk}
         response = authenticated_client.post(
-            reverse("timesheet.timesheetwildcardwrite-validate-many-through-action", query={EXPAND_PARAM: expand}),
+            reverse("timesheet.timesheetwildcardwrite-validate-many-through-action", query=query),
             data=[{**row, "supervisor": value}, {**row, "supervisor": value}],
             format="json",
         )
 
         assert response.status_code == status, response_body(response)
 
-    def test_bulk_write_rejects_an_invalid_name(self, authenticated_client, original_employee):
+    @pytest.mark.parametrize("param", [EXPAND_PARAM, NESTED_WRITE_PARAM])
+    def test_bulk_write_rejects_an_invalid_name(self, authenticated_client, original_employee, param):
         row = {"period_start": "2024-03-01", "period_end": "2024-03-15", "employee": original_employee.pk}
         response = authenticated_client.post(
-            reverse("timesheet.timesheetwildcardwrite-validate-many-through-action", query={EXPAND_PARAM: "nope"}),
+            reverse("timesheet.timesheetwildcardwrite-validate-many-through-action", query={param: "nope"}),
             data=[row],
             format="json",
         )
@@ -457,17 +478,17 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
 
-    def test_wildcard_beside_an_excluded_name_expands_it_and_leaves_it_unchanged(
+    def test_locked_nw_name_leaves_its_relation_unchanged_beside_a_wildcard_expand(
         self, authenticated_client, timesheet, original_employee, other_employee
     ):
-        # `e=employee,*` swaps `employee` for a nested serializer, and the lock from #678 makes it read-only,
+        # `nw=employee` swaps `employee` for a nested serializer, and the lock from #678 makes it read-only,
         # because `TimesheetLockedExpandsSerializer` lists `employee` in `exclude_update_fields`. The write
-        # ignores the object, and the response still expands `employee` and the wildcard's other relations.
+        # ignores the object, and `e=*` still expands `employee` and the other relations in the response.
         response = authenticated_client.patch(
             reverse(
                 "timesheet.timesheetlockedexpands-detail",
                 kwargs={"pk": timesheet.pk},
-                query={EXPAND_PARAM: "employee,*"},
+                query={EXPAND_PARAM: "*", NESTED_WRITE_PARAM: "employee"},
             ),
             data={"employee": {"id": other_employee.pk}},
             format="json",

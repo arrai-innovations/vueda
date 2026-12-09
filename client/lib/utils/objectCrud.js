@@ -5,7 +5,7 @@
  */
 import { cancellableFetch, setObjectCrud } from "@arrai-innovations/reactive-helpers";
 import { deepUnref } from "@arrai-innovations/reactive-helpers";
-import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
+import { EXPAND_PARAM, FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
 import { getCSRFValue } from "@vueda/utils/csrf.js";
 import { ConfirmationRequiredError, FetchError, FormValidationError } from "@vueda/utils/errors.js";
 import { actionRequestHeaders, getJsonOrText, readActionResponse } from "@vueda/utils/fetchSupport.js";
@@ -17,7 +17,7 @@ const makeSearchParamsString = (searchParams) => {
     if (!params) {
         return "";
     }
-    if (Object.keys(params[FIELDS_PARAM] ?? []).length === 0 && Object.keys(params[EXPAND_PARAM] ?? []).length === 0) {
+    if ([FIELDS_PARAM, EXPAND_PARAM, NESTED_WRITE_PARAM].every((key) => Object.keys(params[key] ?? []).length === 0)) {
         return "";
     }
     const usp = new URLSearchParams();

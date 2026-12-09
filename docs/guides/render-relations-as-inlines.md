@@ -118,7 +118,7 @@ The read form shows every inline as read-only, including an inline for a writabl
 
 ## Check What Each Save Sends
 
-The create and update views name each relation from `expand` in `e` when the form holds a value for that relation. An empty list of rows counts as a value. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#expands-on-the-client) describes what each view sends. [Name Each Nested Relation in `e`](./nested-writable-inlines.md#name-each-nested-relation-in-e) shows the resulting request body.
+The create and update views name each relation from `expand` in `nw` when the form holds a value for that relation. An empty list of rows counts as a value. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#expands-on-the-client) describes what each view sends. [Name Each Nested Relation in `nw`](./nested-writable-inlines.md#name-each-nested-relation-in-nw) shows the resulting request body.
 
 ## Troubleshooting
 

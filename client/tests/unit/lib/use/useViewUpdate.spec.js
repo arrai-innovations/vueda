@@ -8,7 +8,7 @@ import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useObject404 } from "@vueda/use/useObject404.js";
 import { useObjectForm } from "@vueda/use/useObjectForm.js";
 import { useViewUpdate } from "@vueda/use/useViewUpdate.js";
-import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
+import { EXPAND_PARAM, FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
 import cloneDeep from "lodash-es/cloneDeep.js";
 import { createPinia, setActivePinia } from "pinia";
 import { defineComponent, h, nextTick, reactive, ref } from "vue";
@@ -338,14 +338,15 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(fields).toEqual(["id", "name"]);
         });
 
-        scopedIt("EXPAND_PARAM names each expand that the request body sends, including a null one", () => {
+        scopedIt("NESTED_WRITE_PARAM names each expand that the request body sends, including a null one", () => {
             mockModelConfig.config.expand = ["details", "contact", "tags", "note"];
             props.submitFields = ["details", "contact", "tags"];
             // `tags` has no value, and submitFields leaves out `note`, so the body sends neither.
             mockFormContext.state.submittingValues = { details: { id: 1 }, contact: null, note: null };
             useViewUpdate(props);
             const objectCall = useObject.mock.calls[0][0];
-            expect(objectCall.props.params[EXPAND_PARAM]).toEqual(["details", "contact"]);
+            expect(objectCall.props.params[NESTED_WRITE_PARAM]).toEqual(["details", "contact"]);
+            expect(objectCall.props.params).not.toHaveProperty(EXPAND_PARAM);
         });
     });
 
@@ -1012,7 +1013,11 @@ describe("lib/use/useViewUpdate.js", () => {
             });
             const saves = [];
             const update = vi.fn(({ object, params }) => {
-                saves.push({ body: cloneDeep(object), expand: params[EXPAND_PARAM] });
+                saves.push({
+                    body: cloneDeep(object),
+                    nestedWrites: params[NESTED_WRITE_PARAM],
+                    expand: params[EXPAND_PARAM],
+                });
                 return Promise.resolve({ ...object });
             });
             let callCount = 0;
@@ -1040,7 +1045,7 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(retrieves[0].expand).toEqual([]);
             expect(saves).toHaveLength(1);
             expect(saves[0].body).toEqual({ quantity: 2, id: "42" });
-            expect(saves[0].expand).toEqual([]);
+            expect(saves[0].nestedWrites).toEqual([]);
         });
 
         for (const [source, setUp] of [
@@ -1056,7 +1061,8 @@ describe("lib/use/useViewUpdate.js", () => {
                 expect(retrieves[0].expand).toEqual(["items"]);
                 expect(saves).toHaveLength(1);
                 expect(saves[0].body).toEqual({ quantity: 2, items, id: "42" });
-                expect(saves[0].expand).toEqual(["items"]);
+                expect(saves[0].nestedWrites).toEqual(["items"]);
+                expect(saves[0].expand).toBeUndefined();
             });
         }
 
@@ -1066,7 +1072,7 @@ describe("lib/use/useViewUpdate.js", () => {
 
             expect(retrieves[0].expand).toEqual([]);
             expect(saves[0].body).toEqual({ quantity: 2, id: "42" });
-            expect(saves[0].expand).toEqual([]);
+            expect(saves[0].nestedWrites).toEqual([]);
         });
 
         scopedIt("sends a reverse foreign key that the submitFields prop names", async () => {
@@ -1074,7 +1080,7 @@ describe("lib/use/useViewUpdate.js", () => {
             const { saves } = await buildReverseForeignKeyViewUpdate({ expand: [] });
 
             expect(saves[0].body).toEqual({ quantity: 2, items, id: "42" });
-            expect(saves[0].expand).toEqual([]);
+            expect(saves[0].nestedWrites).toEqual([]);
         });
     });
 });

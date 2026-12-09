@@ -10,7 +10,7 @@
             "action": "add a row",
             "saved": null,
             "request": {
-                "e": ["lines"],
+                "nw": ["lines"],
                 "f": ["name", "lines", "id"],
                 "body": {
                     "name": "New parent",
@@ -44,7 +44,7 @@
                 ]
             },
             "request": {
-                "e": ["lines"],
+                "nw": ["lines"],
                 "f": ["name", "lines", "id"],
                 "body": {
                     "name": "Parent",
@@ -83,7 +83,7 @@
                 ]
             },
             "request": {
-                "e": ["lines"],
+                "nw": ["lines"],
                 "f": ["name", "lines", "id"],
                 "body": {
                     "name": "Parent",
@@ -119,7 +119,7 @@
                 ]
             },
             "request": {
-                "e": ["lines"],
+                "nw": ["lines"],
                 "f": ["name", "lines", "id"],
                 "body": {
                     "name": "Renamed",
@@ -155,7 +155,7 @@
                 ]
             },
             "request": {
-                "e": ["lines"],
+                "nw": ["lines"],
                 "f": ["name", "lines", "id"],
                 "body": {
                     "name": "Parent",
@@ -178,7 +178,7 @@
             "action": "add a row",
             "saved": null,
             "request": {
-                "e": ["tags"],
+                "nw": ["tags"],
                 "f": ["name", "tags", "id"],
                 "body": {
                     "name": "New parent",
@@ -212,7 +212,7 @@
                 ]
             },
             "request": {
-                "e": ["tags"],
+                "nw": ["tags"],
                 "f": ["name", "tags", "id"],
                 "body": {
                     "name": "Parent",
@@ -251,7 +251,7 @@
                 ]
             },
             "request": {
-                "e": ["tags"],
+                "nw": ["tags"],
                 "f": ["name", "tags", "id"],
                 "body": {
                     "name": "Parent",
@@ -287,7 +287,7 @@
                 ]
             },
             "request": {
-                "e": ["tags"],
+                "nw": ["tags"],
                 "f": ["name", "tags", "id"],
                 "body": {
                     "name": "Renamed",
@@ -323,7 +323,7 @@
                 ]
             },
             "request": {
-                "e": ["tags"],
+                "nw": ["tags"],
                 "f": ["name", "tags", "id"],
                 "body": {
                     "name": "Parent",
@@ -346,7 +346,7 @@
             "action": "create the object",
             "saved": null,
             "request": {
-                "e": ["note"],
+                "nw": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "New parent",
@@ -370,7 +370,7 @@
             "action": "delete an unsaved row",
             "saved": null,
             "request": {
-                "e": ["note"],
+                "nw": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "New parent",
@@ -395,7 +395,7 @@
                 "note": null
             },
             "request": {
-                "e": ["note"],
+                "nw": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "Renamed",
@@ -418,7 +418,7 @@
             "action": "leave the inline empty",
             "saved": null,
             "request": {
-                "e": ["note"],
+                "nw": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "New parent",
@@ -443,7 +443,7 @@
                 "note": null
             },
             "request": {
-                "e": ["note"],
+                "nw": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "Renamed",
@@ -472,7 +472,7 @@
                 }
             },
             "request": {
-                "e": ["note"],
+                "nw": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "Parent",
@@ -504,7 +504,7 @@
                 }
             },
             "request": {
-                "e": ["note"],
+                "nw": ["note"],
                 "f": ["name", "note", "id"],
                 "body": {
                     "name": "Parent",
@@ -527,7 +527,7 @@
             "action": "create the object",
             "saved": null,
             "request": {
-                "e": ["contact"],
+                "nw": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "New parent",
@@ -551,7 +551,7 @@
             "action": "delete an unsaved row",
             "saved": null,
             "request": {
-                "e": ["contact"],
+                "nw": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "New parent",
@@ -576,7 +576,7 @@
                 "contact": null
             },
             "request": {
-                "e": ["contact"],
+                "nw": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "Renamed",
@@ -599,7 +599,7 @@
             "action": "leave the inline empty",
             "saved": null,
             "request": {
-                "e": ["contact"],
+                "nw": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "New parent",
@@ -624,7 +624,7 @@
                 "contact": null
             },
             "request": {
-                "e": ["contact"],
+                "nw": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "Renamed",
@@ -653,7 +653,7 @@
                 }
             },
             "request": {
-                "e": ["contact"],
+                "nw": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "Parent",
@@ -685,7 +685,7 @@
                 }
             },
             "request": {
-                "e": ["contact"],
+                "nw": ["contact"],
                 "f": ["name", "contact", "id"],
                 "body": {
                     "name": "Parent",
@@ -708,7 +708,7 @@
             "action": "create the object",
             "saved": null,
             "request": {
-                "e": ["address"],
+                "nw": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "New parent",
@@ -732,7 +732,7 @@
             "action": "delete an unsaved row",
             "saved": null,
             "request": {
-                "e": ["address"],
+                "nw": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "New parent",
@@ -757,7 +757,7 @@
                 "address": null
             },
             "request": {
-                "e": ["address"],
+                "nw": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "Renamed",
@@ -780,7 +780,7 @@
             "action": "leave the inline empty",
             "saved": null,
             "request": {
-                "e": ["address"],
+                "nw": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "New parent",
@@ -805,7 +805,7 @@
                 "address": null
             },
             "request": {
-                "e": ["address"],
+                "nw": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "Renamed",
@@ -834,7 +834,7 @@
                 }
             },
             "request": {
-                "e": ["address"],
+                "nw": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "Parent",
@@ -866,7 +866,7 @@
                 }
             },
             "request": {
-                "e": ["address"],
+                "nw": ["address"],
                 "f": ["name", "address", "id"],
                 "body": {
                     "name": "Parent",

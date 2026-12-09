@@ -179,6 +179,20 @@ describe("lib/utils/objectCrud.js", () => {
             expect(result).toEqual({ id: 1 });
         });
 
+        it("writes a query string for a nested-write param alone", async () => {
+            getListUrl.mockReturnValue("list-url");
+            getJsonOrText.mockResolvedValue({ id: 1 });
+            global.fetch = vi.fn(() => Promise.resolve(new Response("{}", { status: 201 })));
+
+            await objectCrud.defaultObjectCreate({
+                target: { app: "blog", model: "article" },
+                object: { title: "t", tags: [{ name: "news" }] },
+                params: { [constants.NESTED_WRITE_PARAM]: ["tags"] },
+            });
+
+            expect(getListUrl).toHaveBeenCalledWith(expect.objectContaining({ query: "?nw=tags" }));
+        });
+
         it("throws FormValidationError on 400", async () => {
             getListUrl.mockReturnValue("list-url");
             const response = new Response(JSON.stringify({ field: "error" }), { status: 400 });

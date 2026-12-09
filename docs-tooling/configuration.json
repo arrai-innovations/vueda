@@ -305,6 +305,9 @@
         "MIDDLEWARE": {
             "description": "Default Django, CORS, allauth, and VUEDA history middleware. The factory inserts VuedaHistoryMiddleware immediately after AuthenticationMiddleware to record the actor and request. History checks validate its presence and order. User decorators also check for CSRF middleware."
         },
+        "NESTED_WRITE_PARAM": {
+            "description": "Query parameter naming the relations whose request body value holds nested objects on a write. The client has a matching constant that must change with this setting."
+        },
         "NO_REPLY_EMAIL": {
             "configKey": "NO_REPLY_EMAIL"
         },

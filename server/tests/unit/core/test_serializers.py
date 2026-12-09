@@ -522,7 +522,13 @@ class TestNoExtraFieldsSerializerMixinDirectly(BaseTestUserMixin, BaseTestGroupM
 
         context = {
             "request": FakeRequest(
-                {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["employee", "foo"]}, put_data, "PUT", user=employee.user
+                {
+                    settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["employee", "foo"],
+                    settings.NESTED_WRITE_PARAM: ["employee"],
+                },
+                put_data,
+                "PUT",
+                user=employee.user,
             )
         }
 
@@ -836,7 +842,7 @@ class TestFlexFieldsWriteableNestedSerializerInitialData(BaseTestUserMixin, Base
             "period_end": "2024-02-28",
         }
 
-        context = {"request": FakeRequest({settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["employee"]}, data, "PUT")}
+        context = {"request": FakeRequest({settings.NESTED_WRITE_PARAM: ["employee"]}, data, "PUT")}
         context["view"] = FakeView(
             context["request"], TimesheetSerializer, queryset=Timesheet.objects.filter(pk=timesheet.pk)
         )
