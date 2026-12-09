@@ -43,20 +43,31 @@ from vueda.info.checks import check_formatted_name_configuration
 class ModelOrderingFormattedNameTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {}
 
+    # One user for each model that the tests read. Reading a model's info needs one permission that
+    # gives the user an action on the model, so each user holds at most the list permission on its
+    # model. CartViewSet offers extra actions that set no permission classes. Those actions give
+    # every signed-in user an action on the model, so the cart user holds no permission.
     users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
+        f"{model_name}_user@domain.invalid": {
+            "name": f"{model_name} user",
             "password": "testpass",
-            "is_superuser": True,
+            "permissions": permissions,
             "groups": [],
-        },
+        }
+        for model_name, permissions in (
+            ("productmodelorderingformattedname", ["product.list_productmodelorderingformattedname"]),
+            ("productmodelorderinglookupformattedname", ["product.list_productmodelorderinglookupformattedname"]),
+            ("cart", []),
+            ("cartitem", ["store.list_cartitem"]),
+            ("customer", ["store.list_customer"]),
+        )
     }
 
 
 def get_model_ordering_response(api_client, settings, app_label, model_name):
     """The model-info response for a registered model, expanded onto `model_ordering`."""
     test_data = ModelOrderingFormattedNameTestData()
-    user = test_data.users["test_super_user@domain.invalid"]
+    user = test_data.users[f"{model_name}_user@domain.invalid"]
     api_client.force_authenticate(user=user)
 
     return api_client.get(
