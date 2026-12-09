@@ -15,9 +15,21 @@ vi.mock("@vueda/display/error-display/ErrorDisplay.vue", () => ({
 vi.mock("@vueda/form/form-model/FormModel.vue", () => ({
     default: defineComponent({ name: "FormModel", template: "<div />" }),
 }));
-vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", () => ({
-    default: defineComponent({ name: "LinkModelView", template: "<div />" }),
-}));
+// Reports the default emphasis an enclosing ActionSet provides, so a test can read the
+// emphasis each default action button receives.
+vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", async () => {
+    const { ActionSetSymbol } = await import("@vueda/utils/symbols.js");
+    const { defineComponent, h, inject } = await import("vue");
+    return {
+        default: defineComponent({
+            name: "LinkModelView",
+            setup() {
+                const actionSetEmphasis = inject(ActionSetSymbol, null);
+                return () => h("div", { "data-set-emphasis": actionSetEmphasis?.value });
+            },
+        }),
+    };
+});
 const PageActionsStub = defineComponent({
     name: "PageActionsStub",
     setup(_, { slots, attrs }) {
@@ -105,6 +117,9 @@ beforeEach(async () => {
 afterEach(() => {
     vi.clearAllMocks();
 });
+
+const linkFor = (wrapper, view) =>
+    wrapper.findAllComponents({ name: "LinkModelView" }).find((link) => link.attributes("view") === view);
 
 describe("lib/views/ViewUpdate.vue", () => {
     describe("composable integration", () => {
@@ -266,6 +281,62 @@ describe("lib/views/ViewUpdate.vue", () => {
 
             expect(wrapper.find('[data-qa="custom-notice"]').text()).toBe("true:false");
             expect(wrapper.find('[data-qa="update-changed-notice"]').exists()).toBe(false);
+        });
+    });
+
+    describe("action emphasis", () => {
+        scopedIt("renders page-title actions as neutral outlines", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            mockComposableResult.actions.nonDetailActions = ["create"];
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+            expect(linkFor(wrapper, "create").attributes("data-set-emphasis")).toBe("outline");
+        });
+
+        scopedIt("renders sticky bar actions as neutral fills beside the submit button", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            mockComposableResult.instance.currentActionAvailable = true;
+            mockComposableResult.actions.detailActions = ["read"];
+            mockComposableResult.actions.availableTransitions = ["approve"];
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+            const submit = wrapper.get('[data-qa="update-action-buttons"] button[type="submit"]');
+            expect(submit.attributes("tone")).toBe("primary");
+            expect(submit.attributes("emphasis")).toBe("fill");
+            expect(linkFor(wrapper, "read").attributes("data-set-emphasis")).toBe("fill");
+            expect(linkFor(wrapper, "approve").attributes("data-set-emphasis")).toBe("fill");
+        });
+
+        scopedIt("renders sticky bar actions as neutral outlines when the update is unavailable", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            mockComposableResult.instance.currentActionAvailable = false;
+            mockComposableResult.actions.detailActions = ["read"];
+            mockComposableResult.actions.availableTransitions = ["approve"];
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+            expect(wrapper.find('[data-qa="update-action-buttons"] button[type="submit"]').exists()).toBe(false);
+            expect(linkFor(wrapper, "read").attributes("data-set-emphasis")).toBe("outline");
+            expect(linkFor(wrapper, "approve").attributes("data-set-emphasis")).toBe("outline");
+        });
+
+        scopedIt("passes the resolved emphasis to action, transition, and targetless slots", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            mockComposableResult.actions.nonDetailActions = ["create"];
+            mockComposableResult.actions.detailActions = ["read"];
+            mockComposableResult.actions.availableTransitions = ["approve"];
+            const slot = (name) =>
+                `<template #${name}="{ view, emphasis }"><span data-qa="slot-button" :data-view="view" :data-emphasis="emphasis" /></template>`;
+            const wrapper = mount(ViewUpdate, {
+                props: { app: "a", model: "m", pk: "1" },
+                slots: {
+                    "targetless-action-button": slot("targetless-action-button"),
+                    "action-button": slot("action-button"),
+                    "transition-button": slot("transition-button"),
+                },
+            });
+            const emphasisByView = Object.fromEntries(
+                wrapper
+                    .findAll('[data-qa="slot-button"]')
+                    .map((node) => [node.attributes("data-view"), node.attributes("data-emphasis")]),
+            );
+            expect(emphasisByView).toEqual({ create: "outline", read: "fill", approve: "fill" });
         });
     });
 

@@ -72,7 +72,7 @@ const icon = useIcons("Sonner", props);
                 // literals no variable could reach, which left the description stuck at the
                 // upstream near-black once --normal-bg flipped to the dark popover.
                 '--description-text': 'var(--muted-foreground)',
-                '--cancel-bg': 'var(--secondary)',
+                '--cancel-bg': 'var(--muted)',
                 // richColors cells: mixed against --popover rather than transparent, so the
                 // filled surface stays opaque like every other floating overlay (Popover,
                 // Dialog) instead of true alpha over unpredictable page content underneath.

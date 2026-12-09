@@ -20,9 +20,21 @@ vi.mock("@vueda/display/error-display/ErrorDisplay.vue", () => ({
 vi.mock("@vueda/form/form-model/FormModel.vue", () => ({
     default: defineComponent({ name: "FormModel", template: "<div />" }),
 }));
-vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", () => ({
-    default: defineComponent({ name: "LinkModelView", template: "<div />" }),
-}));
+// Reports the default emphasis an enclosing ActionSet provides, so a test can read the
+// emphasis each default action button receives.
+vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", async () => {
+    const { ActionSetSymbol } = await import("@vueda/utils/symbols.js");
+    const { defineComponent, h, inject } = await import("vue");
+    return {
+        default: defineComponent({
+            name: "LinkModelView",
+            setup() {
+                const actionSetEmphasis = inject(ActionSetSymbol, null);
+                return () => h("div", { "data-set-emphasis": actionSetEmphasis?.value });
+            },
+        }),
+    };
+});
 const PageActionsStub = defineComponent({
     name: "PageActionsStub",
     setup(_, { slots, attrs }) {
@@ -71,6 +83,7 @@ beforeEach(async () => {
             nonDetailActions: [],
             detailActions: [],
             availableTransitions: [],
+            primaryActions: new Set(),
         }),
     };
     useDetailView.mockReturnValue(mockDetailViewResult);
@@ -80,6 +93,9 @@ beforeEach(async () => {
 afterEach(() => {
     vi.clearAllMocks();
 });
+
+const linkFor = (wrapper, view) =>
+    wrapper.findAllComponents({ name: "LinkModelView" }).find((link) => link.attributes("view") === view);
 
 describe("lib/views/ViewRead.vue", () => {
     describe("composable integration", () => {
@@ -164,6 +180,59 @@ describe("lib/views/ViewRead.vue", () => {
 
             expect(wrapper.find('[data-qa="custom-deleted"]').text()).toBe("widget");
             expect(wrapper.find('[data-qa="read-deleted-notice"]').exists()).toBe(false);
+        });
+    });
+
+    describe("action emphasis", () => {
+        scopedIt("renders page-title actions as neutral outlines", async () => {
+            const { default: ViewRead } = await import("@vueda/views/ViewRead.vue");
+            mockDetailViewResult.actions.nonDetailActions = ["create"];
+            const wrapper = mount(ViewRead, { props: { app: "a", model: "m", pk: "1" } });
+            expect(linkFor(wrapper, "create").attributes("data-set-emphasis")).toBe("outline");
+        });
+
+        scopedIt("renders sticky bar actions as neutral fills beside a primary action", async () => {
+            const { default: ViewRead } = await import("@vueda/views/ViewRead.vue");
+            mockDetailViewResult.actions.detailActions = ["update", "history"];
+            mockDetailViewResult.actions.availableTransitions = ["approve"];
+            mockDetailViewResult.actions.primaryActions = new Set(["update"]);
+            const wrapper = mount(ViewRead, { props: { app: "a", model: "m", pk: "1" } });
+            expect(linkFor(wrapper, "update").attributes("primary")).toBe("true");
+            expect(linkFor(wrapper, "history").attributes("data-set-emphasis")).toBe("fill");
+            expect(linkFor(wrapper, "approve").attributes("data-set-emphasis")).toBe("fill");
+        });
+
+        scopedIt("renders sticky bar actions as neutral outlines without a primary action", async () => {
+            const { default: ViewRead } = await import("@vueda/views/ViewRead.vue");
+            mockDetailViewResult.actions.detailActions = ["history"];
+            mockDetailViewResult.actions.availableTransitions = ["approve"];
+            const wrapper = mount(ViewRead, { props: { app: "a", model: "m", pk: "1" } });
+            expect(linkFor(wrapper, "history").attributes("data-set-emphasis")).toBe("outline");
+            expect(linkFor(wrapper, "approve").attributes("data-set-emphasis")).toBe("outline");
+        });
+
+        scopedIt("passes the resolved emphasis to action, transition, and targetless slots", async () => {
+            const { default: ViewRead } = await import("@vueda/views/ViewRead.vue");
+            mockDetailViewResult.actions.nonDetailActions = ["create"];
+            mockDetailViewResult.actions.detailActions = ["update", "history"];
+            mockDetailViewResult.actions.availableTransitions = ["approve"];
+            mockDetailViewResult.actions.primaryActions = new Set(["update"]);
+            const slot = (name) =>
+                `<template #${name}="{ view, emphasis }"><span data-qa="slot-button" :data-view="view" :data-emphasis="emphasis" /></template>`;
+            const wrapper = mount(ViewRead, {
+                props: { app: "a", model: "m", pk: "1" },
+                slots: {
+                    "targetless-action-button": slot("targetless-action-button"),
+                    "action-button": slot("action-button"),
+                    "transition-button": slot("transition-button"),
+                },
+            });
+            const emphasisByView = Object.fromEntries(
+                wrapper
+                    .findAll('[data-qa="slot-button"]')
+                    .map((node) => [node.attributes("data-view"), node.attributes("data-emphasis")]),
+            );
+            expect(emphasisByView).toEqual({ create: "outline", update: "fill", history: "fill", approve: "fill" });
         });
     });
 

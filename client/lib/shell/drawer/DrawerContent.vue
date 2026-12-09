@@ -3,8 +3,10 @@ import DrawerOverlay from "./DrawerOverlay.vue";
 import "@vueda/theme/vueda-tailwind/shell/DrawerContent.theme.js";
 import { useForwardPropsEmits } from "@vueda/use/useForwardPropsEmits.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { reactiveOmit } from "@vueuse/core";
 import { DrawerContent, DrawerPortal } from "vaul-vue";
+import { provide } from "vue";
 
 /**
  * The content panel of a Drawer, rendered in a portal and sliding in from a chosen direction.
@@ -45,6 +47,10 @@ const emits = defineEmits({
 const delegatedProps = reactiveOmit(props, "class", "themeOverride");
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 const theme = useTheme("DrawerContent", props);
+
+// An overlay starts its own button context: buttons inside it do not take the default emphasis of an
+// ActionSet that encloses the trigger.
+provide(ActionSetSymbol, null);
 </script>
 
 <template>

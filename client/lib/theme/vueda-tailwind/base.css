@@ -515,12 +515,20 @@
     ); /* pressed primary link text. */
 
     /* Supporting surfaces derive from the brand grey and navy. */
-    --secondary: color-mix(in srgb, var(--vueda-brand-grey) 36%, oklch(1 0 0)); /* neutral filled controls. */
+    --secondary: color-mix(
+        in srgb,
+        var(--vueda-brand-grey) 58%,
+        var(--vueda-brand-navy)
+    ); /* secondary button fill; at least 3:1 against the page and card. */
     --secondary-foreground: var(--foreground); /* text on secondary fills. */
-    --secondary-hover: var(--vueda-brand-grey); /* secondary fill on hover. */
+    --secondary-hover: color-mix(
+        in srgb,
+        var(--vueda-brand-grey) 64%,
+        var(--vueda-brand-navy)
+    ); /* secondary fill on hover; steps toward the page surface so the label keeps its contrast. */
     --secondary-active: color-mix(
         in srgb,
-        var(--vueda-brand-grey) 88%,
+        var(--vueda-brand-grey) 70%,
         var(--vueda-brand-navy)
     ); /* pressed secondary fill. */
     --muted: color-mix(in srgb, var(--vueda-brand-grey) 36%, oklch(1 0 0)); /* subdued supporting surfaces. */
@@ -937,10 +945,10 @@
     --primary-text: color-mix(in srgb, var(--primary) 68%, oklch(1 0 0));
     --primary-text-active: color-mix(in srgb, var(--primary) 56%, oklch(1 0 0));
 
-    --secondary: color-mix(in srgb, var(--vueda-brand-navy) 88%, var(--vueda-brand-grey));
-    --secondary-foreground: var(--foreground);
-    --secondary-hover: color-mix(in srgb, var(--vueda-brand-navy) 76%, var(--vueda-brand-grey));
-    --secondary-active: color-mix(in srgb, var(--vueda-brand-navy) 64%, var(--vueda-brand-grey));
+    --secondary: color-mix(in srgb, var(--vueda-brand-navy) 58%, var(--vueda-brand-grey));
+    --secondary-foreground: oklch(1 0 0);
+    --secondary-hover: color-mix(in srgb, var(--vueda-brand-navy) 64%, var(--vueda-brand-grey));
+    --secondary-active: color-mix(in srgb, var(--vueda-brand-navy) 70%, var(--vueda-brand-grey));
     --muted: color-mix(in srgb, var(--vueda-brand-navy) 88%, var(--vueda-brand-grey));
     --muted-foreground: color-mix(in srgb, var(--vueda-brand-grey) 72%, var(--vueda-brand-navy));
     --accent: color-mix(in srgb, var(--vueda-brand-navy) 78%, var(--vueda-brand-grey));

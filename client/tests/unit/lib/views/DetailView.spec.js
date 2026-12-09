@@ -1,8 +1,8 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
-import { FormContextSymbol } from "@vueda/utils/symbols.js";
+import { ActionSetSymbol, FormContextSymbol } from "@vueda/utils/symbols.js";
 import { createPinia, setActivePinia } from "pinia";
-import { defineComponent, h, reactive, ref } from "vue";
+import { defineComponent, h, inject, reactive, ref } from "vue";
 
 const assignReactiveObject = vi.fn();
 const mockedUseObject = vi.fn();
@@ -39,11 +39,15 @@ const FormModelStub = defineComponent({
 });
 const LinkModelViewStub = defineComponent({
     name: "LinkModelViewStub",
-    props: { app: null, model: null, view: null, pk: null, label: null, button: Boolean },
+    props: { app: null, model: null, view: null, pk: null, label: null, button: Boolean, primary: Boolean },
     setup(props) {
+        // Reports the default emphasis an enclosing ActionSet provides.
+        const actionSetEmphasis = inject(ActionSetSymbol, null);
         return () =>
             h("div", {
                 "data-qa": "link-model-view",
+                "data-set-emphasis": actionSetEmphasis?.value,
+                "data-primary": String(props.primary),
                 "data-app": props.app,
                 "data-model": props.model,
                 "data-view": props.view,
@@ -72,7 +76,7 @@ const StickyBarStub = defineComponent({
 });
 const ButtonStub = defineComponent({
     name: "ButtonStub",
-    props: ["form", "loading", "type"],
+    props: ["form", "loading", "type", "tone", "emphasis"],
     setup(props, { slots }) {
         return () =>
             h(
@@ -81,6 +85,7 @@ const ButtonStub = defineComponent({
                     "data-qa": "prime-button",
                     "data-form": props.form,
                     "data-loading": String(props.loading),
+                    "data-emphasis": props.emphasis,
                     "data-type": props.type,
                 },
                 slots.default?.(),
@@ -229,6 +234,77 @@ describe("lib/views/DetailView.vue", () => {
             ["create", "true"],
             ["list", "true"],
         ]);
+    });
+
+    describe("action emphasis", () => {
+        const configureDetailActions = (names) => {
+            filteredActions.actions = names;
+            modelConfig.config.actionDetails = Object.fromEntries(names.map((name) => [name, { detail: true }]));
+            instanceState.object = { available_actions: names };
+        };
+        const setEmphasisByView = (wrapper) =>
+            Object.fromEntries(
+                wrapper
+                    .get('[data-qa="sticky-bar"]')
+                    .findAll('[data-qa="link-model-view"]')
+                    .map((n) => [n.attributes("data-view"), n.attributes("data-set-emphasis")]),
+            );
+
+        scopedIt("renders sticky bar actions as neutral fills beside a promoted action", async () => {
+            configureDetailActions(["update", "activate"]);
+            const wrapper = mountWithContext();
+            await vue.nextTick();
+            const bar = wrapper.get('[data-qa="sticky-bar"]');
+            expect(bar.get('[data-view="update"]').attributes("data-primary")).toBe("true");
+            expect(setEmphasisByView(wrapper).activate).toBe("fill");
+        });
+
+        scopedIt("renders sticky bar actions as neutral outlines without a primary action", async () => {
+            configureDetailActions(["activate"]);
+            const wrapper = mountWithContext();
+            await vue.nextTick();
+            expect(setEmphasisByView(wrapper)).toEqual({ activate: "outline" });
+        });
+
+        scopedIt("treats the update submit button as the sticky bar's primary action", async () => {
+            configureDetailActions(["activate"]);
+            const wrapper = mountWithContext({ props: { viewName: "update" } });
+            await vue.nextTick();
+            const submit = wrapper.get('[data-qa="update-action-button"] [data-qa="prime-button"]');
+            expect(submit.attributes("data-emphasis")).toBe("fill");
+            expect(setEmphasisByView(wrapper)).toEqual({ activate: "fill" });
+        });
+
+        scopedIt("renders page-title actions as neutral outlines", async () => {
+            filteredActions.actions = ["create"];
+            modelConfig.config.actionDetails = { create: { detail: false } };
+            instanceState.object = { available_actions: [] };
+            const wrapper = mountWithContext();
+            await vue.nextTick();
+            const create = wrapper.get('[data-qa="page-actions"] [data-view="create"]');
+            expect(create.attributes("data-set-emphasis")).toBe("outline");
+        });
+
+        scopedIt("passes the resolved emphasis to action and targetless slots", async () => {
+            configureDetailActions(["update", "activate"]);
+            filteredActions.actions = ["update", "activate", "create"];
+            modelConfig.config.actionDetails.create = { detail: false };
+            const slot = (name) =>
+                `<template #${name}="{ view, emphasis }"><span data-qa="slot-button" :data-view="view" :data-emphasis="emphasis" /></template>`;
+            const wrapper = mountWithContext({
+                slots: {
+                    "targetless-action-button": slot("targetless-action-button"),
+                    "action-button": slot("action-button"),
+                },
+            });
+            await vue.nextTick();
+            const emphasisByView = Object.fromEntries(
+                wrapper
+                    .findAll('[data-qa="slot-button"]')
+                    .map((node) => [node.attributes("data-view"), node.attributes("data-emphasis")]),
+            );
+            expect(emphasisByView).toEqual({ create: "outline", update: "fill", activate: "fill" });
+        });
     });
 
     describe("Submit button", () => {

@@ -6,6 +6,7 @@ type: reference
 ---
 
 <script setup>
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import Button from "@vueda/controls/button/Button.vue";
 import ButtonGroup from "@vueda/controls/button-group/ButtonGroup.vue";
 import ButtonGroupSeparator from "@vueda/controls/button-group/ButtonGroupSeparator.vue";
@@ -322,21 +323,89 @@ them independent. Decide each separately:
   action's tone to `primary`; a promoted destructive action stays a
   `destructive` fill.
 
-### Pick emphasis by placement
+### Pick emphasis by group
 
-- **`fill`** is the single earned action in a context: the form submit, the
-  confirm in a dialog, the hero action in a page title. One per context.
-- **`outline`** is a genuine alternative that still deserves a chip: a
-  secondary form action, a page-title secondary action, a toolbar trigger,
-  pagination, an error-recovery retry.
-- **`ghost`** is a dismiss or a dense-strip action: cancel, clear, the actions
-  in a bulk-selection bar, an inline tertiary affordance. Pair a ghost action
-  with an icon or place it in an established action group so it reads as
-  interactive before hover. For a standalone text-only action, prefer `outline`.
+An action's emphasis depends on whether a primary action shares its group:
+
+- **`primary` fill** is the single earned action in a context: the form submit,
+  the confirm in a dialog, the hero action in a page title. One per context.
+- **`neutral` fill** is an action that shares a group with a primary action. It
+  sits one step below the primary fill, so the group reads as a set of controls
+  with one clear lead.
+- **`outline`** is an action in a group with no primary action. With no primary
+  beside it, the action is the strongest in its group. Toolbar triggers,
+  pagination, and an error-recovery retry are outlines for the same reason.
   The list's Clear filters and Reset sort controls use small neutral outlines:
   they change the view's constraints, so they do not need destructive tone.
+- **`ghost`** is for dismiss actions (Cancel, Back, Close) and icon-only
+  buttons. A text-only ghost action has no fill or border until hover, so it
+  reads as a label. Inline fieldset rows are the one exception: their Delete
+  pairs a trash icon with its label.
 - **`link`** is inline within running prose only. Never in a toolbar or an
   action strip, where it breaks the control rhythm.
+
+The same page can show different emphasis to different users. On a list view,
+a user who can create sees Create as the primary action and the other
+page-title actions as neutral fills. A user who cannot create has no primary
+action there, so the same actions render as outlines.
+
+### Group actions with ActionSet
+
+{@api vue:component:ActionSet} applies this rule to the buttons inside it. Pass
+`has-primary` when the group holds a primary action. A `Button`, or a
+`LinkModelView` with `button` set, then takes a neutral fill when the group has
+a primary action and an outline when it does not. A button's own `emphasis`
+prop wins over that default. The built-in views wrap their page-title actions,
+sticky bar actions, and bulk-selection bar actions this way.
+
+```vue
+<div class="flex gap-2">
+    <ActionSet :has-primary="canApprove">
+        <Button v-if="canApprove" tone="primary" emphasis="fill">Approve</Button>
+        <Button>Duplicate</Button>
+        <Button>Export</Button>
+        <Button emphasis="ghost">Cancel</Button>
+    </ActionSet>
+</div>
+```
+
+`ActionSet` renders no element, so it adds no layout or spacing: place it
+inside the element that lays out the buttons. It does not detect a primary
+button among its children; the view or page passes the state it already knows.
+Give the primary button `emphasis="fill"` itself, so it stays a fill if the
+group's state changes. `ActionSet` does not join button corners; place a
+`ButtonGroup` inside it for that.
+
+The default stops at an overlay. A dialog, alert dialog, sheet, drawer,
+popover, or hover card opened from inside an `ActionSet` gives its own buttons
+the usual defaults, so a slot replacement that opens a confirm dialog keeps a
+filled confirm button.
+
+<VuedaDemo>
+  <DemoCard title="with a primary action">
+    <div class="flex flex-wrap gap-2">
+      <ActionSet has-primary>
+        <Button size="sm" tone="primary" emphasis="fill">Create</Button>
+        <Button size="sm">Import</Button>
+        <Button size="sm">Export</Button>
+      </ActionSet>
+    </div>
+    <template #footer>
+      <span>the other actions are neutral fills</span>
+    </template>
+  </DemoCard>
+  <DemoCard title="without a primary action">
+    <div class="flex flex-wrap gap-2">
+      <ActionSet>
+        <Button size="sm">Import</Button>
+        <Button size="sm">Export</Button>
+      </ActionSet>
+    </div>
+    <template #footer>
+      <span>the actions are neutral outlines</span>
+    </template>
+  </DemoCard>
+</VuedaDemo>
 
 ### Pick tone by meaning
 
@@ -365,26 +434,35 @@ slot props. Spread those props in a `bulk-action-button` or
 `workflow-action-button` replacement to retain the placement size; override
 `size` explicitly when your custom layout needs a different control height.
 
+The action button slots in `ViewList`, `ViewRead`, `ViewUpdate`, `ViewCreate`,
+and `DetailView` also receive the resolved `emphasis`. A replacement that
+renders a plain `Button` inside the view's `ActionSet` gets the same default
+without it; bind `emphasis` when the replacement renders some other component.
+
 ### Placement reference
 
-| Placement              | Primary action     | Alternative                    | Dismiss    | Destructive                             |
-| ---------------------- | ------------------ | ------------------------------ | ---------- | --------------------------------------- |
-| Page-title action zone | `primary` fill, sm | `neutral` outline, sm          | `ghost` sm | `destructive` fill, sm                  |
-| Form / dialog footer   | `primary` fill     | `neutral` outline              | `ghost`    | `destructive` fill                      |
-| Toolbar                |                    | `neutral` outline, sm          |            |                                         |
-| Inline fieldset row    |                    | `neutral` outline, sm (Create) |            | `destructive` ghost, sm (icon + Delete) |
-| Bulk-selection bar     |                    | `ghost` sm                     |            | `destructive` ghost, sm                 |
-| Pagination             |                    | `neutral` outline, icon-sm     |            |                                         |
-| Empty state            | `primary` fill, sm | `neutral` outline, sm          | `ghost` sm |                                         |
-| Inline (running prose) | `primary` link     | `neutral` link                 |            | `destructive` link                      |
+"Beside a primary" means the group holds a primary action. "Alone" means it
+does not.
+
+| Placement              | Primary action     | Alternative                                    | Dismiss    | Destructive                                        |
+| ---------------------- | ------------------ | ---------------------------------------------- | ---------- | -------------------------------------------------- |
+| Page-title action zone | `primary` fill, sm | `neutral` fill beside a primary, outline alone | `ghost` sm | `destructive` fill beside a primary, outline alone |
+| Sticky action bar      | `primary` fill     | `neutral` fill beside a primary, outline alone |            | `destructive` fill beside a primary, outline alone |
+| Form / dialog footer   | `primary` fill     | `neutral` fill                                 | `ghost`    | `destructive` fill                                 |
+| Toolbar                |                    | `neutral` outline, sm                          |            |                                                    |
+| Inline fieldset row    |                    | `neutral` outline, sm (Create)                 |            | `destructive` ghost, sm (icon + Delete)            |
+| Bulk-selection bar     |                    | `neutral` outline, sm                          |            | `destructive` outline, sm                          |
+| Pagination             |                    | `neutral` outline, icon-sm                     |            |                                                    |
+| Empty state            | `primary` fill, sm | `neutral` fill, sm                             | `ghost` sm |                                                    |
+| Inline (running prose) | `primary` link     | `neutral` link                                 |            | `destructive` link                                 |
 
 For buttons that navigate to a model action, this resolution happens
 automatically: every action button renders through
 {@api theme-key:Button} via `LinkModelView`, which reads the action's intrinsic
 tone (a delete / destroy action is `destructive`, everything else `neutral`),
-applies the placement `emphasis` chosen by the surrounding view, and promotes
-the view's hero action to a fill. Authoring a `<Button>` by hand should follow
-the same table so hand-placed and resolved buttons read identically.
+takes its group's emphasis from the view's `ActionSet`, and promotes the view's
+hero action to a fill. Wrap a hand-placed group in `ActionSet` so hand-placed
+and resolved buttons read identically.
 
 ### Custom inline row actions
 

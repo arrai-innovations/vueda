@@ -144,11 +144,11 @@ patchTheme({
      */
     _ButtonSecondary: {
         /**
-         * The `--secondary` surface fill: solid secondary background, secondary-foreground text. Hover and active swap
-         * to the `--secondary-hover` / `--secondary-active` lightness steps (darker in light mode, lighter in dark);
-         * the previous `/80` alpha hover was near-invisible because secondary sits almost on the page surface. Use for
-         * actions that sit beside a CTA without stealing it; a row of secondary buttons reads as a control cluster
-         * rather than a set of competing CTAs.
+         * The `--secondary` fill: solid secondary background, secondary-foreground text. The fill holds at least 3:1
+         * against the page and card in both color modes, so the button reads as a button without a border. Hover and
+         * active swap to the `--secondary-hover` / `--secondary-active` steps, which move toward the page surface so
+         * the label keeps its contrast. Use for actions that share a group with a primary action; a row of secondary
+         * buttons reads as a control cluster rather than a set of competing CTAs.
          */
         root: {
             class: [

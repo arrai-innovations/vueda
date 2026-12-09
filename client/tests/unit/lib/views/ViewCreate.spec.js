@@ -1,5 +1,6 @@
 import { mockProvideInject, scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import { defineComponent, h } from "vue";
 
 var provideStore, mockedProvide, mockedInject;
@@ -293,6 +294,26 @@ describe("lib/views/ViewCreate.vue", () => {
                 ["update", "true"],
                 ["list", "true"],
             ]);
+        });
+
+        scopedIt("renders page-title actions as neutral outlines", async () => {
+            mockedInject.mockReturnValueOnce({});
+            mockedUseFilteredActions.mockReturnValueOnce(vue.reactive({ actions: ["create", "list"] }));
+            modelConfig.config.actionDetails = { create: {}, list: {} };
+            const wrapper = mount(ViewCreate, {
+                props: { app: "myapp", model: "mymodel" },
+                slots: {
+                    "targetless-action-button": `<template #targetless-action-button="{ view, emphasis }">
+                        <span data-qa="slot-button" :data-view="view" :data-emphasis="emphasis" />
+                    </template>`,
+                },
+            });
+            await wrapper.vm.$nextTick();
+            expect(wrapper.getComponent(ActionSet).props("hasPrimary")).toBe(false);
+            const emphasis = wrapper
+                .findAll('[data-qa="page-actions"] [data-qa="slot-button"]')
+                .map((n) => n.attributes("data-emphasis"));
+            expect(emphasis).toEqual(["outline"]);
         });
 
         scopedIt("renders FormConfirmDialog bound to the objectForm confirmation controller", () => {

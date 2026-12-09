@@ -4,9 +4,10 @@ import "@vueda/theme/vueda-tailwind/shell/SheetContent.theme.js";
 import { useForwardPropsEmits } from "@vueda/use/useForwardPropsEmits.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { reactiveOmit } from "@vueuse/core";
 import { DialogClose, DialogContent, DialogPortal } from "reka-ui";
-import { reactive, toRef } from "vue";
+import { provide, reactive, toRef } from "vue";
 
 /**
  * The content panel of a Sheet, rendered in a portal and sliding in from a chosen side.
@@ -51,6 +52,10 @@ const delegatedProps = reactiveOmit(props, "iconOverride", "class", "side", "the
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 const theme = useTheme("SheetContent", props, reactive({ side: toRef(props, "side") }));
 const icon = useIcons("SheetContent", props);
+
+// An overlay starts its own button context: buttons inside it do not take the default emphasis of an
+// ActionSet that encloses the trigger.
+provide(ActionSetSymbol, null);
 </script>
 
 <template>

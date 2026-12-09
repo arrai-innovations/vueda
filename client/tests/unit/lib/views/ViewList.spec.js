@@ -1,5 +1,6 @@
 import { mockProvideInject, scopedIt } from "@tests/unit/utils.js";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import {
     COLUMN_TOTALS_PARAM,
     EXPAND_PARAM,
@@ -123,9 +124,15 @@ const FormMessageStub = defineComponent({
 });
 const LinkModelViewStub = defineComponent({
     name: "LinkModelViewStub",
-    props: ["view"],
+    props: ["view", "emphasis", "primary"],
     setup(props) {
-        return () => h("div", { "data-qa": "link-model-view", "data-view": props.view });
+        return () =>
+            h("div", {
+                "data-qa": "link-model-view",
+                "data-view": props.view,
+                "data-emphasis": props.emphasis,
+                "data-primary": props.primary ? "" : undefined,
+            });
     },
 });
 let objectsGridProps;
@@ -542,6 +549,59 @@ describe("lib/views/ViewList.vue", () => {
             await vue.nextTick();
             const create = wrapper.get('[data-qa="page-actions"] [data-view="create"]');
             expect(create.attributes("button")).toBe("");
+            wrapper.unmount();
+        });
+
+        const configureTargetless = (names) => {
+            modelConfig.config.actionDetails = Object.fromEntries(
+                names.map((name) => [name, { detail: false, bulk: false }]),
+            );
+            mockedUseFilteredActions.mockReturnValue(vue.reactive({ actions: names }));
+        };
+
+        scopedIt("renders the other targetless actions as neutral fills beside a primary action", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureTargetless(["create", "export"]);
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            const pageActions = wrapper.get('[data-qa="page-actions"]');
+            expect(wrapper.getComponent(ActionSet).props("hasPrimary")).toBe(true);
+            expect(pageActions.get('[data-view="create"]').attributes("data-primary")).toBe("");
+            expect(pageActions.get('[data-view="export"]').attributes("data-emphasis")).toBe("fill");
+            expect(pageActions.get('[data-view="export"]').attributes("data-primary")).toBeUndefined();
+            wrapper.unmount();
+        });
+
+        scopedIt("renders targetless actions as neutral outlines when none is primary", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureTargetless(["export"]);
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(wrapper.getComponent(ActionSet).props("hasPrimary")).toBe(false);
+            const exportButton = wrapper.get('[data-qa="page-actions"] [data-view="export"]');
+            expect(exportButton.attributes("data-emphasis")).toBe("outline");
+            wrapper.unmount();
+        });
+
+        scopedIt("passes the resolved emphasis to a targetless action button slot", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureTargetless(["create", "export"]);
+            const wrapper = mount(ViewList, {
+                props: { app: "app", model: "model" },
+                slots: {
+                    // The mocked slot-name resolver always answers "button", the shared fallback name.
+                    button: `<template #button="{ view, emphasis }">
+                        <span data-qa="slot-button" :data-view="view" :data-emphasis="emphasis" />
+                    </template>`,
+                },
+            });
+            await vue.nextTick();
+            const emphasisByView = Object.fromEntries(
+                wrapper
+                    .findAll('[data-qa="page-actions"] [data-qa="slot-button"]')
+                    .map((node) => [node.attributes("data-view"), node.attributes("data-emphasis")]),
+            );
+            expect(emphasisByView).toEqual({ create: "fill", export: "fill" });
             wrapper.unmount();
         });
     });
@@ -2460,6 +2520,38 @@ describe("lib/views/ViewList.vue", () => {
             await vue.nextTick();
             expect(wrapper.find('[data-qa="view-list-bulk-actions"]').exists()).toBe(false);
             expect(wrapper.find('[data-qa="view-list-selection-count"]').exists()).toBe(false);
+            wrapper.unmount();
+        });
+
+        scopedIt("renders bulk actions as neutral outlines", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureBulkAction();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            await wrapper.find('[data-qa="checkbox"]').trigger("change");
+            await vue.nextTick();
+            const bar = wrapper.get('[data-qa="view-list-action-buttons"]');
+            expect(bar.findComponent(ActionSet).props("hasPrimary")).toBe(false);
+            expect(bar.get('[data-view="delete"]').attributes("data-emphasis")).toBe("outline");
+            wrapper.unmount();
+        });
+
+        scopedIt("passes the outline emphasis to a bulk action button slot", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureBulkAction();
+            const wrapper = mount(ViewList, {
+                props: { app: "app", model: "model" },
+                slots: {
+                    button: `<template #button="{ emphasis }">
+                        <span data-qa="slot-button" :data-emphasis="emphasis" />
+                    </template>`,
+                },
+            });
+            await vue.nextTick();
+            await wrapper.find('[data-qa="checkbox"]').trigger("change");
+            await vue.nextTick();
+            const slotButton = wrapper.get('[data-qa="view-list-action-buttons"] [data-qa="slot-button"]');
+            expect(slotButton.attributes("data-emphasis")).toBe("outline");
             wrapper.unmount();
         });
 
