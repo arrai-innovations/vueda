@@ -169,13 +169,16 @@ export function singlePagePaginatedListCrudAdaptor({
  *
  * @param {object} args - The arguments object.
  * @param {{
- *     app: string,
- *     model: string,
+ *     app?: string,
+ *     model?: string,
  *     pk?: string,
  *     action?: string,
+ *     url?: string,
  *     resultsKey?: string,
- * }} args.target - VUEDA specific arguments for the CRUD operation. `resultsKey` is the response key holding the array
- *     of objects (defaults to `"results"`); it is supplied via the registered crud `args` (see `setupDefaultListCrud`).
+ * }} args.target - VUEDA specific arguments for the CRUD operation. `app`, `model`, `pk`, and `action` name a model
+ *     route. `url` names any other paginated endpoint, such as a field choices endpoint, without a query string; the
+ *     adaptor then ignores the other four. `resultsKey` is the response key holding the array of objects (defaults to
+ *     `"results"`); it is supplied via the registered crud `args` (see `setupDefaultListCrud`).
  * @param {{ [p]: number }} args.params - The querystring parameters for the list operation.
  * @param {string[]} [args.repeatedParams] - Params whose array elements are each sent as a repeated key; see
  *  {@link makeSearchParamsString}.
@@ -196,8 +199,11 @@ export function allPagePaginatedListCrudAdaptor({
     setPaginateInfo,
     setColumnTotals,
 }) {
-    const { app, model, pk, action, resultsKey = "results" } = target;
-    const baseUrl = pk ? getDetailUrl({ app, model, pk, action }) : getListUrl({ app, model, action });
+    const { app, model, pk, action, url, resultsKey = "results" } = target;
+    let baseUrl = url;
+    if (!baseUrl) {
+        baseUrl = pk ? getDetailUrl({ app, model, pk, action }) : getListUrl({ app, model, action });
+    }
     clearObjects();
     const controller = new AbortController();
     const limit = pLimit(4);

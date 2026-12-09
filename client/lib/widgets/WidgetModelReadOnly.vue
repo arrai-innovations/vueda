@@ -9,12 +9,12 @@ import omit from "lodash-es/omit.js";
 import { computed, inject, ref, unref, useAttrs, watch } from "vue";
 
 /**
- * Read-only presentation for a `SlugRelatedField`, which edits with {@link WidgetModel}. The
+ * Read-only presentation for a `SlugRelatedField`, which edits with {@link WidgetCombobox}. The
  * `SlugRelatedField` type mapping selects it as the field's read-only widget. Wraps
  * {@link WidgetReadOnly}, so the row keeps its label association and theme slots.
  *
- * The label comes from the same choices endpoint that supplies the options of `WidgetModel`, so it
- * matches the label that `WidgetModel` shows for the same value. The related model needs no
+ * The label comes from the field choices endpoint, which also supplies the options of `WidgetCombobox` on a form, so
+ * it matches the label that the combobox shows for the same value. The related model needs no
  * viewset, and the value can be any key that the choices endpoint uses, such as a `slug_field`.
  * The value is not shown as a link.
  *

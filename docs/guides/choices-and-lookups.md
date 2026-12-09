@@ -9,7 +9,7 @@ status: draft
 
 This guide shows how to give a field a set of options, how to build a widget that loads those options, and how to declare a {@term Lookup} model for a table of codes and names.
 
-A {@term Choice-Backed Field} carries `choices` in its {@term Model Info} entry. The value is either the full list of `{label, value}` pairs, or `true` when the options are another model's rows. Choice values are always strings. [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline.md#choice-identifier-value-semantics) explains why.
+A {@term Choice-Backed Field} carries `choices` in its {@term Model Info} entry. The value is either the full list of `{label, value}` pairs, or `true` when the options are another model's rows. Choice values are always strings. A value that a user picks from a relation field's options is stored as that string, such as `"7"` for primary key `7`. A saved value keeps the form that it loaded with. [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline.md#choice-identifier-value-semantics) explains why.
 
 ## Make a Field Choice-Backed
 
@@ -21,12 +21,22 @@ A {@term Choice-Backed Field} carries `choices` in its {@term Model Info} entry.
 
 3. Make the options reachable. The source that the default UI loads options from depends on how you declare the field:
 
-    | Model info `choices` | Declared as                                                                                                                              | Default UI loads options from                                                                                                                                   |
-    | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | A list               | Fixed choices on a field or filter                                                                                                       | The list itself, with no request                                                                                                                                |
-    | `true`               | A form field with a [`PrimaryKeyRelatedField`]{@api ext:drf:rest_framework.relations.PrimaryKeyRelatedField}, the default for a relation | The related model's list endpoint, searched as the user types                                                                                                   |
-    | `true`               | A form field with a [`SlugRelatedField`]{@api ext:drf:rest_framework.relations.SlugRelatedField}                                         | {@api rest:endpoint:GET:/vueda.info/model_info_choices/{app_label}/{model}/{field}/}                                                                            |
-    | `true`               | A filter                                                                                                                                 | {@api rest:endpoint:GET:/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/}, when the filter form opens or the URL holds a value for the filter |
+    | Model info `choices` | Declared as                                                      | Default UI loads options from                                                                                                                                   |
+    | -------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | A list               | Fixed choices on a field or filter                               | The list itself, with no request                                                                                                                                |
+    | `true`               | A form field with a primary key or slug relation                 | {@api rest:endpoint:GET:/vueda.info/model_info_choices/{app_label}/{model}/{field}/}, searched as the user types                                                |
+    | `true`               | A form field that sets `relatedModelRoutes` in its `widgetProps` | The related model's list endpoint, searched as the user types                                                                                                   |
+    | `true`               | A filter                                                         | {@api rest:endpoint:GET:/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/}, when the filter form opens or the URL holds a value for the filter |
+
+    A form's relation field reads the field choices endpoint by default, so its options follow the field's own queryset and the related model needs no viewset. A field that needs columns of the related model, such as grouped options, opts into the related model's list endpoint instead. Its options then follow that viewset's queryset and rules, not the field's. Without the opt-in, `modelFields`, `modelExpandFields`, `modelOrdering`, `grouped`, and `groupBy` do nothing, and the combobox logs a console warning that names the field. Set the opt-in through model config:
+
+    ```js
+    storeModelConfig().setConfig("store", "product", {
+        widgetProps: {
+            category: { relatedModelRoutes: true, grouped: true, groupBy: "parent" },
+        },
+    });
+    ```
 
     For the list endpoint, register and route the related model like any other model, as [Create a CRUD Surface](./create-crud-surface.md) describes. Users who fill the field need `read` and `list` on the related model.
 
@@ -75,7 +85,7 @@ The endpoint sorts the options by label, and the primary key breaks ties. When t
 
     The `vueda_info.W004` system check warns about `used_without_search=True` on a field whose related model has a database label, because the endpoint could search that field. An empty `search_fields` raises `ValueError` when the field is created, so `used_without_search` is the one setting that turns search off.
 
-3. Check the field. Run `python manage.py check`. [`check_relation_search_configuration`]{@api py:function:vueda.info.checks.check_relation_search_configuration} reports `vueda_info.W003` and `vueda_info.W004`. Then request the field's options with a search term, such as `GET /routes/vueda.info/model_info_choices/store/product/special_care/?s=fragile`, as a user who has `read` on the source model and `list` on the related model.
+3. Check the field. A field that model info reports as not searchable shows no search box in its combobox. Run `python manage.py check`. [`check_relation_search_configuration`]{@api py:function:vueda.info.checks.check_relation_search_configuration} reports `vueda_info.W003` and `vueda_info.W004`. Then request the field's options with a search term, such as `GET /routes/vueda.info/model_info_choices/store/product/special_care/?s=fragile`, as a user who has `read` on the source model and `list` on the related model.
 
 ## Narrow a Relation Field's Options by Another Value
 
@@ -108,7 +118,20 @@ A dependent field offers only the rows that match a value chosen elsewhere on th
     A save sends the country in the request body, not in the query parameters. Reading it from `initial_data` applies the same rule when the form is saved, so the field rejects a city of another country.
 
 2. Declare the field on the serializer, such as `city = CountryCityField()`.
-3. Check the options. Request `GET /routes/vueda.info/model_info_choices/<app_label>/<model>/city/?country=5`. The response lists only the cities of country `5`. The request can also carry `s` to search those cities.
+3. Send the value from the form. In model config, give the field's widget `displayDependencies`, which names the fields whose values it reads, and a `getExtraParams` function. The combobox calls the function with those values, and sends what it returns to the field choices endpoint. When the values change, the combobox drops its loaded options and loads new ones:
+
+    ```js
+    storeModelConfig().setConfig("geo", "address", {
+        widgetProps: {
+            city: {
+                displayDependencies: ["country"],
+                getExtraParams: ({ country }) => ({ country }),
+            },
+        },
+    });
+    ```
+
+4. Check the options. Request `GET /routes/vueda.info/model_info_choices/<app_label>/<model>/city/?country=5`. The response lists only the cities of country `5`. The request can also carry `s` to search those cities.
 
 ## Build a Widget That Loads Choices
 

@@ -108,6 +108,8 @@ const camelCaseObject = (obj, skipKeys = []) => {
  * @property {Array<{code: string, message: string}>} [validators] - Array of validators applied to the field.
  * @property {string} [appLabel] - The application label for model-based choices.
  * @property {string} [model] - The model name for model-based choices.
+ * @property {boolean} [searchable] - Present with model-based choices. Whether the field choices endpoint searches the
+ *  field's options.
  * @property {string} [description] - A description of the field (useful for actions).
  */
 
