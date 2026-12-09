@@ -25,14 +25,20 @@ from django.core.exceptions import FieldDoesNotExist
 from django.core.validators import EMPTY_VALUES
 from django.core.validators import StepValueValidator
 from django.db import connection
+from django.db.models import Field as ModelField
+from django.db.models import Model
+from django.db.models import QuerySet
 from django.db.models.constants import LOOKUP_SEP
+from django.db.models.options import Options
 from django.forms.utils import pretty_name
+from django.forms.widgets import Widget
 from django.http import Http404
 from django.utils.functional import cached_property
 from django.utils.translation import gettext
 from django_filters.fields import ChoiceIterator
 from django_filters.filters import AllValuesFilter
 from django_filters.filters import AllValuesMultipleFilter
+from django_filters.filters import Filter
 from rest_flex_fields2.serializers import FlexFieldsSerializerMixin
 from rest_framework import serializers
 from rest_framework import viewsets  # noqa F401
@@ -297,7 +303,9 @@ FIELD_TYPE_MAPPING = {
 }
 
 
-def _get_queryset_only_relation(field, model_field):
+def _get_queryset_only_relation(
+    field: serializers.Field, model_field: ModelField | None
+) -> serializers.RelatedField | None:
     """
     Return the relation whose related model only its ``get_queryset()`` can give.
 
@@ -306,11 +314,9 @@ def _get_queryset_only_relation(field, model_field):
 
     Returns ``None`` for any other field. ``queryset`` or ``model_field.related_model`` gives its related model.
 
-    :param field: A serializer field.
-    :type field: rest_framework.fields.Field
-    :param model_field: The model field behind ``field``. It is ``None`` when no model field is behind ``field``.
-    :type model_field: Optional[django.db.models.Field]
-    :rtype: Optional[rest_framework.relations.RelatedField]
+    Args:
+        field: A serializer field.
+        model_field: The model field behind ``field``. It is ``None`` when no model field is behind ``field``.
     """
     relation = field.child_relation if isinstance(field, serializers.ManyRelatedField) else field
     if (
@@ -1262,7 +1268,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
         return ordering_data
 
-    def get_default_ordering_field_names(self, model, ordering, queryset=None):
+    def get_default_ordering_field_names(
+        self, model: type[Model], ordering: str | Iterable, queryset: QuerySet | None = None
+    ) -> dict[str, str]:
         """
         Every field a default ordering references, mapped to that field's semantic type, in the order
         the terms name them. An annotation that ``queryset`` carries counts as a field here, typed the
@@ -1279,15 +1287,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         an annotation is skipped, for the same reason it is elsewhere: DRF would raise on it, so there is nothing to
         offer. The ``vueda_info.E006`` system check reports the declaration.
 
-        :param model: The model the ordering is declared against.
-        :type model: Type[django.db.models.Model]
-        :param ordering: The default ordering declaration.
-        :type ordering: Union[str, Iterable]
-        :param queryset: The viewset's own queryset, whose annotations the ordering may name. None
-            for a model's ``Meta.ordering`` with no viewset to read.
-        :type queryset: Optional[django.db.models.QuerySet]
-        :return: Field path -> semantic type, in declaration order.
-        :rtype: Dict[str, str]
+        Args:
+            model: The model the ordering is declared against.
+            ordering: The default ordering declaration.
+            queryset: The viewset's own queryset, whose annotations the ordering may name. None
+                for a model's ``Meta.ordering`` with no viewset to read.
+
+        Returns:
+            Field path -> semantic type, in declaration order.
         """
         if not ordering:
             return {}
@@ -1350,7 +1357,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         ]
 
     @staticmethod
-    def get_model_filtering_fallback_label(filter_obj, filter_name):
+    def get_model_filtering_fallback_label(filter_obj: Filter, filter_name: str) -> str:
         """
         A title cased label built from ``filter_name``, for a filter whose path django-filter can't name.
 
@@ -1362,12 +1369,12 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         ``customer_formatted_name_icontains`` reads ``Customer Formatted Name Contains`` rather than
         repeating the lookup. A dot in a public filter name reads as a space.
 
-        :param filter_obj: The filter to label.
-        :type filter_obj: django_filters.filters.Filter
-        :param filter_name: The filter's name, as ``model_filtering`` reports it.
-        :type filter_name: str
-        :return: The label.
-        :rtype: str
+        Args:
+            filter_obj: The filter to label.
+            filter_name: The filter's name, as ``model_filtering`` reports it.
+
+        Returns:
+            The label.
         """
         name = filter_name.replace(PUBLIC_PATH_SEP, "_")
         lookup_expr = filter_obj.lookup_expr
@@ -1418,21 +1425,22 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         return label
 
     @staticmethod
-    def get_choices_data(field, widget, filter_obj=None):
+    def get_choices_data(
+        field: serializers.Field, widget: Widget, filter_obj: Filter | None = None
+    ) -> list | tuple | bool:
         """
         Get the choices data for a field, widget, or filter object.
 
         We are careful to avoid evaluating querysets, as this can be expensive. Accessing .choices will evaluate the
          queryset for certain fields and filter objects.
 
-        :param field: A rest_framework field.
-        :type field: rest_framework.fields.Field
-        :param widget: A django.forms widget.
-        :type widget: django.forms.widgets.Widget
-        :param filter_obj: A django_filters filter object.
-        :type filter_obj: django_filters.filters.Filter
-        :return: The literal choices, or True if the choices are queryset-based, or False if there are no choices.
-        :rtype: Union[List, Tuple, bool]
+        Args:
+            field: A rest_framework field.
+            widget: A django.forms widget.
+            filter_obj: A django_filters filter object.
+
+        Returns:
+            The literal choices, or True if the choices are queryset-based, or False if there are no choices.
         """
         if filter_obj:
             if (
@@ -1452,7 +1460,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         return False
 
     @staticmethod
-    def _get_readonly_relation_meta(model_field):
+    def _get_readonly_relation_meta(model_field) -> Options | None:
         """
         Resolve the related-model ``_meta`` for a read-only relation field.
 
@@ -1463,9 +1471,11 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
         Returns ``None`` when the field is not backed by a model relation.
 
-        :param model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
-        :return: The ``Options`` (_meta) of the related model, or ``None``.
-        :rtype: Optional[django.db.models.options.Options]
+        Args:
+            model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
+
+        Returns:
+            The ``Options`` (_meta) of the related model, or ``None``.
         """
         related_model = getattr(model_field, "related_model", None)
         if related_model is None:
@@ -1473,7 +1483,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         return related_model._meta
 
     @staticmethod
-    def get_choices_meta(field, choices, *, model_field=None):
+    def get_choices_meta(
+        field: Filter | serializers.Field, choices: list | tuple | bool, *, model_field: ModelField | None = None
+    ) -> Options | None:
         """
         Get the metadata for queryset-backed choices.
 
@@ -1501,15 +1513,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
            may read ``self.context["request"]``, so the caller must bind the field to a serializer that holds
            the request.
 
-        :param field: The field that the choices are attached to.
-        :type field: Union[django_filters.filters.Filter, rest_framework.fields.Field]
-        :param choices: The choices data or True if the choices are queryset-based or False if there are no choices.
-        :type choices: Union[List, Tuple, bool]
-        :param model_field: The model field behind ``field``, from ``resolve_serializer_field_model_field``.
-            It is ``None`` when no model field is behind ``field``.
-        :type model_field: Optional[django.db.models.Field]
-        :return: The metadata for the queryset-backed choices, or None if the choices are not queryset-backed.
-        :rtype: Optional[django.db.models.options.Options]
+        Args:
+            field: The field that the choices are attached to.
+            choices: The choices data or True if the choices are queryset-based or False if there are no choices.
+            model_field: The model field behind ``field``, from ``resolve_serializer_field_model_field``.
+                It is ``None`` when no model field is behind ``field``.
+
+        Returns:
+            The metadata for the queryset-backed choices, or None if the choices are not queryset-backed.
         """
         meta = None
         if choices is True:
@@ -1524,22 +1535,27 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 meta = relation.queryset.model._meta
         return meta
 
-    def get_model_field_choices(self, field, widget, serializer, *, model_field=None):
+    def get_model_field_choices(
+        self,
+        field: serializers.Field,
+        widget: Widget,
+        serializer: serializers.Serializer,
+        *,
+        model_field: ModelField | None = None,
+    ) -> tuple[list | tuple | bool, Options | None]:
         """
         Get the choices for a model field.
 
-        :param field: A rest_framework field.
-        :type field: rest_framework.fields.Field
-        :param widget: A django.forms widget.
-        :type widget: django.forms.widgets.Widget
-        :param serializer: A rest_framework serializer.
-        :type serializer: rest_framework.serializers.Serializer
-        :param model_field: The model field behind ``field``. ``get_choices_meta`` reads the related model
-            from it for a relation that passes no ``queryset``.
-        :type model_field: Optional[django.db.models.Field]
-        :return: Returns a tuple, with the first value being the choices list or True if the choices are model-based,
-          or False if there are no choices. The second value is the metadata for the model-based choices.
-        :rtype: Tuple[Union[List, Tuple, bool], Optional[django.db.models.options.Options]]
+        Args:
+            field: A rest_framework field.
+            widget: A django.forms widget.
+            serializer: A rest_framework serializer.
+            model_field: The model field behind ``field``. ``get_choices_meta`` reads the related model
+                from it for a relation that passes no ``queryset``.
+
+        Returns:
+            Returns a tuple, with the first value being the choices list or True if the choices are model-based,
+            or False if there are no choices. The second value is the metadata for the model-based choices.
         """
         choices = self.get_choices_data(field, widget)
         meta = self.get_choices_meta(field, choices, model_field=model_field)

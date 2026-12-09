@@ -855,7 +855,8 @@ class ExcludeFieldsSerializerMixin:
         A ``create`` returns ``Meta.exclude_create_fields``. An ``update`` or ``partial_update`` returns
         ``Meta.exclude_update_fields``. Any other action, or a context with no view, returns an empty set.
 
-        :raises ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
+        Raises:
+            ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
         """
         view = self.context.get("view")
         if view is not None and not hasattr(view, "action"):

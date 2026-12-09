@@ -35,7 +35,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import CompositePrimaryKey
 from django.db.models import F
+from django.db.models import Model
 from django.db.models import Prefetch
+from django.db.models import QuerySet
 from django.db.models import Sum
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from django.db.models.fields.reverse_related import ManyToOneRel
@@ -701,8 +703,11 @@ def permitted_expand_depths(serializer):
     too lets an error message list a dotted permit, such as ``customer.user``, when the request
     names only ``customer``.
 
-    :param serializer: The action's serializer, whose context may hold ``permitted_expands``.
-    :returns: One dot count per permitted path.
+    Args:
+        serializer: The action's serializer, whose context may hold ``permitted_expands``.
+
+    Returns:
+        One dot count per permitted path.
     """
     return [path.count(".") for path in serializer.context.get("permitted_expands") or ()]
 
@@ -714,9 +719,12 @@ def flex_param_max_depth(serializer, *submitted_names):
     The walk goes one level below the deepest submitted name. It also goes at least as deep as the
     action's permit list, so an error message can list a dotted permit (see ``permitted_expand_depths``).
 
-    :param serializer: The action's serializer, whose context may hold ``permitted_expands``.
-    :param submitted_names: Each collection of submitted names, such as the ``f`` values and the ``e`` values.
-    :returns: The depth to pass to ``get_recursive_expands_and_fields``.
+    Args:
+        serializer: The action's serializer, whose context may hold ``permitted_expands``.
+        submitted_names: Each collection of submitted names, such as the ``f`` values and the ``e`` values.
+
+    Returns:
+        The depth to pass to ``get_recursive_expands_and_fields``.
     """
     dot_counts = [name.count(".") for names in submitted_names for name in names]
     return max(dot_counts + permitted_expand_depths(serializer)) + 1
@@ -733,9 +741,12 @@ def invalid_expand_errors(serializer, submitted_expand_fields):
     ``NoExtraFieldsSerializerMixin.to_internal_value`` calls this, so a write whose view runs no check of
     its own still gets the messages that ``validate_flex_expand_and_field_param`` gives.
 
-    :param serializer: The serializer whose expands and permit list decide validity.
-    :param submitted_expand_fields: The ``e`` values from the request.
-    :returns: A dict of invalid expand to message. It is empty when every value is valid.
+    Args:
+        serializer: The serializer whose expands and permit list decide validity.
+        submitted_expand_fields: The ``e`` values from the request.
+
+    Returns:
+        A dict of invalid expand to message. It is empty when every value is valid.
     """
     if not submitted_expand_fields:
         return {}
@@ -750,10 +761,13 @@ def invalid_expand_messages(submitted_expand_fields, valid_expands, valid_wildca
     """
     Map each submitted expand that is neither a valid expand nor a valid wildcard to its message.
 
-    :param submitted_expand_fields: The ``e`` values from the request.
-    :param valid_expands: The expand paths the action permits.
-    :param valid_wildcard_expands: The wildcard values the action permits.
-    :returns: A dict of invalid expand to message; empty when every value is valid.
+    Args:
+        submitted_expand_fields: The ``e`` values from the request.
+        valid_expands: The expand paths the action permits.
+        valid_wildcard_expands: The wildcard values the action permits.
+
+    Returns:
+        A dict of invalid expand to message; empty when every value is valid.
     """
     extra_keys = set(submitted_expand_fields) - (set(valid_expands) | set(valid_wildcard_expands))
     if not extra_keys:
@@ -1170,7 +1184,9 @@ def _split_join_at_prefetches(path, prefetched_paths):
     return pieces
 
 
-def apply_prefetch_plan(queryset, select_related, prefetch_related):
+def apply_prefetch_plan(
+    queryset: QuerySet, select_related: list[str], prefetch_related: list[str | Prefetch]
+) -> QuerySet:
     """
     Apply the ``select_related`` and ``prefetch_related`` paths of a plan from
     :func:`build_prefetch_plan` to ``queryset``, so that a prefetch alone loads each relation that it
@@ -1247,20 +1263,19 @@ def apply_prefetch_plan(queryset, select_related, prefetch_related):
     Reads ``queryset.query.select_related``, a private Django attribute: ``False``, ``True`` for a
     bare ``select_related()``, or a nested dict of relation names.
 
-    :param queryset: The queryset to apply the plan to.
-    :type queryset: django.db.models.QuerySet
-    :param select_related: The plan's ``select_related`` paths.
-    :type select_related: List[str]
-    :param prefetch_related: The plan's ``prefetch_related`` lookups.
-    :type prefetch_related: List[Union[str, django.db.models.Prefetch]]
-    :return: ``queryset`` with the plan applied.
-    :rtype: django.db.models.QuerySet
+    Args:
+        queryset: The queryset to apply the plan to.
+        select_related: The plan's ``select_related`` paths.
+        prefetch_related: The plan's ``prefetch_related`` lookups.
+
+    Returns:
+        ``queryset`` with the plan applied.
     """
     queryset, _ = _place_prefetch_plan(queryset, select_related, prefetch_related, frozenset())
     return queryset
 
 
-def _prefetch_back_reference(model, path):
+def _prefetch_back_reference(model: type[Model], path: str) -> str | None:
     """
     Return the attribute that points from the rows that a prefetch loads back to the rows that it
     loads them for.
@@ -1278,13 +1293,13 @@ def _prefetch_back_reference(model, path):
     relation already cached and does not run. A forward foreign key, a many-to-many relation, and a
     generic relation cache no back reference.
 
-    :param model: The model that the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param path: The prefetch lookup's ``__``-joined path of relation attribute names.
-    :type path: str
-    :return: The back reference's attribute name on the prefetched rows. The result is ``None`` when
+    Args:
+        model: The model that the path starts from.
+        path: The prefetch lookup's ``__``-joined path of relation attribute names.
+
+    Returns:
+        The back reference's attribute name on the prefetched rows. The result is ``None`` when
         the path's last relation caches no back reference, or when the path does not resolve.
-    :rtype: Optional[str]
     """
     field = None
     for segment in path.split("__"):
@@ -1556,11 +1571,14 @@ class NoExtraFieldsForViewSetMixin:
         Every invalid name in both parameters goes into one error, keyed by the name. A name invalid
         in both parameters carries both messages.
 
-        :param request: The request whose ``f`` and ``e`` query values are checked.
-        :param serializer: The action's serializer, built with the action's serializer context. It
-            is the serializer that renders the response.
-        :raises VuedaValidationError: When an ``f`` value is not a valid field or wildcard, or an ``e``
-            value is not a permitted expand or wildcard.
+        Args:
+            request: The request whose ``f`` and ``e`` query values are checked.
+            serializer: The action's serializer, built with the action's serializer context. It
+                is the serializer that renders the response.
+
+        Raises:
+            VuedaValidationError: When an ``f`` value is not a valid field or wildcard, or an ``e``
+                value is not a permitted expand or wildcard.
         """
         submitted_fields = submitted_expand_fields = valid_expands = valid_fields = frozenset()
         errors = {}
