@@ -245,19 +245,21 @@ class CustomerTestData(BaseTestUserMixin, BaseTestGroupMixin):
         create_test_data(self)
 
 
-class InvalidFilterTestData(BaseTestUserMixin):
+class InvalidFilterTestData(BaseTestUserMixin, BaseTestGroupMixin):
     """
-    One user, no group, and none of the store objects.
+    One user who holds ``read`` on ``store.Product``, and none of the store objects.
 
-    The invalid-filter response is raised while the choices queryset is being built, before any
-    permission is checked and without reading a row, so neither the group nor the test data is
-    needed to reach it.
+    The endpoint resolves the filter after it checks ``read`` on the model, and it raises the
+    invalid-filter response without reading a row, so the test data is not needed to reach it.
     """
+
+    groups_to_create: ClassVar[dict] = {"Reader": (("store", "Product", "read"),)}
 
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
             "password": "testpass",
+            "groups": ["Reader"],
         },
     }
 
@@ -564,7 +566,7 @@ class TestModelInfoFiltersetChoicesAdmin(BaseModelInfoFilterSetChoices):
 
 @pytest.mark.django_db
 class TestModelInfoFiltersetChoicesInvalidFilter(BaseModelInfoFilterSetChoices):
-    """The invalid-filter response, which is raised before permissions and before any row is read."""
+    """The invalid-filter responses to a user with ``read`` on the model, which come before any row is read."""
 
     test_data_class = InvalidFilterTestData
     user_email = "test_admin@domain.invalid"

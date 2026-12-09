@@ -3,7 +3,6 @@
 __all__ = ("WorkflowViewSet",)
 
 import pghistory
-from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.http import Http404
 from rest_framework import mixins
@@ -21,6 +20,7 @@ from vueda.core.open_api import conditional_extend_schema_decorator
 from vueda.core.open_api import conditional_extend_schema_func
 from vueda.core.open_api import conditional_extend_schema_view_decorator
 from vueda.core.open_api import conditional_open_api_response
+from vueda.core.permissions import named_model
 from vueda.core.utils import serialized_pk
 from vueda.history.revision import object_revision
 from vueda.workflow import schema as workflow_schema
@@ -117,15 +117,11 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         """Return the workflow of the model the request names.
 
         A model that does not enable ``class Vueda.Workflow`` has no workflow here, whatever rows
-        exist, and raises ``Http404``. An enabled model without a definition raises
-        ``WorkflowNotConfiguredError``.
+        exist, and raises ``Http404``. A model that does not exist raises the same ``Http404``, so
+        the response does not tell a ``read_workflow`` holder which models exist. An enabled model
+        without a definition raises ``WorkflowNotConfiguredError``.
         """
-        content_type = get_object_or_404(
-            ContentType,
-            app_label=self.kwargs["app_label"],
-            model=self.kwargs["model"].replace("_", ""),
-        )
-        model = content_type.model_class()
+        model = named_model(self.kwargs["app_label"], self.kwargs["model"].replace("_", ""))
         if model is None or not workflow_enabled(model):
             raise Http404("No workflow matches the given query.")
         return get_workflow_for_model(model)

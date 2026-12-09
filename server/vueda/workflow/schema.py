@@ -212,7 +212,7 @@ RETRIEVE_404_EXAMPLES = [
         "InvalidWorkflowExample",
         summary="Invalid workflow",
         description=error_example_description("/routes/vueda.workflow/workflows&ZeroWidthSpace;/store/invalidmodel/"),
-        value=error_example_value(Http404("No ContentType matches the given query.")),
+        value=error_example_value(Http404("No workflow matches the given query.")),
     ),
 ]
 
