@@ -168,7 +168,7 @@ Three keys control actions. Name actions in each by {@term Canonical Action Name
 storeModelConfig().setConfig({ app: "myapp", model: "widget" }, { routeActions: ["list", "retrieve", "update"] });
 ```
 
-A route for a model action that `routeActions` leaves out shows an "Action Unavailable" toast and redirects to the `makeCRUDRoutes` [`actionRedirect`]{@api js:param:@arrai-innovations/vueda/router/makeCrud#makeCRUDRoutes:params.actionRedirect}. A workflow transition code still opens, whatever `routeActions` lists. [Routing and View Resolution Model](../core-concepts/routing-and-view-resolution-model) describes the full guard chain.
+A route for a model action that `routeActions` leaves out shows an "Action Unavailable" toast and redirects to the `makeCRUDRoutes` [`actionRedirect`]{@api js:param:@arrai-innovations/vueda/router/makeCrud#makeCRUDRoutes:params.actionRedirect}. A workflow transition code still opens, whatever `routeActions` lists. The navigation menu and {@api vue:component:LinkModelView} apply the same model-wide `routeActions`, so they do not offer a route that it closes. [Routing and View Resolution Model](../core-concepts/routing-and-view-resolution-model) describes the full guard chain.
 
 ### Limit Which Buttons Render
 

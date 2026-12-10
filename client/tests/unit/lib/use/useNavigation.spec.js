@@ -294,6 +294,68 @@ describe("lib/use/useNavigation.js", () => {
         });
     });
 
+    describe("routeActions", () => {
+        scopedIt("leaves out a model action that the model-wide routeActions leaves out", async () => {
+            fetchModelInfo.mockResolvedValue({});
+            getConfig.mockResolvedValue({
+                ...configWithActions("list", "retrieve", "create"),
+                routeActions: ["list", "retrieve"],
+            });
+
+            const state = useNavigation(
+                appConfig({ name: "Post", link: "/post", actions: ["list", "read", "create"] }),
+            );
+            await flushPromises();
+
+            expect(state.navigation[0].children[0].actions.map((action) => action.name)).toEqual(["list", "read"]);
+        });
+
+        scopedIt("lists a workflow transition that routeActions leaves out", async () => {
+            fetchModelInfo.mockResolvedValue({});
+            getConfig.mockResolvedValue({ ...configWithActions("list"), routeActions: ["list"] });
+            fetchWorkflowTransition.mockResolvedValue([{ code: "approve" }]);
+
+            const state = useNavigation(appConfig({ name: "Post", link: "/post", actions: ["list", "approve"] }));
+            await flushPromises();
+
+            expect(state.navigation[0].children[0].actions.map((action) => action.name)).toEqual(["list", "approve"]);
+        });
+
+        scopedIt("leaves out a model when routeActions closes all of its configured actions", async () => {
+            fetchModelInfo.mockResolvedValue({});
+            getConfig.mockImplementation(async ({ model }) =>
+                model === "Draft"
+                    ? { ...configWithActions("list", "create"), routeActions: ["list"] }
+                    : configWithActions("list"),
+            );
+
+            const state = useNavigation(
+                appConfig(
+                    { name: "Post", link: "/post", actions: ["list"] },
+                    { name: "Draft", link: "/draft", actions: ["create"] },
+                ),
+            );
+            await flushPromises();
+
+            expect(state.navigation[0].children.map((child) => child.name)).toEqual(["Post"]);
+        });
+
+        scopedIt("ignores a view-specific routeActions", async () => {
+            fetchModelInfo.mockResolvedValue({});
+            // a view's config would close `create`, but the menu reads only the model-wide config
+            getConfig.mockImplementation(async ({ view }) => ({
+                ...configWithActions("list", "create"),
+                routeActions: view ? ["list"] : ["list", "create"],
+            }));
+
+            const state = useNavigation(appConfig({ name: "Post", link: "/post", actions: ["list", "create"] }));
+            await flushPromises();
+
+            expect(getConfig).toHaveBeenCalledWith({ app: "App", model: "Post" });
+            expect(state.navigation[0].children[0].actions.map((action) => action.name)).toEqual(["list", "create"]);
+        });
+    });
+
     scopedIt("rebuilds navigation when the authenticated user changes", async () => {
         fetchModelInfo.mockResolvedValue({});
         getConfig.mockResolvedValue(configWithActions("list"));

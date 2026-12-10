@@ -7,6 +7,7 @@ import { getCRUDForTo } from "@vueda/router/getCrud.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useWorkflowTransitions } from "@vueda/use/useWorkflowTransitions.js";
 import { getActionName } from "@vueda/utils/actionMap.js";
+import { isRouteActionAllowed } from "@vueda/utils/routeAllowlist.js";
 import { computedAsync } from "@vueuse/core";
 import { computed, toRef } from "vue";
 import { useRouter } from "vue-router";
@@ -15,10 +16,13 @@ import { useRouter } from "vue-router";
  * Computes the target view, href, and disabled state for a link to a model view.
  *
  * `view` names one view or an ordered list of views. A view is available when the target model's
- * `actionDetails` or its workflow transitions include the view's action. `getActionName` maps a view
- * name such as `read` to its action name, `retrieve`. Model info lists an action only when the
- * viewer passes its model-level permission check, so this decides what the viewer sees. The server
- * and the route guards still enforce access on the linked page.
+ * `actionDetails` include the view's action and the model-wide `routeActions` name it. A view whose
+ * action is one of the model's workflow transitions is available whatever `routeActions` names. The
+ * route guard reads the same model-wide `routeActions`, so a `routeActions` value in a view-specific
+ * config changes neither the link nor the guard. `getActionName` maps a view name such as `read` to
+ * its action name, `retrieve`. Model info lists an action only when the viewer passes its
+ * model-level permission check, so this decides what the viewer sees. The server and the route
+ * guards still enforce access on the linked page.
  *
  * The link targets the first view that is available and resolves to a route. A view that needs a
  * lookup value resolves only when `pk` is set. `linkable` is true when such a view exists. While the
@@ -49,6 +53,8 @@ export const useLinkModelView = (props) => {
         toRef(props, "model"),
         computed(() => views.value[0]),
     );
+    // The route guard reads `routeActions` from the model-wide config, which no view's config replaces.
+    const modelWideConfig = useModelConfig(toRef(props, "app"), toRef(props, "model"));
     const workflow = useWorkflowTransitions(toRef(props, "app"), toRef(props, "model"));
 
     const actionDetails = computed(() => modelConfig.config?.actionDetails || {});
@@ -60,11 +66,14 @@ export const useLinkModelView = (props) => {
         return Boolean(details?.detail || details?.bulk) || transitionCodes.value.has(actionName);
     };
     const isAvailable = (view) => {
-        if (modelConfig.loading || modelConfig.errored) {
+        if (modelConfig.loading || modelConfig.errored || modelWideConfig.loading || modelWideConfig.errored) {
             return false;
         }
-        const actionName = getActionName(view);
-        return Object.hasOwn(actionDetails.value, actionName) || transitionCodes.value.has(actionName);
+        return isRouteActionAllowed(view, {
+            modelActions: Object.keys(actionDetails.value),
+            routeActions: modelWideConfig.config?.routeActions,
+            transitionCodes: transitionCodes.value,
+        });
     };
 
     const router = useRouter();

@@ -60,7 +60,7 @@ A custom view that fetches objects itself must add `available_actions` to its `f
 
 Two model config keys narrow the server's lists in the client. Neither can add an action that the server does not report.
 
-- [`routeActions`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.routeActions} closes the routes of model actions that it leaves out. Transition routes still open.
+- [`routeActions`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.routeActions} closes the routes of model actions that it leaves out, and the navigation menu and `LinkModelView` leave those actions out. Transition routes still open.
 - [`actions`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.actions} hides action buttons, per view and optionally per group. An action it hides still opens by URL, so close its route with `routeActions` as well.
 
 [Choose Actions and Routes](configure-crud-views.md#choose-actions-and-routes) gives the steps and the forms that each key takes.
