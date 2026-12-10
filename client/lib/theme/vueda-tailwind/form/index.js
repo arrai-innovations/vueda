@@ -21,6 +21,7 @@ import "./FormModel.theme.js";
 import "./FormSection.theme.js";
 import "./FormSectionTitle.theme.js";
 import "./TypedConfirmField.theme.js";
+import "./_FormValidationSummaryPrimitives.theme.js";
 
 export default {
     // ---------- Inline field sets ----------
@@ -36,6 +37,9 @@ export default {
     FilterGroup: {},
     FilterMenu: {},
     // ---------- Form feedback ----------
+    // `_FormValidationSummary` is a composition primitive. Create and update forms resolve their validation summary
+    // from it, and ActionForm's `validation*` keys compose from it, so overriding it reaches all three.
+    _FormValidationSummary: {},
     FormMessage: {},
     FormModel: {},
     // ---------- Form layout ----------

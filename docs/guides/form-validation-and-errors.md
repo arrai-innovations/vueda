@@ -20,13 +20,13 @@ This guide gets server validation errors into form fields, clears them when the 
 
 On the server, raise {@api py:class:vueda.core.exceptions.VuedaValidationError} with a dict keyed by field. [DRF's `ValidationError`]{@api ext:drf:rest_framework.exceptions.ValidationError} produces the same body for a dict. The client keys each message by its {@term Field Path}, so the key decides where the message appears:
 
-| Payload                                            | Where the client shows it                                                                                                          |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `{"quantity": ["Must be positive."]}`              | Under the `quantity` field.                                                                                                        |
-| `{"items": [{"quantity": ["Must be positive."]}]}` | Under the `quantity` field of the first `items` row (`items[0].quantity`).                                                         |
-| `{"non_field_errors": ["Dates overlap."]}`         | In the form's `FormMessage`.                                                                                                       |
-| `{"detail": "Invalid request."}`                   | In `ActionForm`'s validation summary under `detail`. `ViewCreate` and `ViewUpdate` show only their "Save Validation Failed" toast. |
-| `{"9": {"count": ["Too high."]}}`                  | In `ActionForm`'s validation summary under the raw key `9.count`, with no object label.                                            |
+| Payload                                            | Where the client shows it                                                   |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `{"quantity": ["Must be positive."]}`              | Under the `quantity` field.                                                 |
+| `{"items": [{"quantity": ["Must be positive."]}]}` | Under the `quantity` field of the first `items` row (`items[0].quantity`).  |
+| `{"non_field_errors": ["Dates overlap."]}`         | In the form's `FormMessage`.                                                |
+| `{"detail": "Invalid request."}`                   | In the form's validation summary, labelled `Detail`.                        |
+| `{"9": {"count": ["Too high."]}}`                  | In the form's validation summary, labelled `9 count`, with no object label. |
 
 For a rule that spans several fields, raise the errors as a list. VUEDA's exception handler puts a list under `non_field_errors`, which makes it a {@term Non-Field Error}:
 
@@ -36,7 +36,7 @@ from vueda.core.exceptions import VuedaValidationError
 raise VuedaValidationError(["The start date must be before the end date."])
 ```
 
-The client does not label bulk errors by object. To tell the user which object failed, name it in the message text, for example `{"non_field_errors": ["Order 9: count is too high."]}`. A bulk delete answers a missing or refused row with `{"9": ["Object with pk=9 does not exist."]}`, which `ActionForm`'s summary lists under `9`.
+The client does not label bulk errors by object. To tell the user which object failed, name it in the message text, for example `{"non_field_errors": ["Order 9: count is too high."]}`. A bulk delete answers a missing or refused row with `{"9": ["Object with pk=9 does not exist."]}`, which `ActionForm`'s summary lists as `9`.
 
 ## Classify Responses in a Custom Fetch Wrapper
 
@@ -151,16 +151,18 @@ import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 
 [Forms](../reference/components/forms.md) describes how these messages look.
 
-### Action Form Validation Summary
+### Validation Summary
 
-`ActionForm` shows a validation summary above its fields when a field error has no rendered field showing it. The summary lists errors for these fields:
+`ActionForm`, `ViewCreate`, and `ViewUpdate` show a validation summary above their fields when a field error has no rendered field showing it. The summary lists errors for these fields:
 
 - a field rendered with `hidden`
 - a field inside a collapsed inline field set
 - a field whose renderer failed
 - a key that the form does not render
 
-A form whose errors all render beside their fields shows no summary. Each row names its field by the label shown above the input. When no rendered field reports a label, the row uses the error key.
+A form whose errors all render beside their fields shows no summary. Each row names its field by the label shown above the input. When no rendered field reports a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the row names the error key in words, such as `Legacy flag` for `legacy_flag`.
+
+After a failed save in `ViewCreate` or `ViewUpdate`, the form scrolls to the first error when a rendered field shows it. Otherwise it scrolls to the summary, and the "Save Validation Failed" toast asks the user to review the errors listed at the top of the form.
 
 A custom field component tells the form whether it shows its own errors through the third argument to `useField`. The default is `true`. A component that renders no inline error messages passes a [`showsErrors`]{@api js:property:@arrai-innovations/vueda/use/useField#UseFieldOptions.showsErrors} function that returns `false`, so that its errors move into the summary:
 
@@ -170,7 +172,9 @@ const field = useField(props, emit, { showsErrors: () => false });
 
 A field still counts as showing its errors when a slot override replaces its error rendering. Those slots are [`field(fieldName)errors`]{@api vue:component:FormField:slot:field(fieldName)errors}, `field-errors`, and a field set's [`field-set-level-chores`]{@api vue:component:FieldSetMany:slot:field-set-level-chores}. An override of those slots should render the errors that it receives.
 
-The [`validation-summary`]{@api vue:component:ActionForm:slot:validation-summary} slot replaces the summary. It receives `entries` (each `{ field, label, messages }`), `count`, and `title`, covering only the errors that the summary would list.
+In `ActionForm`, the [`validation-summary`]{@api vue:component:ActionForm:slot:validation-summary} slot replaces the summary. It receives `entries` (each `{ field, label, messages }`), `count`, and `title`, covering only the errors that the summary would list.
+
+In `ViewCreate` and `ViewUpdate`, the summary renders in `FormModel`'s `form-level-chores` slot, between the non-field errors and the non-field warnings. A `form-level-chores` slot passed to the view replaces all three.
 
 ### Render Structured Feedback Objects
 

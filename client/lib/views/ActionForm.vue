@@ -4,12 +4,12 @@ import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import LoadingSpinnerInline from "@vueda/display/loading/LoadingSpinnerInline.vue";
 import FormConfirmDialog from "@vueda/form/confirm/FormConfirmDialog.vue";
 import FormMessage from "@vueda/form/form-model/FormMessage.vue";
+import FormValidationSummary from "@vueda/form/form-model/_FormValidationSummary.vue";
 import StickyBar from "@vueda/shell/sticky/StickyBar.vue";
 import "@vueda/theme/vueda-tailwind/views/ActionForm.theme.js";
 import { useActionForm } from "@vueda/use/useActionForm.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { NON_FIELD_ERRORS_KEY } from "@vueda/utils/constants.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import { createReusableTemplate } from "@vueuse/core";
 import uniqueId from "lodash-es/uniqueId.js";
@@ -180,58 +180,6 @@ const confirmFormId = computed(() => (props.page ? formId : undefined));
 // The action bar renders in one of two places: in a StickyBar above the content, or as a strip below it.
 const [DefineActionBar, ReuseActionBar] = createReusableTemplate();
 const icon = useIcons("ActionForm", props);
-
-/**
- * Per-field validation entries derived from `formContext.state.errors`, limited
- * to the errors no rendered field already shows beside itself. Each rendered
- * field reports through `useField` whether the reader can see its own error
- * messages (`formContext.state.showsErrors`); an error keyed to a field that
- * reports `true` is dropped here because the reader already sees it under the
- * field. Every other error stays: a field whose renderer failed, a field
- * rendered with `hidden`, a field inside a collapsed inline field set, or a key
- * the form does not render at all has no visible surface, and this list is the
- * only place it appears.
- *
- * Each entry is `{ field, label, messages: string[] }`. `label` names the
- * field the way its rendered form field labels it (via `formContext.state.labels`,
- * which each rendered field registers through `useField`), falling back to
- * `field` itself when no rendered field registered a label for that key.
- * Non-field errors are surfaced separately via `<form-message type="error" />`
- * and are excluded from the per-field list.
- */
-const validationEntries = computed(() => {
-    const errors = formContext?.state?.errors || {};
-    const labels = formContext?.state?.labels || {};
-    const showsErrors = formContext?.state?.showsErrors || {};
-    const entries = [];
-    for (const [field, codes] of Object.entries(errors)) {
-        if (field === NON_FIELD_ERRORS_KEY) {
-            continue;
-        }
-        if (showsErrors[field]) {
-            continue;
-        }
-        if (!codes || typeof codes !== "object") {
-            continue;
-        }
-        const messages = Object.values(codes).filter(Boolean);
-        if (messages.length === 0) {
-            continue;
-        }
-        entries.push({ field, label: labels[field] ?? field, messages });
-    }
-    return entries;
-});
-
-const showValidation = computed(() => !!formContext?.state?.anyError && validationEntries.value.length > 0);
-const validationCount = computed(() => validationEntries.value.length);
-const validationTitle = computed(() => {
-    const n = validationCount.value;
-    if (n === 0) {
-        return "Cannot run action";
-    }
-    return `Cannot run action — ${n} ${n === 1 ? "field needs" : "fields need"} attention`;
-});
 </script>
 
 <template>
@@ -296,52 +244,22 @@ const validationTitle = computed(() => {
             <div :class="theme('inner')" data-qa="action-form-inner">
                 <div :class="theme('nonFieldErrorBlock')">
                     <form-message type="error" />
-                    <!-- @slot [validation-summary] Override the structured per-field validation alert shown when `formContext.state.anyError` is set and at least one field error has no rendered field showing it; receives `entries` (each `{ field, label, messages }`, limited to those errors), `count`, and `title`. -->
-                    <slot
-                        v-if="showValidation"
-                        name="validation-summary"
-                        :entries="validationEntries"
-                        :count="validationCount"
-                        :title="validationTitle"
+                    <form-validation-summary
+                        :theme="theme"
+                        :icon="icon"
+                        heading="Cannot run action"
+                        qa="action-form-validation"
                     >
-                        <div
-                            :class="theme('validation')"
-                            role="alert"
-                            data-tone="danger"
-                            data-qa="action-form-validation"
-                        >
-                            <div v-if="icon('triangleExclamation')" :class="theme('validationIcon')" aria-hidden="true">
-                                <component
-                                    :is="icon('triangleExclamation').component"
-                                    v-bind="icon('triangleExclamation').props"
-                                    aria-hidden="true"
-                                />
-                            </div>
-                            <div :class="theme('validationBody')">
-                                <div :class="theme('validationTitle')" data-qa="action-form-validation-title">
-                                    {{ validationTitle }}
-                                </div>
-                                <p :class="theme('validationDesc')" data-qa="action-form-validation-desc">
-                                    These errors are not shown beside a field. Resolve them, then try again.
-                                </p>
-                                <ul :class="theme('validationList')" data-qa="action-form-validation-list">
-                                    <li
-                                        v-for="entry in validationEntries"
-                                        :key="entry.field"
-                                        :class="theme('validationListItem')"
-                                        data-qa="action-form-validation-item"
-                                    >
-                                        <span :class="theme('validationField')" data-qa="action-form-validation-field">
-                                            {{ entry.label }}
-                                        </span>
-                                        <span :class="theme('validationMsg')">
-                                            {{ entry.messages.join("; ") }}
-                                        </span>
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-                    </slot>
+                        <template v-if="$slots['validation-summary']" #default="summary">
+                            <!-- @slot [validation-summary] Override the structured per-field validation alert shown when `formContext.state.anyError` is set and at least one field error has no rendered field showing it; receives `entries` (each `{ field, label, messages }`, limited to those errors), `count`, and `title`. -->
+                            <slot
+                                name="validation-summary"
+                                :entries="summary.entries"
+                                :count="summary.count"
+                                :title="summary.title"
+                            />
+                        </template>
+                    </form-validation-summary>
                     <form-message type="message" />
                 </div>
                 <form :id="formId" @submit.prevent="handleConfirm()">

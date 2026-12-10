@@ -1,5 +1,5 @@
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
-import { DETAIL_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
+import { DETAIL_VIEW_CRUD_NAME, NON_FIELD_ERRORS_KEY, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, FormValidationError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import flushPromises from "flush-promises";
 import { reactive, ref } from "vue";
@@ -49,7 +49,11 @@ vi.mock("@arrai-innovations/reactive-helpers", async () => {
 });
 
 describe("lib/use/useObjectForm.js", () => {
-    let useObjectForm, defaultOnSubmitNotAnyModified, defaultOnSubmitAnyError, defaultOnSubmissionSuccess;
+    let useObjectForm,
+        defaultOnSubmitNotAnyModified,
+        defaultOnSubmitAnyError,
+        defaultOnSubmissionSuccess,
+        defaultOnSubmissionError;
 
     beforeEach(async () => {
         const mod = await import("@vueda/use/useObjectForm.js");
@@ -57,6 +61,7 @@ describe("lib/use/useObjectForm.js", () => {
         defaultOnSubmitNotAnyModified = mod.defaultOnSubmitNotAnyModified;
         defaultOnSubmitAnyError = mod.defaultOnSubmitAnyError;
         defaultOnSubmissionSuccess = mod.defaultOnSubmissionSuccess;
+        defaultOnSubmissionError = mod.defaultOnSubmissionError;
         vi.clearAllMocks();
     });
 
@@ -500,6 +505,97 @@ describe("lib/use/useObjectForm.js", () => {
         expect(routerPush).toHaveBeenCalled();
     });
 
+    describe("defaultOnSubmissionError scroll target", () => {
+        afterEach(() => {
+            document.body.innerHTML = "";
+        });
+
+        const addAnchor = (name) => {
+            const anchor = document.createElement("a");
+            anchor.setAttribute("name", name);
+            anchor.scrollIntoView = vi.fn();
+            document.body.appendChild(anchor);
+            return anchor;
+        };
+
+        const runSubmissionError = async ({ errors, firstErrorField, showsErrors = {} }) => {
+            const formContext = {
+                state: reactive({ errors: {}, showsErrors }),
+                handleServerFormValidationError: vi.fn(),
+            };
+            const error = new ServerFeedbackError("Save failed", { errors });
+            const handled = await defaultOnSubmissionError({
+                state: { firstErrorField },
+                error,
+                formContext,
+                toast: toastMock,
+            });
+            expect(handled).toBe(true);
+            return toastMock.warning.mock.calls.at(-1);
+        };
+
+        scopedIt("scrolls to the first error when a rendered field shows it", async () => {
+            const fieldAnchor = addAnchor("email");
+            const summaryAnchor = addAnchor(VALIDATION_SUMMARY_ANCHOR);
+            const [title, options] = await runSubmissionError({
+                errors: { email: ["Enter a valid email address."] },
+                firstErrorField: "email",
+                showsErrors: { email: true },
+            });
+            expect(title).toBe("Save Validation Failed");
+            expect(options.description).toBe(
+                "Please review the new error displayed. You have been scrolled to the first error.",
+            );
+            expect(fieldAnchor.scrollIntoView).toHaveBeenCalled();
+            expect(summaryAnchor.scrollIntoView).not.toHaveBeenCalled();
+        });
+
+        scopedIt("scrolls to the non-field error alert when the first error is a non-field error", async () => {
+            const nonFieldAnchor = addAnchor(NON_FIELD_ERRORS_KEY);
+            const [, options] = await runSubmissionError({
+                errors: { [NON_FIELD_ERRORS_KEY]: ["These dates overlap."] },
+                firstErrorField: NON_FIELD_ERRORS_KEY,
+            });
+            expect(options.description).toBe(
+                "Please review the new error displayed. You have been scrolled to the first error.",
+            );
+            expect(nonFieldAnchor.scrollIntoView).toHaveBeenCalled();
+        });
+
+        scopedIt("scrolls to the summary when no displayed field has the error", async () => {
+            const summaryAnchor = addAnchor(VALIDATION_SUMMARY_ANCHOR);
+            const [, options] = await runSubmissionError({
+                errors: { owner: ["This field is required."], code: ["Too long."] },
+                firstErrorField: null,
+            });
+            expect(options.description).toBe("Please review the errors listed at the top of the form.");
+            expect(options.description).not.toMatch(/scrolled/);
+            expect(summaryAnchor.scrollIntoView).toHaveBeenCalled();
+        });
+
+        scopedIt("scrolls to the summary when the first error's field does not show it", async () => {
+            const fieldAnchor = addAnchor("rows[2].q");
+            const summaryAnchor = addAnchor(VALIDATION_SUMMARY_ANCHOR);
+            const [, options] = await runSubmissionError({
+                errors: { "rows[2].q": ["Enter a whole number."] },
+                firstErrorField: "rows[2].q",
+                showsErrors: { "rows[2].q": false },
+            });
+            expect(options.description).toBe("Please review the error listed at the top of the form.");
+            expect(fieldAnchor.scrollIntoView).not.toHaveBeenCalled();
+            expect(summaryAnchor.scrollIntoView).toHaveBeenCalled();
+        });
+
+        scopedIt("claims no scroll when the page has neither anchor", async () => {
+            const [, options] = await runSubmissionError({
+                errors: { owner: ["This field is required."] },
+                firstErrorField: "owner",
+                showsErrors: { owner: true },
+            });
+            expect(options.description).toBe("Please review the new error displayed.");
+        });
+    });
+
     describe("submit body", () => {
         const buildSubmit = (pk, submitFields = ["name"], { pkKey = "id", submittingValues, ...extraProps } = {}) => {
             const props = reactive({
@@ -810,7 +906,8 @@ describe("lib/use/useObjectForm.js", () => {
         expect(formContext.handleServerFormValidationError).toHaveBeenCalledWith(error);
         expect(formContext.state.errors).toEqual({ name: { server: ["Use a different name."] } });
         expect(toastMock.warning).toHaveBeenCalledWith("Save Validation Failed", {
-            description: "Please review the new error displayed. You have been scrolled to the first error.",
+            // The page renders no anchor for the field, so the toast does not claim a scroll.
+            description: "Please review the new error displayed.",
             duration: 15000,
         });
         expect(instanceObject.clearError).toHaveBeenCalled();

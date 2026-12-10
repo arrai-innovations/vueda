@@ -136,7 +136,7 @@ Form code branches on the class first. A `ConfirmationRequiredError` with a `dig
 
 ## Observable Failure Signatures
 
-**A key that no component shows.** A `detail` key, a pk key, or a path that matches no rendered field has no field to show it. {@api vue:component:ActionForm} lists these errors in its validation summary. The object form views, {@api vue:component:ViewCreate} and {@api vue:component:ViewUpdate}, have no such summary, so the user sees only the save failure toast.
+**A key that no component shows.** A `detail` key, a pk key, or a path that matches no rendered field has no field to show it. {@api vue:component:ActionForm}, {@api vue:component:ViewCreate}, and {@api vue:component:ViewUpdate} list these errors in their validation summary, which names the key in words, such as `Detail` for `detail`.
 
 **Non-object bodies.** `FormValidationError` spreads the body into an object. A string body becomes one entry per character, keyed `0`, `1`, and so on, and an array body becomes one entry per item. VUEDA's handler always sends an object, so these bodies come from a proxy or a non-VUEDA view.
 

@@ -127,7 +127,7 @@ The default pre-submit check skips errors on a path submitted as null and on its
 4. If `anyError` is `true`, call `onSubmitAnyError`. The default, {@api js:function:@arrai-innovations/vueda/use/useObjectForm#defaultOnSubmitAnyError}, drops errors on ignored paths and on paths submitted as null. It removes the `server` code from the rest. If any error remains, it shows a "Pre-save Validation Failed" toast, scrolls to the first error, and stops. If only `server` codes remain, the submit continues.
 5. Send `submittingValues` to create or update. With the [`submitFields`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormRawProps.submitFields} prop, only those paths are sent. An update body also carries the object's primary key, which names the object to save.
 6. On a `ConfirmationRequiredError` that carries a digest, run [the warning confirmation](#the-warning-confirmation).
-7. On any other failure, call `onSubmissionError`. The default, {@api js:function:@arrai-innovations/vueda/use/useObjectForm#defaultOnSubmissionError}, ingests a `ServerFeedbackError`, shows a "Save Validation Failed" toast, and scrolls to the first error. For any other error it returns `false`, and the error becomes the form's [`state.error`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormRawState.error}.
+7. On any other failure, call `onSubmissionError`. The default, {@api js:function:@arrai-innovations/vueda/use/useObjectForm#defaultOnSubmissionError}, ingests a `ServerFeedbackError` and shows a "Save Validation Failed" toast. When a rendered field shows the first error, the form scrolls to that field. Otherwise it scrolls to the validation summary, and the toast asks the user to review the errors listed at the top of the form. For any other error it returns `false`, and the error becomes the form's [`state.error`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormRawState.error}.
 8. On success, call `onSubmissionSuccess`. The default, {@api js:function:@arrai-innovations/vueda/use/useObjectForm#defaultOnSubmissionSuccess}, shows a success toast and follows [`redirectAfter`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormRawProps.redirectAfter}. When the update changed the object's {@term Lookup Value}, `useObjectForm` then passes the saved value to its `onLookupValueChange` callback, even if the hook throws. `useViewUpdate` uses that callback to load and save the record by the saved value. The form keeps its state through that change, because the record stays the same.
 
 The four hooks named above are properties of the object that `useObjectForm` returns, and so is [`onSubmissionWarningsRequireConfirmation`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormInstance.onSubmissionWarningsRequireConfirmation}. Replacing one hook leaves the rest of the sequence in place.
@@ -193,14 +193,14 @@ Form-level feedback uses the `non_field_errors` key, which the client holds as {
 
 A server error entry can be an object. [Error and Validation Contract](./error-and-validation-contract) describes when the client keeps an object whole. `FormMessage` renders such an object as one `name: value` line per key, and its [default slot]{@api vue:component:FormMessage:slot:default} replaces that rendering. Under a field key, `FieldMessage` renders only strings and objects with a `message` property. Other objects there show nothing. [Handle Form Validation and Server Errors](../guides/form-validation-and-errors) shows a custom renderer.
 
-`ActionForm` adds a validation summary for field errors that no rendered field shows. Each field reports through `useField` whether the reader can see its own error messages. The form collects the reports in `showsErrors`. The summary sits above the fields, beside the non-field messages, and lists only the errors whose path has no `true` entry in `showsErrors`:
+`ActionForm`, `ViewCreate`, and `ViewUpdate` add a validation summary for field errors that no rendered field shows. Each field reports through `useField` whether the reader can see its own error messages. The form collects the reports in `showsErrors`. The summary sits above the fields, beside the non-field messages, and lists only the errors whose path has no `true` entry in `showsErrors`:
 
 - an error on a field rendered with [`hidden`]{@api vue:component:FormField:prop:hidden}
 - an error on a field inside a collapsed inline field set
 - an error on a field whose renderer failed
 - an error on a path that no rendered field uses
 
-Each entry takes its name from `labels`. When no field registered a label, the entry takes its name from the path.
+Each entry takes its name from `labels`. When no field registered a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the entry takes its name from the path, split into words with the first letter capitalized, such as `Legacy flag` for `legacy_flag`.
 
 ## Observable Failure Signatures
 
