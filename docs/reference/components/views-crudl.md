@@ -262,7 +262,7 @@ The update view renders the same form as create, populated from the fetched reco
   <footer class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
     <span>the record is fetched first: one request for the config's <code>fetchFields</code> plus its expands, and the form seeds its initial values from the response</span>
     <span>edit any field and the sticky bar gains an unsaved-changes marker. It tracks the form context, not the individual input, so it clears again if you restore the original value</span>
-    <span>the action bar carries the record's other actions, taken from its <code>available_actions</code>, so update itself is absent and Destroy, Partial update, and Retrieve are not</span>
+    <span>the action bar carries the record's other actions, taken from its <code>available_actions</code>: Destroy and Retrieve. It leaves out update, the current view, and <code>partial_update</code>, which this view serves</span>
     <span>submitting sends the submit fields to the record's detail url and re-fetches it, so the screen shows what the server stored rather than what was typed</span>
     <span>a rejected save renders a form-level Alert above the fields, separate from the per-field messages a 400 fills in</span>
     <span>theme keys: {@api theme-key:ViewUpdate}, {@api theme-key:Alert} · source: <code>ViewUpdate.vue</code></span>
