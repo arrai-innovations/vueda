@@ -35,7 +35,7 @@ const props = defineProps({
 const emit = defineEmits([...WIDGET_EMITS]);
 const widgetContext = useWidget(props, emit);
 
-// TODO: dropdownOptions should be fetched from the API (models with GenericRelations)
+// Placeholder model options. #877 tracks offering the project's models and searching the selected model.
 const dropdownOptions = ref([
     { label: "Task", value: "contentTypeID1" },
     { label: "Inventory", value: "contentTypeID2" },
@@ -45,7 +45,6 @@ const dropdownOptions = ref([
     { label: "Project", value: "contentTypeID6" },
 ]);
 
-// TODO: app and model should be resolved from the selected content type
 const typeValue = computed(() => widgetContext.state.combinedValue?.content_type ?? null);
 const objectValue = computed(() => widgetContext.state.combinedValue?.object_id ?? null);
 
