@@ -65,6 +65,8 @@ from vueda.core.serializers.fields import CompositePrimaryKeyField
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.serializers.fields import TemplatedTextField
 from vueda.core.serializers.fields import TemplateTagsDataField
+from vueda.core.utils import EXCLUDE_FIELDS_SETTING
+from vueda.core.utils import action_setting_name
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.revision import REVISION_ANNOTATION
 from vueda.history.revision import ObjectRevisionField
@@ -648,8 +650,9 @@ class FlexFieldsWriteableNestedSerializerMixin(
         """
         Return the names of the fields that the current write may not set. The default excludes none.
 
-        ``ExcludeFieldsSerializerMixin`` overrides this with its ``exclude_create_fields`` and
-        ``exclude_update_fields``. ``_make_expanded_field_serializer`` locks the expand of each name it returns.
+        ``ExcludeFieldsSerializerMixin`` overrides this with its ``exclude_create_fields``,
+        ``exclude_update_fields``, and ``exclude_partial_update_fields``. ``_make_expanded_field_serializer``
+        locks the expand of each name it returns.
         """
         return frozenset()
 
@@ -821,9 +824,12 @@ class ExcludeFieldsSerializerMixin:
     """
     Make fields read-only for one kind of write, named in the serializer's ``Meta``.
 
-    ``Meta.exclude_create_fields`` lists fields a ``create`` request cannot set, and
-    ``Meta.exclude_update_fields`` lists fields an ``update`` or ``partial_update`` request cannot set.
-    The fields stay in responses. Model info reports each locked field, and each expand of one, with
+    ``Meta.exclude_create_fields`` lists the fields that a ``create`` (``POST``) cannot set.
+    ``Meta.exclude_update_fields`` lists the fields that an ``update`` (``PUT``) cannot set.
+    ``Meta.exclude_partial_update_fields`` lists the fields that a ``partial_update`` (``PATCH``) cannot set.
+    Each action reads only its own list. A ``PATCH`` does not read ``exclude_update_fields``, so a serializer
+    that sets only that list lets a ``PATCH`` set its fields. The ``vueda_core.W002`` system check warns about
+    such a serializer. The fields stay in responses. Model info reports each locked field, and each expand of one, with
     ``read_only_actions``. That key lists the write actions that lock it, so the client's default forms
     show the field read-only or leave it out. Fields made read-only this way still show as writable in
     OPTIONS responses: https://github.com/encode/django-rest-framework/discussions/8606#discussioncomment-3899252
@@ -852,8 +858,10 @@ class ExcludeFieldsSerializerMixin:
         """
         Return the names of the fields that the view's current action excludes.
 
-        A ``create`` returns ``Meta.exclude_create_fields``. An ``update`` or ``partial_update`` returns
-        ``Meta.exclude_update_fields``. Any other action, or a context with no view, returns an empty set.
+        The method returns the ``Meta.exclude_<action>_fields`` list for the view's action. A ``create`` returns
+        ``Meta.exclude_create_fields``. An ``update`` returns ``Meta.exclude_update_fields``. A ``partial_update``
+        returns ``Meta.exclude_partial_update_fields``. The set is empty when the list is not set, when the
+        action is not one of these, or when the context has no view.
 
         :raises ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
         """
@@ -863,18 +871,16 @@ class ExcludeFieldsSerializerMixin:
                 f"{type(self).__name__} uses ExcludeFieldsSerializerMixin, but its view, {type(view).__name__}, "
                 "is not a ViewSet. The mixin picks its exclusions by the ViewSet's action, which tells a create "
                 "from an update. Without an action, a write through this view could set every field that "
-                "exclude_create_fields or exclude_update_fields locks. Use the serializer on a ViewSet. If the "
-                "view must stay as it is, give it a serializer without the mixin, and lock fields there with "
-                "read_only=True."
+                "exclude_create_fields, exclude_update_fields, or exclude_partial_update_fields locks. Use the "
+                "serializer on a ViewSet. If the view must stay as it is, give it a serializer without the mixin, "
+                "and lock fields there with read_only=True."
             )
         action = getattr(view, "action", None)
-        for exclude_actions in [["create"], ["update", "partial_update"]]:
-            # Membership in the action list, not containment in one action's name: an extra action named
-            # "partial" is not a partial_update, and must not inherit its exclusions.
-            exclude_for = getattr(self.Meta, f"exclude_{exclude_actions[0]}_fields", None)
-            if action in exclude_actions and exclude_for:
-                return frozenset(exclude_for)
-        return frozenset()
+        # Only the write actions have exclusions. An extra action gets none, even when Meta has an
+        # exclude_<action>_fields attribute that matches its name.
+        if action not in WRITE_ACTIONS:
+            return frozenset()
+        return frozenset(getattr(self.Meta, action_setting_name(EXCLUDE_FIELDS_SETTING, action), None) or ())
 
 
 class VuedaExpandableFieldsSerializerMixin:
