@@ -917,6 +917,52 @@ describe("lib/use/useObjectForm.js", () => {
         expect(mockLoadingError.setError).not.toHaveBeenCalled();
     });
 
+    scopedIt("clears the submission's error before the submission-error hook runs", async () => {
+        // While the instance holds the error, the view's ErrorDisplay renders it above the form. A hook that scrolls
+        // to the first error would measure that layout.
+        const props = reactive({ app: "app", model: "model", verboseName: "model", redirectAfter: "list" });
+        const formContext = {
+            state: reactive({
+                anyModified: true,
+                anyError: false,
+                submittingValues: { name: "" },
+                errors: {},
+                anyIgnored: false,
+                ignored: {},
+            }),
+            setAllTouched: vi.fn(),
+            handleServerFormValidationError: vi.fn(),
+        };
+        const error = new FormValidationError({ name: ["Required."] });
+        const instanceObject = {
+            state: reactive({ pkKey: "id", pk: "", object: {}, errored: false, error: null }),
+            create: vi.fn(() => {
+                instanceObject.state.errored = true;
+                instanceObject.state.error = error;
+                return Promise.resolve();
+            }),
+            update: vi.fn().mockResolvedValue(),
+            clearError: vi.fn(() => {
+                instanceObject.state.errored = false;
+                instanceObject.state.error = null;
+            }),
+        };
+        const objectForm = useObjectForm({ props, formContext, instanceObject });
+        let errorDuringHook;
+        objectForm.onSubmissionError = vi.fn(async ({ error: received }) => {
+            errorDuringHook = instanceObject.state.error;
+            expect(received).toBe(error);
+            return true;
+        });
+
+        await objectForm.submit();
+        await flushPromises();
+
+        expect(objectForm.onSubmissionError).toHaveBeenCalled();
+        expect(errorDuringHook).toBe(null);
+        expect(mockLoadingError.setError).not.toHaveBeenCalled();
+    });
+
     scopedIt(
         "submit surfaces an error the submission hook does not recognize (e.g. a 403) as the form's visible error",
         async () => {

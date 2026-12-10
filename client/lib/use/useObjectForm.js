@@ -725,11 +725,13 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             return;
         }
         state.submitErrored = true;
+        // Clear the instance error before the hook runs. While it is set, the view's ErrorDisplay renders it above
+        // the form, and the hook would measure that layout when it scrolls to the first error.
+        instanceObject.clearError();
         const handled = await returnObject.onSubmissionError({ error, formContext, toast, isUpdate, state });
         if (generation !== targetGeneration) {
             return;
         }
-        instanceObject.clearError();
         if (!handled) {
             // The hook only ingests errors it recognizes (field validation, by default). An error it
             // doesn't recognize (permission refusal, server failure, network failure) still needs to
