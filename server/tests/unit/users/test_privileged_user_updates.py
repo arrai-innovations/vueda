@@ -226,3 +226,16 @@ def test_counts_a_permission_from_an_authentication_backend(user_with_permission
     response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN, response.data
+
+
+def test_a_targets_state_grant_that_its_own_denial_cancels_does_not_count(user_with_permissions):
+    from tests.unit.users.test_group_assignment import state_group
+
+    granting = state_group("Stateful", grant_or_deny=True)
+    denying = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions(groups=[granting.name, denying.name])
+
+    response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data

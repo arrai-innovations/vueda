@@ -261,3 +261,27 @@ def test_a_user_whose_grant_and_denial_share_a_state_may_not_add_the_granting_gr
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert group_names(target) == set()
+
+
+def test_a_user_under_a_denial_who_holds_the_permission_may_not_remove_the_group_from_their_own_account(
+    user_with_permissions,
+):
+    group = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION, groups=[group.name])
+
+    response = send(actor, "patch", {"groups": []}, pk=actor.pk)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert group_names(actor) == {"Restricting"}
+
+
+def test_removing_one_of_two_groups_with_the_same_denial_lifts_nothing(user_with_permissions):
+    first = state_group("Restricting", grant_or_deny=False)
+    second = state_group("Also restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions(groups=[first.name, second.name])
+
+    response = send(actor, "patch", {"groups": [second.name]}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert group_names(target) == {"Also restricting"}

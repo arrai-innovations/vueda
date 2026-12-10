@@ -105,10 +105,13 @@ def _covers(access, grant, other_denials):
     ``other_denials`` are the denials of the side that holds or receives ``grant``. A model permission, whose
     state is ``None``, includes every state grant of the same permission. A denial of the user takes the
     permission away in its state, because a deny rule overrides a grant there. That denial does not matter when
-    the other side is under the same denial.
+    the other side is under the same denial. A state grant that the other side's own denial cancels gives the
+    other side nothing, so it counts as covered.
     """
     grants, denials = access
     permission, state_pk = grant
+    if state_pk is not None and grant in other_denials:
+        return True
     if (permission, None) not in grants and grant not in grants:
         return False
     if state_pk is None:
@@ -291,8 +294,9 @@ class UserSerializer(VuedaSerializer):
         denials, and ``_covers`` compares them. A denial of the requesting user means that they do not hold the
         denied permission in that state, unless the saved user is under the same denial after the change.
 
-        Removing a group also lifts the permissions that its state rules deny. The requesting user may remove such
-        a group only when they hold each denied permission in its state and are not under the same denial
+        Removing a group also lifts the permissions that its state rules deny, unless another of the saved user's
+        groups after the change denies the same permission in the same state. The requesting user may remove such
+        a group only when they hold each lifted permission in its state and are not under the same denial
         themselves. A user under the denial therefore cannot remove the group, including from their own account.
 
         A superuser may change any group. A group that the saved user belongs to and that ``groups`` keeps is not a
@@ -314,7 +318,8 @@ class UserSerializer(VuedaSerializer):
             if not all(_covers(access, grant, denials_after) for grant in _group_grants(group)):
                 return False
             if group in current and group not in groups:
-                return all(_covers(access, denial, set()) for denial in _state_rules(group, grant_or_deny=False))
+                lifted = _state_rules(group, grant_or_deny=False) - denials_after
+                return all(_covers(access, denial, set()) for denial in lifted)
             return True
 
         refused = sorted(group.name for group in changed if not may_change(group))
