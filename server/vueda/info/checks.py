@@ -2913,7 +2913,8 @@ def _plain_relation_field_error(serializer_class, label, field):
             "A VUEDA relation field links only the related rows that the requesting user may list. "
             "Declare the field as a VuedaPrimaryKeyRelatedField or a VuedaSlugRelatedField. For "
             "another relation field class, make VuedaRelatedFieldMixin the first base class of a "
-            "subclass, and declare the field with that subclass."
+            "subclass, and declare the field with that subclass. For a field that should link any row of its "
+            "queryset, declare the VUEDA relation field with links_any_row=True."
         ),
         obj=serializer_class,
         id="vueda_info.E020",
@@ -2960,7 +2961,9 @@ def check_relation_field_classes(app_configs, **kwargs):
     that the requesting user may list. Any other DRF relation field, such as a
     ``PrimaryKeyRelatedField`` that the serializer declares, links every row of its queryset. The
     check covers the ``child_relation`` of a many-related field too. It skips read-only fields, and it
-    skips ``ContentTypeField``, the content type of a generic foreign key.
+    skips ``ContentTypeField``, the content type of a generic foreign key. A field that should link any
+    row of its queryset is a VUEDA relation field declared with ``links_any_row=True``, which the check
+    does not report.
 
     An expand that names a relation field class, such as
     ``(serializers.PrimaryKeyRelatedField, {"queryset": Customer.objects.all()})``, replaces the plain

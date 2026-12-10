@@ -39,6 +39,10 @@ class VuedaKeyCartSerializer(CartSerializer):
     customer = VuedaPrimaryKeyRelatedField(queryset=store_models.Customer.objects.all())
 
 
+class AnyRowCartSerializer(CartSerializer):
+    customer = VuedaPrimaryKeyRelatedField(queryset=store_models.Customer.objects.all(), links_any_row=True)
+
+
 class ProductSerializer(VuedaSerializer):
     class Meta(VuedaSerializer.Meta):
         model = store_models.Product
@@ -137,6 +141,7 @@ def test_reports_a_writable_plain_relation_field(serializer_class, field_class):
         pytest.param(CartSerializer, id="built-from-the-model"),
         pytest.param(ProductSerializer, id="many-built-from-the-model"),
         pytest.param(VuedaKeyCartSerializer, id="declared-vueda-field"),
+        pytest.param(AnyRowCartSerializer, id="links-any-row"),
         pytest.param(MixinCartSerializer, id="subclass-with-the-mixin"),
         pytest.param(ReadOnlyPlainCartSerializer, id="read-only"),
         pytest.param(NoteSerializer, id="content-type-field"),

@@ -4,13 +4,14 @@ A write links, and the field choices endpoint offers, the related rows that the 
 Those rows are the related viewset's ``get_queryset()`` for a ``list`` request, narrowed by the related model's row
 rules, within the field's own queryset. A plain relation field, a many-to-many field, and a pk-only nested entry
 all accept the same rows. A row outside them fails like an unknown key. A value that the saved row already holds
-always passes.
+always passes. A field that declares ``links_any_row=True`` lets a write link any row of its queryset.
 """
 
 from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.db import connection
@@ -21,6 +22,7 @@ from django.urls import reverse
 from rest_framework import serializers
 from rest_framework import status
 from rest_framework.parsers import JSONParser
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
@@ -713,3 +715,103 @@ def test_a_plain_drf_relation_field_links_any_row_of_its_queryset(world):
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert linked_pks(world) == {world.view_hidden.pk}
+
+
+class AnyRowCartSerializer(CartSerializer):
+    class Meta(CartSerializer.Meta):
+        extra_kwargs = {"customer": {"links_any_row": True}}
+
+
+class AnyRowProductSerializer(ProductSerializer):
+    class Meta(ProductSerializer.Meta):
+        extra_kwargs = {"special_care": {"links_any_row": True}}
+
+
+class DeclaredAnyRowCartSerializer(CartSerializer):
+    customer = VuedaPrimaryKeyRelatedField(queryset=models.Customer.objects.all(), links_any_row=True)
+
+
+def links_any_row_world(world, monkeypatch):
+    """Register the world's parent serializer with ``links_any_row=True`` on its relation field."""
+    serializer = AnyRowProductSerializer if world.many else AnyRowCartSerializer
+    world.parent_view = view_for(serializer)
+    register(monkeypatch, serializer, world.parent_view)
+    return world
+
+
+@pytest.mark.parametrize("pk_only", [False, True], ids=["key", "pk-only"])
+@pytest.mark.parametrize("hidden", ["view_hidden", "rule_hidden"])
+def test_a_field_that_links_any_row_links_a_hidden_row(world, monkeypatch, pk_only, hidden):
+    row = getattr(world, hidden)
+    links_any_row_world(world, monkeypatch)
+
+    response = submit(world, row.pk, pk_only=pk_only)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert row.pk in linked_pks(world)
+
+
+@pytest.mark.parametrize("world", ["foreign-key"], indirect=True)
+def test_a_declared_field_that_links_any_row_links_a_hidden_row(world):
+    response = patch_cart(world, DeclaredAnyRowCartSerializer, world.view_hidden.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert linked_pks(world) == {world.view_hidden.pk}
+
+
+@pytest.mark.parametrize("world", ["foreign-key"], indirect=True)
+@pytest.mark.parametrize("value", [False, 1, "true"])
+def test_only_true_lets_a_field_link_any_row(world, value):
+    class SettingCartSerializer(CartSerializer):
+        customer = VuedaPrimaryKeyRelatedField(queryset=models.Customer.objects.all(), links_any_row=value)
+
+    response = patch_cart(world, SettingCartSerializer, world.view_hidden.pk)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+
+
+@pytest.mark.parametrize("world", ["foreign-key"], indirect=True)
+@pytest.mark.parametrize(
+    ("serializer", "status_code"),
+    [
+        pytest.param(CartSerializer, status.HTTP_400_BAD_REQUEST, id="rule"),
+        pytest.param(AnyRowCartSerializer, status.HTTP_200_OK, id="links-any-row"),
+    ],
+)
+def test_an_anonymous_user_links_a_row_only_through_a_field_that_links_any_row(world, serializer, status_code):
+    class PublicViewSet(view_for(serializer)):
+        permission_classes = [AllowAny]
+
+    request = APIRequestFactory().patch("/linkable/", {"customer": world.allowed.pk}, format="json")
+    force_authenticate(request, user=AnonymousUser())
+    with transaction.atomic():
+        response = PublicViewSet.as_view({"patch": "partial_update"})(request, pk=world.parent.pk)
+
+    assert response.status_code == status_code, response.data
+    expected = world.allowed.pk if status_code == status.HTTP_200_OK else world.current.pk
+    assert linked_pks(world) == {expected}
+
+
+def test_choices_for_a_field_that_links_any_row_offer_only_the_rows_that_the_user_may_list(
+    world, monkeypatch, api_client
+):
+    parent_meta = world.parent._meta
+    url = reverse("info.model_info_choices-list", args=(parent_meta.app_label, parent_meta.model_name, world.field))
+    api_client.force_authenticate(user=world.user)
+
+    def offered():
+        response = api_client.get(url, {"page_size": 100}, format="json")
+        assert response.status_code == status.HTTP_200_OK, response.data
+        return {int(option["value"]) for option in response.data["results"]}
+
+    listable = offered()
+    links_any_row_world(world, monkeypatch)
+
+    assert offered() == listable
+    assert {world.current.pk, world.allowed.pk} <= listable
+    assert not listable & {world.view_hidden.pk, world.rule_hidden.pk}
+
+    list_permission = f"{world.related_model._meta.app_label}.list_{world.related_model._meta.model_name}"
+    without_list = [name for name in world.permissions if name != list_permission]
+    api_client.force_authenticate(user=world.user_with_permissions(*without_list))
+    assert api_client.get(url, format="json").status_code == status.HTTP_403_FORBIDDEN
