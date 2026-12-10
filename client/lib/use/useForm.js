@@ -2,6 +2,7 @@ import { assignReactiveObject, del, flattenPaths } from "@arrai-innovations/reac
 import { useFieldDependencyValuesRegistry } from "@vueda/use/useFieldDependencyValuesRegistry.js";
 import { useReactiveHookRegistry } from "@vueda/use/useReactiveHookRegistry.js";
 import { NON_FIELD_ERRORS_KEY } from "@vueda/utils/constants.js";
+import { toListIndexPaths } from "@vueda/utils/submittedPaths.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import cloneDeep from "lodash-es/cloneDeep.js";
 import escapeRegExp from "lodash-es/escapeRegExp.js";
@@ -438,8 +439,9 @@ const clearAllTouched = (state) => {
  * @private
  */
 const handleServerFormValidationError = (state, error) => {
-    const messages = error.messages;
-    const errors = error.errors;
+    // A list index that arrives as an object key, such as `rows.1.q`, takes the `[n]` form that a row's field reads.
+    const messages = toListIndexPaths(error.messages, state.values);
+    const errors = toListIndexPaths(error.errors, state.values);
     for (const [name, message] of Object.entries(messages)) {
         updateErrorOrMessage("message", state, name, RESERVED_SERVER_CODE, message, true);
     }

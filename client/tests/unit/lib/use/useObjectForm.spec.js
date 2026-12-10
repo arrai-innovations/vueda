@@ -1164,6 +1164,28 @@ describe("lib/use/useObjectForm.js", () => {
             expect(formContext.state.errors["rows[2].q"].server).toEqual(["bad"]);
         });
 
+        scopedIt("shows a 400 error keyed by row index on the displayed row below a marked row", async () => {
+            const { formContext, objectForm } = await buildRowsScenario([
+                new FormValidationError({ rows: { 1: { q: ["bad"] } } }),
+            ]);
+            formContext.ignore("rows[0]");
+
+            await objectForm.submit();
+
+            expect(Object.keys(formContext.state.errors)).toEqual(["rows[2].q"]);
+            expect(formContext.state.errors["rows[2].q"].server).toEqual(["bad"]);
+        });
+
+        scopedIt("passes a 400 error keyed by row index to the error hook with a bracketed index", async () => {
+            const { objectForm } = await buildRowsScenario([new FormValidationError({ rows: { 1: { q: ["bad"] } } })]);
+            const onSubmissionError = vi.fn(async () => true);
+            objectForm.onSubmissionError = onSubmissionError;
+
+            await objectForm.submit();
+
+            expect(onSubmissionError.mock.calls[0][0].error.errors).toEqual({ "rows[1].q": ["bad"] });
+        });
+
         scopedIt("skips every marked row at or above the error's row", async () => {
             const { formContext, objectForm } = await buildRowsScenario([
                 new FormValidationError({ rows: [{}, { q: ["bad"] }] }),
