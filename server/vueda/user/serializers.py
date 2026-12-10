@@ -30,6 +30,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from vueda.core.exceptions import VuedaValidationError
+from vueda.core.installed_apps import workflow_is_installed
 from vueda.core.reauthentication import did_recently_authenticate
 from vueda.core.reauthentication import required_flow
 from vueda.core.serializers import FormattedNameSerializerMixin
@@ -40,6 +41,25 @@ from vueda.user.models import TOTPDevice
 
 
 User = get_user_model()
+
+
+def _group_permissions(group):
+    """
+    Return the names of the permissions that ``group`` grants or that a workflow state rule names for it.
+
+    Each name has the form ``<app_label>.<codename>``, as ``User.get_all_permissions()`` returns it. The state
+    rules count whether they grant or deny, because joining or leaving the group changes what they allow.
+    """
+    permissions = group.permissions.values_list("content_type__app_label", "codename")
+    names = {f"{app_label}.{codename}" for app_label, codename in permissions}
+    if workflow_is_installed():
+        from vueda.workflow.models import StatePermission
+
+        state_permissions = StatePermission.objects.filter(group=group).values_list(
+            "permission__content_type__app_label", "permission__codename"
+        )
+        names.update(f"{app_label}.{codename}" for app_label, codename in state_permissions)
+    return names
 
 
 class LoginSerializer(serializers.Serializer):
@@ -171,6 +191,31 @@ class UserSerializer(VuedaSerializer):
 
         return super().to_internal_value(data)
 
+    def validate_groups(self, groups):
+        """
+        Return ``groups`` when the requesting user may make each group change that it describes.
+
+        A change adds the saved user to a group or removes them from one. The requesting user may change a group
+        only when they hold every permission that the group names. Those are the group's own permissions and the
+        permissions of the workflow state rules that grant or deny something to the group. A superuser may change
+        any group. A group that the saved user belongs to and that ``groups`` keeps is not a change, so an update
+        form can resend it. Without a requesting user, as in a management command, every change passes.
+
+        A refused change raises a validation error under ``groups`` that names the refused groups.
+        """
+        actor = getattr(self.context.get("request"), "user", None)
+        if actor is None or actor.is_superuser:
+            return groups
+
+        current = set(self.instance.groups.all()) if isinstance(self.instance, User) and self.instance.pk else set()
+        held = actor.get_all_permissions()
+        refused = sorted(
+            group.name for group in current.symmetric_difference(groups) if not _group_permissions(group) <= held
+        )
+        if refused:
+            raise VuedaValidationError(f"You may not add or remove these groups: {', '.join(refused)}.")
+        return groups
+
     def validate_password(self, value):
         try:
             password_validation.validate_password(value, self.instance)
@@ -188,7 +233,6 @@ class UserSerializer(VuedaSerializer):
         if "password_confirm" in validated_data:
             validated_data.pop("password_confirm")
         send_welcome_email_on_create = validated_data.pop("send_welcome_email_on_create", False)
-        # todo: if there are groups the user shouldn't be able to add, we should validate that before here.
         with transaction.atomic():
             user = User.objects.create_user(**validated_data)
             if self._used_temp_password:
