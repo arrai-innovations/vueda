@@ -2891,48 +2891,70 @@ def check_relation_search_configuration(app_configs, **kwargs):
     return messages
 
 
-def _plain_relation_field_errors(serializer_class):
+def _plain_relation_field_error(serializer_class, label, field):
+    """
+    Return the ``vueda_info.E020`` error for ``field`` when it is a writable relation field that is not a
+    VUEDA relation field. Otherwise, return ``None``. ``label`` names the field in the message.
+    """
     from vueda.core.fields.serializers import ContentTypeField
     from vueda.core.serializers.fields import VuedaRelatedFieldMixin
 
-    errors = []
+    if field.read_only:
+        return None
+    relation = field.child_relation if isinstance(field, ManyRelatedField) else field
+    if not isinstance(relation, RelatedField) or isinstance(relation, VuedaRelatedFieldMixin):
+        return None
+    if isinstance(relation, ContentTypeField):
+        # The content type of a generic foreign key gets its own rule, which this check does not cover.
+        return None
+    return Error(
+        f"{label} is a {type(relation).__name__}, which links any row of its queryset.",
+        hint=(
+            "A VUEDA relation field links only the related rows that the requesting user may list. "
+            "Declare the field as a VuedaPrimaryKeyRelatedField or a VuedaSlugRelatedField. For "
+            "another relation field class, make VuedaRelatedFieldMixin the first base class of a "
+            "subclass, and declare the field with that subclass."
+        ),
+        obj=serializer_class,
+        id="vueda_info.E020",
+    )
+
+
+def _plain_relation_field_errors(serializer_class):
     try:
-        fields = serializer_class(context={"view": _CheckContextView()}).get_fields()
+        serializer = serializer_class(context={"view": _CheckContextView()})
+        fields = serializer.get_fields()
     except Exception:
         # A canonical serializer that this check cannot introspect outside a request must not stop
         # manage.py check, or any other command, from completing.
-        return errors
+        return []
 
-    for field_name, field in fields.items():
-        if field.read_only:
+    labeled_fields = [(f"{serializer_class.__name__}.{name}", field) for name, field in fields.items()]
+
+    # An expand replaces its plain field only when a request expands it, so get_fields() leaves it out.
+    # Each expand is built as a request builds it, which also marks read-only the expands that no write
+    # may set.
+    for name in serializer._expandable_fields:
+        try:
+            field = serializer._make_expanded_field_serializer(name, {}, {}, {})
+        except Exception:
+            # An expand that this check cannot build outside a request is skipped, as a serializer is.
             continue
-        relation = field.child_relation if isinstance(field, ManyRelatedField) else field
-        if not isinstance(relation, RelatedField) or isinstance(relation, VuedaRelatedFieldMixin):
-            continue
-        if isinstance(relation, ContentTypeField):
-            # The content type of a generic foreign key gets its own rule, which this check does not cover.
-            continue
-        errors.append(
-            Error(
-                f"{serializer_class.__name__}.{field_name} is a {type(relation).__name__}, which links any "
-                "row of its queryset.",
-                hint=(
-                    "A VUEDA relation field links only the related rows that the requesting user may list. "
-                    "Declare the field as a VuedaPrimaryKeyRelatedField or a VuedaSlugRelatedField. For "
-                    "another relation field class, make VuedaRelatedFieldMixin the first base class of a "
-                    "subclass, and declare the field with that subclass."
-                ),
-                obj=serializer_class,
-                id="vueda_info.E020",
-            )
-        )
+        labeled_fields.append((f"{serializer_class.__name__}.Meta.expandable_fields[{name!r}]", field))
+
+    errors = []
+    for label, field in labeled_fields:
+        error = _plain_relation_field_error(serializer_class, label, field)
+        if error is not None:
+            errors.append(error)
     return errors
 
 
 def check_relation_field_classes(app_configs, **kwargs):
     """
     Report each writable relation field on a registered ``VuedaSerializer`` that is not a VUEDA
-    relation field (``vueda_info.E020``).
+    relation field (``vueda_info.E020``). The check covers the relation fields that
+    ``Meta.expandable_fields`` entries declare too.
 
     A VUEDA relation field, one whose class uses ``VuedaRelatedFieldMixin``, links only the related rows
     that the requesting user may list. Any other DRF relation field, such as a
@@ -2940,7 +2962,14 @@ def check_relation_field_classes(app_configs, **kwargs):
     check covers the ``child_relation`` of a many-related field too. It skips read-only fields, and it
     skips ``ContentTypeField``, the content type of a generic foreign key.
 
-    The check skips a serializer that it cannot build outside a request.
+    An expand that names a relation field class, such as
+    ``(serializers.PrimaryKeyRelatedField, {"queryset": Customer.objects.all()})``, replaces the plain
+    field when a request expands it, and a write through that expand links rows with it. The check
+    builds each expand as a request does. An expand that no write may set is read-only, so the check
+    skips it.
+
+    The check skips a serializer that it cannot build outside a request. It skips an expand that it
+    cannot build outside a request too.
     """
     from vueda.core.serializers import VuedaSerializer
     from vueda.info.registration import get_all_registrations

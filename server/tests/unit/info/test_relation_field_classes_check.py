@@ -1,6 +1,7 @@
 """
 ``vueda_info.E020`` reports each writable relation field on a registered ``VuedaSerializer`` that is not a VUEDA
-relation field, because such a field links any row of its queryset.
+relation field, because such a field links any row of its queryset. The check covers the relation fields that
+``Meta.expandable_fields`` entries declare too.
 """
 
 import pytest
@@ -64,6 +65,46 @@ class NoteSerializer(VuedaSerializer):
         fields = ["id", "content_type", "object_id", "subject", "text"]
 
 
+class CustomerSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = store_models.Customer
+        fields = ["id"]
+
+
+class PlainKeyExpandCartSerializer(CartSerializer):
+    class Meta(CartSerializer.Meta):
+        expandable_fields = {
+            "customer": (serializers.PrimaryKeyRelatedField, {"queryset": store_models.Customer.objects.all()}),
+        }
+
+
+class PlainManyExpandProductSerializer(ProductSerializer):
+    class Meta(ProductSerializer.Meta):
+        expandable_fields = {
+            "special_care": (
+                serializers.PrimaryKeyRelatedField,
+                {"many": True, "queryset": store_models.SpecialCare.objects.all()},
+            ),
+        }
+
+
+class ReadOnlyPlainExpandCartSerializer(CartSerializer):
+    class Meta(CartSerializer.Meta):
+        expandable_fields = {"customer": (serializers.PrimaryKeyRelatedField, {"read_only": True})}
+
+
+class VuedaKeyExpandCartSerializer(CartSerializer):
+    class Meta(CartSerializer.Meta):
+        expandable_fields = {
+            "customer": (VuedaPrimaryKeyRelatedField, {"queryset": store_models.Customer.objects.all()}),
+        }
+
+
+class SerializerExpandCartSerializer(CartSerializer):
+    class Meta(CartSerializer.Meta):
+        expandable_fields = {"customer": CustomerSerializer}
+
+
 @pytest.fixture(autouse=True)
 def empty_registry():
     info.registration.get_empty_registry()
@@ -102,6 +143,39 @@ def test_reports_a_writable_plain_relation_field(serializer_class, field_class):
     ],
 )
 def test_passes_a_vueda_relation_field(serializer_class):
+    info.register_serializer(serializer_class)
+
+    assert check_relation_field_classes(None) == []
+
+
+@pytest.mark.parametrize(
+    ("serializer_class", "entry"),
+    [
+        pytest.param(PlainKeyExpandCartSerializer, "customer", id="primary-key"),
+        pytest.param(PlainManyExpandProductSerializer, "special_care", id="many"),
+    ],
+)
+def test_reports_a_writable_plain_relation_field_expand(serializer_class, entry):
+    info.register_serializer(serializer_class)
+
+    errors = check_relation_field_classes(None)
+
+    assert [error.id for error in errors] == ["vueda_info.E020"]
+    assert errors[0].obj is serializer_class
+    assert errors[0].msg.startswith(
+        f"{serializer_class.__name__}.Meta.expandable_fields[{entry!r}] is a PrimaryKeyRelatedField,"
+    )
+
+
+@pytest.mark.parametrize(
+    "serializer_class",
+    [
+        pytest.param(ReadOnlyPlainExpandCartSerializer, id="read-only"),
+        pytest.param(VuedaKeyExpandCartSerializer, id="vueda-field"),
+        pytest.param(SerializerExpandCartSerializer, id="serializer"),
+    ],
+)
+def test_passes_an_expand_that_links_only_listable_rows(serializer_class):
     info.register_serializer(serializer_class)
 
     assert check_relation_field_classes(None) == []
