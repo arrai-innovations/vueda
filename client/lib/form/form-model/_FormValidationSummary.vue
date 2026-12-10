@@ -20,7 +20,8 @@ import { computed, inject } from "vue";
  * The list also names each field that failed to render (`formContext.state.renderFailures`), from the moment it fails.
  * Such a field shows no error messages of its own, so its save errors join its entry. While every entry is a render
  * failure with no save errors, the title and description say that the fields could not be shown, not that the save
- * failed, because the form still saves.
+ * failed, because the form still saves. When save errors and render failures appear together, the description also
+ * says that the form submits the current value of a field that could not be shown.
  *
  * Each entry is `{ field, label, messages: string[], renderFailed: boolean }`. `label` is the label the rendered field
  * registered (`formContext.state.labels`), then the label of the field's render failure, then the `fieldDetails`
@@ -123,11 +124,17 @@ const title = computed(() => {
     }
     return `${props.heading} — ${n} ${n === 1 ? "field needs" : "fields need"} attention`;
 });
-const description = computed(() =>
-    onlyRenderFailures.value
-        ? "The form still submits the current value of a field that could not be shown."
-        : "These errors are not shown beside a field. Resolve them, then try again.",
-);
+const RENDER_FAILURE_DESCRIPTION = "The form still submits the current value of a field that could not be shown.";
+const description = computed(() => {
+    if (onlyRenderFailures.value) {
+        return RENDER_FAILURE_DESCRIPTION;
+    }
+    const saveErrors = "These errors are not shown beside a field. Resolve them, then try again.";
+    // The reader cannot resolve a field that failed to render, so say what happens to it.
+    return entries.value.some((entry) => entry.renderFailed)
+        ? `${saveErrors} ${RENDER_FAILURE_DESCRIPTION}`
+        : saveErrors;
+});
 </script>
 
 <template>

@@ -178,9 +178,14 @@ describe("lib/form/form-model/_FormValidationSummary.vue", () => {
             await reject(form, { owner: "This field is required.", legacy_flag: "No longer supported." });
             expect(fieldNames(wrapper)).toEqual(["Owner", "Legacy flag"]);
             const items = wrapper.findAll('[data-qa="form-validation-summary-item"]');
-            expect(items[0].text()).toContain(`${RENDER_FAILURE_MESSAGE}; This field is required.`);
+            expect(items[0].text()).toContain(RENDER_FAILURE_MESSAGE);
+            expect(items[0].text()).toContain("This field is required.");
             expect(wrapper.get('[data-qa="form-validation-summary-title"]').text()).toBe(
                 "Cannot save — 2 fields need attention",
+            );
+            expect(wrapper.get('[data-qa="form-validation-summary-desc"]').text()).toBe(
+                "These errors are not shown beside a field. Resolve them, then try again. " +
+                    "The form still submits the current value of a field that could not be shown.",
             );
         });
 

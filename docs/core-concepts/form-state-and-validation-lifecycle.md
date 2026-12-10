@@ -204,7 +204,7 @@ A server error entry can be an object. [Error and Validation Contract](./error-a
 - an error on a field whose renderer failed
 - an error on a path that no rendered field uses
 
-The summary also lists each field in `renderFailures` from the moment it fails, before any save. A failed field's save errors join its entry. While the summary lists only render failures, its title and description say that the fields could not be shown, because the form still submits.
+The summary also lists each field in `renderFailures` from the moment it fails, before any save. A failed field's save errors join its entry. While the summary lists only render failures, its title and description say that the fields could not be shown, because the form still submits. When it also lists save errors, its description adds that the form submits the current value of a field that could not be shown.
 
 Each entry takes its name from `labels`, then from the field's render failure. When no field registered a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the entry takes its name from the path, split into words with the first letter capitalized, such as `Legacy flag` for `legacy_flag`.
 
