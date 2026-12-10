@@ -212,6 +212,50 @@ describe("lib/widgets/WidgetCombobox.vue", () => {
         });
     });
 
+    // Model info sends choices as `{ label, value }`. A field with `choices` and `many` gets only
+    // `multiple` from its field mapping, so the widget's static-mode default label key must be `label`.
+    describe("Model info choices without an optionLabel", () => {
+        const REGION_CHOICES = [
+            { label: "North America", value: "na" },
+            { label: "Europe", value: "eu" },
+            { label: "Asia Pacific", value: "apac" },
+        ];
+
+        const mountRegions = async () => {
+            const wrapper = mount(WidgetCombobox, {
+                attachTo: document.body,
+                props: { options: REGION_CHOICES, multiple: true },
+            });
+            widgetContext.state.combinedValue = ["na", "eu"];
+            await nextTick();
+            return wrapper.get("[data-qa='widget-combobox']");
+        };
+
+        scopedIt("shows the selected choices' labels in the closed trigger", async () => {
+            const trigger = await mountRegions();
+            expect(trigger.text()).toBe("North America, Europe");
+        });
+
+        scopedIt("shows each choice's label in the open list", async () => {
+            const trigger = await mountRegions();
+            await trigger.trigger("click");
+            expect(listItems().map((item) => item.textContent.trim())).toEqual([
+                "North America",
+                "Europe",
+                "Asia Pacific",
+            ]);
+            expect(checkedLabels()).toEqual(["North America", "Europe"]);
+        });
+
+        scopedIt("filters the open list by label", async () => {
+            const trigger = await mountRegions();
+            await trigger.trigger("click");
+            searchState.query = "pac";
+            await nextTick();
+            expect(listItems().map((item) => item.textContent.trim())).toEqual(["Asia Pacific"]);
+        });
+    });
+
     describe("Number values with string option values", () => {
         const mountWithValue = async (value, multiple) => {
             const wrapper = mount(WidgetCombobox, {

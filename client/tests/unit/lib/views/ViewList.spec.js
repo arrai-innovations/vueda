@@ -531,7 +531,7 @@ describe("lib/views/ViewList.vue", () => {
 
             modelConfig.config.verboseNamePlural = "widgets";
             await vue.nextTick();
-            expect(wrapper.vm.list.titleStr).toBe("List Widgets");
+            expect(wrapper.vm.list.titleStr).toBe("List widgets");
         });
 
         scopedIt("renders targetless actions as buttons", async () => {
@@ -542,6 +542,25 @@ describe("lib/views/ViewList.vue", () => {
             await vue.nextTick();
             const create = wrapper.get('[data-qa="page-actions"] [data-view="create"]');
             expect(create.attributes("button")).toBe("");
+            wrapper.unmount();
+        });
+
+        scopedIt("labels workflow transition buttons with the transition's display name", async () => {
+            mockedUseWorkflowTransitions.mockReturnValue(
+                vue.readonly(
+                    vue.reactive({
+                        transitions: [{ code: "re_open", name: "Re-open" }, { code: "close_out" }],
+                        loading: ref(false),
+                        error: ref(null),
+                        errored: ref(false),
+                        clearError: vi.fn(),
+                    }),
+                ),
+            );
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(wrapper.vm.actions.buttonSlotProps.re_open.label).toBe("Re-open");
+            expect(wrapper.vm.actions.buttonSlotProps.close_out.label).toBe("Close out");
             wrapper.unmount();
         });
     });

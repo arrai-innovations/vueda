@@ -95,6 +95,7 @@ beforeEach(async () => {
             nonDetailActions: [],
             detailActions: [],
             availableTransitions: [],
+            transitionLabels: {},
         }),
         changeNotice: reactive({ changed: false, deleted: false, reload: vi.fn() }),
         currentPk: ref("1"),
@@ -286,6 +287,7 @@ describe("lib/views/ViewUpdate.vue", () => {
             mockComposableResult.currentPk = ref("new");
             mockComposableResult.actions.detailActions = ["read"];
             mockComposableResult.actions.availableTransitions = ["submit"];
+            mockComposableResult.actions.transitionLabels = { submit: "Submit" };
             const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "old" } });
             const links = wrapper.findAllComponents({ name: "LinkModelView" });
             const read = links.find((link) => link.attributes("view") === "read");
@@ -379,6 +381,7 @@ describe("lib/views/ViewUpdate.vue", () => {
 
         scopedIt("keeps the Update button separate from a Submit workflow transition", async () => {
             mockComposableResult.actions.availableTransitions = ["submit"];
+            mockComposableResult.actions.transitionLabels = { submit: "Submit" };
             const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
             const wrapper = mount(ViewUpdate, { props: { app: "sales", model: "purchaseorder", pk: "1" } });
             const buttons = wrapper.get('[data-qa="update-action-buttons"]');

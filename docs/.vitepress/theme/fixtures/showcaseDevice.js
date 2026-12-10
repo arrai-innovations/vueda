@@ -42,8 +42,8 @@ const methodChoices = [
 export const deviceModelInfo = {
     appLabel: SHOWCASE_DEVICE.app,
     model: SHOWCASE_DEVICE.model,
-    verboseName: "Two-factor device",
-    verboseNamePlural: "Two-factor devices",
+    verboseName: "two-factor device",
+    verboseNamePlural: "two-factor devices",
     pk: "id",
     fields: {
         id: {

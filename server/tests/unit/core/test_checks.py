@@ -490,10 +490,10 @@ class TestExcludeFieldsSerializerUsageChecks:
         hint = (
             "ExcludeFieldsSerializerMixin picks its exclusions by the ViewSet's action, which tells a create from "
             "an update. Only a ViewSet has an action. Without one, a write through this view could set every field "
-            "that exclude_create_fields or exclude_update_fields locks, so the serializer raises "
-            "ImproperlyConfigured whenever this view builds its fields. Route the serializer through a ViewSet. If "
-            "the view must stay as it is, give it a serializer without the mixin, and lock fields there with "
-            "read_only=True."
+            "that exclude_create_fields, exclude_update_fields, or exclude_partial_update_fields locks, so the "
+            "serializer raises ImproperlyConfigured whenever this view builds its fields. Route the serializer "
+            "through a ViewSet. If the view must stay as it is, give it a serializer without the mixin, and lock "
+            "fields there with read_only=True."
         )
         assert errors == [
             Error(

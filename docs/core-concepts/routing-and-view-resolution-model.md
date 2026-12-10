@@ -28,7 +28,7 @@ The `:app` and `:model` segments are the model's `app_label` and lowercase model
 
 ## Route Guard Chain
 
-`makeCRUDRoutes` registers one `beforeEach` guard on the router you pass it. The guard acts only on navigations to the two generated route names, so routes that the application registers itself pass through untouched. It also skips a navigation that keeps the same record, app, model, and action, such as a change of `pk` or of the query string, because none of the checked metadata depends on them.
+`makeCRUDRoutes` registers one `beforeEach` guard on the router you pass it. The guard acts only on navigations to the two generated route names, so routes that the application registers itself pass through untouched. It also skips a navigation that keeps the same record, app, model, and action, such as a change of `pk` or of the query string, because none of the checked metadata depends on them. Before it runs any check, the guard redirects a detail route whose action has no client route. [Action Name Normalization](#action-name-normalization) describes that redirect.
 
 The guard runs up to three checks, in this order:
 
@@ -75,6 +75,8 @@ A model with a {@term Serializer-Only Registration} reports no actions. Its allo
 Route segments and model info name one action differently: the route segment `read` is the {@term Canonical Action Name} `retrieve`. {@api js:function:@arrai-innovations/vueda/utils/actionMap#getActionName} translates a route segment through [`viewToActionNameMap`]{@api js:property:@arrai-innovations/vueda/utils/actionMap#viewToActionNameMap}, which holds only that entry. Every other name maps to itself.
 
 Both the guard and `ViewActionRouter` translate the route's action before they compare it with metadata. The built-in view registry is keyed by the untranslated route segment, so the read view is registered as `read`. A route with the segment `retrieve` passes the guard, but the registry has no `retrieve` entry. That route opens a view by the naming convention in [View Component Resolution Order](#view-component-resolution-order).
+
+The `update` route serves `partial_update`, so `partial_update` has no client route of its own. [`unroutedActionNames`]{@api js:property:@arrai-innovations/vueda/utils/actionMap#unroutedActionNames} lists it. The guard redirects a detail route that names it, such as `/shop/order/partial_update/4`, to the `update` route for the same record, here `/shop/order/update/4`. The redirect keeps the query string and hash, and the checks run on the `update` route. The detail action bar offers no button for `partial_update`.
 
 `routeActions` holds canonical names, because the guard compares it with model info names before it compares the translated route action. A `routeActions` list that names `read` removes `retrieve` from the allowlist, so every `read` route for that model fails with "Action Unavailable".
 

@@ -54,9 +54,9 @@ Every action view renders its confirmation in {@api vue:component:ModelActionFor
 
 - The page title holds the title and a "Go Back" button.
 - The sticky action bar from {@api vue:component:ActionForm} holds the confirm button. The button names the action in sentence case, such as "Archive" or "Submit for approval". The page has no separate cancel button, because "Go Back" leaves the page.
-- The page body, in the page gutter, holds the banner, the selected-records panel, the prompt "Are you sure you want to ...", and any fields the action collects.
+- The page body, in the page gutter, holds the banner, the selected-records panel, the prompt, such as "Send reminder email?", and any fields the action collects.
 
-The banner is an icon tile, a title, and a one-line description. The title combines the action name and the model's verbose name. The description defaults to "Review the selected records before continuing." The banner is a required part of every action view. It states the action and the records it targets before the user reaches the confirm button, and its tone signals the action's risk.
+The banner is an icon tile, a title, and a one-line description. The title is the action name followed by the model's verbose name, with only its first letter capitalized, such as "Send reminder email purchase order". Until model info gives the verbose name, the title holds only the action name. The description defaults to "Review the selected records before continuing." The banner is a required part of every action view. It states the action and the records it targets before the user reaches the confirm button, and its tone signals the action's risk.
 
 `ModelActionForm` without `page` renders the same parts as a card for use outside a routed page, such as in a dialog. The card has a bordered edge and a tinted banner, and {@api vue:component:ActionForm}'s actions strip below the body holds the confirm button and a "Cancel, go back" button.
 
@@ -200,7 +200,7 @@ The server offers the `activate` action only for a model that inherits {@api py:
     <span>tone: <code>data-tone="success"</code> switches the banner icon tile to the check mark</span>
     <span>banner text: the generated title and the default description; <code>bannerTitle</code> and <code>bannerDescription</code> replace them</span>
     <span>selected records: fetched by primary key; each chip is a {@api vue:component:WidgetReadOnly} link with the formatted name</span>
-    <span>prompt: a generated "Are you sure you want to ..." question; <code>confirmMessage</code> replaces the wording, and the <code>confirm-message</code> slot replaces the panel's contents</span>
+    <span>prompt: the action name as a question, such as "Activate?"; <code>confirmMessage</code> replaces the wording, and the <code>confirm-message</code> slot replaces the panel's contents</span>
     <span>requests: the same <code>PATCH</code> goes out twice, as a dry run when the view opens and as the action on confirm; the server rolls the dry run back</span>
     <span>PageTitle: supplied here by the docs harness, as an application layout would; the view contributes the title and its "Go Back" button</span>
     <span>theme keys: {@api theme-key:ViewActivate}, {@api theme-key:ModelActionForm}, {@api theme-key:ActionForm} · source: <code>ViewActivate.vue</code></span>
@@ -266,7 +266,7 @@ const userStore = storeUser();
 
 - Replace `accounts` and `user` with your user model's app label and model name. The viewset that serves your user model must mix in `DeactivateActionViewSetMixin`.
 - [`confirmText`]{@api vue:component:ModelActionForm:prop:confirmText} adds a {@api vue:component:TypedConfirmField}, and the confirm button stays disabled until the typed value matches. The VUEDA user model signs users in by email and requires one, so every account has a value to type.
-- [`bannerTitle`]{@api vue:component:ModelActionForm:prop:bannerTitle} and [`actionSuccessSummary`]{@api vue:component:ModelActionForm:prop:actionSuccessSummary} replace the banner title and the success toast. By default both combine the action and model names.
+- [`bannerTitle`]{@api vue:component:ModelActionForm:prop:bannerTitle} and [`actionSuccessSummary`]{@api vue:component:ModelActionForm:prop:actionSuccessSummary} replace the banner title and the success toast. By default, the banner title is the action name followed by the model's verbose name, and the success toast is the action name followed by "succeeded": "Deactivate succeeded".
 - The [`confirm-message`]{@api vue:component:ModelActionForm:slot:confirm-message} slot replaces the default prompt.
 
 The prompt describes only the action. Describe other effects, such as ending sessions, only when your server performs them.
@@ -277,7 +277,7 @@ The prompt describes only the action. Describe other effects, such as ending ses
 
 The view differs from `ViewAction` in its copy and its request:
 
-- The page title is the transition's `name` as written, followed by the model's verbose name. Until the workflow metadata loads, the title uses the transition code in title case. The prompt uses the same name in lower case.
+- The page title is the transition's `name`, followed by the model's verbose name. Both keep their casing and punctuation, except that the title's first letter is capitalized: a transition named "Re-open" gives "Re-open purchase order". Until the workflow metadata loads, the title uses the transition code split into words. The prompt, the banner title, and the toasts start with the same name.
 - Both the pre-flight and the confirm execute the transition. [Design Transition UX and Redirects](../../guides/transition-ux-and-redirects.md) describes the request.
 
 The pre-flight sends the selected records as a list, even when there is one, so the response names the transition's target state and each record's current state. The banner description names the target state and the current states, such as "Moves the selected purchase orders from Draft to Submitted." When the records are in more than one state, it lists them: "Moves the selected purchase orders from Draft or Received to Submitted." Skipped records do not move, so the banner leaves their states out and counts the records that move, as in "Moves 2 of the selected purchase orders from Draft to Submitted." When no record can move, the banner says so, as in "None of the selected purchase orders can move to Submitted." When every record is already in the target state, it says "All of the selected purchase orders are already in the Submitted state." Until a response names the states, the banner keeps its default description. A project can pass its own [`bannerDescription`]{@api vue:component:ModelActionForm:prop:bannerDescription} instead. When the route names one record by a single value rather than a list, the confirm sends that record's primary key alone, so its response keeps the single-object shape. The single-object route runs the same eligibility checks as the list route. It answers a record that the user cannot read with `403`, where the list route answers `404`.

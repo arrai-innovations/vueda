@@ -13,7 +13,7 @@ escape it. Wrap trusted HTML in Markup to pass it through unchanged.
     import vueda_mockups as vm
 
     body = vm.field("name", "Name", vm.text_input("name", "Mara"), required=True)
-    html = vm.page(vm.form_view("Update Supplier", "Mara Tani", body), title="Supplier")
+    html = vm.page(vm.form_view("Update supplier", "Mara Tani", body), title="Supplier")
 """
 
 from __future__ import annotations

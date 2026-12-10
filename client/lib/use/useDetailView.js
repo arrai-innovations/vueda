@@ -66,8 +66,8 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useObject404 } from "@vueda/use/useObject404.js";
 import { useObjectChangeNotice } from "@vueda/use/useObjectChangeNotice.js";
-import { getActionName } from "@vueda/utils/actionMap.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getActionName, unroutedActionNames } from "@vueda/utils/actionMap.js";
+import { getSentenceTitle, getTransitionLabel } from "@vueda/utils/case.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import {
     comparableLookupValue,
@@ -161,8 +161,12 @@ import { computed, inject, reactive, ref, shallowRef, toRef, watch } from "vue";
  * @property {string[]} nonDetailActions - Action names that appear in the page-title button area (not detail-level, not
  *  the current view).
  * @property {string[]} detailActions - Action names that appear in the sticky bar alongside the submit button
- *  (detail-level, not the current view).
+ *  (detail-level, not the current view). The list leaves out actions that have no client route, such as
+ *  `partial_update`, which the `update` route serves.
  * @property {string[]} availableTransitions - Workflow transition codes available for the current instance.
+ * @property {{[code: string]: string}} transitionLabels - The button label for each code in `availableTransitions`: the
+ *  transition's display name in sentence case. When a transition has no display name, its label is the code split into
+ *  words in sentence case.
  * @property {Set<string>} primaryActions - Detail action names promoted to the filled hero CTA.
  */
 
@@ -220,11 +224,11 @@ export function useDetailView(options, formInitialValue) {
         () => validAndActive.value && !options.objectForm?.state?.loading && !options.objectForm?.state?.submitErrored,
     );
 
-    const capitalizedViewName = computed(() => memoizedStartCase(options.viewName));
+    const capitalizedViewName = computed(() => getSentenceTitle(options.viewName));
     // Empty until the model's verbose name is known, so PageTitle shows a skeleton instead of a
     // guessed label. A skeleton that never resolves points at the missing model config.
     const titleStr = computed(() => {
-        const verboseName = memoizedStartCase(modelConfig.config?.verboseName);
+        const verboseName = modelConfig.config?.verboseName;
         return verboseName ? `${capitalizedViewName.value} ${verboseName}` : "";
     });
 
@@ -430,11 +434,16 @@ export function useDetailView(options, formInitialValue) {
     });
 
     const availableTransitions = computed(() => instanceObject.state.object?.valid_transitions?.map((t) => t.code));
+    const transitionLabels = computed(() =>
+        Object.fromEntries(
+            (instanceObject.state.object?.valid_transitions || []).map((t) => [t.code, getTransitionLabel(t)]),
+        ),
+    );
 
     const detailActions = computed(() =>
         availableActions.value.filter((n) => {
             const a = modelConfig.config?.actionDetails?.[n];
-            return a && getActionName(options.viewName) !== n && a.detail;
+            return a && getActionName(options.viewName) !== n && a.detail && !unroutedActionNames.has(n);
         }),
     );
 
@@ -489,6 +498,7 @@ export function useDetailView(options, formInitialValue) {
             nonDetailActions,
             detailActions,
             availableTransitions,
+            transitionLabels,
             primaryActions,
         }),
     };
