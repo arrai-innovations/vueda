@@ -101,6 +101,18 @@ describe("lib/use/useComboboxSearch.js", () => {
             expect(search.placeholder).toBe("Pick a thing");
         });
 
+        scopedIt("uses formatted_name as optionLabel when no optionLabel is given", async () => {
+            props.optionLabel = undefined;
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.optionLabel).toBe("formatted_name");
+        });
+
+        scopedIt("uses the given optionLabel", async () => {
+            props.optionLabel = "name";
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.optionLabel).toBe("name");
+        });
+
         scopedIt("returns pkKey from model config as optionValue", async () => {
             const search = useComboboxSearch(props, widgetContext);
             expect(search.optionValue).toBe("id");
