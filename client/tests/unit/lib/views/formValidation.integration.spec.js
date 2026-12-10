@@ -100,6 +100,7 @@ describe("lib/{views,widgets}/*.vue", () => {
                                     nonDetailActions: [],
                                     detailActions: [],
                                     availableTransitions: [],
+                                    transitionLabels: {},
                                 }),
                                 changeNotice: reactive({ changed: false, deleted: false, reload: () => {} }),
                             };

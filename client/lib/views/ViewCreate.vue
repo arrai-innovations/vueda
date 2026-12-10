@@ -13,7 +13,7 @@ import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useViewCreate } from "@vueda/use/useViewCreate.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import omit from "lodash-es/omit.js";
 import { onMounted, toRef } from "vue";
 
@@ -108,7 +108,7 @@ onMounted(() => {
             <template v-for="actionName in actions.nonDetailActions" :key="actionName">
                 <slot
                     :app="app"
-                    :label="memoizedStartCase(actionName)"
+                    :label="getSentenceTitle(actionName)"
                     :model="model"
                     name="targetless-action-button"
                     :view="actionName"
@@ -116,7 +116,7 @@ onMounted(() => {
                     <link-model-view
                         :app="app"
                         button
-                        :label="memoizedStartCase(actionName)"
+                        :label="getSentenceTitle(actionName)"
                         :model="model"
                         :view="actionName"
                         emphasis="outline"

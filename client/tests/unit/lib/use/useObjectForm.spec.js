@@ -31,10 +31,6 @@ vi.mock("vue-router", async () => {
     };
 });
 
-vi.mock("@vueda/utils/case.js", () => ({
-    memoizedStartCase: () => "Verbose",
-}));
-
 const mockLoadingError = {
     loading: ref(false),
     error: ref(null),
@@ -623,8 +619,8 @@ describe("lib/use/useObjectForm.js", () => {
             return useObjectForm({ props, formContext, instanceObject });
         };
         const saves = [
-            { label: "create", pk: "", isUpdate: false, title: "Verbose Successfully Created" },
-            { label: "update", pk: "5", isUpdate: true, title: "Verbose Successfully Updated" },
+            { label: "create", pk: "", isUpdate: false, title: "Notice successfully created" },
+            { label: "update", pk: "5", isUpdate: true, title: "Notice successfully updated" },
         ];
 
         for (const { label, pk, isUpdate, title } of saves) {
@@ -709,7 +705,7 @@ describe("lib/use/useObjectForm.js", () => {
         describe("named views", () => {
             scopedIt("opens the model's list view for list", async () => {
                 await buildSave("5", "list").submit();
-                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Updated", {
+                expect(toastMock.success).toHaveBeenCalledWith("Notice successfully updated", {
                     description: "Returning to the list view.",
                     duration: 15000,
                 });
@@ -721,7 +717,7 @@ describe("lib/use/useObjectForm.js", () => {
 
             scopedIt("opens the saved object's read view for read", async () => {
                 await buildSave("5", "read").submit();
-                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Updated", {
+                expect(toastMock.success).toHaveBeenCalledWith("Notice successfully updated", {
                     description: "Redirecting to read view.",
                     duration: 15000,
                 });
@@ -733,7 +729,7 @@ describe("lib/use/useObjectForm.js", () => {
 
             scopedIt("opens the saved object's update view for update", async () => {
                 await buildSave("", "update").submit();
-                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Created", {
+                expect(toastMock.success).toHaveBeenCalledWith("Notice successfully created", {
                     description: "Redirecting to update view.",
                     duration: 15000,
                 });
@@ -746,7 +742,7 @@ describe("lib/use/useObjectForm.js", () => {
             scopedIt("stays on the page for null", async () => {
                 await buildSave("5", null).submit();
                 expect(mockLoadingError.setError).not.toHaveBeenCalled();
-                expect(toastMock.success).toHaveBeenCalledWith("Verbose Successfully Updated", {
+                expect(toastMock.success).toHaveBeenCalledWith("Notice successfully updated", {
                     description: "",
                     duration: 15000,
                 });

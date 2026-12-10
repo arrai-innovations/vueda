@@ -144,6 +144,7 @@ describe("lib/use/useViewUpdate.js", () => {
             nonDetailActions: [],
             detailActions: [],
             availableTransitions: [],
+            transitionLabels: {},
         });
 
         mockFormContext = {
