@@ -51,6 +51,7 @@ const slots = useSlots();
 // A hidden field renders its widget alone, so its errors have no inline row and stay with the form-level summary.
 const fieldContext = useField(props, emit, {
     showsErrors: () => !props.hidden,
+    rendersShell: () => !props.hidden,
     hasLabel: () => !props.hidden && !props.hideLabel,
 });
 useFieldValidation(props.validation, fieldContext, attrs);

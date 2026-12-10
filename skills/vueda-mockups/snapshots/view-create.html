@@ -147,7 +147,6 @@
 												></path>
 											</svg></button
 										><select
-											aria-label="owner"
 											aria-hidden="true"
 											tabindex="-1"
 											style="
@@ -167,7 +166,7 @@
 											"
 											name="owner"
 										>
-											<option selected="" value=""></option>
+											<option value="" selected=""></option>
 											<option value="mt">Mara Tani</option>
 											<option value="jr">Jordan Reyes</option>
 											<option value="ps">Priya Subramanian</option>
@@ -219,7 +218,6 @@
 												></path>
 											</svg></button
 										><select
-											aria-label="tier"
 											aria-hidden="true"
 											tabindex="-1"
 											style="
@@ -239,7 +237,7 @@
 											"
 											name="tier"
 										>
-											<option selected="" value=""></option>
+											<option value="" selected=""></option>
 											<option value="trial">Trial</option>
 											<option value="standard">Standard</option>
 											<option value="enterprise">Enterprise</option>
@@ -317,8 +315,6 @@
 												</button>
 											</div>
 											<input
-												aria-label="mrr"
-												aria-hidden="true"
 												data-hidden=""
 												tabindex="-1"
 												style="
@@ -386,7 +382,6 @@
 												></path>
 											</svg></button
 										><select
-											aria-label="currency"
 											aria-hidden="true"
 											tabindex="-1"
 											style="
@@ -406,7 +401,7 @@
 											"
 											name="currency"
 										>
-											<option selected="" value=""></option>
+											<option value="" selected=""></option>
 											<option value="usd">USD</option>
 											<option value="eur">EUR</option>
 											<option value="gbp">GBP</option>
@@ -428,41 +423,44 @@
 								<div data-slot="field-content" class="vk-field-content group/field-content">
 									<a name="taxExempt" class="absolute"></a>
 									<div data-qa="field-renderer-field-inner">
-										<button
-											role="switch"
-											type="button"
-											aria-checked="false"
-											data-state="unchecked"
-											data-slot="switch"
-											class="vk-switch peer"
-											data-qa="widget-toggle"
-											value="on"
+										<span class="inline-flex items-center gap-2" data-qa="widget-toggle-row"
+											><button
+												data-slot="switch"
+												class="vk-switch peer"
+												data-qa="widget-toggle"
+												role="switch"
+												type="button"
+												aria-checked="false"
+												data-state="unchecked"
+												value="on"
+											>
+												<span data-state="unchecked" data-slot="switch-thumb" class="vk-switch-thumb"></span
+												><input
+													data-hidden=""
+													tabindex="-1"
+													style="
+														position: absolute;
+														border: 0px;
+														width: 1px;
+														height: 1px;
+														padding: 0px;
+														margin: -1px;
+														overflow: hidden;
+														clip: rect(0px, 0px, 0px, 0px);
+														clip-path: inset(50%);
+														white-space: nowrap;
+														word-wrap: normal;
+														top: -1px;
+														left: -1px;
+													"
+													name="taxExempt"
+													type="checkbox"
+													value="on"
+												/></button
+											><span aria-hidden="true" data-qa="widget-toggle-value-label" class="vk-widget-toggle-value-label"
+												><span data-qa="boolean-display-value">No</span></span
+											></span
 										>
-											<span data-state="unchecked" data-slot="switch-thumb" class="vk-switch-thumb"></span></button
-										><input
-											aria-label="taxExempt"
-											aria-hidden="true"
-											data-hidden=""
-											tabindex="-1"
-											style="
-												position: absolute;
-												border: 0px;
-												width: 1px;
-												height: 1px;
-												padding: 0px;
-												margin: -1px;
-												overflow: hidden;
-												clip: rect(0px, 0px, 0px, 0px);
-												clip-path: inset(50%);
-												white-space: nowrap;
-												word-wrap: normal;
-												top: -1px;
-												left: -1px;
-											"
-											name="taxExempt"
-											type="checkbox"
-											value="on"
-										/>
 									</div>
 								</div>
 							</div>

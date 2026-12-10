@@ -696,12 +696,7 @@ function toggleTheme() {
 								></span></div
 						></label>
 					</div>
-					<nav
-						aria-label=&quot;pagination&quot;
-						data-slot=&quot;pagination&quot;
-						data-qa=&quot;pagination&quot;
-						class=&quot;mx-auto flex justify-center shrink-0&quot;
-					>
+					<nav data-slot=&quot;pagination&quot; data-qa=&quot;pagination&quot; class=&quot;mx-auto flex justify-center shrink-0&quot;>
 						<div data-slot=&quot;pagination-content&quot; data-qa=&quot;pagination-content&quot; class=&quot;flex flex-row items-center gap-1&quot;>
 							<button
 								aria-label=&quot;First Page&quot;
@@ -1483,12 +1478,7 @@ function toggleTheme() {
 								></span></div
 						></label>
 					</div>
-					<nav
-						aria-label=&quot;pagination&quot;
-						data-slot=&quot;pagination&quot;
-						data-qa=&quot;pagination&quot;
-						class=&quot;mx-auto flex justify-center shrink-0&quot;
-					>
+					<nav data-slot=&quot;pagination&quot; data-qa=&quot;pagination&quot; class=&quot;mx-auto flex justify-center shrink-0&quot;>
 						<div data-slot=&quot;pagination-content&quot; data-qa=&quot;pagination-content&quot; class=&quot;flex flex-row items-center gap-1&quot;>
 							<button
 								aria-label=&quot;First Page&quot;
@@ -2044,7 +2034,6 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
-											aria-label=&quot;owner&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2064,7 +2053,7 @@ function toggleTheme() {
 											&quot;
 											name=&quot;owner&quot;
 										>
-											<option selected=&quot;&quot; value=&quot;&quot;></option>
+											<option value=&quot;&quot; selected=&quot;&quot;></option>
 											<option value=&quot;mt&quot;>Mara Tani</option>
 											<option value=&quot;jr&quot;>Jordan Reyes</option>
 											<option value=&quot;ps&quot;>Priya Subramanian</option>
@@ -2116,7 +2105,6 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
-											aria-label=&quot;tier&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2136,7 +2124,7 @@ function toggleTheme() {
 											&quot;
 											name=&quot;tier&quot;
 										>
-											<option selected=&quot;&quot; value=&quot;&quot;></option>
+											<option value=&quot;&quot; selected=&quot;&quot;></option>
 											<option value=&quot;trial&quot;>Trial</option>
 											<option value=&quot;standard&quot;>Standard</option>
 											<option value=&quot;enterprise&quot;>Enterprise</option>
@@ -2214,8 +2202,6 @@ function toggleTheme() {
 												</button>
 											</div>
 											<input
-												aria-label=&quot;mrr&quot;
-												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -2283,7 +2269,6 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
-											aria-label=&quot;currency&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2303,7 +2288,7 @@ function toggleTheme() {
 											&quot;
 											name=&quot;currency&quot;
 										>
-											<option selected=&quot;&quot; value=&quot;&quot;></option>
+											<option value=&quot;&quot; selected=&quot;&quot;></option>
 											<option value=&quot;usd&quot;>USD</option>
 											<option value=&quot;eur&quot;>EUR</option>
 											<option value=&quot;gbp&quot;>GBP</option>
@@ -2325,41 +2310,44 @@ function toggleTheme() {
 								<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
 									<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
 									<div data-qa=&quot;field-renderer-field-inner&quot;>
-										<button
-											role=&quot;switch&quot;
-											type=&quot;button&quot;
-											aria-checked=&quot;false&quot;
-											data-state=&quot;unchecked&quot;
-											data-slot=&quot;switch&quot;
-											class=&quot;vk-switch peer&quot;
-											data-qa=&quot;widget-toggle&quot;
-											value=&quot;on&quot;
+										<span class=&quot;inline-flex items-center gap-2&quot; data-qa=&quot;widget-toggle-row&quot;
+											><button
+												data-slot=&quot;switch&quot;
+												class=&quot;vk-switch peer&quot;
+												data-qa=&quot;widget-toggle&quot;
+												role=&quot;switch&quot;
+												type=&quot;button&quot;
+												aria-checked=&quot;false&quot;
+												data-state=&quot;unchecked&quot;
+												value=&quot;on&quot;
+											>
+												<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span
+												><input
+													data-hidden=&quot;&quot;
+													tabindex=&quot;-1&quot;
+													style=&quot;
+														position: absolute;
+														border: 0px;
+														width: 1px;
+														height: 1px;
+														padding: 0px;
+														margin: -1px;
+														overflow: hidden;
+														clip: rect(0px, 0px, 0px, 0px);
+														clip-path: inset(50%);
+														white-space: nowrap;
+														word-wrap: normal;
+														top: -1px;
+														left: -1px;
+													&quot;
+													name=&quot;taxExempt&quot;
+													type=&quot;checkbox&quot;
+													value=&quot;on&quot;
+												/></button
+											><span aria-hidden=&quot;true&quot; data-qa=&quot;widget-toggle-value-label&quot; class=&quot;vk-widget-toggle-value-label&quot;
+												><span data-qa=&quot;boolean-display-value&quot;>No</span></span
+											></span
 										>
-											<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span></button
-										><input
-											aria-label=&quot;taxExempt&quot;
-											aria-hidden=&quot;true&quot;
-											data-hidden=&quot;&quot;
-											tabindex=&quot;-1&quot;
-											style=&quot;
-												position: absolute;
-												border: 0px;
-												width: 1px;
-												height: 1px;
-												padding: 0px;
-												margin: -1px;
-												overflow: hidden;
-												clip: rect(0px, 0px, 0px, 0px);
-												clip-path: inset(50%);
-												white-space: nowrap;
-												word-wrap: normal;
-												top: -1px;
-												left: -1px;
-											&quot;
-											name=&quot;taxExempt&quot;
-											type=&quot;checkbox&quot;
-											value=&quot;on&quot;
-										/>
 									</div>
 								</div>
 							</div>
@@ -2582,7 +2570,6 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
-											aria-label=&quot;owner&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2653,7 +2640,6 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
-											aria-label=&quot;tier&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2752,8 +2738,6 @@ function toggleTheme() {
 												</button>
 											</div>
 											<input
-												aria-label=&quot;mrr&quot;
-												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -2821,7 +2805,6 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
-											aria-label=&quot;currency&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2863,41 +2846,44 @@ function toggleTheme() {
 								<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
 									<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
 									<div data-qa=&quot;field-renderer-field-inner&quot;>
-										<button
-											role=&quot;switch&quot;
-											type=&quot;button&quot;
-											aria-checked=&quot;false&quot;
-											data-state=&quot;unchecked&quot;
-											data-slot=&quot;switch&quot;
-											class=&quot;vk-switch peer&quot;
-											data-qa=&quot;widget-toggle&quot;
-											value=&quot;on&quot;
+										<span class=&quot;inline-flex items-center gap-2&quot; data-qa=&quot;widget-toggle-row&quot;
+											><button
+												data-slot=&quot;switch&quot;
+												class=&quot;vk-switch peer&quot;
+												data-qa=&quot;widget-toggle&quot;
+												role=&quot;switch&quot;
+												type=&quot;button&quot;
+												aria-checked=&quot;false&quot;
+												data-state=&quot;unchecked&quot;
+												value=&quot;on&quot;
+											>
+												<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span
+												><input
+													data-hidden=&quot;&quot;
+													tabindex=&quot;-1&quot;
+													style=&quot;
+														position: absolute;
+														border: 0px;
+														width: 1px;
+														height: 1px;
+														padding: 0px;
+														margin: -1px;
+														overflow: hidden;
+														clip: rect(0px, 0px, 0px, 0px);
+														clip-path: inset(50%);
+														white-space: nowrap;
+														word-wrap: normal;
+														top: -1px;
+														left: -1px;
+													&quot;
+													name=&quot;taxExempt&quot;
+													type=&quot;checkbox&quot;
+													value=&quot;on&quot;
+												/></button
+											><span aria-hidden=&quot;true&quot; data-qa=&quot;widget-toggle-value-label&quot; class=&quot;vk-widget-toggle-value-label&quot;
+												><span data-qa=&quot;boolean-display-value&quot;>No</span></span
+											></span
 										>
-											<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span></button
-										><input
-											aria-label=&quot;taxExempt&quot;
-											aria-hidden=&quot;true&quot;
-											data-hidden=&quot;&quot;
-											tabindex=&quot;-1&quot;
-											style=&quot;
-												position: absolute;
-												border: 0px;
-												width: 1px;
-												height: 1px;
-												padding: 0px;
-												margin: -1px;
-												overflow: hidden;
-												clip: rect(0px, 0px, 0px, 0px);
-												clip-path: inset(50%);
-												white-space: nowrap;
-												word-wrap: normal;
-												top: -1px;
-												left: -1px;
-											&quot;
-											name=&quot;taxExempt&quot;
-											type=&quot;checkbox&quot;
-											value=&quot;on&quot;
-										/>
 									</div>
 								</div>
 							</div>
@@ -3077,7 +3063,6 @@ Renewal review each March.</textarea
 															></path>
 														</svg></button
 													><select
-														aria-label=&quot;owner&quot;
 														aria-hidden=&quot;true&quot;
 														tabindex=&quot;-1&quot;
 														style=&quot;
@@ -3214,7 +3199,6 @@ Renewal review each March.</textarea
 															></path>
 														</svg></button
 													><select
-														aria-label=&quot;tier&quot;
 														aria-hidden=&quot;true&quot;
 														tabindex=&quot;-1&quot;
 														style=&quot;
@@ -3317,8 +3301,6 @@ Renewal review each March.</textarea
 															</button>
 														</div>
 														<input
-															aria-label=&quot;mrr&quot;
-															aria-hidden=&quot;true&quot;
 															data-hidden=&quot;&quot;
 															tabindex=&quot;-1&quot;
 															style=&quot;
@@ -3388,7 +3370,6 @@ Renewal review each March.</textarea
 															></path>
 														</svg></button
 													><select
-														aria-label=&quot;currency&quot;
 														aria-hidden=&quot;true&quot;
 														tabindex=&quot;-1&quot;
 														style=&quot;
@@ -3432,45 +3413,47 @@ Renewal review each March.</textarea
 											<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
 												<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
 												<div data-qa=&quot;field-renderer-field-inner&quot;>
-													<button
-														role=&quot;switch&quot;
-														type=&quot;button&quot;
-														aria-checked=&quot;false&quot;
-														data-state=&quot;unchecked&quot;
-														data-slot=&quot;switch&quot;
-														class=&quot;vk-switch peer&quot;
-														data-qa=&quot;widget-toggle&quot;
-														value=&quot;on&quot;
-													>
-														<span
+													<span class=&quot;inline-flex items-center gap-2&quot; data-qa=&quot;widget-toggle-row&quot;
+														><button
+															data-slot=&quot;switch&quot;
+															class=&quot;vk-switch peer&quot;
+															data-qa=&quot;widget-toggle&quot;
+															role=&quot;switch&quot;
+															type=&quot;button&quot;
+															aria-checked=&quot;false&quot;
 															data-state=&quot;unchecked&quot;
-															data-slot=&quot;switch-thumb&quot;
-															class=&quot;vk-switch-thumb&quot;
-														></span></button
-													><input
-														aria-label=&quot;taxExempt&quot;
-														aria-hidden=&quot;true&quot;
-														data-hidden=&quot;&quot;
-														tabindex=&quot;-1&quot;
-														style=&quot;
-															position: absolute;
-															border: 0px;
-															width: 1px;
-															height: 1px;
-															padding: 0px;
-															margin: -1px;
-															overflow: hidden;
-															clip: rect(0px, 0px, 0px, 0px);
-															clip-path: inset(50%);
-															white-space: nowrap;
-															word-wrap: normal;
-															top: -1px;
-															left: -1px;
-														&quot;
-														name=&quot;taxExempt&quot;
-														type=&quot;checkbox&quot;
-														value=&quot;on&quot;
-													/>
+															value=&quot;on&quot;
+														>
+															<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span
+															><input
+																data-hidden=&quot;&quot;
+																tabindex=&quot;-1&quot;
+																style=&quot;
+																	position: absolute;
+																	border: 0px;
+																	width: 1px;
+																	height: 1px;
+																	padding: 0px;
+																	margin: -1px;
+																	overflow: hidden;
+																	clip: rect(0px, 0px, 0px, 0px);
+																	clip-path: inset(50%);
+																	white-space: nowrap;
+																	word-wrap: normal;
+																	top: -1px;
+																	left: -1px;
+																&quot;
+																name=&quot;taxExempt&quot;
+																type=&quot;checkbox&quot;
+																value=&quot;on&quot;
+															/></button
+														><span
+															aria-hidden=&quot;true&quot;
+															data-qa=&quot;widget-toggle-value-label&quot;
+															class=&quot;vk-widget-toggle-value-label&quot;
+															><span data-qa=&quot;boolean-display-value&quot;>No</span></span
+														></span
+													>
 												</div>
 											</div>
 										</div>
@@ -4327,31 +4310,30 @@ Renewal review each March.</textarea
 																		type=&quot;button&quot;
 																		aria-checked=&quot;false&quot;
 																		data-state=&quot;unchecked&quot;
-																	></button
-																	><input
-																		aria-label=&quot;destroy-checkbox&quot;
-																		aria-hidden=&quot;true&quot;
-																		data-hidden=&quot;&quot;
-																		tabindex=&quot;-1&quot;
-																		style=&quot;
-																			position: absolute;
-																			border: 0px;
-																			width: 1px;
-																			height: 1px;
-																			padding: 0px;
-																			margin: -1px;
-																			overflow: hidden;
-																			clip: rect(0px, 0px, 0px, 0px);
-																			clip-path: inset(50%);
-																			white-space: nowrap;
-																			word-wrap: normal;
-																			top: -1px;
-																			left: -1px;
-																		&quot;
-																		name=&quot;destroy-checkbox&quot;
-																		type=&quot;checkbox&quot;
-																		value=&quot;0&quot;
-																	/>
+																	>
+																		<input
+																			data-hidden=&quot;&quot;
+																			tabindex=&quot;-1&quot;
+																			style=&quot;
+																				position: absolute;
+																				border: 0px;
+																				width: 1px;
+																				height: 1px;
+																				padding: 0px;
+																				margin: -1px;
+																				overflow: hidden;
+																				clip: rect(0px, 0px, 0px, 0px);
+																				clip-path: inset(50%);
+																				white-space: nowrap;
+																				word-wrap: normal;
+																				top: -1px;
+																				left: -1px;
+																			&quot;
+																			name=&quot;destroy-checkbox&quot;
+																			type=&quot;checkbox&quot;
+																			value=&quot;0&quot;
+																		/>
+																	</button>
 																	Delete?
 																</label>
 															</div>
@@ -4491,8 +4473,6 @@ Renewal review each March.</textarea
 																				</button>
 																			</div>
 																			<input
-																				aria-label=&quot;lines[0].quantity&quot;
-																				aria-hidden=&quot;true&quot;
 																				data-hidden=&quot;&quot;
 																				tabindex=&quot;-1&quot;
 																				style=&quot;
@@ -4580,31 +4560,30 @@ Renewal review each March.</textarea
 																		type=&quot;button&quot;
 																		aria-checked=&quot;false&quot;
 																		data-state=&quot;unchecked&quot;
-																	></button
-																	><input
-																		aria-label=&quot;destroy-checkbox&quot;
-																		aria-hidden=&quot;true&quot;
-																		data-hidden=&quot;&quot;
-																		tabindex=&quot;-1&quot;
-																		style=&quot;
-																			position: absolute;
-																			border: 0px;
-																			width: 1px;
-																			height: 1px;
-																			padding: 0px;
-																			margin: -1px;
-																			overflow: hidden;
-																			clip: rect(0px, 0px, 0px, 0px);
-																			clip-path: inset(50%);
-																			white-space: nowrap;
-																			word-wrap: normal;
-																			top: -1px;
-																			left: -1px;
-																		&quot;
-																		name=&quot;destroy-checkbox&quot;
-																		type=&quot;checkbox&quot;
-																		value=&quot;1&quot;
-																	/>
+																	>
+																		<input
+																			data-hidden=&quot;&quot;
+																			tabindex=&quot;-1&quot;
+																			style=&quot;
+																				position: absolute;
+																				border: 0px;
+																				width: 1px;
+																				height: 1px;
+																				padding: 0px;
+																				margin: -1px;
+																				overflow: hidden;
+																				clip: rect(0px, 0px, 0px, 0px);
+																				clip-path: inset(50%);
+																				white-space: nowrap;
+																				word-wrap: normal;
+																				top: -1px;
+																				left: -1px;
+																			&quot;
+																			name=&quot;destroy-checkbox&quot;
+																			type=&quot;checkbox&quot;
+																			value=&quot;1&quot;
+																		/>
+																	</button>
 																	Delete?
 																</label>
 															</div>
@@ -4745,8 +4724,6 @@ Renewal review each March.</textarea
 																				</button>
 																			</div>
 																			<input
-																				aria-label=&quot;lines[1].quantity&quot;
-																				aria-hidden=&quot;true&quot;
 																				data-hidden=&quot;&quot;
 																				tabindex=&quot;-1&quot;
 																				style=&quot;
@@ -4842,31 +4819,30 @@ Renewal review each March.</textarea
 																		type=&quot;button&quot;
 																		aria-checked=&quot;false&quot;
 																		data-state=&quot;unchecked&quot;
-																	></button
-																	><input
-																		aria-label=&quot;destroy-checkbox&quot;
-																		aria-hidden=&quot;true&quot;
-																		data-hidden=&quot;&quot;
-																		tabindex=&quot;-1&quot;
-																		style=&quot;
-																			position: absolute;
-																			border: 0px;
-																			width: 1px;
-																			height: 1px;
-																			padding: 0px;
-																			margin: -1px;
-																			overflow: hidden;
-																			clip: rect(0px, 0px, 0px, 0px);
-																			clip-path: inset(50%);
-																			white-space: nowrap;
-																			word-wrap: normal;
-																			top: -1px;
-																			left: -1px;
-																		&quot;
-																		name=&quot;destroy-checkbox&quot;
-																		type=&quot;checkbox&quot;
-																		value=&quot;2&quot;
-																	/>
+																	>
+																		<input
+																			data-hidden=&quot;&quot;
+																			tabindex=&quot;-1&quot;
+																			style=&quot;
+																				position: absolute;
+																				border: 0px;
+																				width: 1px;
+																				height: 1px;
+																				padding: 0px;
+																				margin: -1px;
+																				overflow: hidden;
+																				clip: rect(0px, 0px, 0px, 0px);
+																				clip-path: inset(50%);
+																				white-space: nowrap;
+																				word-wrap: normal;
+																				top: -1px;
+																				left: -1px;
+																			&quot;
+																			name=&quot;destroy-checkbox&quot;
+																			type=&quot;checkbox&quot;
+																			value=&quot;2&quot;
+																		/>
+																	</button>
 																	Delete?
 																</label>
 															</div>
@@ -5006,8 +4982,6 @@ Renewal review each March.</textarea
 																				</button>
 																			</div>
 																			<input
-																				aria-label=&quot;lines[2].quantity&quot;
-																				aria-hidden=&quot;true&quot;
 																				data-hidden=&quot;&quot;
 																				tabindex=&quot;-1&quot;
 																				style=&quot;
@@ -5588,12 +5562,7 @@ Renewal review each March.</textarea
 								></span></div
 						></label>
 					</div>
-					<nav
-						aria-label=&quot;pagination&quot;
-						data-slot=&quot;pagination&quot;
-						data-qa=&quot;pagination&quot;
-						class=&quot;mx-auto flex justify-center shrink-0&quot;
-					>
+					<nav data-slot=&quot;pagination&quot; data-qa=&quot;pagination&quot; class=&quot;mx-auto flex justify-center shrink-0&quot;>
 						<div data-slot=&quot;pagination-content&quot; data-qa=&quot;pagination-content&quot; class=&quot;flex flex-row items-center gap-1&quot;>
 							<button
 								aria-label=&quot;First Page&quot;
@@ -6557,7 +6526,6 @@ Renewal review each March.</textarea
 													></path>
 												</svg></button
 											><input
-												aria-label=&quot;releaseDate&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -6804,7 +6772,6 @@ Renewal review each March.</textarea
 													></path>
 												</svg></button
 											><input
-												aria-label=&quot;publishedAt&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7046,7 +7013,6 @@ Renewal review each March.</textarea
 													></path>
 												</svg></button
 											><input
-												aria-label=&quot;campaignWindow&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7179,7 +7145,6 @@ Renewal review each March.</textarea
 												class=&quot;vk-time-field-input&quot;
 											></div>
 											<input
-												aria-label=&quot;opensAt&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7307,7 +7272,6 @@ Renewal review each March.</textarea
 													class=&quot;vk-date-field-input&quot;
 												></div>
 												<input
-													aria-label=&quot;serviceWindow_lower&quot;
 													aria-hidden=&quot;true&quot;
 													tabindex=&quot;-1&quot;
 													style=&quot;
@@ -7418,7 +7382,6 @@ Renewal review each March.</textarea
 													class=&quot;vk-date-field-input&quot;
 												></div>
 												<input
-													aria-label=&quot;serviceWindow_upper&quot;
 													aria-hidden=&quot;true&quot;
 													tabindex=&quot;-1&quot;
 													style=&quot;
@@ -7573,8 +7536,6 @@ Renewal review each March.</textarea
 												</button>
 											</div>
 											<input
-												aria-label=&quot;regions[0]&quot;
-												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7595,8 +7556,6 @@ Renewal review each March.</textarea
 												name=&quot;regions[0]&quot;
 												value=&quot;na&quot;
 											/><input
-												aria-label=&quot;regions[1]&quot;
-												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7647,16 +7606,18 @@ Renewal review each March.</textarea
 										>
 											<div class=&quot;flex items-center gap-2&quot; data-qa=&quot;widget-radio-group-option&quot;>
 												<button
-													role=&quot;radio&quot;
-													type=&quot;button&quot;
-													aria-checked=&quot;true&quot;
-													data-state=&quot;checked&quot;
 													data-reka-collection-item=&quot;&quot;
 													tabindex=&quot;-1&quot;
 													data-active=&quot;&quot;
 													data-slot=&quot;radio-group-item&quot;
 													class=&quot;vk-radio-group-item&quot;
+													role=&quot;radio&quot;
+													type=&quot;button&quot;
+													aria-checked=&quot;true&quot;
+													data-state=&quot;checked&quot;
+													required=&quot;false&quot;
 													value=&quot;false&quot;
+													aria-label=&quot;false&quot;
 												>
 													<span data-state=&quot;checked&quot; data-slot=&quot;radio-group-indicator&quot; class=&quot;vk-radio-group-indicator&quot;
 														><span aria-hidden=&quot;true&quot; class=&quot;size-3 rounded-full bg-current&quot;></span
@@ -7665,21 +7626,21 @@ Renewal review each March.</textarea
 											</div>
 											<div class=&quot;flex items-center gap-2&quot; data-qa=&quot;widget-radio-group-option&quot;>
 												<button
-													role=&quot;radio&quot;
-													type=&quot;button&quot;
-													aria-checked=&quot;false&quot;
-													data-state=&quot;unchecked&quot;
 													data-reka-collection-item=&quot;&quot;
 													tabindex=&quot;-1&quot;
 													data-slot=&quot;radio-group-item&quot;
 													class=&quot;vk-radio-group-item&quot;
+													role=&quot;radio&quot;
+													type=&quot;button&quot;
+													aria-checked=&quot;false&quot;
+													data-state=&quot;unchecked&quot;
+													required=&quot;false&quot;
 													value=&quot;true&quot;
+													aria-label=&quot;true&quot;
 												></button
 												><label data-qa=&quot;widget-radio-group-label&quot;>Expedited handling</label>
 											</div>
 											<input
-												aria-label=&quot;expedited&quot;
-												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
