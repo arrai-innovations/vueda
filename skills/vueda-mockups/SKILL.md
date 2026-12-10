@@ -286,8 +286,3 @@ VUEDA changes the snapshots when the kit is rebuilt.
   date and time segments. Fill in the intended value, following the date
   field (`releaseDate`) above it. See
   [issue 595](https://github.com/arrai-innovations/vueda/issues/595).
-- Each widget in the row cells of `view-update-inline-rows.html` carries
-  leftover attributes, such as `rowindex`, `pkkey`, and `docreate`. They have
-  no effect on the page, and you can delete them. The helpers leave them out.
-  See
-  [issue 783](https://github.com/arrai-innovations/vueda/issues/783).

@@ -5,17 +5,31 @@
  */
 import { useError } from "@arrai-innovations/reactive-helpers";
 import { mergeTheme } from "@vueda/use/useTheme.js";
+import { getDeclaredPropNames, whenComponentLoaded } from "@vueda/utils/componentProps.js";
 import { availableWidgets } from "@vueda/utils/formLookups.js";
 import { toFlatValuePath } from "@vueda/utils/formValuePath.js";
 import omit from "lodash-es/omit.js";
-import { computed, effectScope, markRaw, onErrorCaptured, shallowReadonly, toRaw, unref, watch } from "vue";
+import pick from "lodash-es/pick.js";
+import {
+    computed,
+    effectScope,
+    markRaw,
+    onErrorCaptured,
+    shallowReadonly,
+    shallowRef,
+    toRaw,
+    triggerRef,
+    unref,
+    watch,
+} from "vue";
 
 /**
  * @typedef {object} FieldRendererProps
  * @property {string} formModelName - The fully-qualified name of the field in the form model.
  * @property {import('@vueda/use/useFormModel.js').UseFormModelState} formModel - The reactive form model instance.
  * @property {{ [key: string]: unknown }} [objectGridFieldSlotProps] - Slot props passed from an ObjectGrid when
- *  rendering inline.
+ *  rendering inline. The renderer reads `rowIndex` for the field's value path and `value` for its model value. It
+ *  passes another key to the field or the widget only when that component declares the key as a prop.
  * @property {{ [key: string]: unknown }} [fieldsetStackedInlineProps] - Slot props used for stacked inline rendering.
  * @property {{ [key: string]: unknown }} [fieldProps] - Field props that win over `formModel.fieldProps[formModelName]`
  *  and attrs. Their `themeOverride` merges with the form model's instead of replacing it. Their `readOnly` is ignored.
@@ -142,6 +156,31 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
             const field = `rendering the "${props.formModelName}" field`;
             return widgetName ? `${field} with ${widgetName}` : field;
         });
+        // An async field or widget declares no props until it loads. Recompute the cell context that
+        // each one receives once it has loaded, so a component that declares a cell key gets it.
+        const asyncLoaded = shallowRef(0);
+        watch(
+            resolution,
+            ({ field, widget }) => {
+                for (const component of [field, widget]) {
+                    whenComponentLoaded(component)?.then(() => triggerRef(asyncLoaded));
+                }
+            },
+            { immediate: true },
+        );
+        /**
+         * The keys of the grid cell context that a component declares as props. Undeclared keys would
+         * render as attributes on the component's root element.
+         *
+         * @param {import('vue').Component|null} component
+         * @returns {{ [key: string]: unknown }}
+         */
+        const cellContextFor = (component) => {
+            unref(asyncLoaded);
+            const cellContext = omit(props.objectGridFieldSlotProps, ["value"]);
+            const declared = getDeclaredPropNames(component);
+            return declared ? pick(cellContext, [...declared]) : cellContext;
+        };
         const fieldDetail = computed(() =>
             props.isFilter
                 ? props.formModel.filterableDetails[props.formModelName]
@@ -157,7 +196,7 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
         // model's entry and attrs. It cannot set `readOnly`, which the form model resolves from every
         // configuration layer. The keys that the renderer computes below still win over all of them.
         const fieldProps = computed(() => ({
-            ...omit(props.objectGridFieldSlotProps, ["value"]),
+            ...cellContextFor(unref(fieldComponent)),
             ...omit(props.formModel.fieldProps[props.formModelName], ["themeOverride"]),
             ...omit(attrs, ["class"]),
             ...omit(props.fieldProps, ["themeOverride", "readOnly"]),
@@ -173,7 +212,7 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
             ),
         }));
         const widgetProps = computed(() => ({
-            ...omit(props.objectGridFieldSlotProps, ["value"]),
+            ...cellContextFor(unref(widgetComponent)),
             ...omit(props.formModel.widgetProps[props.formModelName], ["themeOverride"]),
             ...omit(attrs, ["class"]),
             ...props.widgetProps,
