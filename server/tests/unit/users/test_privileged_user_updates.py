@@ -124,3 +124,118 @@ def test_a_superuser_may_update_another_superuser(superuser):
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert User.objects.get(pk=other.pk).check_password(NEW_PASSWORD)
+
+
+def test_two_members_of_a_group_with_a_state_grant_may_update_each_other(user_with_permissions):
+    from tests.unit.users.test_group_assignment import state_group
+
+    group = state_group("Managers", grant_or_deny=True, permissions=USER_PERMISSIONS)
+    actor = user_with_permissions(groups=[group.name])
+    target = user_with_permissions(groups=[group.name])
+
+    response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert User.objects.get(pk=target.pk).name == "Renamed"
+
+
+def test_a_model_permission_covers_the_targets_state_grant(user_with_permissions):
+    from tests.unit.users.test_group_assignment import state_group
+
+    group = state_group("Stateful", grant_or_deny=True)
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
+    target = user_with_permissions(groups=[group.name])
+
+    response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+
+
+def test_a_targets_deny_rule_does_not_count_as_a_permission(user_with_permissions):
+    from tests.unit.users.test_group_assignment import state_group
+
+    group = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions(groups=[group.name])
+
+    response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+
+
+def test_a_user_under_a_denial_may_not_update_a_user_without_it(user_with_permissions):
+    from tests.unit.users.test_group_assignment import state_group
+
+    denying = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION, groups=[denying.name])
+    target = user_with_permissions(GROUP_PERMISSION)
+    before = snapshot(target)
+
+    response = send(actor, "patch", CHANGES["password"], pk=target.pk)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN, response.data
+    assert snapshot(target) == before
+
+
+def test_a_user_under_a_denial_may_update_a_user_under_the_same_denial(user_with_permissions):
+    from tests.unit.users.test_group_assignment import state_group
+
+    denying = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION, groups=[denying.name])
+    target = user_with_permissions(GROUP_PERMISSION, groups=[denying.name])
+
+    response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+
+
+def test_refuses_to_update_the_system_user(user_with_permissions):
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    system_user = User.objects.get(is_system=True)
+    system_user.is_superuser = False
+    system_user.save()
+    before = snapshot(system_user)
+
+    response = send(actor, "patch", CHANGES["password"], pk=system_user.pk)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN, response.data
+    assert snapshot(system_user) == before
+
+
+class NamedUserBackend:
+    """An authentication backend that grants `auth.delete_group` to each active user named "Backend granted"."""
+
+    def authenticate(self, request, **credentials):
+        return None
+
+    def get_all_permissions(self, user_obj, obj=None):
+        return {GROUP_PERMISSION} if user_obj.is_active and user_obj.name == "Backend granted" else set()
+
+    def has_perm(self, user_obj, perm, obj=None):
+        return perm in self.get_all_permissions(user_obj, obj)
+
+
+def test_counts_a_permission_from_an_authentication_backend(user_with_permissions, settings):
+    settings.AUTHENTICATION_BACKENDS = [
+        *settings.AUTHENTICATION_BACKENDS,
+        "tests.unit.users.test_privileged_user_updates.NamedUserBackend",
+    ]
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions(name="Backend granted")
+
+    response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN, response.data
+
+
+def test_a_targets_state_grant_that_its_own_denial_cancels_does_not_count(user_with_permissions):
+    from tests.unit.users.test_group_assignment import state_group
+
+    granting = state_group("Stateful", grant_or_deny=True)
+    denying = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions(groups=[granting.name, denying.name])
+
+    response = send(actor, "patch", {"name": "Renamed"}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
