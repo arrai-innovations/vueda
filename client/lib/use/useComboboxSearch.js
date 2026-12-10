@@ -7,6 +7,7 @@
 import { deepUnref, loadingCombine, useList } from "@arrai-innovations/reactive-helpers";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useResolvedLookupObject } from "@vueda/use/useResolvedLookupObject.js";
+import { useResolvedLookupObjects } from "@vueda/use/useResolvedLookupObjects.js";
 import {
     EXPAND_PARAM,
     FIELDS_PARAM,
@@ -72,7 +73,8 @@ function groupByField(objects, groupKey) {
 /**
  * @typedef {object} ComboboxSearchRaw
  * @property {boolean} loading - Whether a fetch is in progress.
- * @property {readonly object[]} options - Current options to render (search results or the resolved selected value).
+ * @property {readonly object[]} options - Current options to render (search results, or the resolved object of each
+ *  selected value).
  * @property {import('vue').ComputedRef<string>} optionLabel - The label field name.
  * @property {import('vue').ComputedRef<string>} optionValue - The value field name (model PK).
  * @property {import('vue').ComputedRef<string>} placeholder - Effective placeholder text.
@@ -128,10 +130,27 @@ export function useComboboxSearch(props, widgetContext) {
     );
     const orderingList = computed(() => (props.modelOrdering?.length ? props.modelOrdering : undefined));
 
+    // A multiple combobox holds an array of pks. Each selected pk needs its own lookup, so an array goes to
+    // `useResolvedLookupObjects` and a single value goes to `useResolvedLookupObject`.
+    const singleValue = computed(() => {
+        const value = widgetContext.state.combinedValue;
+        return Array.isArray(value) ? null : value;
+    });
+    const multipleValues = computed(() => {
+        const value = widgetContext.state.combinedValue;
+        return Array.isArray(value) ? value : [];
+    });
     const selectedLookup = useResolvedLookupObject(
         toRef(props, "app"),
         toRef(props, "model"),
-        toRef(widgetContext.state, "combinedValue"),
+        singleValue,
+        toRef(fieldsList),
+        toRef(expandList),
+    );
+    const selectedLookups = useResolvedLookupObjects(
+        toRef(props, "app"),
+        toRef(props, "model"),
+        multipleValues,
         toRef(fieldsList),
         toRef(expandList),
     );
@@ -237,7 +256,12 @@ export function useComboboxSearch(props, widgetContext) {
         if (intendToSearch.value && !searchList.state.loading) {
             return readonly(listObjects.value);
         }
-        if (hasValue.value && !selectedLookup.loading) {
+        const value = widgetContext.state.combinedValue;
+        if (hasValue.value && Array.isArray(value)) {
+            if (!selectedLookups.loading) {
+                return readonly(value.map((pk) => selectedLookups.objects[pk + ""]).filter((o) => !IsEmpty(o)));
+            }
+        } else if (hasValue.value && !selectedLookup.loading) {
             return readonly([selectedLookup.object].filter((o) => !IsEmpty(o)));
         }
         return readonly([]);
@@ -276,7 +300,9 @@ export function useComboboxSearch(props, widgetContext) {
 
     /** @type {ComboboxSearch} */
     const returnObject = reactive({
-        loading: computed(() => loadingCombine(selectedLookup.loading, searchList.state.loading)),
+        loading: computed(() =>
+            loadingCombine(selectedLookup.loading, selectedLookups.loading, searchList.state.loading),
+        ),
         options: computed(() => unref(computedOptions)),
         optionLabel: computed(() => props.optionLabel),
         optionValue: computed(() => unref(pkKey)),
