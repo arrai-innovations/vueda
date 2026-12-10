@@ -92,7 +92,7 @@ class QueueItem(VuedaModel):
         on_delete=models.PROTECT,
     )
     content_type = models.ForeignKey(ContentType, null=True, on_delete=models.CASCADE)
-    object_id = models.PositiveSmallIntegerField(null=True)
+    object_id = models.PositiveBigIntegerField(null=True)
     content_object = GenericForeignKey("content_type", "object_id")
     method = models.CharField(max_length=255, choices=SEND_METHOD_CHOICES)
     result = models.TextField(default="")

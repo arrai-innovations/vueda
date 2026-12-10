@@ -11,6 +11,7 @@ from django.db.models import F
 from django.db.models import Max
 from django.db.models.functions import Cast
 
+from vueda.core.installed_apps import vdq_is_installed
 from vueda.core.models import Lookup
 from vueda.core.models import VuedaModel
 
@@ -458,3 +459,14 @@ class Note(VuedaModel):
 
     formatted_name = None
     formatted_name_lookup_expression = "subject"
+
+
+# Django must still start without ``vueda.vdq`` (see ``test_django_starts_without_vdq``), so the origin model that
+# imports it exists only when VDQ is installed.
+if vdq_is_installed():
+    from vueda.vdq.models import QueueItemOrigin
+
+    class OrderConfirmation(QueueItemOrigin):
+        """A record that VDQ emails name as their origin, reached from its queue items through ``queue_item``."""
+
+        subject = models.CharField(max_length=255)
