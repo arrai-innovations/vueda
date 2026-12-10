@@ -77,14 +77,33 @@ def test_refuses_to_add_a_group_that_names_a_permission_the_actor_lacks(
     assert group_names(target) == set()
 
 
-def test_refuses_to_remove_a_group_that_names_a_permission_the_actor_lacks(user_with_permissions, privileged_group):
-    actor = user_with_permissions(*USER_PERMISSIONS)
-    target = user_with_permissions(groups=[privileged_group.name])
+@pytest.fixture
+def denying_group():
+    """A group whose only rule denies `auth.delete_group` in a workflow state, which the actor does not hold."""
+    group = Group.objects.create(name="Restricted")
+    workflow = Workflow.objects.create(
+        code="group-removal", name="Group removal", content_type=ContentType.objects.get_for_model(ContentType)
+    )
+    StatePermission.objects.create(
+        state=State.objects.create(workflow=workflow, code="draft", name="Draft"),
+        permission=Permission.objects.get(content_type__app_label="auth", codename="delete_group"),
+        group=group,
+        grant_or_deny=False,
+    )
+    return group
 
-    response = send(actor, "patch", {"groups": []}, pk=target.pk)
+
+def test_refuses_to_remove_a_group_that_names_a_permission_the_actor_lacks(user_with_permissions, denying_group):
+    # Another user in such a group holds a permission that the actor lacks, so the update of that user fails
+    # before the group rule runs. The actor's own account isolates the group rule: leaving the group lifts its
+    # denial.
+    actor = user_with_permissions(*USER_PERMISSIONS, groups=[denying_group.name])
+
+    response = send(actor, "patch", {"groups": []}, pk=actor.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
-    assert group_names(target) == {"Privileged"}
+    assert "Restricted" in str(response.data["groups"])
+    assert group_names(actor) == {"Restricted"}
 
 
 def test_adds_and_removes_a_group_whose_permissions_the_actor_holds(user_with_permissions, privileged_group):
@@ -100,15 +119,14 @@ def test_adds_and_removes_a_group_whose_permissions_the_actor_holds(user_with_pe
     assert group_names(target) == set()
 
 
-def test_resending_current_groups_succeeds_when_the_actor_may_not_change_them(user_with_permissions, privileged_group):
-    actor = user_with_permissions(*USER_PERMISSIONS)
-    target = user_with_permissions(groups=[privileged_group.name])
+def test_resending_current_groups_succeeds_when_the_actor_may_not_change_them(user_with_permissions, denying_group):
+    actor = user_with_permissions(*USER_PERMISSIONS, groups=[denying_group.name])
 
-    response = send(actor, "patch", {"name": "Renamed", "groups": [privileged_group.name]}, pk=target.pk)
+    response = send(actor, "patch", {"name": "Renamed", "groups": [denying_group.name]}, pk=actor.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
-    assert User.objects.get(pk=target.pk).name == "Renamed"
-    assert group_names(target) == {"Privileged"}
+    assert User.objects.get(pk=actor.pk).name == "Renamed"
+    assert group_names(actor) == {"Restricted"}
 
 
 def test_a_superuser_may_change_any_group(privileged_group):

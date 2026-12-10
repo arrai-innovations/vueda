@@ -27,6 +27,7 @@ from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from phonenumber_field.validators import validate_international_phonenumber
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.exceptions import ValidationError
 
 from vueda.core.exceptions import VuedaValidationError
@@ -59,6 +60,22 @@ def _group_permissions(group):
             "permission__content_type__app_label", "permission__codename"
         )
         names.update(f"{app_label}.{codename}" for app_label, codename in state_permissions)
+    return names
+
+
+def _user_permissions(user):
+    """
+    Return the names of the permissions that ``user`` holds directly or through a group.
+
+    Each name has the form ``<app_label>.<codename>``. The names include the permissions that
+    ``_group_permissions`` returns for each of the user's groups. The function reads the permission rows
+    directly, so it returns them for an inactive user too. ``User.get_all_permissions()`` returns no
+    permissions for an inactive user.
+    """
+    permissions = user.user_permissions.values_list("content_type__app_label", "codename")
+    names = {f"{app_label}.{codename}" for app_label, codename in permissions}
+    for group in user.groups.all():
+        names |= _group_permissions(group)
     return names
 
 
@@ -176,6 +193,7 @@ class UserSerializer(VuedaSerializer):
         expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
 
     def to_internal_value(self, data):
+        self._check_target_user()
         self._used_temp_password = False
         # Guard against non-mapping data (e.g. a bare pk submitted while this field is expanded)
         # so the base serializer's own "Expected a dictionary" validation error can be raised,
@@ -190,6 +208,23 @@ class UserSerializer(VuedaSerializer):
                 self._used_temp_password = True
 
         return super().to_internal_value(data)
+
+    def _check_target_user(self):
+        """
+        Refuse an update of another user who is a superuser or holds a permission that the requesting user lacks.
+
+        The check runs for every update of another user, whatever fields the request sends, before any field
+        validates. A user may always update their own account, and a superuser may update any user. The target's
+        permissions are the ones that ``_user_permissions`` returns, so an inactive target counts with the
+        permissions that it would regain on reactivation. Without a requesting user, as in a management command,
+        every update passes. A refused update raises ``PermissionDenied``, which answers ``403``.
+        """
+        actor = getattr(self.context.get("request"), "user", None)
+        target = self.instance
+        if actor is None or actor.is_superuser or not isinstance(target, User) or target.pk == actor.pk:
+            return
+        if target.is_superuser or not _user_permissions(target) <= actor.get_all_permissions():
+            raise PermissionDenied("You may not change a user who holds permissions that you do not hold.")
 
     def validate_groups(self, groups):
         """
