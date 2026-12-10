@@ -13,6 +13,51 @@ Use this page for changes that affect client package consumers: public Vue compo
 
 <!-- towncrier release notes start -->
 
+## v3.0.0-beta.4 (2026-12-10)
+
+### Breaking Changes
+
+#### Forms and validation
+
+- **Default view titles, action labels, and action prompts and toasts use sentence case** ([#581](https://github.com/arrai-innovations/vueda/issues/581)):
+    - Generated titles, labels, and toasts capitalize only their first letter and keep verbose names as written: "Update purchase order", "Partial update".
+    - Workflow transition buttons on the read, update, and list views show the transition's display name: "Re-open". A transition without a display name shows its code split into words.
+    - The default action prompt and toasts start with the action name and leave out the model: "Send reminder email?", "Send reminder email failed".
+      _Update end-to-end tests that match the old default text. Pass `confirmMessage`, `actionSuccessSummary`, `actionErrorSummary`, `bannerTitle`, or `title` to keep other wording._
+
+### Features
+
+#### Forms and validation
+
+- **`form-col-*` span classes for fields in `FormGrid`** ([#340](https://github.com/arrai-innovations/vueda/issues/340)):
+    - The default theme adds `form-col-3`, `form-col-4`, `form-col-6`, `form-col-8`, `form-col-9`, and `form-col-12`, which give a direct child of `FormGrid` that many of its twelve columns at the same grid width as `data-col`. Put one on `FormModelField` in a `FormModel` `#fields` layout to size a field with no wrapper element. Any other span value has no effect.
+
+### Fixes
+
+#### Forms and validation
+
+- **Warning confirmation on a create no longer reports an error** ([#563](https://github.com/arrai-innovations/vueda/issues/563)):
+    - When the server answers a create with warnings that need confirmation, the create view no longer logs `ConfirmationRequiredError` or sends it to Sentry. Before, the view passed the 409 to `ErrorDisplay` for one render before it opened the "Confirm save" dialog. A 409 that carries no warnings digest still shows as a submission error.
+    - `useViewCreate`'s `combinedError` now reads `objectForm.state.error` and not the submit instance's error, in the same way as `useViewUpdate`. `useObjectForm` moves each error that its hooks do not handle onto `objectForm.state.error`.
+
+#### Field types
+
+- **Datetime values with a time zone offset in `WidgetDateField` and `WidgetDateRangeField`** ([#595](https://github.com/arrai-innovations/vueda/issues/595)):
+    - A datetime value with `Z` or a numeric offset now shows in the browser's time zone. The server sends such values when `USE_TZ` is on.
+    - When the user edits a datetime in a form or a filter, the widget sends the UTC instant with a `Z` suffix, such as `2026-01-15T14:00:00.000Z`. Date-only values keep the `YYYY-MM-DD` format.
+      _If your project sets `USE_TZ = False`, DRF saves an edited datetime as its UTC time. Set `USE_TZ = True` to save the time that the user entered._
+- **`WidgetCombobox` labels for static options** ([#596](https://github.com/arrai-innovations/vueda/issues/596)):
+    - A field with `choices` and `many` now shows its choices' labels in the closed combobox and in the option list. Typing in the search box filters the choices by label. This covers a `MultipleChoiceField` and a `ListField` of `ChoiceField`.
+    - With static `options` and no `optionLabel`, `WidgetCombobox` now reads each label from `label`. In API mode, the default stays `formatted_name`.
+      _If you pass static options with labels in `formatted_name` and no `optionLabel`, set `option-label="formatted_name"`._
+
+#### Routing and navigation
+
+- **Partial Update opens the update view** ([#579](https://github.com/arrai-innovations/vueda/issues/579)):
+    - The detail action bar on `ViewRead`, `ViewUpdate`, and `DetailView` offers no "Partial Update" button. The button opened a confirmation page whose request always failed with a `404`.
+    - A detail route that names `partial_update` redirects to the `update` route for the same record. The redirect applies to a navigation by path or by name.
+      _A view that the application registers for `partial_update` with `setCrudComponents` no longer renders. Give that view a route of its own._
+
 ## v3.0.0-beta.3 (2026-12-09)
 
 ### Breaking Changes
