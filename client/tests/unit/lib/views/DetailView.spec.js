@@ -217,9 +217,9 @@ describe("lib/views/DetailView.vue", () => {
     });
 
     scopedIt("labels the detail action bar buttons in sentence case", async () => {
-        filteredActions.actions = ["partial_update", "history_list"];
-        modelConfig.config.actionDetails = { partial_update: { detail: true }, history_list: { detail: true } };
-        instanceState.object = { available_actions: ["partial_update", "history_list"] };
+        filteredActions.actions = ["send_reminder_email", "history_list"];
+        modelConfig.config.actionDetails = { send_reminder_email: { detail: true }, history_list: { detail: true } };
+        instanceState.object = { available_actions: ["send_reminder_email", "history_list"] };
         const wrapper = mountWithContext();
         await vue.nextTick();
         const labels = wrapper
@@ -227,7 +227,7 @@ describe("lib/views/DetailView.vue", () => {
             .map((n) => [n.attributes("data-view"), n.attributes("data-label")]);
         expect(labels).toEqual(
             expect.arrayContaining([
-                ["partial_update", "Partial update"],
+                ["send_reminder_email", "Send reminder email"],
                 ["history_list", "History list"],
             ]),
         );

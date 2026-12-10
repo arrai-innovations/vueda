@@ -66,7 +66,7 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useObject404 } from "@vueda/use/useObject404.js";
 import { useObjectChangeNotice } from "@vueda/use/useObjectChangeNotice.js";
-import { getActionName } from "@vueda/utils/actionMap.js";
+import { getActionName, unroutedActionNames } from "@vueda/utils/actionMap.js";
 import { getSentenceTitle, getTransitionLabel } from "@vueda/utils/case.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import {
@@ -161,7 +161,8 @@ import { computed, inject, reactive, ref, shallowRef, toRef, watch } from "vue";
  * @property {string[]} nonDetailActions - Action names that appear in the page-title button area (not detail-level, not
  *  the current view).
  * @property {string[]} detailActions - Action names that appear in the sticky bar alongside the submit button
- *  (detail-level, not the current view).
+ *  (detail-level, not the current view). The list leaves out actions that have no client route, such as
+ *  `partial_update`, which the `update` route serves.
  * @property {string[]} availableTransitions - Workflow transition codes available for the current instance.
  * @property {{[code: string]: string}} transitionLabels - The button label for each code in `availableTransitions`: the
  *  transition's display name in sentence case. When a transition has no display name, its label is the code split into
@@ -442,7 +443,7 @@ export function useDetailView(options, formInitialValue) {
     const detailActions = computed(() =>
         availableActions.value.filter((n) => {
             const a = modelConfig.config?.actionDetails?.[n];
-            return a && getActionName(options.viewName) !== n && a.detail;
+            return a && getActionName(options.viewName) !== n && a.detail && !unroutedActionNames.has(n);
         }),
     );
 
