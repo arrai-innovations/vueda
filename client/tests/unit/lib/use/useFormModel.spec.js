@@ -1574,6 +1574,71 @@ describe("lib/use/useFormModel.js", () => {
 
             expect(state.widgetProps.submitted.options).toEqual(props.fieldDetails.submitted.displayChoices);
         });
+        describe("boolean toggle value words", () => {
+            const submittedDetail = (overrides = {}) => ({
+                name: "submitted",
+                typeSerializer: "BooleanField",
+                typeModel: "BooleanField",
+                many: false,
+                choices: false,
+                readOnly: false,
+                ...overrides,
+            });
+            const displayChoices = [
+                { value: true, label: "Submitted" },
+                { value: false, label: "-" },
+            ];
+            const buildSubmitted = async (detail) => {
+                const { useFormModel } = await import("@vueda/use/useFormModel.js");
+                const props = makeBaseProps({ fields: ["submitted"], fieldDetails: { submitted: detail } });
+                const state = await withSetup(() => useFormModel(props));
+                modelConfig.config.fieldDetails = props.fieldDetails;
+                await flushPromises();
+                return state;
+            };
+
+            scopedIt("gives the editable toggle the same displayChoices options as the read-only widget", async () => {
+                const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+                const editable = await buildSubmitted(submittedDetail({ displayChoices }));
+                const readOnly = await buildSubmitted(submittedDetail({ displayChoices, readOnly: true }));
+
+                expect(editable.widgetComponents.submitted).toBe(availableWidgets.WidgetToggle);
+                expect(editable.widgetProps.submitted.options).toEqual(displayChoices);
+                expect(readOnly.widgetProps.submitted.options).toEqual(displayChoices);
+            });
+
+            scopedIt("leaves options false for an editable toggle without displayChoices", async () => {
+                const state = await buildSubmitted(submittedDetail());
+                expect(state.widgetProps.submitted.options).toBe(false);
+            });
+
+            scopedIt("does not pass displayChoices to an editable widget of another type", async () => {
+                const state = await buildSubmitted(
+                    submittedDetail({ typeSerializer: "CharField", typeModel: "CharField", displayChoices }),
+                );
+                expect(state.widgetProps.submitted.options).toBe(false);
+            });
+
+            scopedIt("passes the words and the off switch that a project mapping sets", async () => {
+                const { defaultFieldMappings, mergeDefaultFieldMappings } =
+                    await import("@vueda/utils/fieldMappings.js");
+                mergeDefaultFieldMappings({
+                    BooleanField: { BooleanField: { widgetProps: { trueLabel: "On", falseLabel: "Off" } } },
+                });
+                try {
+                    const words = await buildSubmitted(submittedDetail());
+                    expect(words.widgetProps.submitted).toMatchObject({ trueLabel: "On", falseLabel: "Off" });
+
+                    mergeDefaultFieldMappings({
+                        BooleanField: { BooleanField: { widgetProps: { showValueLabel: false } } },
+                    });
+                    const off = await buildSubmitted(submittedDetail());
+                    expect(off.widgetProps.submitted).toMatchObject({ showValueLabel: false });
+                } finally {
+                    delete defaultFieldMappings.BooleanField.BooleanField.widgetProps;
+                }
+            });
+        });
         scopedIt("maps ChoiceField BooleanField choices to radio widget", async () => {
             const { useFormModel } = await import("@vueda/use/useFormModel.js");
             const { availableWidgets } = await import("@vueda/utils/formLookups.js");

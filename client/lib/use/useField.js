@@ -113,6 +113,8 @@ export function defaultIsRequiredViolation(value) {
  * @property {import('vue').ComputedRef<boolean>} required - Whether the field is required.
  * @property {import('vue').ComputedRef<boolean>} valid - Whether the field is valid.
  * @property {import('vue').ComputedRef<string>} help - The help text for the field.
+ * @property {import('vue').ComputedRef<boolean>} rendersShell - Whether the field component renders its layout shell
+ *  (label, help, and messages) around the widget. `FormField` with `hidden` reports `false`.
  *
  * // *** Value Handling ***
  * @property {import('vue').WritableComputedRef<any>} value - The current value of the field.
@@ -249,6 +251,9 @@ export function defaultIsRequiredViolation(value) {
  *  message row, and a component that suppresses it (such as `FormField` with `hidden`) reports `false` so a form-level
  *  summary can report the field's errors instead. The field also reports its errors as not shown while an enclosing
  *  inline field set is collapsed, since its rows stay mounted out of sight.
+ * @property {() => boolean} [rendersShell] - Reports whether the component renders its layout shell (label, help, and
+ *  messages) around the widget. Read reactively. Defaults to `true`. `FormField` with `hidden` reports `false`, and a
+ *  widget can then leave out content that only makes sense beside a label.
  */
 
 /**
@@ -324,6 +329,7 @@ const setupFieldPropsForTest = (props, localFormContext) => {
 export function useField(props, emit, options = {}) {
     const id = useId();
     const showsErrors = options.showsErrors ?? (() => true);
+    const rendersShell = options.rendersShell ?? (() => true);
     /** @type {import('@vueda/use/useForm.js').FormContext|null} */
     const rawFormContext = inject(FormContextSymbol, null);
     // False while an enclosing inline field set is collapsed: its rows stay mounted but out of sight.
@@ -414,6 +420,7 @@ export function useField(props, emit, options = {}) {
                 return returnValue;
             }),
             help: readonly(toRef(props, "help")),
+            rendersShell: computed(() => !!rendersShell()),
             // todo: Replace this with a general field -> widget prop pass-through mechanism
             suffix: computed(() => props.rangeSuffix || ""),
 

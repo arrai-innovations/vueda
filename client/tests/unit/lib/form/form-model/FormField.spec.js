@@ -53,6 +53,15 @@ describe("lib/form/form-model/FormField.vue", () => {
             expect(options.showsErrors()).toBe(false);
         });
 
+        scopedIt("reports that it renders its field shell unless hidden", async () => {
+            const wrapper = mount(FormField, { props: { name: "test" } });
+            const options = useFieldMock.mock.calls[0][2];
+            expect(options.rendersShell()).toBe(true);
+
+            await wrapper.setProps({ hidden: true });
+            expect(options.rendersShell()).toBe(false);
+        });
+
         scopedIt("dispatches validation type to useFieldValidation", () => {
             mount(FormField, { props: { name: "test", validation: "text" } });
             expect(useFieldValidationMock).toHaveBeenCalledWith("text", fieldContext, expect.any(Object));

@@ -283,11 +283,13 @@ export function extractParts(snapshots) {
                 part.setAttribute(ATTRS_MARKER, "");
                 fill(one(part, '[data-slot="select-value"]', "view-update.html"), "value");
             }),
-            toggle: cut(update, "view-update.html", '[data-qa="widget-toggle"]', (part) => {
-                part.setAttribute("aria-checked", "{{checked}}");
-                for (const element of [part, ...part.querySelectorAll("[data-state]")]) {
+            toggle: cut(update, "view-update.html", '[data-qa="widget-toggle-row"]', (part) => {
+                const control = one(part, '[data-qa="widget-toggle"]', "view-update.html");
+                control.setAttribute("aria-checked", "{{checked}}");
+                for (const element of [control, ...control.querySelectorAll("[data-state]")]) {
                     element.setAttribute("data-state", "{{state}}");
                 }
+                fill(one(part, '[data-qa="boolean-display-value"]', "view-update.html"), "word");
             }),
             date: cut(fieldsUpdate, "fields-update.html", '[data-qa="widget-date-field"]', (part) => {
                 part.removeAttribute("aria-required");
