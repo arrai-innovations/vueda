@@ -44,39 +44,76 @@ from vueda.user.models import TOTPDevice
 User = get_user_model()
 
 
-def _group_permissions(group):
+def _state_rules(group, grant_or_deny):
     """
-    Return the names of the permissions that ``group`` grants or that a workflow state rule names for it.
+    Return the workflow state rules of ``group`` that grant (``grant_or_deny=True``) or deny a permission.
 
-    Each name has the form ``<app_label>.<codename>``, as ``User.get_all_permissions()`` returns it. The state
-    rules count whether they grant or deny, because joining or leaving the group changes what they allow.
+    Each rule is a ``(permission, state_pk)`` pair, with the permission as ``<app_label>.<codename>``. The result
+    is empty when the workflow app is not installed.
+    """
+    if not workflow_is_installed():
+        return set()
+    from vueda.workflow.models import StatePermission
+
+    rules = StatePermission.objects.filter(group=group, grant_or_deny=grant_or_deny).values_list(
+        "permission__content_type__app_label", "permission__codename", "state_id"
+    )
+    return {(f"{app_label}.{codename}", state_pk) for app_label, codename, state_pk in rules}
+
+
+def _group_grants(group):
+    """
+    Return the grants that membership in ``group`` gives.
+
+    A grant is a ``(permission, state_pk)`` pair. A model permission of the group has ``None`` for its state. A
+    workflow state rule that grants a permission keeps its state. Deny rules are left out; ``_state_rules`` returns
+    them.
     """
     permissions = group.permissions.values_list("content_type__app_label", "codename")
-    names = {f"{app_label}.{codename}" for app_label, codename in permissions}
-    if workflow_is_installed():
-        from vueda.workflow.models import StatePermission
-
-        state_permissions = StatePermission.objects.filter(group=group).values_list(
-            "permission__content_type__app_label", "permission__codename"
-        )
-        names.update(f"{app_label}.{codename}" for app_label, codename in state_permissions)
-    return names
+    grants = {(f"{app_label}.{codename}", None) for app_label, codename in permissions}
+    return grants | _state_rules(group, grant_or_deny=True)
 
 
-def _user_permissions(user):
+def _user_access(user):
     """
-    Return the names of the permissions that ``user`` holds directly or through a group.
+    Return the grants and the denials that ``user`` holds directly or through a group.
 
-    Each name has the form ``<app_label>.<codename>``. The names include the permissions that
-    ``_group_permissions`` returns for each of the user's groups. The function reads the permission rows
-    directly, so it returns them for an inactive user too. ``User.get_all_permissions()`` returns no
-    permissions for an inactive user.
+    Both are sets of ``(permission, state_pk)`` pairs, in the form that ``_group_grants`` uses. The grants are
+    the user's own permission rows and the grants of each of their groups. For an active user, they also include
+    every permission that ``User.get_all_permissions()`` returns, such as one from a project's authentication
+    backend. The function reads the permission rows directly, so an inactive user counts with the grants from
+    those rows that they would regain on reactivation. ``User.get_all_permissions()`` returns no permissions for
+    an inactive user. The denials are the deny rules of the user's groups.
+
+    The same function counts the requesting user and the user that they change, so both sides compare alike.
     """
     permissions = user.user_permissions.values_list("content_type__app_label", "codename")
-    names = {f"{app_label}.{codename}" for app_label, codename in permissions}
+    grants = {(f"{app_label}.{codename}", None) for app_label, codename in permissions}
+    if user.is_active:
+        grants |= {(permission, None) for permission in user.get_all_permissions()}
+    denials = set()
     for group in user.groups.all():
-        names |= _group_permissions(group)
-    return names
+        grants |= _group_grants(group)
+        denials |= _state_rules(group, grant_or_deny=False)
+    return grants, denials
+
+
+def _covers(access, grant, other_denials):
+    """
+    Return whether a user with ``access``, from ``_user_access``, holds ``grant`` wherever the other side does.
+
+    ``other_denials`` are the denials of the side that holds or receives ``grant``. A model permission, whose
+    state is ``None``, includes every state grant of the same permission. A denial of the user takes the
+    permission away in its state, because a deny rule overrides a grant there. That denial does not matter when
+    the other side is under the same denial.
+    """
+    grants, denials = access
+    permission, state_pk = grant
+    if (permission, None) not in grants and grant not in grants:
+        return False
+    if state_pk is None:
+        return all(denial in other_denials for denial in denials if denial[0] == permission)
+    return grant not in denials or grant in other_denials
 
 
 class LoginSerializer(serializers.Serializer):
@@ -209,21 +246,39 @@ class UserSerializer(VuedaSerializer):
 
         return super().to_internal_value(data)
 
+    def _requester_access(self, actor):
+        """Return ``_user_access(actor)``, computed once for this serializer."""
+        cached = self.__dict__.get("_requester_access_cache")
+        if cached is None or cached[0] != actor.pk:
+            cached = (actor.pk, _user_access(actor))
+            self._requester_access_cache = cached
+        return cached[1]
+
     def _check_target_user(self):
         """
-        Refuse an update of another user who is a superuser or holds a permission that the requesting user lacks.
+        Refuse an update of another user who holds access that the requesting user lacks.
 
         The check runs for every update of another user, whatever fields the request sends, before any field
-        validates. A user may always update their own account, and a superuser may update any user. The target's
-        permissions are the ones that ``_user_permissions`` returns, so an inactive target counts with the
-        permissions that it would regain on reactivation. Without a requesting user, as in a management command,
-        every update passes. A refused update raises ``PermissionDenied``, which answers ``403``.
+        validates. It refuses a target who is a superuser or the system user (``is_system``). It also refuses a
+        target who holds a grant that the requesting user does not hold in the same states. ``_user_access`` counts
+        both sides, so workflow state grants and deny rules count on both sides, and an inactive target counts with
+        the grants that it would regain on reactivation. Access that a project's rules give through row ownership,
+        such as a ``RowLevelPermissions`` rule, does not count.
+
+        A user may always update their own account, and a superuser may update any user. Without a requesting
+        user, as in a management command, every update passes. A refused update raises ``PermissionDenied``, which
+        answers ``403``.
         """
         actor = getattr(self.context.get("request"), "user", None)
         target = self.instance
         if actor is None or actor.is_superuser or not isinstance(target, User) or target.pk == actor.pk:
             return
-        if target.is_superuser or not _user_permissions(target) <= actor.get_all_permissions():
+        refused = target.is_superuser or getattr(target, "is_system", False)
+        if not refused:
+            access = self._requester_access(actor)
+            target_grants, target_denials = _user_access(target)
+            refused = not all(_covers(access, grant, target_denials) for grant in target_grants)
+        if refused:
             raise PermissionDenied("You may not change a user who holds permissions that you do not hold.")
 
     def validate_groups(self, groups):
@@ -231,22 +286,38 @@ class UserSerializer(VuedaSerializer):
         Return ``groups`` when the requesting user may make each group change that it describes.
 
         A change adds the saved user to a group or removes them from one. The requesting user may change a group
-        only when they hold every permission that the group names. Those are the group's own permissions and the
-        permissions of the workflow state rules that grant or deny something to the group. A superuser may change
-        any group. A group that the saved user belongs to and that ``groups`` keeps is not a change, so an update
-        form can resend it. Without a requesting user, as in a management command, every change passes.
+        only when they hold every grant that the group gives: its model permissions, and each permission that one
+        of its workflow state rules grants in a state. ``_user_access`` counts the requesting user's grants and
+        denials, and ``_covers`` compares them. A denial of the requesting user means that they do not hold the
+        denied permission in that state, unless the saved user is under the same denial after the change.
 
-        A refused change raises a validation error under ``groups`` that names the refused groups.
+        Removing a group also lifts the permissions that its state rules deny. The requesting user may remove such
+        a group only when they hold each denied permission in its state and are not under the same denial
+        themselves. A user under the denial therefore cannot remove the group, including from their own account.
+
+        A superuser may change any group. A group that the saved user belongs to and that ``groups`` keeps is not a
+        change, so an update form can resend it. Without a requesting user, as in a management command, every
+        change passes. A refused change raises a validation error under ``groups`` that names the refused groups.
         """
         actor = getattr(self.context.get("request"), "user", None)
         if actor is None or actor.is_superuser:
             return groups
 
         current = set(self.instance.groups.all()) if isinstance(self.instance, User) and self.instance.pk else set()
-        held = actor.get_all_permissions()
-        refused = sorted(
-            group.name for group in current.symmetric_difference(groups) if not _group_permissions(group) <= held
-        )
+        changed = current.symmetric_difference(groups)
+        if not changed:
+            return groups
+        access = self._requester_access(actor)
+        denials_after = set().union(*(_state_rules(group, grant_or_deny=False) for group in groups))
+
+        def may_change(group):
+            if not all(_covers(access, grant, denials_after) for grant in _group_grants(group)):
+                return False
+            if group in current and group not in groups:
+                return all(_covers(access, denial, set()) for denial in _state_rules(group, grant_or_deny=False))
+            return True
+
+        refused = sorted(group.name for group in changed if not may_change(group))
         if refused:
             raise VuedaValidationError(f"You may not add or remove these groups: {', '.join(refused)}.")
         return groups

@@ -93,10 +93,7 @@ def denying_group():
     return group
 
 
-def test_refuses_to_remove_a_group_that_names_a_permission_the_actor_lacks(user_with_permissions, denying_group):
-    # Another user in such a group holds a permission that the actor lacks, so the update of that user fails
-    # before the group rule runs. The actor's own account isolates the group rule: leaving the group lifts its
-    # denial.
+def test_a_user_under_a_denial_may_not_remove_its_group_from_their_own_account(user_with_permissions, denying_group):
     actor = user_with_permissions(*USER_PERMISSIONS, groups=[denying_group.name])
 
     response = send(actor, "patch", {"groups": []}, pk=actor.pk)
@@ -153,23 +150,114 @@ def test_refuses_a_new_user_in_a_group_that_names_a_permission_the_actor_lacks(u
     assert not User.objects.filter(email="new@domain.invalid").exists()
 
 
-@pytest.mark.parametrize("grant_or_deny", [True, False], ids=["grant", "deny"])
-def test_a_workflow_state_rule_counts_as_a_permission_that_the_group_names(user_with_permissions, grant_or_deny):
-    group = Group.objects.create(name="Stateful")
-    workflow = Workflow.objects.create(
-        code="group-assignment", name="Group assignment", content_type=ContentType.objects.get_for_model(ContentType)
+def state_group(name, grant_or_deny, permissions=()):
+    """
+    Return a group whose workflow state rule grants or denies `auth.delete_group` in one state.
+
+    `permissions` adds model permissions, in the form `<app_label>.<codename>`, to the group.
+    """
+    group = Group.objects.create(name=name)
+    for permission in permissions:
+        app_label, codename = permission.split(".")
+        group.permissions.add(Permission.objects.get(content_type__app_label=app_label, codename=codename))
+    workflow, _ = Workflow.objects.get_or_create(
+        content_type=ContentType.objects.get_for_model(ContentType),
+        defaults={"code": "group-assignment", "name": "Group assignment"},
     )
-    state = State.objects.create(workflow=workflow, code="draft", name="Draft")
+    state, _ = State.objects.get_or_create(workflow=workflow, code="draft", defaults={"name": "Draft"})
     StatePermission.objects.create(
         state=state,
         permission=Permission.objects.get(content_type__app_label="auth", codename="delete_group"),
         group=group,
         grant_or_deny=grant_or_deny,
     )
+    return group
+
+
+def test_refuses_to_add_a_group_whose_state_rule_grants_a_permission_the_actor_lacks(user_with_permissions):
+    group = state_group("Stateful", grant_or_deny=True)
     actor = user_with_permissions(*USER_PERMISSIONS)
     target = user_with_permissions()
 
     response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert group_names(target) == set()
+
+
+def test_adds_a_group_whose_state_rule_only_denies(user_with_permissions):
+    group = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert group_names(target) == {"Restricting"}
+
+
+def test_a_member_of_a_group_with_a_state_grant_may_add_another_user_to_it(user_with_permissions):
+    group = state_group("Managers", grant_or_deny=True, permissions=USER_PERMISSIONS)
+    actor = user_with_permissions(groups=[group.name])
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert group_names(target) == {"Managers"}
+
+
+def test_a_model_permission_covers_a_state_grant_of_the_same_permission(user_with_permissions):
+    group = state_group("Stateful", grant_or_deny=True)
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+
+
+def test_a_user_who_holds_a_denied_permission_without_the_denial_may_remove_the_group(user_with_permissions):
+    group = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
+    target = user_with_permissions(GROUP_PERMISSION, groups=[group.name])
+
+    response = send(actor, "patch", {"groups": []}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert group_names(target) == set()
+
+
+def test_a_user_who_lacks_a_denied_permission_may_not_remove_the_group(user_with_permissions):
+    group = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions(groups=[group.name])
+
+    response = send(actor, "patch", {"groups": []}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert group_names(target) == {"Restricting"}
+
+
+def test_a_user_under_a_denial_may_not_add_a_group_that_grants_the_denied_permission(user_with_permissions):
+    denying = state_group("Restricting", grant_or_deny=False)
+    granting = state_group("Stateful", grant_or_deny=True)
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION, groups=[denying.name])
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [granting.name]}, pk=target.pk)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert group_names(target) == set()
+
+
+def test_a_user_whose_grant_and_denial_share_a_state_may_not_add_the_granting_group(user_with_permissions):
+    denying = state_group("Restricting", grant_or_deny=False)
+    granting = state_group("Stateful", grant_or_deny=True)
+    actor = user_with_permissions(*USER_PERMISSIONS, groups=[denying.name, granting.name])
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [granting.name]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert group_names(target) == set()
