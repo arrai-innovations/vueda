@@ -285,6 +285,37 @@ def test_choices_offer_exactly_the_rows_that_a_write_accepts(world, api_client):
     assert offered - {world.current.pk} == accepted
 
 
+class SearchProductSerializer(ProductSerializer):
+    class Meta(ProductSerializer.Meta):
+        # product__name is multi-valued, so the search matches it inside a subquery of the field's options.
+        extra_kwargs = {"special_care": {"search_fields": ["code", "product__name"]}}
+
+
+@pytest.mark.parametrize("world", ["many-to-many"], indirect=True)
+@pytest.mark.parametrize(
+    ("search", "expected"),
+    [
+        pytest.param("hidden", set(), id="code"),
+        pytest.param("Parent", {"current", "allowed"}, id="multi-valued-path"),
+    ],
+)
+def test_a_choices_search_offers_only_the_rows_that_a_write_accepts(world, monkeypatch, api_client, search, expected):
+    # Every row is linked to the product named "Parent", so a search for that name matches each of them.
+    world.parent.special_care.add(world.allowed, world.view_hidden, world.rule_hidden)
+    register(monkeypatch, SearchProductSerializer, view_for(SearchProductSerializer))
+    api_client.force_authenticate(user=world.user)
+
+    response = api_client.get(
+        reverse("info.model_info_choices-list", args=("store", "product", world.field)),
+        {"s": search, "page_size": 100},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    offered = {int(option["value"]) for option in response.data["results"]}
+    assert offered == {getattr(world, name).pk for name in expected}
+
+
 @pytest.mark.parametrize("world", ["foreign-key"], indirect=True)
 def test_the_related_viewset_lists_rows_for_a_request_without_query_parameters(world, monkeypatch, api_client):
     """The related viewset's rows do not depend on the query parameters of the write or the choices request."""
