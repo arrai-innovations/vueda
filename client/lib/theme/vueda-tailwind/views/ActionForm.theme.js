@@ -23,7 +23,7 @@ patchTheme({
         },
         /**
          * Wrapper around the error display, the validation summary, and the form. Without `page` it adds no box
-         * (`display: contents`). With `page`, it is the page body under the sticky action bar: `px-5 py-5` sets the
+         * (`display: contents`). With `page`, it is the page body above the sticky action bar: `px-5 py-5` sets the
          * gutter shared with {@api theme-key:ViewRead.body} and {@api theme-key:ViewUpdate.body}, and `max-w-7xl` caps
          * the content column.
          */

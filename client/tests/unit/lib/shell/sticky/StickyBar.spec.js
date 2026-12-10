@@ -199,6 +199,14 @@ describe("lib/shell/sticky/StickyBar.vue", () => {
             wrapper.unmount();
         });
 
+        scopedIt("passes its zone to the theme, so the divider faces the content", async () => {
+            const { default: StickyBar } = await importComponent();
+            const wrapper = mount(StickyBar, { props: { zone: "bottom" } });
+            await nextTick();
+            expect(themeCapture.context.zone).toBe("bottom");
+            wrapper.unmount();
+        });
+
         scopedIt("renders the bar surface inline (no standalone root) when no provider is present", async () => {
             const { default: StickyBar } = await importComponent();
             const wrapper = mount(StickyBar, {

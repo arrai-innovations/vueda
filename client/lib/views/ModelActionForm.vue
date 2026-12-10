@@ -44,9 +44,9 @@ import {
  *
  * Renders a tone-tracked confirmation card with a banner, a selected-objects
  * chip-row panel, and a confirm-prompt panel. The `page` prop renders the same
- * parts as a routed page instead: the confirm button moves into the sticky
- * action bar and the parts sit in the page gutter, as the detail views lay out
- * a page. The action views and `ViewDestroy` set `page`. The `bare` prop
+ * parts as a routed page instead: the parts sit in the page gutter, as on the
+ * detail views, and the confirm button moves into a sticky action bar after
+ * them. The action views and `ViewDestroy` set `page`. The `bare` prop
  * suppresses the card chrome and banner, for a host that wraps the form in a
  * card of its own.
  */
@@ -193,7 +193,7 @@ const props = defineProps({
     },
     /**
      * When true, the form fills a view's page rather than sitting in a card. The confirm button moves
-     * into a top-zone StickyBar beside the page title, and the cancel button is left out, because the
+     * into a bottom-zone StickyBar after the content, and the cancel button is left out, because the
      * view's Go Back action already leaves the page. Without `bare`, the card chrome is also dropped:
      * the banner, selected records, and confirm prompt sit directly in the view's gutter.
      */
