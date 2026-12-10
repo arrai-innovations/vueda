@@ -70,7 +70,8 @@ Both layouts render `div` elements with ARIA table, row, and cell roles.
 - **Surface:** the root ({@api theme-key:ObjectsGrid.root}) carries the card fill in both layouts. In table layout it also carries the radius and {@term Hairline} edge that close the last row. A wide table scrolls sideways inside the root.
 - **Embedded grids:** an ancestor marked `data-flush` removes the root's radius and edge, so the parent draws the only frame. `ViewList` removes them through its own {@api theme-key:ViewList.objectsGrid} key, so its strips above and below frame the grid.
 - **Header:** header cells ({@api theme-key:ObjectsGrid.headerCell}, with content from {@api theme-key:ObjectsGridTableHeader}) show the field label and are display-only. Sorting uses the {@api vue:component:SortControl} menu and the active sort chips outside the grid.
-- **Dividers:** a hairline on each row's cells divides that row from the next one. The same hairline divides the header band from the first data row. The root edge closes the grid below the last row. {@api theme-key:ObjectsGrid.table} fills the root.
+- **Column width:** each column is as wide as its content needs, and the columns sit together from the leading edge. {@api theme-key:ObjectsGrid.table} fills the root, and a trailing cell at the end of each row takes the spare width after the last column. That cell is an `::after` pseudo-element, so the ARIA table has one column for each field. A width that you set on a column through `tableFieldClasses`, `fieldClasses`, `tableHeaderClasses`, or a theme override applies. A table that needs more width than the root scrolls sideways.
+- **Dividers:** a hairline on each row's cells divides that row from the next one. The same hairline divides the header band from the first data row. The trailing cell carries both dividers to the right edge of the root. The root edge closes the grid below the last row.
 - **Row height:** body cells ({@api theme-key:ObjectsGridBodyCell.root}) set row height from the [`density`]{@api vue:component:ObjectsGrid:prop:density} prop: `default`, `compact`, or `condensed`, each tighter than the last. A table cell treats that height as a minimum, so a row holding a chip or an avatar renders taller.
 - **Numbers:** the grid renders numbers with tabular figures. A field descriptor with `numeric: true` right-aligns its header and cells.
 
@@ -105,6 +106,7 @@ The demo forces table mode with `tableBreakpoint="xs"`.
   <footer class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
     <span class="whitespace-nowrap">header: <code>ObjectsGridTableHeader</code></span>
     <span class="whitespace-nowrap">cells: <code>ObjectsGridBodyCell</code>, height by density</span>
+    <span class="whitespace-nowrap">columns: content width, spare width after the last</span>
     <span class="whitespace-nowrap">dividers: on each row's cells</span>
     <span class="whitespace-nowrap">sorting: driven by toolbar controls outside the grid</span>
   </footer>
