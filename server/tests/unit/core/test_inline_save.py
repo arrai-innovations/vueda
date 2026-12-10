@@ -148,6 +148,13 @@ def assert_scenario_saves(client, scenario, route):
         "rows": sorted(RELATED_MODELS[relation].objects.values_list("name", flat=True)),
     } == scenario["result"]
 
+    # A row sent with its primary key is updated in place. A row sent without one would be created again, and the
+    # saved row that it replaces deleted, which the names above cannot tell apart.
+    sent = request["body"].get(relation)
+    for row in sent if isinstance(sent, list) else [sent] if sent else []:
+        if "id" in row:
+            assert RELATED_MODELS[relation].objects.get(pk=row["id"]).name == row["name"]
+
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("scenario", FIXTURE["scenarios"], ids=lambda scenario: scenario["name"])

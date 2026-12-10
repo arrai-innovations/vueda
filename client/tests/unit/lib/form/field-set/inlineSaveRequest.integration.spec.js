@@ -108,7 +108,14 @@ const parentModelInfo = (scenario) => ({
             appLabel: "inline",
             model: scenario.relation,
             f: {
-                id: { label: "ID", many: false, readOnly: true, required: false, typeSerializer: "IntegerField" },
+                id: {
+                    label: "ID",
+                    many: false,
+                    readOnly: true,
+                    required: false,
+                    typeSerializer: "IntegerField",
+                    pk: true,
+                },
                 name: { label: "Name", many: false, readOnly: false, required: false, typeSerializer: "CharField" },
             },
         },
@@ -343,6 +350,28 @@ describe("lib/form/field-set/FieldSet*Inline*.vue", () => {
                 await flushPromises();
 
                 expect(requests).toEqual([scenario.request]);
+            } finally {
+                wrapper.unmount();
+            }
+        });
+
+        // The inline leaves the primary key column out, and the request still sends the saved row's primary key.
+        // The server updates a row in place only when the row carries its primary key.
+        scopedIt("tabular table: a saved row sends its primary key without showing it", async () => {
+            const scenario = fixture.scenarios.find(
+                (candidate) => candidate.relation === "lines" && candidate.action === "edit a saved row",
+            );
+            const { wrapper, view, requests } = await mountParentForm(scenario, layouts.many[1]);
+            try {
+                const headers = wrapper.findAll('[data-qa="objects-grid-table-header-label"]').map((h) => h.text());
+                expect(headers).toContain("Name");
+                expect(headers).not.toContain("ID");
+
+                await actions[scenario.action](wrapper, scenario);
+                await view.objectForm.submit();
+                await flushPromises();
+
+                expect(requests[0].body.lines).toEqual([{ id: scenario.saved.lines[0].id, name: "Edited" }]);
             } finally {
                 wrapper.unmount();
             }
