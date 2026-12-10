@@ -257,8 +257,14 @@ def select(value: str) -> Markup:
     return _fill(PARTS["widgets"]["select"], value=value, attrs=None)
 
 
-def toggle(on: bool = False) -> Markup:
-    return _fill(PARTS["widgets"]["toggle"], checked="true" if on else "false", state="checked" if on else "unchecked")
+def toggle(on: bool = False, true_label: str = "Yes", false_label: str = "No") -> Markup:
+    """A boolean toggle with the word for its value beside the switch."""
+    return _fill(
+        PARTS["widgets"]["toggle"],
+        checked="true" if on else "false",
+        state="checked" if on else "unchecked",
+        word=true_label if on else false_label,
+    )
 
 
 def date(year: int, month: int, day: int) -> Markup:

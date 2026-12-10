@@ -1949,6 +1949,26 @@ describe("lib/use/useField.js", () => {
                     expect(fc.registerShowsErrors).not.toHaveBeenCalled();
                 });
 
+                scopedIt("should report that it renders its shell by default", () => {
+                    const fc = getFormContextMock(vue);
+                    mockedProvide(FormContextSymbol, fc);
+                    const field = useField(vue.readonly(getDefaultProps(vue, "testField")), emit);
+                    expect(field.state.rendersShell).toBe(true);
+                });
+
+                scopedIt("should read the caller's rendersShell option reactively", () => {
+                    const hidden = vue.ref(true);
+                    const fc = getFormContextMock(vue);
+                    mockedProvide(FormContextSymbol, fc);
+                    const field = useField(vue.readonly(getDefaultProps(vue, "testField")), emit, {
+                        rendersShell: () => !hidden.value,
+                    });
+
+                    expect(field.state.rendersShell).toBe(false);
+                    hidden.value = false;
+                    expect(field.state.rendersShell).toBe(true);
+                });
+
                 scopedIt("should unregister the old registration and register anew when name changes", async () => {
                     const { fc, props } = mountFieldInContext(
                         {},

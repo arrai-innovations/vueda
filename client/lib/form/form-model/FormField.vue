@@ -49,7 +49,10 @@ const emit = defineEmits([...FIELD_EMITS]);
 const attrs = useAttrs();
 const slots = useSlots();
 // A hidden field renders its widget alone, so its errors have no inline row and stay with the form-level summary.
-const fieldContext = useField(props, emit, { showsErrors: () => !props.hidden });
+const fieldContext = useField(props, emit, {
+    showsErrors: () => !props.hidden,
+    rendersShell: () => !props.hidden,
+});
 useFieldValidation(props.validation, fieldContext, attrs);
 const fieldId = fieldContext.state.fieldId;
 const fieldName = computed(() => fieldContext.state.name);

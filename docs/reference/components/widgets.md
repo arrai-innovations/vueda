@@ -10,11 +10,13 @@ import FieldMessage from "@vueda/shell/field/FieldMessage.vue";
 import WidgetDuration from "@vueda/widgets/WidgetDuration.vue";
 import WidgetTagsInput from "@vueda/widgets/WidgetTagsInput.vue";
 import WidgetTimeRangeField from "@vueda/widgets/WidgetTimeRangeField.vue";
+import WidgetToggle from "@vueda/widgets/WidgetToggle.vue";
 import { ref } from "vue";
 import { SHOWCASE_FIELD_TYPES } from "../../.vitepress/theme/fixtures/showcaseFieldTypes.js";
 
 const duration = ref("1 02:30:00");
 const distributorIds = ref(["12", "40"]);
+const coverage = ref(true);
 </script>
 
 # Form Widgets
@@ -224,6 +226,54 @@ clear a selection from it.
   </footer>
 </VuedaDemo>
 </ClientOnly>
+
+### Boolean toggle
+
+A `BooleanField` without choices renders {@api vue:component:WidgetToggle}. The
+widget shows a word for the current value beside the switch: "Yes" when the
+switch is on and "No" when it is off. The word changes when the user flips the
+switch. When the field has `displayChoices`, the label of the matching entry
+replaces the word, so the form shows the same word that the read view shows.
+
+The word is for sighted users only. It carries `aria-hidden="true"` and sits
+outside the switch, so the switch's accessible name stays the field label, and
+the switch reports its own on or off state.
+
+A filter toggle shows no word. A filter renders its field without the label
+row, and a word without a label beside it would not line up with the other
+filter controls.
+
+<VuedaDemo>
+  <DemoCard title="Toggle with its value word">
+    <WidgetToggle v-model="coverage" />
+    <template #footer>
+      <span>value: <code>{{ JSON.stringify(coverage) }}</code></span>
+      <span>theme keys: {@api theme-key:WidgetToggle}, {@api theme-key:Switch}</span>
+    </template>
+  </DemoCard>
+</VuedaDemo>
+
+To change the words for every toggle, set
+[`trueLabel`]{@api vue:component:WidgetToggle:prop:trueLabel} and
+[`falseLabel`]{@api vue:component:WidgetToggle:prop:falseLabel} in the
+`widgetProps` of the `BooleanField` mapping entry. To show the bare switch, set
+[`showValueLabel`]{@api vue:component:WidgetToggle:prop:showValueLabel} to
+`false`. The read view takes its words from the entry's `readOnlyWidgetProps`
+instead, so set the same words there to keep the form and the read view in
+step:
+
+```js
+import { mergeDefaultFieldMappings } from "@vueda/utils/fieldMappings.js";
+
+mergeDefaultFieldMappings({
+    BooleanField: {
+        BooleanField: {
+            widgetProps: { trueLabel: "Enabled", falseLabel: "Disabled" },
+            readOnlyWidgetProps: { trueLabel: "Enabled", falseLabel: "Disabled" },
+        },
+    },
+});
+```
 
 ## Lists of values
 
