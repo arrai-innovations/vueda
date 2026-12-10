@@ -262,7 +262,7 @@ The update view renders the same form as create, populated from the fetched reco
   <footer class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
     <span>the record is fetched first: one request for the config's <code>fetchFields</code> plus its expands, and the form seeds its initial values from the response</span>
     <span>edit any field and the sticky bar gains an unsaved-changes marker. It tracks the form context, not the individual input, so it clears again if you restore the original value</span>
-    <span>the action bar carries the record's other actions, taken from its <code>available_actions</code>, so update itself is absent and Destroy, Partial Update, and Retrieve are not</span>
+    <span>the action bar carries the record's other actions, taken from its <code>available_actions</code>, so update itself is absent and Destroy, Partial update, and Retrieve are not</span>
     <span>submitting sends the submit fields to the record's detail url and re-fetches it, so the screen shows what the server stored rather than what was typed</span>
     <span>a rejected save renders a form-level Alert above the fields, separate from the per-field messages a 400 fills in</span>
     <span>theme keys: {@api theme-key:ViewUpdate}, {@api theme-key:Alert} · source: <code>ViewUpdate.vue</code></span>
@@ -317,7 +317,7 @@ Some of what a finished screen shows is a consumer addition rather than a view d
 
 - `ViewRead` renders one flat `FormModel`. Grouping fields into titled sections is a customization.
 - `PageActions` hosts action buttons; a status badge beside the title is something the layout adds.
-- The detail action bar is generated from each record's `available_actions`, and each label is `startCase` applied to the DRF action name. Friendlier labels and extra entries come from project-defined actions, not from the view.
+- The detail action bar is generated from each record's `available_actions`. Each label is the DRF action name split into words, with only its first letter capitalized, such as "Partial update". Friendlier labels and extra entries come from project-defined actions, not from the view.
 - `ViewDestroy`'s confirm button reads "Delete" unless the `confirm-button` slot overrides it. Its Go Back button sits in the page title, and the `return-button` slot replaces it.
 
 The highest-value theme keys for CRUDL views:

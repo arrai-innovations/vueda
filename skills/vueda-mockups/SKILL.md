@@ -24,7 +24,7 @@ Paths are relative to this `SKILL.md`.
 | -------------------------- | ----------------------------------------------------------------------------------------------- |
 | `page.html`                | An empty page with the fonts, the stylesheet, and the body classes. Start every mockup from it. |
 | `snapshots/catalog.md`     | What each snapshot shows, and every field in it with its types and widget. Read this first.     |
-| `snapshots/view-*.html`    | Complete views of an example Customer model, and a Quote update form with editable line rows.   |
+| `snapshots/view-*.html`    | Complete views of a Customer model, two of them in sections, and a Quote form with line rows.   |
 | `snapshots/fields-*.html`  | One field of each remaining type, as a list cell, a read-only value, and a form widget.         |
 | `assets/vueda-mockups.css` | The compiled theme stylesheet. Link or inline it; do not read it.                               |
 | `scripts/vueda_mockups.py` | Python helpers that build views, fields, widgets, and grids from the kit's parts.               |
@@ -74,7 +74,7 @@ body = [
         errors={(1, "quantity"): "Must be 500 or less."},
     ),
 ]
-html = vm.page(vm.form_view("Update Quote", "Q-1042", body), title="Update Quote")
+html = vm.page(vm.form_view("Update quote", "Q-1042", body), title="Update quote")
 ```
 
 The module needs Python 3.10 or newer and no packages. Its docstrings list
@@ -86,6 +86,8 @@ every helper. These groups cover most screens:
   `date`, `combobox`, `radio_group`, `checkbox`, and `read_only`.
 - Grids: `grid` for a list table, and `inline_rows` for related rows that a
   form edits in a table.
+- Layout: `section` for a titled group of fields, each with its width, as
+  "Arrange forms" describes.
 - `button` for a text button, and `custom` for the custom-work box.
 
 A plain string argument is text, and the helpers escape it. Wrap trusted HTML
@@ -104,17 +106,77 @@ not cover, copy it from a snapshot, as the next section describes.
    `view-create.html`, `view-update.html`, or `view-destroy.html`. A form
    that edits related rows in a table, such as order lines, uses the lines
    fieldset from `view-update-inline-rows.html`.
-3. Copy `page.html` to the mockup's location. Paste the view snapshot into
+3. Plan the sections and widths of each create, update, and read form, as
+   "Arrange forms" describes. The arranged forms take their sections from
+   `view-update-sections.html` and `view-read-sections.html`.
+4. Copy `page.html` to the mockup's location. Paste the view snapshot into
    `<main>`. Fix the stylesheet link if the mockup is not beside `page.html`.
-4. Replace the example fields, as described in the next section.
-5. Replace the remaining example text. That includes the page title (such as
-   "List Customers") and the record name heading. It also includes the model
+5. Replace the example fields, as "Replace fields" describes. For an arranged
+   form, replace them with the sections that you planned.
+6. Replace the remaining example text. That includes the page title (such as
+   "List customers") and the record name heading. It also includes the model
    name on buttons and in the delete text, and the sample values.
-6. Check the page in a browser, or save a PNG and look at it:
-   `python3 scripts/screenshot.py PAGE.html OUT.png --width 1280`. Check a
-   card-layout mockup at a width below 1024 px, because the theme's layout
-   rules follow the window width. With Pillow installed, the script trims the
-   blank space around the content.
+7. Check the page in a browser, or save a PNG and look at it:
+   `python3 scripts/screenshot.py PAGE.html OUT.png --width 1280`. The
+   theme's layout rules follow the window width. Check a card-layout mockup
+   at a width below 1024 px. Check each arranged form at a width of 640 px
+   (`--width 640`), where every field takes the full width.
+   With Pillow installed, the script trims the blank space around the
+   content.
+
+## Arrange forms
+
+VUEDA's generated form puts each field in its own row at the full width.
+That is the fallback for a form whose fields VUEDA does not know in advance.
+A project arranges its own forms: it groups the fields into titled sections,
+and gives each field a width that suits its content. Arrange every create,
+update, and read form in a mockup this way. Keep one field per row only when
+the application keeps VUEDA's default form.
+
+Plan each form before you build it. Write down its sections, and each
+section's fields with their widths.
+
+Widths:
+
+- A field spans 3, 4, 6, 8, 9, or 12 of the form's twelve columns. No other
+  width exists.
+- The sections set the field order. Within a section, order the fields so
+  that the rows fill.
+- Fields fill each row from left to right. The widths in a row add up to 12.
+  Only the last row of a section may add up to less.
+- Every field takes the full width while the form is narrower than 768 px.
+  The form's width counts, not the window's. In `page.html`, the form is
+  about 90 px narrower than the window.
+- Start from the content. Codes, flags, toggles, numbers, money, dates,
+  times, and short choices take 3. A date with a time takes 4 or 6. Names,
+  email addresses, URLs, phone numbers, and single relations take 4 or 6.
+  Text areas, JSON, multi-valued choices and relations, files, and inline
+  rows take 12.
+
+Sections:
+
+- Sections follow the task that the operator performs, such as "Customer",
+  "Billing", or "Shipping", not the model's field order. Two to five
+  sections is typical. A form of about five fields may need only one.
+- A section has a short title. It can also have an aside: a short note at
+  the end of the title row.
+- On an update form and a read view, server-maintained read-only fields,
+  such as timestamps, totals, and workflow state, go in their own last
+  section. Give that section the aside "server maintained".
+- Editable inline rows get a section of their own.
+- A create form uses the update form's sections, without the
+  server-maintained section. A read view uses the update form's sections and
+  widths, so one record keeps one layout across its screens. A read view puts
+  each label beside its value, so a value takes more room than on the form.
+  When a value does not fit, widen the field on every screen.
+
+With the helpers, build each section with `section`, and pass the sections
+as the body of `form_view` or `read_view`. By hand, copy a section from
+`view-update-sections.html` for a create or update form, or from
+`view-read-sections.html` for a read view. Replace its fields as "Replace
+fields" describes. Copy each field together with the element that carries
+its width in the snapshot, and change only the width value. A full-width
+field carries no width value.
 
 ## Replace fields
 
@@ -140,7 +202,8 @@ choices uses the select dropdown. A relation to another model renders the
 same combobox as a many-valued choice field. A single relation uses that
 combobox with one value.
 
-Field order follows the order that the application lists its fields in. Use
+In a form that keeps one field per row, the fields follow the order that the
+application lists them in. An arranged form follows its sections. Use
 each field name exactly as the application's serializer sends it.
 
 ## Show a validation error
@@ -176,10 +239,22 @@ rules:
 - Changes that VUEDA supports through configuration need no warning. These
   include which fields a view shows, their order, labels, and read-only
   fields.
+- Sections and field widths that you build as "Arrange forms" describes
+  need no mark, because they need no custom code. The project builds them
+  in `FormModel`'s `fields` slot, on its create, update, and read views.
 - Anything else needs custom code in the application. Mark it on the mockup
   with `custom(note, body)`, or by hand with the same dashed box. List it in
   your reply, so that reviewers can see the cost. `custom(..., show=False)`
   renders the body alone, for a version that does not show the cost.
+- In your reply, list each arranged form's sections, with every field and
+  its width, for example `Billing: tier 3, mrr 3, currency 3, taxExempt 3`.
+  Say that the project lays the form out in a `fields` slot. One component
+  can render a map of sections and widths for every model. Widget
+  Warehouse's
+  [`formLayouts.js`](https://github.com/arrai-innovations/widget-warehouse/blob/main/client/src/form/formLayouts.js)
+  and
+  [`SectionedFormFields.vue`](https://github.com/arrai-innovations/widget-warehouse/blob/main/client/src/form/SectionedFormFields.vue)
+  do this for nine models.
 - Use made-up data. Do not copy real names, email addresses, or other
   personal data into a mockup. Use `example.com` for email addresses.
 

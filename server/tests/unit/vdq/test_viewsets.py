@@ -386,7 +386,7 @@ def test_send_queue_viewset_returns_items_by_pk(client_with_permissions, sender,
 
 
 @pytest.mark.django_db
-def test_send_queue_detail_shows_a_done_item_under_a_renamed_url_keyword(sender, receiver):
+def test_send_queue_detail_shows_a_done_item_under_a_renamed_url_keyword(user_with_permissions, sender, receiver):
     class RenamedKeywordSendQueueViewSet(DefaultSendQueueViewSet):
         lookup_url_kwarg = "queue_item_id"
 
@@ -394,7 +394,7 @@ def test_send_queue_detail_shows_a_done_item_under_a_renamed_url_keyword(sender,
     finished.fast_transition("send")
     finished.fast_transition("await")
     finished.fast_transition("succeed")
-    user = get_user_model().objects.create_superuser(email="queue-keyword@domain.invalid", password="password123")
+    user = user_with_permissions("vueda_vdq.read_queueitem")
     request = APIRequestFactory().get("/")
     force_authenticate(request, user=user)
 
@@ -405,7 +405,7 @@ def test_send_queue_detail_shows_a_done_item_under_a_renamed_url_keyword(sender,
 
 
 @pytest.mark.django_db
-def test_sent_item_resend_reads_a_renamed_url_keyword(monkeypatch, sender, receiver):
+def test_sent_item_resend_reads_a_renamed_url_keyword(monkeypatch, user_with_permissions, sender, receiver):
     class RenamedKeywordSentItemViewSet(DefaultSentItemViewSet):
         lookup_url_kwarg = "sent_item_id"
 
@@ -413,13 +413,15 @@ def test_sent_item_resend_reads_a_renamed_url_keyword(monkeypatch, sender, recei
     queue_item.fast_transition("send")
     queue_item.fast_transition("await")
     queue_item.fast_transition("succeed")
-    user = get_user_model().objects.create_superuser(email="resend-keyword@domain.invalid", password="password123")
+    user = user_with_permissions("vueda_vdq.can_resend")
     scheduled = []
     monkeypatch.setattr("vueda.vdq.viewsets.schedule_queue_item", scheduled.append)
     request = APIRequestFactory().post("/")
     force_authenticate(request, user=user)
 
-    response = RenamedKeywordSentItemViewSet.as_view({"post": "resend"}, detail=True)(
+    # A router passes the action's name to as_view. QueueItemObjectPermission reads that name to
+    # require can_resend for a resend, so the view here gets it too.
+    response = RenamedKeywordSentItemViewSet.as_view({"post": "resend"}, detail=True, name="Resend")(
         request, sent_item_id=queue_item.pk
     )
 

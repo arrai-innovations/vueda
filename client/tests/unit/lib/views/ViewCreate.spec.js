@@ -34,10 +34,6 @@ vi.mock("@vueda/use/useModelInitialValues.js", () => ({
 vi.mock("@vueda/use/useObjectForm.js", () => ({
     useObjectForm: mockedUseObjectForm,
 }));
-vi.mock("@vueda/utils/case.js", () => ({
-    memoizedStartCase: (s) => s,
-}));
-
 const PageActionsStub = defineComponent({
     name: "PageActionsStub",
     setup(_, { slots, attrs }) {

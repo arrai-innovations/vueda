@@ -38,10 +38,11 @@ class NegatedFilterTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {}
 
     users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
+        # Reading a model's info needs one permission that gives the user an action on the model.
+        "product_lister@domain.invalid": {
+            "name": "Product Lister",
             "password": "testpass",
-            "is_superuser": True,
+            "permissions": ["store.list_product"],
             "groups": [],
         },
     }
@@ -58,7 +59,7 @@ class TestModelFilteringNegatedFilter:
 
     def test_negated_filter_is_reported_and_disabled_filter_is_not(self, api_client, settings):
         test_data = NegatedFilterTestData()
-        api_client.force_authenticate(user=test_data.users["test_super_user@domain.invalid"])
+        api_client.force_authenticate(user=test_data.users["product_lister@domain.invalid"])
 
         response = api_client.get(
             reverse("info.model_info-detail", args=("store", "product")),

@@ -4,7 +4,6 @@ from http import HTTPStatus
 from typing import ClassVar
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from tests.bulk_actions.models import CompositeKeyGadget
@@ -92,46 +91,55 @@ def refreshed(model, gadget):
 
 
 @pytest.fixture
-def superuser_client(api_client):
-    user = get_user_model().objects.create_superuser(email="bulk@domain.invalid", password="password123")
-    api_client.force_authenticate(user=user)
-    return api_client
+def client_for(client_with_permissions):
+    """
+    Return a function that creates a client whose user may run one action on one gadget model.
+
+    Activate and deactivate are PATCH requests, so they need the model's update permission. A
+    destroy needs the model's delete permission. The user holds no other permission.
+    """
+
+    def create(model, action):
+        codename = "delete" if action == "destroy" else "update"
+        return client_with_permissions(f"{model._meta.app_label}.{codename}_{model._meta.model_name}")
+
+    return create
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("key_type", list(KEY_TYPES))
 class TestBulkActionsAcceptEveryPrimaryKeyType:
-    def test_bulk_deactivate(self, superuser_client, key_type):
+    def test_bulk_deactivate(self, client_for, key_type):
         model, create, _missing = KEY_TYPES[key_type]
         first, first_key = create(1)
         second, second_key = create(2)
 
-        response = send_bulk(superuser_client, model, "deactivate", [first_key, second_key])
+        response = send_bulk(client_for(model, "deactivate"), model, "deactivate", [first_key, second_key])
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data == {"detail": "Successfully deactivated 2 objects."}
         assert not refreshed(model, first).is_active
         assert not refreshed(model, second).is_active
 
-    def test_bulk_activate(self, superuser_client, key_type):
+    def test_bulk_activate(self, client_for, key_type):
         model, create, _missing = KEY_TYPES[key_type]
         first, first_key = create(1, is_active=False)
         second, second_key = create(2, is_active=False)
 
-        response = send_bulk(superuser_client, model, "activate", [first_key, second_key])
+        response = send_bulk(client_for(model, "activate"), model, "activate", [first_key, second_key])
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data == {"detail": "Successfully activated 2 objects."}
         assert refreshed(model, first).is_active
         assert refreshed(model, second).is_active
 
-    def test_bulk_delete(self, superuser_client, key_type):
+    def test_bulk_delete(self, client_for, key_type):
         model, create, _missing = KEY_TYPES[key_type]
         first, first_key = create(1)
         second, second_key = create(2)
         kept, _kept_key = create(3)
 
-        response = send_bulk(superuser_client, model, "destroy", [first_key, second_key])
+        response = send_bulk(client_for(model, "destroy"), model, "destroy", [first_key, second_key])
 
         assert response.status_code == HTTPStatus.NO_CONTENT, response_body(response)
         assert refreshed(model, first) is None
@@ -139,11 +147,11 @@ class TestBulkActionsAcceptEveryPrimaryKeyType:
         assert refreshed(model, kept) is not None
 
     @pytest.mark.parametrize("action", ["deactivate", "activate", "destroy"])
-    def test_missing_key_answers_does_not_exist_and_changes_nothing(self, superuser_client, key_type, action):
+    def test_missing_key_answers_does_not_exist_and_changes_nothing(self, client_for, key_type, action):
         model, create, missing_key = KEY_TYPES[key_type]
         gadget, gadget_key = create(1, is_active=action != "activate")
 
-        response = send_bulk(superuser_client, model, action, [gadget_key, missing_key])
+        response = send_bulk(client_for(model, action), model, action, [gadget_key, missing_key])
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
         assert errors(response) == {str(missing_key): [f"Object with pk={missing_key} does not exist."]}
@@ -151,11 +159,11 @@ class TestBulkActionsAcceptEveryPrimaryKeyType:
         assert unchanged is not None
         assert unchanged.is_active == (action != "activate")
 
-    def test_already_deactivated_error_names_the_sent_key(self, superuser_client, key_type):
+    def test_already_deactivated_error_names_the_sent_key(self, client_for, key_type):
         model, create, _missing = KEY_TYPES[key_type]
         _gadget, gadget_key = create(1, is_active=False)
 
-        response = send_bulk(superuser_client, model, "deactivate", [gadget_key])
+        response = send_bulk(client_for(model, "deactivate"), model, "deactivate", [gadget_key])
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
         assert errors(response) == {str(gadget_key): [f"This {model.__name__} is already deactivated"]}
@@ -164,19 +172,20 @@ class TestBulkActionsAcceptEveryPrimaryKeyType:
         ("action", "is_active", "state"), [("deactivate", False, "deactivated"), ("activate", True, "activated")]
     )
     def test_single_object_error_names_the_key_that_a_bulk_request_sends(
-        self, superuser_client, key_type, action, is_active, state
+        self, client_for, key_type, action, is_active, state
     ):
         model, create, _missing = KEY_TYPES[key_type]
         _gadget, gadget_key = create(1, is_active=is_active)
+        client = client_for(model, action)
 
-        single = superuser_client.patch(detail_url(model, action, gadget_key), format="json")
-        bulk = send_bulk(superuser_client, model, action, [gadget_key])
+        single = client.patch(detail_url(model, action, gadget_key), format="json")
+        bulk = send_bulk(client, model, action, [gadget_key])
 
         assert single.status_code == HTTPStatus.BAD_REQUEST, response_body(single)
         assert errors(single) == {str(gadget_key): [f"This {model.__name__} is already {state}"]}
         assert errors(single) == errors(bulk)
 
-    def test_bulk_warnings_name_the_key_that_the_request_sends(self, superuser_client, key_type, monkeypatch):
+    def test_bulk_warnings_name_the_key_that_the_request_sends(self, client_for, key_type, monkeypatch):
         model, create, _missing = KEY_TYPES[key_type]
         _gadget, gadget_key = create(1)
         monkeypatch.setattr(
@@ -185,7 +194,7 @@ class TestBulkActionsAcceptEveryPrimaryKeyType:
             lambda _self, _action, _obj: {"non_field_errors": ["Check this gadget."]},
         )
 
-        response = send_bulk(superuser_client, model, "deactivate", [gadget_key])
+        response = send_bulk(client_for(model, "deactivate"), model, "deactivate", [gadget_key])
 
         assert response.status_code == HTTPStatus.CONFLICT, response_body(response)
         assert response.json()["warnings"] == {str(gadget_key): {"non_field_errors": ["Check this gadget."]}}
@@ -194,11 +203,11 @@ class TestBulkActionsAcceptEveryPrimaryKeyType:
 @pytest.mark.django_db
 @pytest.mark.parametrize(("key_type", "malformed_key", "message"), MALFORMED_KEYS)
 @pytest.mark.parametrize("action", ["deactivate", "activate", "destroy"])
-def test_malformed_key_answers_400_naming_the_entry(superuser_client, key_type, malformed_key, message, action):
+def test_malformed_key_answers_400_naming_the_entry(client_for, key_type, malformed_key, message, action):
     model, create, _missing = KEY_TYPES[key_type]
     gadget, gadget_key = create(1, is_active=action != "activate")
 
-    response = send_bulk(superuser_client, model, action, [gadget_key, malformed_key])
+    response = send_bulk(client_for(model, action), model, action, [gadget_key, malformed_key])
 
     assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
     assert errors(response)["pks"] == {"1": [message]}
@@ -206,20 +215,20 @@ def test_malformed_key_answers_400_naming_the_entry(superuser_client, key_type, 
 
 
 @pytest.mark.django_db
-def test_keys_compare_after_conversion(superuser_client):
+def test_keys_compare_after_conversion(client_for):
     gadget, gadget_key = create_uuid_gadget(1)
 
-    response = send_bulk(superuser_client, UUIDKeyGadget, "deactivate", [gadget_key.upper()])
+    response = send_bulk(client_for(UUIDKeyGadget, "deactivate"), UUIDKeyGadget, "deactivate", [gadget_key.upper()])
 
     assert response.status_code == HTTPStatus.OK, response_body(response)
     assert not refreshed(UUIDKeyGadget, gadget).is_active
 
 
 @pytest.mark.django_db
-def test_integer_key_sent_as_a_string_matches(superuser_client):
+def test_integer_key_sent_as_a_string_matches(client_for):
     gadget, gadget_key = create_integer_gadget(1)
 
-    response = send_bulk(superuser_client, IntegerKeyGadget, "deactivate", [str(gadget_key)])
+    response = send_bulk(client_for(IntegerKeyGadget, "deactivate"), IntegerKeyGadget, "deactivate", [str(gadget_key)])
 
     assert response.status_code == HTTPStatus.OK, response_body(response)
     assert not refreshed(IntegerKeyGadget, gadget).is_active

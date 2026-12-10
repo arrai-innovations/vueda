@@ -13,6 +13,117 @@ Use this page for changes that affect client package consumers: public Vue compo
 
 <!-- towncrier release notes start -->
 
+## v3.0.0-beta.3 (2026-12-09)
+
+### Breaking Changes
+
+#### Forms and validation
+
+- **An optional singular inline starts empty** ([#681](https://github.com/arrai-innovations/vueda/issues/681)):
+    - `FieldSetSingularStackedInline` now starts an optional relation empty, with its empty state and Create button. This applies to a create form, and to an update form for a parent without a related object. Saving without clicking Create sends the relation as `null`, and the parent saves without a related object. Before, the inline auto-created an empty object, and the save failed validation or created an empty related row unless the user deleted it first. `autoCreateWhenEmpty` now defaults to `false`.
+    - A required relation still starts with an auto-created object. The inline reads the field context's required state, so `shouldRequireFn` counts, and a read-only inline no longer auto-creates an object. Model info reports a reverse one-to-one as required unless the parent serializer makes its plain field optional, such as through `Meta.extra_kwargs`.
+      _To keep the auto-created object on an optional inline, set `autoCreateWhenEmpty: true` in the relation's `fieldProps`, such as `fieldProps: { profile: { autoCreateWhenEmpty: true } }`._
+
+- **`FormGrid` column spans follow the grid's own width** ([#802](https://github.com/arrai-innovations/vueda/issues/802)):
+    - A `data-col` child of `FormGrid` now takes its span when the grid itself is at least 48rem (768 px) wide. Before, spans applied at a 720 px window width.
+    - A column span class on a child, such as `@3xl/form-grid:col-span-4`, now overrides the full-width default.
+      _`FormGrid` is now a size container, so a parent that sizes to its content (such as an auto-width flex item) collapses it. Give that parent a width._
+
+#### Field types
+
+- **Email and URL fields as links in read views and lists (`EmailDisplay`, `UrlDisplay`)** ([#657](https://github.com/arrai-innovations/vueda/issues/657)):
+    - `WidgetEmailReadOnly` and `ColumnEmail` show an email address as a `mailto:` link, and `WidgetUrlReadOnly` and `ColumnUrl` show an `http` or `https` URL as a link. Any other value shows as text, and an empty value shows a dash. These columns render their own link, so a list whose `detailLinkField` names an email or URL column no longer has a row link.
+      _To keep a row link on such a list, point `detailLinkField` at another column._
+
+#### Routing and navigation
+
+- **Update requests from `useObjectForm`** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - An update takes its URL from the object instance's `pk`, which `defaultObjectUpdate` reads from its new `pk` argument. The request body holds the form values, or the values that `submitFields` selects, plus the primary key when the caller passes the new `primaryKeyField` and `primaryKey` props, as `ViewUpdate` does.
+      _Read the URL value from `pk` in a custom update adapter. Pass `primaryKeyField` and `primaryKey` to `useObjectForm` when an update body must carry the primary key._
+- **Delete, action, and transition views load their rows by lookup value** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - For a model whose viewset sets `lookup_field`, `ViewDestroy`, `ViewSelectedObjectsAction`, and `ModelActionForm` load the rows that a route names with one `lookup` query value per lookup value. `ModelActionForm` shows the error of its own row request. When the rows load but a route value has no row, `ModelActionForm` names that value and disables its confirm button, including for a `fetchState` that a host passes.
+      _Upgrade the `vueda` server package to 3.0.0b3 or later, which adds the `lookup` filter. Build the filterset of each viewset that sets `lookup_field` on `VuedaFilterSet`. A host that passes `fetchState` must hold every targeted row in its `objectsMap`, keyed by primary key._
+- **`LinkModelView` links by lookup value** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - The `pk` prop of `LinkModelView` takes the object's lookup value, the value of `ModelInfo.lookupField`. A `ViewList` or `ObjectsGrid` `field(...)` slot receives the row's lookup value as `lookupValue`, next to `pk`, which stays the primary key.
+      _In a list field slot that links to its row, pass `lookupValue` instead of `pk` to `LinkModelView`._
+
+#### Workflow
+
+- **`executeTransition` resolves a bulk run to `target_state` and `objects`** ([#201](https://github.com/arrai-innovations/vueda/issues/201)):
+    - A bulk run resolves to the transition's `target_state` and an `objects` map keyed by primary key, which holds each object's state before the run and its result. Its `FormValidationError` still keys each refused object's errors by primary key, and `responseData` keeps the whole body.
+      _Code that reads a bulk result by primary key at the top level must read `objects` instead._
+
+### Features
+
+#### Forms and validation
+
+- **`redirectAfter` on `ViewCreate` and `ViewUpdate`** ([#641](https://github.com/arrai-innovations/vueda/issues/641)):
+    - `redirectAfter` accepts a route location object, such as `{ name: "notice" }`, and the view opens that location after a save.
+    - It also accepts a function that receives the saved object and `{ isUpdate }`. The function returns a view name, a route location object, or `null`, which the view handles in the same way as the prop value. A `null` result keeps the user on the page, and the view awaits a returned promise. Any other result keeps the user on the page and shows an error toast.
+- **`ignoredArrayItems` and `toDisplayedPaths` in `utils/submittedPaths`** ([#649](https://github.com/arrai-innovations/vueda/issues/649)):
+    - A custom submit flow can now map server feedback to the rows that the form shows. Call `ignoredArrayItems` when you build the request, then pass the server's errors or messages through `toDisplayedPaths`. `useObjectForm` now applies this mapping before it calls its hooks.
+- **`initialValue` on the widget context** ([#651](https://github.com/arrai-innovations/vueda/issues/651)):
+    - `useWidget` now gives the widget context an `initialValue` state property, which holds the field's initial value from the field context. It is `undefined` when the widget has no field context or is contextless.
+
+#### Model metadata and data loading
+
+- **Default create and update forms follow per-action write locks** ([#638](https://github.com/arrai-innovations/vueda/issues/638)):
+    - The default create form leaves out a field that model info reports as locked for `create`. The default update form shows a field locked for `update` with its read-only widget, and neither form submits a locked field. A form that expands a locked relation renders the relation's inline and its rows read-only.
+      _If you set `submitFields`, or the create view's `displayFields`, with `setConfig` only to leave out these fields, you can remove those overrides._
+
+#### Routing and navigation
+
+- **Models whose viewset sets `lookup_field`** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - Detail URLs and client routes, including the routes of a list selection, carry the value of `ModelInfo.lookupField`. The read, update, delete, action, and transition views load their rows by that value. They send each row's primary key in bulk bodies, update bodies, and workflow requests, and the read and update views keep live updates. `WidgetReadOnly`, the read-only `WidgetCombobox`, `ColumnModelLink`, and `ColumnModelLinks` link an object, including a related object, to its read view by its lookup value.
+
+#### Workflow
+
+- **`ViewExecuteTransition` names the states and skips refused records** ([#201](https://github.com/arrai-innovations/vueda/issues/201)):
+    - The banner names the transition's target state and the states that the selected records are in. The view skips a record that the server refuses instead of blocking the confirm. It does not skip a record that the server refuses only for a held row lock. A confirm refused for a record that moved after the page opened saves nothing, and a warning toast says so and names the record. `ModelActionForm` takes the new `skippedPks` and `pkNotices` props, and labels the confirm button with the count of records that it runs on, such as "Approve (2 of 3)". It shows the message for a record that is already in the target state through the new `info` severity of `FieldMessage`, as muted text after an info icon.
+
+### Fixes
+
+#### Lists and querying
+
+- **`ViewList` shows model config errors** ([#770](https://github.com/arrai-innovations/vueda/issues/770)):
+    - When the model config fails to load, `ViewList` now shows an alert that says "There was an error while getting model information." Before, the view rendered an empty list, and the error appeared only in the browser console. `useViewList` returns the model config error in `list.error` and `list.errored`, and adds `list.whileText` to describe which request failed.
+      _A custom list view that composes `useViewList` can pass `list.whileText` to its `ErrorDisplay`._
+
+#### Forms and validation
+
+- **Rows of a read-only inline are read-only on create and update forms** ([#536](https://github.com/arrai-innovations/vueda/issues/536)):
+    - When `expandable_fields` declares a relation `read_only`, or `fieldProps` sets `readOnly: true` on an inline, every input in the inline's rows now renders read-only. Before, the rows stayed editable, and the server dropped the edited values without an error. This holds for the stacked, singular stacked, and tabular layouts.
+      _To keep one sub-field editable inside a read-only inline, set `readOnly: false` on its dotted name, such as `fieldProps: { "lines.note": { readOnly: false } }`._
+- **Removing a singular inline object when `submitFields` narrows it** ([#633](https://github.com/arrai-innovations/vueda/issues/633)):
+    - When a model config's `submitFields` names a relation by a dotted entry, such as `address.city`, a saved singular inline object marked "Delete on save" now sends the relation as `null`. Before, the save left the relation out of the body, and the object stayed.
+- **Saving a form whose singular inline holds no object** ([#680](https://github.com/arrai-innovations/vueda/issues/680)):
+    - A create or update form now saves when an optional singular inline holds no object. The request names the relation in `e` and sends `null`, so the parent saves without a related object. Before, the server rejected that `null` with a `400` or `500` unless the serializer listed the relation in `Meta.read_only_fields`.
+    - A create or update request names an inline relation in `e` only when the request body sends that relation. A relation that `submitFields` leaves out, such as one whose plain field is read-only, stays out of `e` too. The server requires each relation that `e` names, so it rejected such a request with a `400`.
+
+#### Field types
+
+- **Relation fields that the server marks read-only show a linked label** ([#700](https://github.com/arrai-innovations/vueda/issues/700)):
+    - A foreign key or many-to-many field that the serializer declares `read_only=True` now shows each related object's label as a link, instead of its primary key. The related model needs a registered viewset.
+      _If you customized a widget or a slot to show these labels as links, you can remove that customization._
+- **`WidgetPreviewableTemplate` preview styling** ([#795](https://github.com/arrai-innovations/vueda/issues/795)):
+    - VUEDA now depends on `@tailwindcss/typography` and loads it in `base.css`, so the template preview has typography styles.
+    - The `preview` theme key uses the new `prose-vueda` utility, which colors `prose` content with VUEDA's color tokens in both light and dark mode, and sets the text in VUEDA's 14px reading size.
+      _If your stylesheet loads `@plugin "@tailwindcss/typography"` itself, remove that line, since a second load compiles the typography styles twice._
+
+#### Model metadata and data loading
+
+- **`setConfig` after views render** ([#639](https://github.com/arrai-innovations/vueda/issues/639)):
+    - A `setConfig` call now rebuilds each built, running, or failed config of that model, and leaves other models' configs cached. A view on screen keeps its current config until the rebuild succeeds, then shows the new overrides. Before, the view's `config` read `undefined`, so a list lost its column config, and detail and create views threw a `TypeError`.
+
+#### Routing and navigation
+
+- **`ViewNotFound` names the CRUD URL that a route guard refused** ([#289](https://github.com/arrai-innovations/vueda/issues/289)):
+    - When `makeCRUDRoutes` refuses a model or action, the redirect to `actionRedirect` now carries the refused path as a `redirect` query value. `ViewNotFound` describes that path as "Page unavailable" instead of describing `/` as an unmatched route. The "Action Not Found" toast now reads "Action Unavailable", because the client cannot tell a missing action from one the user may not use.
+      _Update tests or custom pages that match the "Action Not Found" text._
+- **`useNavigation` lists only the models and actions that the user can open** ([#716](https://github.com/arrai-innovations/vueda/issues/716)):
+    - A model entry lists a configured action only when the model's model info or workflow transitions include it. A model drops out of the menu when the server refuses its model info with a `403`, or when the user can open none of its configured actions.
+    - Other failures to load a model now set `error` and `errored`, which never changed before, and `useModelConfig` no longer logs a `403` refusal.
+
 ## v3.0.0-beta.2 (2026-11-12)
 
 ### Breaking Changes

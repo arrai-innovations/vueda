@@ -687,6 +687,15 @@ describe("lib/widgets/WidgetCombobox.vue", () => {
             expect(virt.props("options")).toHaveLength(2);
         });
 
+        scopedIt("labels API-mode items with the search's label key", async () => {
+            searchState.options = [{ id: 1, formatted_name: "Alpha", label: "Wrong" }];
+            const wrapper = mount(WidgetCombobox, { props: { app: "myapp", model: "thing" } });
+            const item = wrapper.get("[data-stub='combobox-item']");
+            expect(item.attributes("data-text-value")).toBe("Alpha");
+            const fn = wrapper.getComponent(ControlComboboxVirtualizerStub).props("textContent");
+            expect(fn(searchState.options[0])).toBe("Alpha");
+        });
+
         scopedIt("passes textContent function to virtualizer", async () => {
             const wrapper = mount(WidgetCombobox, {
                 props: { options: STATIC_OPTIONS, optionLabel: "label" },

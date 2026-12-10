@@ -13,6 +13,110 @@ Use this page for changes that affect server package consumers: Django apps, set
 
 <!-- towncrier release notes start -->
 
+## v3.0.0b3 (2026-12-09)
+
+### Breaking Changes
+
+#### Model metadata and data loading
+
+- **Detail action parameters follow the viewset's lookup URL keyword** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - Each detail action in `model_actions` lists `parameters` that start with the viewset's lookup URL keyword, `lookup_url_kwarg` or `lookup_field`, followed by the arguments that an extra action's `url_path` captures. `VuedaViewSet.detail_args` and `VuedaReadOnlyViewSet.detail_args` are removed. `VuedaViewSet.history_list` and the `activate` and `deactivate` actions of `DeactivateActionViewSetMixin` take the URL keyword through `**kwargs` instead of a `pk` argument.
+      _Remove any `detail_args` override, and pass the URL keyword by name when an override calls one of these methods through `super()`._
+- **System checks for lookup fields, primary keys, and the `lookup` filter name** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - `vueda_info.E017` rejects a canonical viewset whose `lookup_field` is not unique, allows null or an empty string, or is missing from its serializer. It also rejects a viewset with a custom `lookup_field` whose filterset is not a `LookupInFilterSet`. `vueda_info.E019` rejects a canonical serializer that does not return the model's primary key. `vueda_info.E018` rejects a subclass of `LookupInFilterSet`, such as a `VuedaFilterSet` subclass, that declares, removes, or replaces the `lookup` filter, including through `Meta.fields` or `Meta.exclude` on a model field named `lookup`.
+      _Return the primary key and any custom lookup field from each canonical serializer, and make a custom lookup field unique and non-null. Build the filterset of a viewset with a custom `lookup_field` on `VuedaFilterSet`. In every `VuedaFilterSet` subclass, rename a filter named `lookup`, and keep a model field named `lookup` out of `Meta.fields`._
+- **Bulk warning and workflow transition keys for a composite primary key** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - `WarningConfirmationMixin.get_warnings` keys each bulk warning by the new `vueda.core.utils.serialized_pk`. For a composite primary key, the key is the JSON array string that a serialized row holds, such as `["1", "42"]`, so the client shows the warning beside its object. A bulk workflow transition also keys each entry of its response `objects` and its warnings by `serialized_pk`, where v3.0.0b2 used text such as `(1, 42)`.
+      _For a model with a composite primary key, key the result of a `get_warnings` override by `serialized_pk(obj)` instead of `str(obj.pk)`._
+
+#### Permissions
+
+- **Model info access** ([#637](https://github.com/arrai-innovations/vueda/issues/637)):
+    - Model info answers a signed-in user who may perform at least one action on the model, and the model list holds only those models. It needs no `contenttypes` permission and no longer runs the classes in `DEFAULT_PERMISSION_CLASSES`, including any that a project added. A user who holds only the `contenttypes` read and list permissions gets `403` and an empty list.
+      _If a project relies on a default permission class, such as a tenant or IP check, to restrict model info, check its model info access before upgrading._
+
+#### Auth and users
+
+- **Reauthentication for `recent_auth_required`** ([#735](https://github.com/arrai-innovations/vueda/issues/735)):
+    - A sign-in no longer counts as a recent reauthentication. A user who has just signed in confirms their password or second factor once before a guarded request, and `auth_pending_flow` names that flow. A user with a two-factor device can reauthenticate only with a code, so the `reauthenticate` endpoint answers `403` for that user. The server refuses every guarded request, including two-factor device setup, from a user with neither a usable password nor a device. `ACCOUNT_REAUTHENTICATION_METHODS` now defaults to `password` and `mfa`, and `vueda.core.reauthentication.RECORD_METHOD_BY_FLOW` is removed.
+      _If you built your own reauthentication view, send a user with a two-factor device to the code form, as [Build a Re-Authentication View](../../guides/build-auth-views.md#build-a-re-authentication-view) describes._
+- **Two-factor codes sent by email or SMS** ([#760](https://github.com/arrai-innovations/vueda/issues/760)):
+    - `totp_code/` and `totpdevice/setup/` send a random code that works once, for `VUEDA_MFA_SENT_CODE_TIMEOUT` seconds (300 by default), and only in the session that asked for it. `MFA_TOTP_TOLERANCE` now defaults to 1, so the server accepts an authenticator app code only from the current 30-second step or one step on either side. `vueda.user.utils.get_current_totp_code` is removed.
+      _If your settings raise `MFA_TOTP_TOLERANCE` to keep emailed codes valid, remove that override and set `VUEDA_MFA_SENT_CODE_TIMEOUT` instead, as [Two-Factor Code Lifetimes](../../guides/configure-cache-and-sessions.md#two-factor-code-lifetimes) describes._
+
+#### Workflow
+
+- **Bulk execute-transition responses hold each object under `objects`** ([#201](https://github.com/arrai-innovations/vueda/issues/201)):
+    - The `200`, the `409`, and the `400` for a refused object now hold `target_state` and `objects`. `objects` holds each object's `state` before the run, keyed by object id, with the result in a `200` and `errors` in a `400`. An unknown `transition_code` now returns `400` with a `transition_code` error instead of an error for each object.
+      _Code that reads a bulk response or a bulk `400` by object id at the top level must read `objects` instead. See [Read a Bulk Response](../../guides/transition-ux-and-redirects.md#read-a-bulk-response)._
+- **Workflow models no longer show an empty "Valid Transitions" row** ([#552](https://github.com/arrai-innovations/vueda/issues/552)):
+    - `valid_transitions` now sets `style={"hidden": True}`, so model info reports it as `hidden` and the client's default read and update views leave it out. The detail views still request it for their transition buttons. Default list requests no longer fetch it either.
+      _Custom list code that reads `valid_transitions` from list rows must name the field in that view's `fetchFields`._
+- **`makevuedamigrations` replaces `makegroupmigrations` and `makeworkflowmigrations`** ([#727](https://github.com/arrai-innovations/vueda/issues/727)):
+    - One command writes group and workflow migrations in the order of your changes, and each migration depends on the ones before it. It checks every app, so it takes no app labels, and `--debug` is now `--workflow-debug`. A new migration's name ends in 8 random hex characters instead of a date, such as `0005_workflow_migrations_3f9a2c71`.
+      _Replace both commands with `makevuedamigrations` in your scripts and docs. See [Generating Workflow Migrations](../../guides/manage-workflows.md#generating-workflow-migrations)._
+- **The `--import-instead` option is removed** ([#727](https://github.com/arrai-innovations/vueda/issues/727)):
+    - A migration made with `--import-instead` imports its functions from the removed `makegroupmigrations` and `makeworkflowmigrations` command modules, so `migrate` and `makemigrations` fail with `ModuleNotFoundError`. The option was meant for VUEDA's own tests, not for project migrations.
+      _Run `updatevuedamigrations`, which replaces those imports with copies of the functions. For a workflow migration that runs before `vueda_workflow` `0008`, the command names the file instead: replace each import with a copy of the function as it was when the migration was made._
+- **Workflow migrations that run before `vueda_workflow` `0008` are skipped** ([#736](https://github.com/arrai-innovations/vueda/issues/736)):
+    - `updatevuedamigrations` reports such a migration as skipped and leaves it unchanged, because it has to keep the functions that it was written with. A skipped migration does not change the exit status, where `updateworkflowmigrations` counted it as a failure.
+      _If a script relied on that failure, check the command's `Skipping:` lines instead._
+- **`updatevuedamigrations` replaces `updategroupmigrations` and `updateworkflowmigrations`** ([#736](https://github.com/arrai-innovations/vueda/issues/736)):
+    - One command refreshes every generated group and workflow migration with the functions and imports that `makevuedamigrations` writes now. It takes no app labels, and it never rewrites an app installed as a package. It replaces each import of a function that it copies, such as `create_group_change`, with the copy, and removes unused imports of VUEDA names that no longer exist. It reports a migration that still uses such a name and leaves it unchanged.
+      _Replace both commands with `updatevuedamigrations` in your scripts and docs. See [Updating Existing Workflow Migrations](../../guides/manage-workflows.md#updating-existing-workflow-migrations)._
+
+#### Setup and dependencies
+
+- **`vueda update` installs packages before it imports settings, and `--dev` chooses development packages** ([#733](https://github.com/arrai-innovations/vueda/issues/733)):
+    - The steps now run `pull`, `install`, `backup`, `static`, `migrate`, `post`, and the steps after `install` run in a new process with the installed packages. New settings that need the VUEDA release in your lock file therefore import after that release installs. `install` installs production packages unless you pass `--dev`, and no longer reads `DEBUG`.
+      _Add `--dev` where you run `vueda update` on a development checkout, and check scripts that pass a first step or `--only`. When the deployment has server 3.0.0b2 or earlier installed, install the locked packages before you run `vueda update`. See [Upgrade From VUEDA 3.0.0b2 or Earlier](../../guides/update-a-deployment.md#upgrade-from-vueda-3-0-0b2-or-earlier), and [Update a Deployment](../../guides/update-a-deployment.md) for the other changes._
+- **`django-allauth` version** ([#735](https://github.com/arrai-innovations/vueda/issues/735)):
+    - The server package now requires `django-allauth[mfa]==65.23.0` instead of any release from 65.14.1. This release includes allauth's security fixes up to 65.23.0, including the fix that stops a TOTP code from being reused within the tolerance window.
+      _Remove other `django-allauth` version constraints from your project, or set them to 65.23.0._
+
+### Features
+
+#### Model metadata and data loading
+
+- **Model info reports per-action write locks** ([#638](https://github.com/arrai-innovations/vueda/issues/638)):
+    - A `model_fields` or `model_expands` entry carries `read_only_actions` when `exclude_create_fields` or `exclude_update_fields` locks it for some write actions. The key lists those actions, such as `["update", "partial_update"]`. A serializer registered with `register_serializer` reports no locks, because it has no ViewSet to receive a write.
+- **Viewsets with a custom `lookup_field`** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - Model info reports the `lookup_field` of a viewset that addresses objects by a field other than the primary key. The detail routes, including `history-list`, `activate`, `deactivate`, and single-object delete, accept the viewset's own URL keyword. `VuedaFilterSet` and `VuedaCompositePrimaryKeyFilterSet` add a hidden `lookup` filter that matches the lookup values that a request repeats, as in `?lookup=A&lookup=B`. Bulk `pks` bodies, bulk errors and warnings, single-object `activate` and `deactivate` errors, and the workflow endpoints identify objects by primary key. [Primary Key and Identifier Discipline](../../core-concepts/pk-and-identifier-discipline.md#lookup-field-and-lookup-value) describes the contract.
+
+#### Workflow
+
+- **Bulk transition refusals say which objects need no change or can retry** ([#201](https://github.com/arrai-innovations/vueda/issues/201)):
+    - `check_transition` raises `AlreadyInTargetStateError`, a subclass of `InvalidTransitionError`, when it refuses an object that is already in the transition's target state for no other reason. A bulk execute-transition `400` adds `already_in_target_state: true` to that object's entry, and `locked: true` to the entry of an object whose row lock another request held. The default refusal messages now name the transition and states, such as "Pack Order is not available from the Shipped state."
+
+### Fixes
+
+#### Forms and validation
+
+- **`null` for an expanded single-object relation** ([#633](https://github.com/arrai-innovations/vueda/issues/633)):
+    - A write that names a reverse one-to-one relation in `e` now accepts `null` and removes the saved child, by the same `on_delete` rules as a row left out of a list. A forward foreign key or one-to-one field with `null=True` accepts `null` through its expand as well, and clears the link. Before, the nested serializer rejected `null` with "This field may not be null.".
+
+#### Model metadata and data loading
+
+- **Multi-table inheritance models in model info** ([#728](https://github.com/arrai-innovations/vueda/issues/728)):
+    - Model info marks the serializer field that returns a multi-table inheritance child's primary key, such as `id`, as the child's primary key. The client then loads the child model instead of failing with `no pk field found`.
+
+#### Permissions
+
+- **Group migrations replay after you delete a model** ([#524](https://github.com/arrai-innovations/vueda/issues/524)):
+    - A group migration that grants a permission on a model that the project has since deleted now skips that grant. It no longer stops with `ContentType.DoesNotExist` when it runs on an empty database. It still creates or renames the group.
+      _Existing group migrations carry their own copy of the old code. Run `python manage.py updatevuedamigrations` to replace it, then review and commit the rewritten migrations. See [Updating Existing Group Migrations](../../guides/manage-groups.md#updating-existing-group-migrations)._
+
+#### Workflow
+
+- **Generated workflow migrations name a state permission's group as the write recorded it** ([#388](https://github.com/arrai-innovations/vueda/issues/388)):
+    - A generated workflow migration now names each state permission's group by the name that the group had at that write. Before, a migration generated after a group rename put the group's new name in `group_id`, even for writes made under the old name. Applying such a migration can fail to find the group, or can match a different group that holds that name.
+      _If you renamed a group after writing state permissions for it, check the workflow migrations that you generated since then. Each `group_id` name should match the `historical_group_name` beside it._
+- **Object states follow every change to a workflow's initial state** ([#727](https://github.com/arrai-innovations/vueda/issues/727)):
+    - Generated workflow migrations and `backfillworkflowstates` read objects through the model's base manager, so a default manager that hides rows no longer leaves objects without a state. An object state that was created in the initial state of that moment, and that nobody has moved since, now follows every change to the initial state, and `backfillworkflowstates` moves it too. An object state created in another state, such as by an import, stays there.
+- **Workflow migrations replay rows moved to another state or transition** ([#727](https://github.com/arrai-innovations/vueda/issues/727)):
+    - A generated workflow migration failed with `TypeError` when it held a state permission moved to another state, or a transition permission or transition source moved to another transition. It now finds each moved row by the state or transition that it has at that moment, in both directions.
+      _Migrations generated before this release copy the old functions. Refresh them with `updatevuedamigrations` to get the fix._
+
 ## v3.0.0b2 (2026-11-12)
 
 ### Breaking Changes

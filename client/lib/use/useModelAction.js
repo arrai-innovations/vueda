@@ -5,7 +5,7 @@
 import { useListInstance, useObjectInstance } from "@arrai-innovations/reactive-helpers";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { getActionRequestMethod } from "@vueda/utils/actionMap.js";
-import { getLowerTitle } from "@vueda/utils/case.js";
+import { getLowerTitle, midSentenceCase, sentenceCase } from "@vueda/utils/case.js";
 import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
 import {
     comparableLookupValue,
@@ -14,7 +14,6 @@ import {
     lookupValueOf,
 } from "@vueda/utils/lookupValues.js";
 import { getModelVerboseName, normalizePks } from "@vueda/utils/modelAction.js";
-import startCase from "lodash-es/startCase.js";
 import { computed, reactive, shallowRef, toRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -27,10 +26,15 @@ import { useRoute, useRouter } from "vue-router";
  *  targets: the value of the model's lookup field (`lookupField` in model info), as the route carries it. One value
  *  targets one object through its detail URL. Several values target a bulk request. Without `pk`, the rows of
  *  `fetchState` are the targets.
- * @property {string} [actionVerboseName] - Human-readable action name.
- * @property {string} [actionSuccessSummary] - Toast summary shown on successful action completion.
- * @property {string} [actionErrorSummary] - Toast summary shown when the action fails.
- * @property {string} [confirmMessage] - Confirmation message shown to the user before submitting.
+ * @property {string} [actionVerboseName] - Human-readable action name, such as "send reminder email". It starts the
+ *  default confirmation prompt, the toast summaries, the banner title, and the confirm button label, which capitalize
+ *  its first letter and keep the rest as written. Without it, the name is `action` split into lower-case words.
+ * @property {string} [actionSuccessSummary] - Toast summary shown on successful action completion. It replaces the
+ *  default, which is the action's name followed by "succeeded".
+ * @property {string} [actionErrorSummary] - Toast summary shown when the action fails. It replaces the default, which
+ *  is the action's name followed by "failed".
+ * @property {string} [confirmMessage] - Confirmation message shown to the user before submitting. It replaces the
+ *  default, which is the action's name followed by a question mark.
  * @property {import('@vueda/use/useModelAction.js').ModelActionFetchState} [fetchState] - The loaded rows that `pk`
  *  names, keyed by primary key. For a model whose lookup field is not its primary key field, a bulk request sends the
  *  loaded rows' primary keys.
@@ -89,11 +93,17 @@ import { useRoute, useRouter } from "vue-router";
  *
  * Copy state.
  * @property {import('vue').ComputedRef<string>} modelVerboseName - Singular or plural model name.
- * @property {import('vue').ComputedRef<string>} actionVerboseNameLowerCase - Human-readable action label.
- * @property {import('vue').ComputedRef<string>} actionSuccessSummary - Success toast summary.
- * @property {import('vue').ComputedRef<string>} actionErrorSummary - Error toast summary.
- * @property {import('vue').ComputedRef<string>} confirmMessage - Confirmation prompt copy.
- * @property {import('vue').ComputedRef<string>} bannerTitle - Banner title.
+ * @property {import('vue').ComputedRef<string>} actionVerboseNameLowerCase - Human-readable action name: the
+ *  `actionVerboseName` prop as written, or `action` split into lower-case words. Copy that starts with the name
+ *  capitalizes its first letter.
+ * @property {import('vue').ComputedRef<string>} actionSuccessSummary - Success toast summary, such as "Send reminder
+ *  email succeeded".
+ * @property {import('vue').ComputedRef<string>} actionErrorSummary - Error toast summary, such as "Send reminder email
+ *  failed".
+ * @property {import('vue').ComputedRef<string>} confirmMessage - Confirmation prompt copy, such as "Send reminder
+ *  email?". The selected-records panel names the targets, so the prompt does not.
+ * @property {import('vue').ComputedRef<string>} bannerTitle - Banner title: the action's name followed by the model's
+ *  verbose name, in sentence case. It holds only the action's name until model info gives the verbose name.
  * @property {import('vue').ComputedRef<string>} bannerDescription - Banner description.
  * @property {import('vue').ComputedRef<string>} bannerIconName - Icon name for the current tone.
  * @property {import('vue').ComputedRef<boolean>} readyToDryRun - Whether the action can run a dry-run request right now
@@ -273,23 +283,27 @@ export function useModelAction(props) {
         props.actionVerboseName?.length > 0 ? props.actionVerboseName : getLowerTitle(props.action),
     );
 
+    // The default prompt and toasts start with the action's name and leave out the model, so they read correctly
+    // for any action name and any number of records. The selected-records panel already names the targets.
+    const actionSentenceName = computed(() => sentenceCase(actionVerboseNameLowerCase.value));
+
     const actionSuccessSummary = computed(() => {
         if (props.actionSuccessSummary) {
             return props.actionSuccessSummary;
         }
-        return startCase(`${actionVerboseNameLowerCase.value} ${modelVerboseName.value} successful`);
+        return `${actionSentenceName.value} succeeded`;
     });
 
     const actionErrorSummary = computed(() => {
         if (props.actionErrorSummary) {
             return props.actionErrorSummary;
         }
-        return `Failed to ${props.action} ${props.model} `;
+        return `${actionSentenceName.value} failed`;
     });
 
     const viewOnlyMessage = computed(
         () =>
-            `Only viewing is permitted. You cannot ${actionVerboseNameLowerCase.value} ` +
+            `Only viewing is permitted. You cannot ${midSentenceCase(actionVerboseNameLowerCase.value)} ` +
             (bulk.value ? "these records." : "this record."),
     );
 
@@ -297,14 +311,20 @@ export function useModelAction(props) {
         if (props.confirmMessage) {
             return props.confirmMessage;
         }
-        return `Are you sure you want to ${actionVerboseNameLowerCase.value} the selected ${modelVerboseName.value}?`;
+        return `${actionSentenceName.value}?`;
     });
+
+    // The banner names the model only once model info gives its verbose name, so it never shows a name guessed from
+    // the route's model segment.
+    const bannerModelName = computed(
+        () => (bulk.value ? modelConfig.info?.verboseNamePlural : modelConfig.info?.verboseName) || "",
+    );
 
     const bannerTitle = computed(() => {
         if (props.bannerTitle) {
             return props.bannerTitle;
         }
-        return startCase(`${actionVerboseNameLowerCase.value} ${modelVerboseName.value}`);
+        return sentenceCase([actionVerboseNameLowerCase.value, bannerModelName.value].filter(Boolean).join(" "));
     });
 
     const bannerDescription = computed(() => {

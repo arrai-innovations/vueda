@@ -112,6 +112,38 @@ def test_buttons_render_enabled():
         assert "disabled" not in vm.button("Go", tone=tone, emphasis=emphasis, size=size), key
 
 
+def test_section_gives_each_field_its_span():
+    html = vm.section(
+        "Billing",
+        [
+            (vm.field("tier", "Plan tier", vm.select("Enterprise")), 3),
+            (vm.read_field("mrr", "MRR", "18400.00"), 9),
+            (vm.field("notes", "Note", vm.textarea("notes")), 12),
+            vm.field("domain", "Domain", vm.text_input("domain")),
+        ],
+        aside="applies to new invoices",
+    )
+    assert_filled(html)
+    assert 'data-qa="form-section-title"' in html
+    assert "Billing" in html
+    assert "applies to new invoices" in html
+    grid = re.search(r'data-qa="form-grid">(.*)</div></section>$', html).group(1)
+    assert re.findall(r'<div(?: data-col="(\d+)")?><', grid) == ["3", "9", "", ""]
+    assert re.findall(r'data-field="(\w+)"', html) == ["tier", "mrr", "notes", "domain"]
+
+
+def test_section_without_aside_has_no_aside_element():
+    html = vm.section("Notes", [vm.field("notes", "Note", vm.textarea("notes"))])
+    assert_filled(html)
+    assert "form-section-aside" not in html
+
+
+@pytest.mark.parametrize("span", [0, 5, 7, 13])
+def test_section_rejects_a_span_that_form_grid_lacks(span):
+    with pytest.raises(ValueError, match="span must be one of"):
+        vm.section("Billing", [(vm.field("tier", "Plan tier", vm.select("Enterprise")), span)])
+
+
 def test_custom_box_hides_when_show_is_false():
     assert 'data-mockup="custom"' in vm.custom("live totals", "Total")
     assert vm.custom("live totals", "Total", show=False) == "Total"

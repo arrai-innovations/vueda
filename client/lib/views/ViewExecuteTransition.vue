@@ -10,7 +10,7 @@ import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useWorkflowTransitions } from "@vueda/use/useWorkflowTransitions.js";
-import { getLowerTitle, memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle, sentenceCase } from "@vueda/utils/case.js";
 import { getModelVerboseName, normalizePks } from "@vueda/utils/modelAction.js";
 import { LookupContextSymbol } from "@vueda/utils/symbols.js";
 import ModelActionForm from "@vueda/views/ModelActionForm.vue";
@@ -80,11 +80,12 @@ const props = defineProps({
         default: undefined,
     },
     /**
-     * Page title override. The default title is the transition's display name as written, followed by the model's
-     * verbose name. Until the workflow metadata supplies the display name, the default uses the start-cased transition
-     * code. When the transition targets more than one object, the default uses the verbose plural name. The objects are
-     * the ones that `pk` names. Without `pk`, they are the rows of `fetchState`. The default is empty until the verbose
-     * name is known, so the layout shows a skeleton.
+     * Page title override. The default title is the transition's display name, followed by the model's verbose name.
+     * Both keep their casing and punctuation, except that the title's first letter is capitalized. Until the workflow
+     * metadata supplies the display name, the default uses the transition code split into words. When the transition
+     * targets more than one object, the default uses the verbose plural name. The objects are the ones that `pk` names.
+     * Without `pk`, they are the rows of `fetchState`. The default is empty until the verbose name is known, so the
+     * layout shows a skeleton.
      */
     title: {
         type: String,
@@ -102,9 +103,9 @@ const workflowTransitions = useWorkflowTransitions(toRef(props, "app"), toRef(pr
 const modelConfig = useModelConfig(toRef(props, "app"), toRef(props, "model"));
 
 const transition = computed(() => workflowTransitions.transitions?.find((t) => t.code === props.action));
-// Falls back to a start-cased version of the code so copy stays readable while transitions are
+// Falls back to the code split into words, in sentence case, so copy stays readable while transitions are
 // still loading, or for a code the model-level fetch does not (yet) report.
-const transitionDisplayName = computed(() => transition.value?.name || memoizedStartCase(props.action));
+const transitionDisplayName = computed(() => transition.value?.name || getSentenceTitle(props.action));
 
 // The lookup values of the objects that the transition targets, as strings. They are the values that `pk` holds.
 // Without `pk`, they are the lookup values of the `fetchState` rows.
@@ -120,24 +121,16 @@ const singlePk = computed(() => !Array.isArray(props.pk) && normalizePks(props.p
 // empty until the first run.
 const selectedPks = ref([]);
 
-// The display name is text that a person wrote, so the title shows it as written: start-casing it would
-// drop punctuation ("Re-open" would read "Re Open"). Only the fallback above, built from the code, is
-// start-cased. Empty until the model's verbose name is known, so PageTitle shows a skeleton instead of a
-// guessed label.
+// The display name is text that a person wrote, so the title keeps its casing and punctuation after the
+// first letter: "Re-open" stays "Re-open". The verbose name also keeps its own casing. Empty until the
+// model's verbose name is known, so PageTitle shows a skeleton instead of a guessed label.
 const actionTitleText = computed(() => {
     if (props.title?.length > 0) {
         return props.title;
     }
-    const verboseName = memoizedStartCase(
-        bulk.value ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName,
-    );
-    return verboseName ? `${transitionDisplayName.value} ${verboseName}` : "";
+    const verboseName = bulk.value ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName;
+    return verboseName ? sentenceCase(`${transitionDisplayName.value} ${verboseName}`) : "";
 });
-// `useModelAction` consumes `action-verbose-name` as `actionVerboseNameLowerCase` and interpolates it
-// mid-sentence in the confirm prompt ("Are you sure you want to {verb} the selected {model}?"),
-// exactly as it does the default `getLowerTitle(props.action)` value this replaces. The page title
-// above uses `transitionDisplayName` as written; only the confirm-prompt copy needs the lower case.
-const transitionVerboseName = computed(() => getLowerTitle(transitionDisplayName.value));
 // Contribute the page title to the layout's PageTitle display.
 usePageTitle(() => ({ title: actionTitleText.value }));
 
@@ -359,7 +352,7 @@ const theme = useTheme("ViewExecuteTransition", props);
         <model-action-form
             ref="transitionForm"
             :action="action"
-            :action-verbose-name="transitionVerboseName"
+            :action-verbose-name="transitionDisplayName"
             :app="app"
             :model="model"
             :pk="pk"

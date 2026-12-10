@@ -1,7 +1,7 @@
 <script setup>
 import "@vueda/theme/vueda-tailwind/form/FieldWarningsList.theme.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { NON_FIELD_ERRORS_KEY } from "@vueda/utils/constants.js";
 import { computed } from "vue";
 
@@ -13,7 +13,8 @@ import { computed } from "vue";
  * exactly one message, or as its own sub-header plus list when it carries more.
  *
  * A field is named by its label from `fieldDetails`, so the confirmation calls a field what the
- * form above it calls it. With no entry there it falls back to the start-cased field name.
+ * form above it calls it. With no entry there it falls back to the field name split into words, with
+ * its first letter capitalized.
  *
  * The `entry` slot overrides one field's entire layout (the header/list/inline decision
  * included).
@@ -46,7 +47,7 @@ const theme = useTheme("FieldWarningsList", props);
 const entries = computed(() => {
     const fields = Object.entries(props.messages ?? {}).map(([field, messages]) => ({
         field,
-        label: props.fieldDetails?.[field]?.label || memoizedStartCase(field),
+        label: props.fieldDetails?.[field]?.label || getSentenceTitle(field),
         messages: Array.isArray(messages) ? messages : [messages],
     }));
     return fields.sort((a, b) => (a.field === NON_FIELD_ERRORS_KEY ? -1 : b.field === NON_FIELD_ERRORS_KEY ? 1 : 0));

@@ -13,7 +13,6 @@
  * <script setup>
  * import FormConfirmDialog from "@vueda/form/confirm/FormConfirmDialog.vue";
  * import { useViewCreate } from "@vueda/use/useViewCreate.js";
- * import { memoizedStartCase } from "@vueda/utils/case.js";
  * import { onMounted, toRef } from "vue";
  *
  * const props = defineProps({ app: String, model: String, redirectAfter: String });
@@ -73,7 +72,6 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
 import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
@@ -170,7 +168,7 @@ export function useViewCreate(options) {
     // Empty until the model's verbose name is known, so PageTitle shows a skeleton instead of a
     // guessed label. A skeleton that never resolves points at the missing model config.
     const titleStr = computed(() => {
-        const verboseName = memoizedStartCase(modelConfig.config?.verboseName);
+        const verboseName = modelConfig.config?.verboseName;
         return verboseName ? `Create ${verboseName}` : "";
     });
 

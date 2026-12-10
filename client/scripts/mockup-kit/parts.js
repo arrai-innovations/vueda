@@ -9,6 +9,7 @@
  */
 
 const INLINE = "view-update-inline-rows.html";
+const SECTIONS = "view-update-sections.html";
 
 // FieldSetTabularInline renders its field details as attributes on its root.
 // They do nothing on the page, so the template leaves them out.
@@ -223,6 +224,7 @@ export function extractParts(snapshots) {
     const list = get("view-list-table.html");
     const fieldsUpdate = get("fields-update.html");
     const inline = get("view-update-inline-rows.html");
+    const sections = get(SECTIONS);
 
     const formView = viewRoot(update);
     tokenizeRecordView(formView, "view-update.html", '[data-qa="update-action-buttons"]');
@@ -320,7 +322,7 @@ export function extractParts(snapshots) {
                 (part) => tokenizeRadioOption(part),
             ),
             checkbox: cut(inline, "view-update-inline-rows.html", '[data-qa="widget-checkbox"]', (part) => {
-                for (const name of ["aria-required", "input-id", "size"]) {
+                for (const name of ["aria-required", "id", "size"]) {
                     part.removeAttribute(name);
                 }
                 part.setAttribute("aria-label", "{{label}}");
@@ -347,6 +349,23 @@ export function extractParts(snapshots) {
                 tokenizeGrid(part, "view-list-table.html"),
             ),
             ...gridCells(list, "view-list-table.html", "account"),
+        },
+        layout: {
+            section: cut(sections, SECTIONS, '[data-qa="form-section"]:has([data-qa="form-section-aside"])', (part) => {
+                fill(one(part, '[data-qa="form-section-title"]', SECTIONS), "title");
+                one(part, '[data-qa="form-section-aside"]', SECTIONS).replaceWith("{{aside}}");
+                one(part, '[data-qa="form-grid"]', SECTIONS).replaceWith("{{body}}");
+            }),
+            section_aside: cut(sections, SECTIONS, '[data-qa="form-section-aside"]', (part) => fill(part, "aside")),
+            grid: cut(sections, SECTIONS, '[data-qa="form-grid"]', (part) => fill(part, "cells")),
+            // A wrapper element carries each field's span, until a field can carry it itself.
+            cell: cut(sections, SECTIONS, '[data-qa="form-grid"] > [data-col]', (part) => {
+                part.setAttribute("data-col", "{{span}}");
+                fill(part, "field");
+            }),
+            full_cell: cut(sections, SECTIONS, '[data-qa="form-grid"] > :not([data-col])', (part) =>
+                fill(part, "field"),
+            ),
         },
         inline: {
             field_set: cut(inline, INLINE, '[data-qa="field-set-tabular-inline-root"]', (part) => {
