@@ -10,7 +10,8 @@ import { camelize } from "vue";
  * Returns `undefined` for an async wrapper that has not loaded yet.
  *
  * Vue does not export a public way to read this. A `defineAsyncComponent` wrapper carries the internal
- * `__asyncLoader` and `__asyncResolved` fields, which Vue's own hydration code reads.
+ * `__asyncLoader` and `__asyncResolved` fields. Vue's own runtime code reads them: hydration reads
+ * `__asyncLoader`, and template refs and `KeepAlive` read `__asyncResolved`.
  *
  * @param {import('vue').Component} component
  * @returns {import('vue').Component|undefined}
