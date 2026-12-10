@@ -204,6 +204,34 @@ def test_a_new_reverse_one_to_one_object_replaces_the_saved_child(client_with_in
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("method", ["post", "put"])
+def test_a_row_key_that_the_model_cannot_hold_returns_400(client_with_inline_permissions, method):
+    """
+    A nested row's primary key names the saved row that the row updates. A key that the row's model cannot hold, such
+    as ``"abc"`` for an integer key, fails validation under the row's primary key name, and the write saves no row.
+    """
+    if method == "put":
+        save_parent_and_related("lines", {"name": "Parent", "lines": [{"id": 9101, "name": "Saved"}]})
+        url = reverse("inline.parent-lines-detail", kwargs={"pk": PARENT_PK})
+        permission = UPDATE_PARENT
+    else:
+        url = reverse("inline.parent-lines-list")
+        permission = "inline.create_inlineparent"
+    parents_before = list(models.InlineParent.objects.values_list("id", "name"))
+    lines_before = list(models.InlineLine.objects.values_list("id", "parent_id", "name"))
+
+    client = client_with_inline_permissions(permission, "inline.create_inlineline")
+    response = getattr(client, method)(
+        f"{url}?e=lines", data={"name": "Changed", "lines": [{"id": "abc", "name": "Line"}]}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+    assert "id" in response.data["lines"][0], response_body(response)
+    assert list(models.InlineParent.objects.values_list("id", "name")) == parents_before
+    assert list(models.InlineLine.objects.values_list("id", "parent_id", "name")) == lines_before
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("relation", "child_model", "parent_pk_after"),
     [

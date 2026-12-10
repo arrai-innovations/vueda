@@ -160,6 +160,8 @@ class FakeRequest:
         self.data = data
         self.method = method
         self.user = user
+        self.authenticators = ()
+        self.successful_authenticator = None
 
 
 class FakeView:

@@ -96,7 +96,7 @@ Content-Type: application/json
 }
 ```
 
-The server links customer 7 without a permission check. It does not validate the customer's other fields or run the customer serializer's save. A primary key that matches no row returns a `400`.
+The server links customer 7 when the user may list it, which needs `list` on the customer model, such as `shop.list_customer`. A link needs no `update` permission. The server does not validate the customer's other fields or run the customer serializer's save. A primary key that the user may not list, or one that matches no row, returns a `400`. [Related Rows That a Write Links](../core-concepts/permission-model.md#related-rows-that-a-write-links) describes which rows a user may link.
 
 ## Send the Full Set of Children on Update
 

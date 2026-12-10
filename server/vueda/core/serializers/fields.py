@@ -19,6 +19,7 @@ __all__ = (
     "relation_used_without_search",
 )
 
+import functools
 from collections.abc import Iterable
 from collections.abc import Mapping
 
@@ -235,6 +236,29 @@ class CompositePrimaryKeyField(serializers.CharField):
             raise DeserializationError.WithData(e, self.parent.Meta.model, composite_primary_key, data)
 
 
+def _with_link_rule(get_queryset):
+    """
+    Return a ``get_queryset`` method that narrows the rows of ``get_queryset`` to the rows that the user may link.
+
+    A ``get_queryset`` that calls ``super().get_queryset()`` reaches another wrapped method. Only the outermost
+    call narrows the rows, so the rule runs once for each call that DRF makes.
+    """
+
+    @functools.wraps(get_queryset)
+    def get_linkable_queryset(self):
+        if self.__dict__.get("_building_queryset"):
+            return get_queryset(self)
+        self._building_queryset = True
+        try:
+            rows = get_queryset(self)
+        finally:
+            del self._building_queryset
+        return self._linkable_rows(rows)
+
+    get_linkable_queryset.applies_link_rule = True
+    return get_linkable_queryset
+
+
 class VuedaRelatedFieldMixin:
     """
     Adds the search settings of a relation field's options on the field choices endpoint.
@@ -254,6 +278,15 @@ class VuedaRelatedFieldMixin:
     Pass both settings as keyword arguments when declaring the field, or through ``Meta.extra_kwargs``
     for a field that ``VuedaSerializer`` builds from the model. With ``many=True``, DRF passes them to
     the field's ``child_relation``.
+
+    ``get_queryset()`` returns only the rows that the requesting user may link. A write accepts only
+    those rows, and the field choices endpoint offers only those rows. The permission model page
+    describes the rule. The rule applies when the field belongs to a ``VuedaSerializer`` whose context
+    holds a request with a user. Without one, ``get_queryset()`` returns the field's whole queryset.
+
+    A subclass can override ``get_queryset()`` to choose the field's rows, with or without calling
+    ``super().get_queryset()``. The mixin narrows the rows that the override returns by the same rule.
+    The rule also applies when the mixin is not the first base class.
     """
 
     search_fields = None
@@ -272,6 +305,31 @@ class VuedaRelatedFieldMixin:
                 "Pass used_without_search=True for a field whose options need no search."
             )
         super().__init__(*args, **kwargs)
+
+    def __init_subclass__(cls, **kwargs):
+        # A subclass's own get_queryset(), or DRF's when the mixin is not the first base class, would replace the
+        # mixin's method and drop the rule, so the method that the subclass resolves is wrapped with it.
+        super().__init_subclass__(**kwargs)
+        if not getattr(cls.get_queryset, "applies_link_rule", False):
+            cls.get_queryset = _with_link_rule(cls.get_queryset)
+
+    @_with_link_rule
+    def get_queryset(self):
+        """
+        Return the rows of the field's queryset that the requesting user may link.
+
+        A field declared with ``many=True`` is the ``child_relation`` of a ``ManyRelatedField``. The
+        serializer of that ``ManyRelatedField`` then decides the rows.
+        """
+        return super().get_queryset()
+
+    def _linkable_rows(self, rows):
+        """Return the rows of ``rows`` that the serializer that holds this field may link through it."""
+        bound = self.parent if isinstance(getattr(self, "parent", None), serializers.ManyRelatedField) else self
+        linkable = getattr(getattr(bound, "parent", None), "_linkable", None)
+        if rows is None or linkable is None:
+            return rows
+        return linkable(rows, bound.source)
 
 
 class VuedaPrimaryKeyRelatedField(VuedaRelatedFieldMixin, serializers.PrimaryKeyRelatedField):

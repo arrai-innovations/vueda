@@ -1800,6 +1800,7 @@ class TestTimesheetViewSet(BaseTestModelViewSet):
             ("timesheet", "Timesheet", "create"),
             ("timesheet", "Timesheet", "update"),
             ("timesheet", "Timesheet", "delete"),
+            ("employee", "Employee", "list"),
         ],
     }
 
@@ -2410,6 +2411,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
             ("timesheet", "Timesheet", "create"),
             ("timesheet", "Timesheet", "update"),
             ("employee", "Employee", "update"),
+            ("employee", "Employee", "list"),
         ],
         "Customer Updater": [
             ("store", "Customer", "update"),

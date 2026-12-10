@@ -2838,3 +2838,70 @@ def check_relation_search_configuration(app_configs, **kwargs):
         warnings.extend(_relation_search_warnings(serializer_class, serializer_class.Meta.model))
 
     return warnings
+
+
+def _plain_relation_field_errors(serializer_class):
+    from vueda.core.fields.serializers import ContentTypeField
+    from vueda.core.serializers.fields import VuedaRelatedFieldMixin
+
+    errors = []
+    try:
+        fields = serializer_class(context={"view": _CheckContextView()}).get_fields()
+    except Exception:
+        # A canonical serializer that this check cannot introspect outside a request must not stop
+        # manage.py check, or any other command, from completing.
+        return errors
+
+    for field_name, field in fields.items():
+        if field.read_only:
+            continue
+        relation = field.child_relation if isinstance(field, ManyRelatedField) else field
+        if not isinstance(relation, RelatedField) or isinstance(relation, VuedaRelatedFieldMixin):
+            continue
+        if isinstance(relation, ContentTypeField):
+            # The content type of a generic foreign key gets its own rule, which this check does not cover.
+            continue
+        errors.append(
+            Error(
+                f"{serializer_class.__name__}.{field_name} is a {type(relation).__name__}, which links any "
+                "row of its queryset.",
+                hint=(
+                    "A VUEDA relation field links only the related rows that the requesting user may list. "
+                    "Declare the field as a VuedaPrimaryKeyRelatedField or a VuedaSlugRelatedField. For "
+                    "another relation field class, make VuedaRelatedFieldMixin the first base class of a "
+                    "subclass, and declare the field with that subclass."
+                ),
+                obj=serializer_class,
+                id="vueda_info.E020",
+            )
+        )
+    return errors
+
+
+def check_relation_field_classes(app_configs, **kwargs):
+    """
+    Report each writable relation field on a registered ``VuedaSerializer`` that is not a VUEDA
+    relation field (``vueda_info.E020``).
+
+    A VUEDA relation field, one whose class uses ``VuedaRelatedFieldMixin``, links only the related rows
+    that the requesting user may list. Any other DRF relation field, such as a
+    ``PrimaryKeyRelatedField`` that the serializer declares, links every row of its queryset. The
+    check covers the ``child_relation`` of a many-related field too. It skips read-only fields, and it
+    skips ``ContentTypeField``, the content type of a generic foreign key.
+
+    The check skips a serializer that it cannot build outside a request.
+    """
+    from vueda.core.serializers import VuedaSerializer
+    from vueda.info.registration import get_all_registrations
+
+    errors = []
+    checked = set()
+
+    for registration in get_all_registrations().values():
+        serializer_class = registration["serializer"]
+        if serializer_class in checked or not issubclass(serializer_class, VuedaSerializer):
+            continue
+        checked.add(serializer_class)
+        errors.extend(_plain_relation_field_errors(serializer_class))
+
+    return errors

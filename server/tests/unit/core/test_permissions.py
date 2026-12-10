@@ -26,9 +26,11 @@ class TestObjectPermissions(BaseTestAssertResponseMixin, BaseTestGroupMixin, Bas
         ],
         "Timesheet Creator": [
             ("timesheet", "Timesheet", "create"),
+            ("employee", "Employee", "list"),
         ],
         "Timesheet Updater": [
             ("timesheet", "Timesheet", "update"),
+            ("employee", "Employee", "list"),
         ],
         "Timesheet Deleter": [
             ("timesheet", "Timesheet", "delete"),
