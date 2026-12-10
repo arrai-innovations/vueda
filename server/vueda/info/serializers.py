@@ -1425,6 +1425,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         We are careful to avoid evaluating querysets, as this can be expensive. Accessing .choices will evaluate the
          queryset for certain fields and filter objects.
 
+        A ``ListField`` whose child is a ``ChoiceField`` reports the child's choices, because the field's value is a
+        list of those choices.
+
         :param field: A rest_framework field.
         :type field: rest_framework.fields.Field
         :param widget: A django.forms widget.
@@ -1447,6 +1450,8 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
             return True
         elif hasattr(field, "choices"):
             return field.choices
+        elif isinstance(field, serializers.ListField) and isinstance(field.child, serializers.ChoiceField):
+            return field.child.choices
         elif hasattr(widget, "choices"):
             return widget.choices
         return False
