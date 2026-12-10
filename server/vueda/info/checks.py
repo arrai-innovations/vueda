@@ -48,7 +48,9 @@ from vueda.core.paths import path_annotation_name
 from vueda.core.paths import public_ordering_path_to_orm
 from vueda.core.paths import query_path_field
 from vueda.core.paths import query_path_multiplies_rows
+from vueda.core.paths import queryset_path_field
 from vueda.core.serializers.fields import FormattedNameField
+from vueda.core.serializers.fields import relation_options_queryset
 from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.serializers.fields import relation_used_without_search
 from vueda.core.utils import unwrap_expandable_field
@@ -2747,17 +2749,59 @@ def check_lookup_field_configuration(app_configs, **kwargs):
     return errors
 
 
-def _relation_search_warnings(serializer_class, model):
+def _relation_search_path_errors(serializer_class, label, relation, search_fields):
+    """
+    Report each ``search_fields`` path of a relation field that the field's options queryset cannot
+    resolve. The field choices endpoint searches that queryset, so a search request fails on such a
+    path.
+
+    A field whose ``get_queryset()`` cannot run outside a request is skipped, because its annotations
+    are unknown here.
+    """
+    from vueda.core.filters import VuedaSearchFilterBackend
+
+    try:
+        search_queryset = relation_options_queryset(relation)
+    except Exception:
+        return []
+    if search_queryset is None:
+        return []
+
+    backend = VuedaSearchFilterBackend()
+    errors = []
+    for search_field in search_fields:
+        path = backend.search_field_path(search_field)
+        try:
+            queryset_path_field(search_queryset, path)
+        except FieldDoesNotExist as error:
+            model_name = search_queryset.model.__name__
+            errors.append(
+                Error(
+                    f"{label}.search_fields names '{path}', which the field's {model_name} queryset cannot "
+                    f"resolve. {_as_sentence(str(error))}",
+                    hint=(
+                        "Correct the path, or annotate the column that it names on the field's queryset. "
+                        "Until then, a search of the field's options on the field choices endpoint fails "
+                        "with a FieldError."
+                    ),
+                    obj=serializer_class,
+                    id="vueda_info.E021",
+                )
+            )
+    return errors
+
+
+def _relation_search_messages(serializer_class, model):
     from vueda.info.field_resolution import resolve_serializer_field_model_field
     from vueda.info.serializers import ModelInfoSerializer
 
-    warnings = []
+    messages = []
     try:
         fields = serializer_class(context={"view": _CheckContextView()}).get_fields()
     except Exception:
         # Advisory only: a canonical serializer that this check cannot introspect outside a request
         # must not stop manage.py check, or any other command, from completing.
-        return warnings
+        return messages
 
     for field_name, field in fields.items():
         if field.read_only:
@@ -2778,7 +2822,7 @@ def _relation_search_warnings(serializer_class, model):
 
         if relation_used_without_search(relation):
             if not formatted_name_is_python_only(related_model):
-                warnings.append(
+                messages.append(
                     CheckWarning(
                         f"{label} sets used_without_search=True, but the database can search "
                         f"{related_model.__name__}.formatted_name.",
@@ -2793,8 +2837,9 @@ def _relation_search_warnings(serializer_class, model):
                 )
             continue
 
-        if relation_search_fields(relation, related_model) is None:
-            warnings.append(
+        search_fields = relation_search_fields(relation, related_model)
+        if search_fields is None:
+            messages.append(
                 CheckWarning(
                     f"{label} offers {related_model.__name__} rows, whose formatted_name is computed by "
                     "get_formatted_name(), and declares no search_fields.",
@@ -2808,26 +2853,32 @@ def _relation_search_warnings(serializer_class, model):
                     id="vueda_info.W003",
                 )
             )
-    return warnings
+            continue
+
+        messages.extend(_relation_search_path_errors(serializer_class, label, relation, search_fields))
+    return messages
 
 
 def check_relation_search_configuration(app_configs, **kwargs):
     """
-    Warn about the search settings of writable relation fields on registered serializers
-    (``vueda_info.W003``, ``vueda_info.W004``).
+    Report the search settings of writable relation fields on registered serializers
+    (``vueda_info.W003``, ``vueda_info.W004``, ``vueda_info.E021``).
 
     The field choices endpoint searches a relation field's options. ``vueda_info.W003`` reports a field
     whose related model computes its formatted name with ``get_formatted_name()``, when the field declares
     neither ``search_fields`` nor ``used_without_search=True``. ``vueda_info.W004`` reports a field that
     declares ``used_without_search=True`` while the database can search the related model's formatted
-    name.
+    name. ``vueda_info.E021`` reports each ``search_fields`` path that names neither a field nor an
+    annotation of the field's queryset, at any depth of the path, such as ``nmae`` or ``product__nmae``.
+    A search of the field's options fails on such a path.
 
     The check skips a field whose related model it cannot find outside a request, such as a field
-    whose ``get_queryset()`` reads the request and that no model field backs.
+    whose ``get_queryset()`` reads the request and that no model field backs. It checks the paths of a
+    field only when the field's ``get_queryset()`` runs outside a request.
     """
     from vueda.info.registration import get_all_registrations
 
-    warnings = []
+    messages = []
     checked = set()
 
     for _key, registration in get_all_registrations().items():
@@ -2835,6 +2886,6 @@ def check_relation_search_configuration(app_configs, **kwargs):
         if serializer_class in checked:
             continue
         checked.add(serializer_class)
-        warnings.extend(_relation_search_warnings(serializer_class, serializer_class.Meta.model))
+        messages.extend(_relation_search_messages(serializer_class, serializer_class.Meta.model))
 
-    return warnings
+    return messages
