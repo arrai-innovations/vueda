@@ -75,7 +75,7 @@ The endpoint sorts the options by label, and the primary key breaks ties. When t
     - Declare a relation field with [`VuedaPrimaryKeyRelatedField`]{@api py:class:vueda.core.serializers.VuedaPrimaryKeyRelatedField} or [`VuedaSlugRelatedField`]{@api py:class:vueda.core.serializers.VuedaSlugRelatedField}, and pass `search_fields` as an argument. DRF's own `PrimaryKeyRelatedField` and `SlugRelatedField` do not accept `search_fields`.
     - `VuedaSerializer` builds the relation fields that you do not declare with these classes, so `Meta.extra_kwargs` can set `search_fields` on them, as for `category` above. DRF ignores `extra_kwargs` for a field that the serializer declares.
     - With `many=True`, DRF passes `search_fields` to the field that handles each related row.
-    - An entry can follow relations, including a reverse foreign key and a many-to-many relation. An option whose related rows match more than once still appears once. An entry can also name a column that the field's queryset annotates.
+    - An entry can follow relations, including a reverse foreign key and a many-to-many relation. An option whose related rows match more than once still appears once. An entry can also name a column that the field's queryset annotates. The `vueda_info.E021` system check reports an entry that names neither a column nor an annotation of the field's queryset, such as a misspelled column.
     - PostgreSQL cannot run a "contains" search on a column with a case-insensitive collation. Name a column with the default collation instead.
 
 2. Handle a related model whose formatted name comes from `get_formatted_name()`. The database has no column to match against that label, so the field is not searchable by default. The endpoint ignores `s` for it, and the `vueda_info.W003` system check warns about the field. Fix the warning in one of three ways:
@@ -85,7 +85,7 @@ The endpoint sorts the options by label, and the primary key breaks ties. When t
 
     The `vueda_info.W004` system check warns about `used_without_search=True` on a field whose related model has a database label, because the endpoint could search that field. An empty `search_fields` raises `ValueError` when the field is created, so `used_without_search` is the one setting that turns search off.
 
-3. Check the field. A field that model info reports as not searchable shows no search box in its combobox. Run `python manage.py check`. [`check_relation_search_configuration`]{@api py:function:vueda.info.checks.check_relation_search_configuration} reports `vueda_info.W003` and `vueda_info.W004`. Then request the field's options with a search term, such as `GET /routes/vueda.info/model_info_choices/store/product/special_care/?s=fragile`, as a user who has `read` on the source model and `list` on the related model.
+3. Check the field. A field that model info reports as not searchable shows no search box in its combobox. Run `python manage.py check`. [`check_relation_search_configuration`]{@api py:function:vueda.info.checks.check_relation_search_configuration} reports `vueda_info.W003`, `vueda_info.W004`, and `vueda_info.E021`. Then request the field's options with a search term, such as `GET /routes/vueda.info/model_info_choices/store/product/special_care/?s=fragile`, as a user who has `read` on the source model and `list` on the related model.
 
 ## Narrow a Relation Field's Options by Another Value
 

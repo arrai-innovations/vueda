@@ -15,6 +15,7 @@ __all__ = (
     "VuedaPrimaryKeyRelatedField",
     "VuedaRelatedFieldMixin",
     "VuedaSlugRelatedField",
+    "relation_options_queryset",
     "relation_search_fields",
     "relation_used_without_search",
 )
@@ -32,6 +33,7 @@ from rest_framework.fields import SkipField
 from rest_framework.fields import empty
 
 from vueda.core.formatted_name import FORMATTED_NAME
+from vueda.core.formatted_name import annotate_formatted_name
 from vueda.core.formatted_name import formatted_name_is_python_only
 from vueda.core.formatted_name import formatted_name_of
 from vueda.core.open_api import conditional_extend_schema_field_decorator
@@ -266,7 +268,8 @@ class VuedaRelatedFieldMixin:
     ``search_fields`` lists the columns of the related model that a search term matches, written as
     a viewset's ``search_fields`` are, with the same ``^``, ``=``, ``#``, ``~``, and ``V:`` prefixes.
     The search runs against the field's queryset, so an entry can name a column that the queryset
-    annotates. When ``search_fields`` is ``None``, a search matches the related row's
+    annotates. The ``vueda_info.E021`` system check reports an entry that the field's queryset cannot
+    resolve. When ``search_fields`` is ``None``, a search matches the related row's
     ``formatted_name``. A string ``search_fields`` raises ``TypeError``. An empty ``search_fields``
     raises ``ValueError``, because ``used_without_search`` is the one setting for a field without
     search.
@@ -357,6 +360,26 @@ def relation_used_without_search(relation):
     :rtype: bool
     """
     return getattr(relation, "used_without_search", False) is True
+
+
+def relation_options_queryset(relation):
+    """
+    Return the rows that a relation field offers, with their ``formatted_name``.
+
+    The rows come from the field's ``get_queryset()``, so they keep every filter and annotation that
+    the field's queryset adds. ``annotate_formatted_name`` then adds ``formatted_name`` when the related
+    model has a database path for it. The field choices endpoint lists and searches these rows.
+
+    The result is ``None`` when ``get_queryset()`` returns ``None``. Such a field offers no rows.
+
+    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
+    :type relation: rest_framework.relations.RelatedField
+    :rtype: Optional[django.db.models.QuerySet]
+    """
+    queryset = relation.get_queryset()
+    if queryset is None:
+        return None
+    return annotate_formatted_name(queryset)
 
 
 def relation_search_fields(relation, related_model):

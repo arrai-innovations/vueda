@@ -1,6 +1,6 @@
 """
 Search, order, and pages of a relation field's options on the field choices endpoint, the ``searchable`` flag in
-model info, and the ``vueda_info.W003`` and ``vueda_info.W004`` system checks.
+model info, and the ``vueda_info.W003``, ``vueda_info.W004``, and ``vueda_info.E021`` system checks.
 
 The serializers below are registered without a viewset, so every search runs without a viewset on the related
 model.
@@ -187,6 +187,62 @@ class CartItemCartNewestFirstSerializer(VuedaSerializer):
     class Meta(VuedaSerializer.Meta):
         model = store_models.CartItem
         fields = ["id", "cart"]
+
+
+def special_care_search_serializer(search_fields):
+    """A ``Product`` serializer whose ``special_care`` field declares ``search_fields``."""
+
+    class SpecialCareSearchProductSerializer(VuedaSerializer):
+        class Meta(VuedaSerializer.Meta):
+            model = store_models.Product
+            fields = ["id", "name", "special_care"]
+            extra_kwargs = {"special_care": {"search_fields": search_fields}}
+
+    return SpecialCareSearchProductSerializer
+
+
+def bin_code_search_serializer(search_fields):
+    """A ``Product`` serializer whose ``special_care`` field searches a queryset that annotates ``bin_code``."""
+
+    class BinCodeSearchProductSerializer(VuedaSerializer):
+        special_care = VuedaPrimaryKeyRelatedField(
+            queryset=special_cares_with_bin_codes(), many=True, required=False, search_fields=search_fields
+        )
+
+        class Meta(VuedaSerializer.Meta):
+            model = store_models.Product
+            fields = ["id", "name", "special_care"]
+
+    return BinCodeSearchProductSerializer
+
+
+def cart_search_serializer(search_fields):
+    """A ``CartItem`` serializer whose ``cart`` field declares ``search_fields``."""
+
+    class CartSearchCartItemSerializer(VuedaSerializer):
+        class Meta(VuedaSerializer.Meta):
+            model = store_models.CartItem
+            fields = ["id", "cart"]
+            extra_kwargs = {"cart": {"search_fields": search_fields}}
+
+    return CartSearchCartItemSerializer
+
+
+class RequestOnlySpecialCareField(VuedaPrimaryKeyRelatedField):
+    """Builds its queryset from the request, so its annotations are unknown outside one."""
+
+    def get_queryset(self):
+        return store_models.SpecialCare.objects.annotate(
+            request_code=Value(self.context["request"].query_params["code"])
+        )
+
+
+class RequestOnlySpecialCareProductSerializer(VuedaSerializer):
+    special_care = RequestOnlySpecialCareField(many=True, required=False, search_fields=["request_code"])
+
+    class Meta(VuedaSerializer.Meta):
+        model = store_models.Product
+        fields = ["id", "name", "special_care"]
 
 
 @pytest.fixture(autouse=True)
@@ -587,3 +643,43 @@ def test_relation_search_check(serializer_class, expected_ids):
 
     assert [warning.id for warning in warnings] == expected_ids
     assert all(warning.obj is serializer_class for warning in warnings)
+
+
+@pytest.mark.parametrize(
+    ("serializer_class", "unresolved_path"),
+    [
+        pytest.param(special_care_search_serializer(["nmae"]), "nmae", id="first_name"),
+        pytest.param(special_care_search_serializer(["product__nmae"]), "product__nmae", id="later_name_many"),
+        pytest.param(cart_search_serializer(["customer__user__nmae"]), "customer__user__nmae", id="later_name_single"),
+        pytest.param(special_care_search_serializer(["^nmae"]), "nmae", id="prefixed"),
+        pytest.param(special_care_search_serializer(["V:product__nmae"]), "product__nmae", id="ranked_prefix"),
+        pytest.param(bin_code_search_serializer(["bin_code__nmae"]), "bin_code__nmae", id="after_annotation"),
+    ],
+)
+def test_relation_search_check_reports_unresolved_path(serializer_class, unresolved_path):
+    info.register_serializer(serializer_class)
+
+    messages = check_relation_search_configuration(None)
+
+    assert [message.id for message in messages] == ["vueda_info.E021"]
+    assert messages[0].obj is serializer_class
+    assert f"search_fields names '{unresolved_path}'" in messages[0].msg
+    # Django's own reason follows, naming the segment that it cannot resolve.
+    assert "'nmae'" in messages[0].msg.partition("cannot resolve.")[2]
+
+
+@pytest.mark.parametrize(
+    "serializer_class",
+    [
+        pytest.param(special_care_search_serializer(["code", "^field_that_contains_the_name"]), id="single_valued"),
+        pytest.param(special_care_search_serializer(["product__name"]), id="many_valued"),
+        pytest.param(cart_search_serializer(["customer__user__name"]), id="single_valued_depth"),
+        pytest.param(bin_code_search_serializer(["bin_code", "product__name"]), id="annotation"),
+        pytest.param(LookupLabelProductSerializer, id="default_formatted_name"),
+        pytest.param(RequestOnlySpecialCareProductSerializer, id="queryset_needs_request"),
+    ],
+)
+def test_relation_search_check_accepts_resolved_path(serializer_class):
+    info.register_serializer(serializer_class)
+
+    assert check_relation_search_configuration(None) == []

@@ -42,8 +42,8 @@ const expeditedChoices = [
 export const fieldTypesModelInfo = {
     appLabel: SHOWCASE_FIELD_TYPES.app,
     model: SHOWCASE_FIELD_TYPES.model,
-    verboseName: "Field type",
-    verboseNamePlural: "Field types",
+    verboseName: "field type",
+    verboseNamePlural: "field types",
     pk: "id",
     fields: {
         id: {

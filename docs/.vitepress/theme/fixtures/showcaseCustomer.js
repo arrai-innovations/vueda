@@ -53,8 +53,8 @@ const currencyChoices = [
 export const customerModelInfo = {
     appLabel: SHOWCASE_CUSTOMER.app,
     model: SHOWCASE_CUSTOMER.model,
-    verboseName: "Customer",
-    verboseNamePlural: "Customers",
+    verboseName: "customer",
+    verboseNamePlural: "customers",
     pk: "id",
     fields: {
         id: {

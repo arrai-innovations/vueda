@@ -5,10 +5,10 @@ On a write, a wildcard shapes only the response, which expands every permitted r
 body is read as if ``e`` held only the first level of each name that is not a wildcard. ``e=*`` alone
 therefore reads every relation as a primary key, and ``e=supervisor,*`` reads ``supervisor`` as a nested object.
 
-``TimesheetWildcardWriteViewSet`` sets no write permit list. ``TimesheetPermittedWildcardWriteViewSet``
-permits only ``employee`` and the ``manager`` alias on ``PUT`` and ``PATCH``. One test writes through
-``TimesheetLockedExpandsViewSet`` from #678, whose serializer locks ``employee`` on an update. A nested object
-that holds only a primary key links the existing row without saving it.
+``TimesheetWildcardWriteViewSet`` sets no write permit list. ``TimesheetPermittedWildcardWriteViewSet`` permits
+only ``employee`` and the ``manager`` alias on ``PUT`` and ``PATCH``. One test writes through
+``TimesheetLockedExpandsViewSet`` from #678, whose serializer locks ``employee`` on a ``PUT`` and a ``PATCH``. A
+nested object that holds only a primary key links the existing row without saving it.
 """
 
 import datetime
@@ -463,7 +463,7 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
         self, authenticated_client, timesheet, original_employee, other_employee
     ):
         # `e=employee,*` swaps `employee` for a nested serializer, and the lock from #678 makes it read-only,
-        # because `TimesheetLockedExpandsSerializer` lists `employee` in `exclude_update_fields`. The write
+        # because `TimesheetLockedExpandsSerializer` lists `employee` in `exclude_partial_update_fields`. The write
         # ignores the object, and the response still expands `employee` and the wildcard's other relations.
         response = authenticated_client.patch(
             reverse(

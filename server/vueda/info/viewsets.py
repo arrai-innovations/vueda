@@ -44,6 +44,7 @@ from vueda.core.formatted_name import formatted_name_is_python_only
 from vueda.core.formatted_name import formatted_name_of
 from vueda.core.permissions import filter_rows_for_user
 from vueda.core.permissions import may_list_related_model
+from vueda.core.serializers.fields import relation_options_queryset
 from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.viewsets import FlexFieldsMixin
 from vueda.info.registration import get_registered_content_types
@@ -621,9 +622,8 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
 
         # A relation's get_queryset can return None, and then the relation offers no rows. Its
         # choices are empty, so the static branch below answers with an empty list.
-        queryset = relation.get_queryset() if hasattr(relation, "get_queryset") else None
+        queryset = relation_options_queryset(relation) if hasattr(relation, "get_queryset") else None
         if queryset is not None:
-            queryset = annotate_formatted_name(queryset)
             self.choices_search_queryset = queryset
             self.search_fields = relation_search_fields(relation, queryset.model)
 

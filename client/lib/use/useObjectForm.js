@@ -7,7 +7,7 @@ import { useLoadingError } from "@arrai-innovations/reactive-helpers";
 import { toast } from "@arrai-innovations/vue-sonner";
 import { useConfirmationController } from "@vueda/use/useConfirmationController.js";
 import { useLeaveUnload } from "@vueda/use/useLeaveUnload.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { sentenceCase } from "@vueda/utils/case.js";
 import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
@@ -421,7 +421,7 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
         detailMsg = "Returning to the list view.";
     }
 
-    toast.success(`${memoizedStartCase(state.verboseName)} Successfully ${isUpdate ? "Updated" : "Created"}`, {
+    toast.success(`${sentenceCase(state.verboseName)} successfully ${isUpdate ? "updated" : "created"}`, {
         description: detailMsg,
         duration: 15000,
     });

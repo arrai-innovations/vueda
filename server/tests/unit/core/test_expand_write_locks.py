@@ -1,12 +1,12 @@
 """
 An expand cannot write a field that the write may not set (#678).
 
-``TimesheetLockedExpandsSerializer`` expands every locked field. ``exclude_update_fields`` locks
-``employee``. ``exclude_create_fields`` locks ``supervisor`` and the reverse relation ``timesheet_entries``.
-``manager`` expands ``supervisor`` under another name. ``approved_by`` and the many-to-many ``reviewers`` are
-``editable=False``, and ``approver`` expands ``approved_by`` with ``read_only: False``. ``timesheet_entries`` is
-also in ``Meta.read_only_fields``, which locks only its list of primary keys, so its expand writes rows on an
-update.
+``TimesheetLockedExpandsSerializer`` expands every locked field. ``exclude_update_fields`` and
+``exclude_partial_update_fields`` lock ``employee``. ``exclude_create_fields`` locks ``supervisor`` and the reverse
+relation ``timesheet_entries``. ``manager`` expands ``supervisor`` under another name. ``approved_by`` and the
+many-to-many ``reviewers`` are ``editable=False``, and ``approver`` expands ``approved_by`` with
+``read_only: False``. ``timesheet_entries`` is also in ``Meta.read_only_fields``, which locks only its list of
+primary keys, so its expand writes rows on an update.
 
 Each request links a different employee by primary key. A pk-only entry links the existing row without
 saving it, so the test shows whether the write set the relation and nothing else.
@@ -98,7 +98,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
         timesheet.refresh_from_db()
         assert timesheet.employee_id == original_employee.pk
 
-    def test_partial_update_does_not_set_a_field_that_exclude_update_fields_lists(
+    def test_partial_update_does_not_set_a_field_that_exclude_partial_update_fields_lists(
         self, authenticated_client, timesheet, original_employee, other_employee
     ):
         response = authenticated_client.patch(
@@ -179,7 +179,7 @@ class TestExpandWriteLocks(BaseTestUserMixin):
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert list(timesheet.reviewers.all()) == []
 
-    def test_expand_constructor_argument_does_not_set_a_field_that_exclude_update_fields_lists(
+    def test_expand_constructor_argument_does_not_set_a_field_that_exclude_partial_update_fields_lists(
         self, timesheet, original_employee, other_employee
     ):
         # An expand passed to the constructor is built in get_fields(), not from the request's `e` parameter.

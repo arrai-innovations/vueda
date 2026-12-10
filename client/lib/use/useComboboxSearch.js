@@ -56,7 +56,8 @@ function groupByField(objects, groupKey) {
  * @property {string[]} modelFields - Additional fields to fetch alongside the label and PK.
  * @property {string[]} modelExpandFields - Fields to expand in the fetch.
  * @property {string[]} modelOrdering - Default ordering for the list.
- * @property {string} optionLabel - Field name to display as the option label in the search list.
+ * @property {string} [optionLabel] - Field name to display as the option label in the search list. The default is
+ *  `formatted_name`.
  * @property {string} selectedOptionLabel - Field name for the closed-state display label.
  * @property {string} [placeholder] - Placeholder text.
  * @property {{ [key: string]: unknown }} extraParams - Extra query parameters merged into every API request.
@@ -278,7 +279,7 @@ export function useComboboxSearch(props, widgetContext) {
     const returnObject = reactive({
         loading: computed(() => loadingCombine(selectedLookup.loading, searchList.state.loading)),
         options: computed(() => unref(computedOptions)),
-        optionLabel: computed(() => props.optionLabel),
+        optionLabel: computed(() => props.optionLabel ?? "formatted_name"),
         optionValue: computed(() => unref(pkKey)),
         placeholder: computed(() => props.placeholder || `Select a ${props.model}`),
         query,

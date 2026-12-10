@@ -134,7 +134,7 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useWorkflowTransitions } from "@vueda/use/useWorkflowTransitions.js";
 import { breakpointsVueda } from "@vueda/utils/breakpoints.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle, getTransitionLabel } from "@vueda/utils/case.js";
 import {
     ALL_PAGES,
     COLUMN_TOTALS_PARAM,
@@ -1184,7 +1184,7 @@ export function useViewList(options) {
     // Empty until the model's plural verbose name is known, so PageTitle shows a skeleton instead
     // of a guessed label.
     const titleStr = computed(() => {
-        const verboseNamePlural = memoizedStartCase(modelConfig.config?.verboseNamePlural);
+        const verboseNamePlural = modelConfig.config?.verboseNamePlural;
         return verboseNamePlural ? `List ${verboseNamePlural}` : "";
     });
 
@@ -1217,6 +1217,9 @@ export function useViewList(options) {
     const availableTransitions = computed(() => {
         return new Set(workflow.transitions.map((transition) => transition.code));
     });
+    const transitionLabels = computed(() =>
+        Object.fromEntries(workflow.transitions.map((transition) => [transition.code, getTransitionLabel(transition)])),
+    );
 
     const columns = ref([]);
     // The columns a reader sees before anyone has chosen any: every display field, minus the ones
@@ -1438,7 +1441,9 @@ export function useViewList(options) {
                     app: appRef,
                     model: modelRef,
                     view: addedKey,
-                    label: memoizedStartCase(addedKey),
+                    label: availableTransitionsSet.has(addedKey)
+                        ? transitionLabels.value[addedKey]
+                        : getSentenceTitle(addedKey),
                     click: isBulk ? detailActionOnClick(addedKey) : undefined,
                     selectedObjects: isBulk ? selectedObjects : undefined,
                 };
@@ -1612,7 +1617,7 @@ export function useViewList(options) {
     );
     const columnOptions = computed(() => {
         return calculatedDisplayFields.value.map((field) => ({
-            label: field.label || memoizedStartCase(field.name),
+            label: field.label || getSentenceTitle(field.name),
             value: field.name,
         }));
     });

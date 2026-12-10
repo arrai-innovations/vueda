@@ -28,15 +28,6 @@ vi.mock("@vueda/use/useTheme.js", () => ({
     THEME_OVERRIDE_PROPS: {},
 }));
 
-vi.mock("@vueda/utils/case.js", async () => {
-    const { default: startCase } = await import("lodash-es/startCase.js");
-    return {
-        memoizedStartCase: startCase,
-        getLowerTitle: (v) => v.toLowerCase(),
-        getPluralizedTitle: (v) => `${v}s`,
-    };
-});
-
 const routerBack = vi.fn();
 vi.mock("vue-router", () => ({
     useRouter: () => ({ back: routerBack }),
@@ -212,7 +203,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
     });
 
     describe("Transition display name", () => {
-        scopedIt("resolves action-verbose-name from the matching transition's display name, lower-cased", () => {
+        scopedIt("resolves action-verbose-name from the matching transition's display name, as written", () => {
             mockedInject.mockReturnValueOnce({});
             workflowTransitions.transitions = [
                 { code: "approve", name: "Approve invoice" },
@@ -221,21 +212,20 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             const wrapper = mount(ViewExecuteTransition, {
                 props: { app: "app", model: "invoice", action: "approve" },
             });
-            // Lower-cased for `useModelAction`'s confirm-prompt sentence contract ("Are you sure you
-            // want to {verb} the selected {model}?"); the page title keeps the cased display name.
+            // The prompt and toasts start with the name, so it keeps its casing and punctuation.
             expect(wrapper.find('[data-qa="model-action-form"]').attributes("data-action-verbose-name")).toBe(
-                "approve invoice",
+                "Approve invoice",
             );
         });
 
-        scopedIt("falls back to a lower-cased, start-cased transition code when no transition matches yet", () => {
+        scopedIt("falls back to the transition code in sentence case when no transition matches yet", () => {
             mockedInject.mockReturnValueOnce({});
             workflowTransitions.transitions = [{ code: "reject", name: "Reject invoice" }];
             const wrapper = mount(ViewExecuteTransition, {
                 props: { app: "app", model: "invoice", action: "approve" },
             });
             expect(wrapper.find('[data-qa="model-action-form"]').attributes("data-action-verbose-name")).toBe(
-                "approve",
+                "Approve",
             );
         });
     });
@@ -244,14 +234,14 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
         // The view contributes its title through `usePageTitle(source)`; read the registered getter.
         const pageTitle = () => mockedUsePageTitle.mock.calls[0][0]().title;
 
-        scopedIt("defaults to the transition display name as written, followed by the model's verbose name", () => {
+        scopedIt("defaults to the transition display name, followed by the model's verbose name", () => {
             mockedInject.mockReturnValueOnce({});
             workflowTransitions.transitions = [{ code: "submit", name: "Submit for approval" }];
             modelConfig.config.verboseName = "purchase order";
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "submit", pk: "4" },
             });
-            expect(pageTitle()).toBe("Submit for approval Purchase Order");
+            expect(pageTitle()).toBe("Submit for approval purchase order");
         });
 
         scopedIt("keeps the punctuation of a written display name", () => {
@@ -261,16 +251,16 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "reopen", pk: "4" },
             });
-            expect(pageTitle()).toBe("Re-open Purchase Order");
+            expect(pageTitle()).toBe("Re-open purchase order");
         });
 
-        scopedIt("falls back to the start-cased transition code when no transition matches yet", () => {
+        scopedIt("falls back to the transition code in sentence case when no transition matches yet", () => {
             mockedInject.mockReturnValueOnce({});
             modelConfig.config.verboseName = "purchase order";
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "submit_for_approval", pk: "4" },
             });
-            expect(pageTitle()).toBe("Submit For Approval Purchase Order");
+            expect(pageTitle()).toBe("Submit for approval purchase order");
         });
 
         scopedIt("uses the verbose plural name when pk lists more than one object", () => {
@@ -281,7 +271,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "approve", pk: ["4", "5"] },
             });
-            expect(pageTitle()).toBe("Approve Purchase Orders");
+            expect(pageTitle()).toBe("Approve purchase orders");
         });
 
         scopedIt("uses the verbose plural name when fetchState holds more than one row and pk is absent", () => {
@@ -293,7 +283,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             const wrapper = mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "approve", fetchState },
             });
-            expect(pageTitle()).toBe("Approve Purchase Orders");
+            expect(pageTitle()).toBe("Approve purchase orders");
             expect(wrapper.findComponent(ModelActionFormStub).props("fetchState")).toBe(fetchState);
         });
 
@@ -305,7 +295,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             });
             expect(pageTitle()).toBe("");
             modelConfig.config.verboseName = "purchase order";
-            expect(pageTitle()).toBe("Submit for approval Purchase Order");
+            expect(pageTitle()).toBe("Submit for approval purchase order");
         });
 
         scopedIt("uses the title prop when given, even before the verbose name is known", () => {

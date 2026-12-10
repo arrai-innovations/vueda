@@ -118,8 +118,6 @@ vi.mock("@vueda/use/useModelConfig.js", () => ({ useModelConfig: () => modelConf
 
 vi.mock("@vueda/use/useObject404.js", () => ({ useObject404: vi.fn() }));
 
-vi.mock("@vueda/utils/case.js", () => ({ memoizedStartCase: (s) => s.toUpperCase() }));
-
 describe("lib/views/DetailView.vue", () => {
     let DetailView, vue, instanceState;
 
@@ -218,6 +216,23 @@ describe("lib/views/DetailView.vue", () => {
         expect(views.sort()).toEqual(["activate", "approve", "complete", "destroy", "read", "update"].sort());
     });
 
+    scopedIt("labels the detail action bar buttons in sentence case", async () => {
+        filteredActions.actions = ["send_reminder_email", "history_list"];
+        modelConfig.config.actionDetails = { send_reminder_email: { detail: true }, history_list: { detail: true } };
+        instanceState.object = { available_actions: ["send_reminder_email", "history_list"] };
+        const wrapper = mountWithContext();
+        await vue.nextTick();
+        const labels = wrapper
+            .findAll('[data-qa="link-model-view"]')
+            .map((n) => [n.attributes("data-view"), n.attributes("data-label")]);
+        expect(labels).toEqual(
+            expect.arrayContaining([
+                ["send_reminder_email", "Send reminder email"],
+                ["history_list", "History list"],
+            ]),
+        );
+    });
+
     scopedIt("renders page-title actions as buttons", async () => {
         filteredActions.actions = ["create", "list"];
         modelConfig.config.actionDetails = { create: { detail: false }, list: { detail: false } };
@@ -266,14 +281,37 @@ describe("lib/views/DetailView.vue", () => {
         });
 
         scopedIt("keeps the Update button separate from a Submit workflow transition", async () => {
-            instanceState.object = { available_actions: [], valid_transitions: [{ name: "submit", code: "submit" }] };
+            instanceState.object = {
+                available_actions: [],
+                valid_transitions: [{ name: "Submit for approval", code: "submit_for_approval" }],
+            };
             const wrapper = mountWithContext({ props: { viewName: "update" } });
             await vue.nextTick();
             const buttons = wrapper.get('[data-qa="update-action-button"]');
             expect(buttons.get('[data-qa="prime-button"]').text()).toBe("Update");
             const transition = buttons.get('[data-qa="link-model-view"]');
-            expect(transition.attributes("data-view")).toBe("submit");
-            expect(transition.attributes("data-label")).toBe("SUBMIT");
+            expect(transition.attributes("data-view")).toBe("submit_for_approval");
+            expect(transition.attributes("data-label")).toBe("Submit for approval");
+        });
+
+        scopedIt("labels a transition button with the transition's display name", async () => {
+            instanceState.object = {
+                available_actions: [],
+                valid_transitions: [{ name: "Re-open", code: "re_open" }],
+            };
+            const wrapper = mountWithContext({ props: { viewName: "update" } });
+            await vue.nextTick();
+            const transition = wrapper.get('[data-qa="update-action-button"] [data-qa="link-model-view"]');
+            expect(transition.attributes("data-view")).toBe("re_open");
+            expect(transition.attributes("data-label")).toBe("Re-open");
+        });
+
+        scopedIt("labels a transition button with its code when the transition has no display name", async () => {
+            instanceState.object = { available_actions: [], valid_transitions: [{ code: "re_open" }] };
+            const wrapper = mountWithContext({ props: { viewName: "update" } });
+            await vue.nextTick();
+            const transition = wrapper.get('[data-qa="update-action-button"] [data-qa="link-model-view"]');
+            expect(transition.attributes("data-label")).toBe("Re open");
         });
     });
 
