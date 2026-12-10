@@ -606,7 +606,10 @@ describe("lib/views/ActionForm.vue", () => {
                 expect.objectContaining({
                     count: 1,
                     title: "Cannot run action — 1 field needs attention",
-                    entries: [{ field: "token", label: "Token", messages: ["This token has expired."] }],
+                    description: "These errors are not shown beside a field. Resolve them, then try again.",
+                    entries: [
+                        { field: "token", label: "Token", messages: ["This token has expired."], renderFailed: false },
+                    ],
                 }),
             );
         });

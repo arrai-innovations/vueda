@@ -160,7 +160,9 @@ import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 - a field whose renderer failed
 - a key that the form does not render
 
-A form whose errors all render beside their fields shows no summary. Each row names its field by the label shown above the input. When no rendered field reports a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the row names the error key in words, such as `Legacy flag` for `legacy_flag`.
+The summary also lists each field that failed to render, from the moment it fails, and the form still submits. [Form State and Validation Lifecycle](../core-concepts/form-state-and-validation-lifecycle) describes what a failed field sends.
+
+A form whose errors all render beside their fields, and whose fields all render, shows no summary. Each row names its field by the label shown above the input. When no rendered field reports a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the row names the error key in words, such as `Legacy flag` for `legacy_flag`.
 
 After a failed save in `ViewCreate` or `ViewUpdate`, the form scrolls to the first error when a rendered field shows it. Otherwise it scrolls to the summary, and the "Save Validation Failed" toast asks the user to review the errors listed at the top of the form.
 
@@ -172,9 +174,11 @@ const field = useField(props, emit, { showsErrors: () => false });
 
 A field still counts as showing its errors when a slot override replaces its error rendering. Those slots are [`field(fieldName)errors`]{@api vue:component:FormField:slot:field(fieldName)errors}, `field-errors`, and a field set's [`field-set-level-chores`]{@api vue:component:FieldSetMany:slot:field-set-level-chores}. An override of those slots should render the errors that it receives.
 
-In `ActionForm`, the [`validation-summary`]{@api vue:component:ActionForm:slot:validation-summary} slot replaces the summary. It receives `entries` (each `{ field, label, messages }`), `count`, and `title`, covering only the errors that the summary would list.
+In `ActionForm`, the [`validation-summary`]{@api vue:component:ActionForm:slot:validation-summary} slot replaces the summary. It receives `entries` (each `{ field, label, messages, renderFailed }`), `count`, `title`, and `description`, covering only the fields that the summary would list.
 
 In `ViewCreate` and `ViewUpdate`, the summary renders in `FormModel`'s `form-level-chores` slot, between the non-field errors and the non-field warnings. A `form-level-chores` slot passed to the view replaces all three.
+
+To warn or block when a field failed to render, read [`renderErrored`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.renderErrored} and [`renderFailures`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.renderFailures} from the form context. For example, a [`submit-button`]{@api vue:component:ViewUpdate:slot:submit-button} slot can disable its button while `renderErrored` is `true`. Each entry in `renderFailures` is `{ path, label, error }`.
 
 ### Render Structured Feedback Objects
 

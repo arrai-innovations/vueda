@@ -1,9 +1,10 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { flushPromises, mount } from "@vue/test-utils";
+import FieldRenderer from "@vueda/form/form-model/FieldRenderer.vue";
 import FormField from "@vueda/form/form-model/FormField.vue";
 import FormValidationSummary from "@vueda/form/form-model/_FormValidationSummary.vue";
 import { useForm } from "@vueda/use/useForm.js";
-import { NON_FIELD_ERRORS_KEY, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
+import { NON_FIELD_ERRORS_KEY, RENDER_FAILURE_MESSAGE, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
 import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 import { createPinia } from "pinia";
 import { defineComponent, h, reactive } from "vue";
@@ -41,6 +42,30 @@ async function renderSummary({ renderFields = () => [], initialValues = {}, summ
     await flushPromises();
     return { wrapper, form };
 }
+
+const PassThroughField = defineComponent({
+    name: "PassThroughField",
+    setup:
+        (_p, { slots }) =>
+        () =>
+            h("div", slots.default?.()),
+});
+const BoomWidget = defineComponent({
+    name: "BoomWidget",
+    setup: () => () => {
+        throw new Error("widget blew up");
+    },
+});
+// A form model whose `owner` field fails to render.
+const failingFormModel = () =>
+    reactive({
+        theme: {},
+        fieldComponents: { owner: PassThroughField },
+        widgetComponents: { owner: BoomWidget },
+        fieldDetails: { owner: { label: "Owner" } },
+        fieldProps: {},
+        widgetProps: {},
+    });
 
 async function reject(form, errors) {
     form.handleServerFormValidationError({ errors, messages: {} });
@@ -105,7 +130,9 @@ describe("lib/form/form-model/_FormValidationSummary.vue", () => {
             expect.objectContaining({
                 count: 1,
                 title: "Cannot run action — 1 field needs attention",
-                entries: [{ field: "owner", label: "Owner", messages: ["This field is required."] }],
+                entries: [
+                    { field: "owner", label: "Owner", messages: ["This field is required."], renderFailed: false },
+                ],
             }),
         );
         expect(wrapper.find('[data-qa="custom-summary"]').exists()).toBe(true);
@@ -120,5 +147,56 @@ describe("lib/form/form-model/_FormValidationSummary.vue", () => {
         expect(wrapper.get('[data-qa="parent-validation"]').classes()).toContain("parent-validation");
         expect(wrapper.get('[data-qa="parent-validation-field"]').classes()).toContain("parent-validationField");
         expect(theme).toHaveBeenCalledWith("validationList");
+    });
+
+    describe("fields that failed to render", () => {
+        let errorSpy;
+        beforeEach(() => {
+            errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        });
+        afterEach(() => {
+            errorSpy.mockRestore();
+        });
+        const renderFailingOwner = () => {
+            const formModel = failingFormModel();
+            return () => [h(FieldRenderer, { formModelName: "owner", formModel })];
+        };
+
+        scopedIt("lists a failed field from the moment it fails, before any save", async () => {
+            const { wrapper } = await renderSummary({ renderFields: renderFailingOwner() });
+            expect(fieldNames(wrapper)).toEqual(["Owner"]);
+            expect(wrapper.get('[data-qa="form-validation-summary"]').text()).toContain(RENDER_FAILURE_MESSAGE);
+            expect(wrapper.get('[data-qa="form-validation-summary-title"]').text()).toBe("1 field could not be shown");
+            expect(wrapper.get('[data-qa="form-validation-summary-desc"]').text()).toBe(
+                "The form still submits the current value of a field that could not be shown.",
+            );
+            expect(wrapper.find(`a[name="${VALIDATION_SUMMARY_ANCHOR}"]`).exists()).toBe(true);
+        });
+
+        scopedIt("joins a failed field's save errors to its entry", async () => {
+            const { wrapper, form } = await renderSummary({ renderFields: renderFailingOwner() });
+            await reject(form, { owner: "This field is required.", legacy_flag: "No longer supported." });
+            expect(fieldNames(wrapper)).toEqual(["Owner", "Legacy flag"]);
+            const items = wrapper.findAll('[data-qa="form-validation-summary-item"]');
+            expect(items[0].text()).toContain(`${RENDER_FAILURE_MESSAGE}; This field is required.`);
+            expect(wrapper.get('[data-qa="form-validation-summary-title"]').text()).toBe(
+                "Cannot save — 2 fields need attention",
+            );
+        });
+
+        scopedIt("passes the render failure to the default slot", async () => {
+            const scope = vi.fn(() => h("div", { "data-qa": "custom-summary" }));
+            await renderSummary({ renderFields: renderFailingOwner(), summarySlots: { default: scope } });
+            expect(scope).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    count: 1,
+                    title: "1 field could not be shown",
+                    description: "The form still submits the current value of a field that could not be shown.",
+                    entries: [
+                        { field: "owner", label: "Owner", messages: [RENDER_FAILURE_MESSAGE], renderFailed: true },
+                    ],
+                }),
+            );
+        });
     });
 });
