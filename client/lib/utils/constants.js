@@ -28,6 +28,9 @@ export const NON_FIELD_ERRORS_KEY = "non_field_errors";
  */
 export const VALIDATION_SUMMARY_ANCHOR = "vueda_validation_summary";
 
+/** Message that a form's validation summary lists for a field that failed to render. */
+export const RENDER_FAILURE_MESSAGE = "This field could not be shown.";
+
 /**
  * Query string param used to specify which fields should be included in object/list responses.
  * e.g., `?f=id,name`

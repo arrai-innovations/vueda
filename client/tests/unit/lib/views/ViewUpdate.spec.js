@@ -557,6 +557,19 @@ describe("lib/views/ViewUpdate.vue", () => {
             expect(formModel.text()).toContain("This field is required.");
         });
 
+        scopedIt("lists a field that failed to render and still submits", async () => {
+            const wrapper = await mountWithErrors({
+                renderErrored: true,
+                renderFailures: { owner: { path: "owner", label: "Owner", error: new Error("widget blew up") } },
+            });
+            const formModel = wrapper.get('[data-qa="form-model"]');
+            expect(formModel.findAll('[data-qa="form-validation-summary-field"]').map((f) => f.text())).toEqual([
+                "Owner",
+            ]);
+            await wrapper.get("form").trigger("submit");
+            expect(mockComposableResult.objectForm.submit).toHaveBeenCalledTimes(1);
+        });
+
         scopedIt("shows no summary when every error belongs to a field that shows it", async () => {
             const wrapper = await mountWithErrors({
                 anyError: true,

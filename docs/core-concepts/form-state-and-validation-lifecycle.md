@@ -35,6 +35,10 @@ Warnings sit in their own map so that they never block a submit: the client's pr
 
 **Aggregates from fields.** Mounted fields register hooks that feed three computed maps keyed by field path: [`modified`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.modified}, [`required`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.required}, and [`valid`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.valid}. [`anyModified`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.anyModified} is `true` when any field is modified. [`labels`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.labels} and [`showsErrors`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.showsErrors} also come from field hooks. The `ActionForm` validation summary reads them.
 
+**Render failures.** {@api vue:component:FieldRenderer} contains a field that throws while it resolves, sets up, or renders, and shows a diagnostic in the field's place. While the field is failed, `FieldRenderer` registers `{ path, label, error }` in [`renderFailures`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.renderFailures}, keyed by the field's form path. It removes the entry when the field recovers or unmounts. [`renderErrored`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.renderErrored} is `true` while any entry exists, and [`renderError`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.renderError} holds the first entry's error, or `null`. A failed field mounts no field component, so it registers no label, validators, or `showsErrors` entry. Its `label` comes from the field's configured label, then its field details, then its name in words. A field inside an inline row reports to the outer form under its row path, such as `lines[2].name`, which is the key that its server errors use. A field rendered outside any form context shows its diagnostic and reports nowhere.
+
+A render failure does not block a submit. An update sends the failed field's stored value, and a create sends its initial value. A required field that failed gets no client check, so the server answers `400` for it.
+
 **Ignored fields.** [`ignored`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.ignored} maps each {@term Ignored Field} path to `true`. [Ignored Fields and Submitting Values](#ignored-fields-and-submitting-values) describes its effect.
 
 **Fields submitted as null.** [`submittedAsNull`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.submittedAsNull} maps each path that [`submitAsNull`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.submitAsNull} marks to `true`. The same section describes its effect.
@@ -200,7 +204,9 @@ A server error entry can be an object. [Error and Validation Contract](./error-a
 - an error on a field whose renderer failed
 - an error on a path that no rendered field uses
 
-Each entry takes its name from `labels`. When no field registered a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the entry takes its name from the path, split into words with the first letter capitalized, such as `Legacy flag` for `legacy_flag`.
+The summary also lists each field in `renderFailures` from the moment it fails, before any save. A failed field's save errors join its entry. While the summary lists only render failures, its title and description say that the fields could not be shown, because the form still submits. When it also lists save errors, its description adds that the form submits the current value of a field that could not be shown.
+
+Each entry takes its name from `labels`, then from the field's render failure. When no field registered a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the entry takes its name from the path, split into words with the first letter capitalized, such as `Legacy flag` for `legacy_flag`.
 
 ## Observable Failure Signatures
 

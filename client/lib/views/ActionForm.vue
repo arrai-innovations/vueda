@@ -251,12 +251,13 @@ const icon = useIcons("ActionForm", props);
                         qa="action-form-validation"
                     >
                         <template v-if="$slots['validation-summary']" #default="summary">
-                            <!-- @slot [validation-summary] Override the structured per-field validation alert shown when `formContext.state.anyError` is set and at least one field error has no rendered field showing it; receives `entries` (each `{ field, label, messages }`, limited to those errors), `count`, and `title`. -->
+                            <!-- @slot [validation-summary] Override the structured per-field validation alert shown when at least one field error has no rendered field showing it, or a field failed to render; receives `entries` (each `{ field, label, messages, renderFailed }`, limited to those fields), `count`, `title`, and `description`. -->
                             <slot
                                 name="validation-summary"
                                 :entries="summary.entries"
                                 :count="summary.count"
                                 :title="summary.title"
+                                :description="summary.description"
                             />
                         </template>
                     </form-validation-summary>

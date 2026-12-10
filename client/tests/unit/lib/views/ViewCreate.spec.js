@@ -426,6 +426,17 @@ describe("lib/views/ViewCreate.vue", () => {
             expect(wrapper.find('[data-qa="form-validation-summary"]').exists()).toBe(false);
         });
 
+        scopedIt("lists a field that failed to render and still submits", async () => {
+            const wrapper = mountWithErrors({
+                renderErrored: true,
+                renderFailures: { owner: { path: "owner", label: "Owner", error: new Error("widget blew up") } },
+            });
+            const chores = wrapper.get('[data-slot="form-level-chores"]');
+            expect(chores.findAll('[data-qa="form-validation-summary-field"]').map((f) => f.text())).toEqual(["Owner"]);
+            await wrapper.get("form").trigger("submit");
+            expect(objectForm.submit).toHaveBeenCalledTimes(1);
+        });
+
         scopedIt("leaves a form-level-chores override in place of the summary", () => {
             const wrapper = mountWithErrors(
                 { anyError: true, errors: { owner: { server: "This field is required." } } },

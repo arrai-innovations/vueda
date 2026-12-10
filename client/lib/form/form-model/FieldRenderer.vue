@@ -4,7 +4,7 @@ import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import "@vueda/theme/vueda-tailwind/form/FormModel.theme.js";
 import { useFieldRenderer } from "@vueda/use/useFieldRenderer.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { FieldContextSymbol } from "@vueda/utils/symbols.js";
+import { FieldContextSymbol, FormContextSymbol } from "@vueda/utils/symbols.js";
 import omit from "lodash-es/omit.js";
 import { computed, inject, reactive, toRef, unref, useAttrs, useSlots } from "vue";
 
@@ -70,6 +70,12 @@ const attrs = useAttrs();
  *  @type {import('@vueda/use/useField.js').FieldContext|null}
  */
 const fieldSetContext = inject(FieldContextSymbol, null);
+/**
+ *  The enclosing form, which this field reports a render failure to. Outside any form, the field only shows its own
+ *  diagnostic.
+ *  @type {import('@vueda/use/useForm.js').FormContext|null}
+ */
+const formContext = inject(FormContextSymbol, null);
 const slots = useSlots();
 const {
     fieldComponent,
@@ -87,7 +93,7 @@ const {
     error,
     errored,
     renderFailureText,
-} = useFieldRenderer(props, attrs, slots, fieldSetContext);
+} = useFieldRenderer(props, attrs, slots, fieldSetContext, formContext);
 
 const themeContext = reactive({
     formModelName: toRef(props, "formModelName"),
