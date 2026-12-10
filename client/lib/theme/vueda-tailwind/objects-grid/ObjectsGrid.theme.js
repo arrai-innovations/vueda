@@ -40,9 +40,10 @@ patchTheme({
         },
         /**
          * The inner table-shaped container. It switches on the table display contract only when the active breakpoint
-         * resolves to table layout, and fills the root so row dividers reach both card edges instead of stopping at the
-         * last column. The separated border model keeps cell padding free of collapsed edges, so row dividers sit on
-         * cells rather than on rows.
+         * resolves to table layout, and fills the root. The columns stay at their content width, because
+         * {@api theme-key:ObjectsGrid.headerRow} and {@api theme-key:ObjectsGrid.bodyRow} end each row with a trailing
+         * cell that takes the spare width. That cell carries the row divider to the root's right edge. The separated
+         * border model keeps cell padding free of collapsed edges, so row dividers sit on cells rather than on rows.
          */
         table: {
             class: ({ isTable }) => [
@@ -67,14 +68,25 @@ patchTheme({
         /**
          * The table-layout header row wrapper. It becomes a table row only when {@api theme-key:ObjectsGrid.table} is
          * in table mode, and carries the divider that separates the header band from the first data row. The divider
-         * sits on the header cells because the separated border model does not paint borders on rows.
+         * sits on the header cells because the separated border model does not paint borders on rows. An `::after`
+         * cell after the last header takes the spare width and carries the divider to the right edge. A pseudo-element
+         * is not part of the accessibility tree, so the ARIA table keeps one column for each field.
          */
         headerRow: {
-            class: ({ isTable }) => [{ "!table-row": isTable, "[&>*]:border-b-hairline": isTable }],
+            class: ({ isTable }) => [
+                {
+                    "!table-row [&>*]:border-b-hairline": isTable,
+                    "after:table-cell after:border-b-hairline": isTable,
+                },
+            ],
         },
         /**
          * The table-layout column header cell. It aligns numeric columns with `data-numeric` so sortable columns keep
-         * their right edge stable.
+         * their right edge stable. Its `w-0` gives each field column a specified width. A CSS table gives its spare
+         * width to columns without a specified width, so each field column stays at its content width. The trailing
+         * cell of {@api theme-key:ObjectsGrid.headerRow} and {@api theme-key:ObjectsGrid.bodyRow} has no specified
+         * width, and it takes the spare width. A width that a consumer sets on a header or body cell applies, because a
+         * column takes the widest width that its cells specify.
          */
         headerCell: {
             class: ({ isTable }) => [
@@ -86,7 +98,7 @@ patchTheme({
                 "whitespace-nowrap",
                 "data-[numeric]:text-right",
                 {
-                    "!table-cell": isTable,
+                    "!table-cell w-0": isTable,
                 },
             ],
         },
@@ -115,8 +127,8 @@ patchTheme({
         },
         /**
          * The body row group for loading, empty, and data rows. It is a responsive card grid in card layout and a table
-         * row group in table layout. In table layout it removes the last row's divider from that row's cells so the
-         * enclosing {@api theme-key:ObjectsGrid.root} edge remains the closing edge.
+         * row group in table layout. In table layout it removes the last row's divider from that row's cells and its
+         * trailing cell so the enclosing {@api theme-key:ObjectsGrid.root} edge remains the closing edge.
          */
         bodyRowGroup: {
             class: ({ isTable }) => [
@@ -125,7 +137,7 @@ patchTheme({
                     // 1 / 2 / 3 column responsive default; projects override via theme as needed.
                     "grid grid-flow-row grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-1 2xs:p-2 2xl:p-4 gap-1 2xs:gap-2 2xl:gap-4":
                         !isTable,
-                    "!table-row-group [&>*:last-child>*]:border-b-0": isTable,
+                    "!table-row-group [&>*:last-child>*]:border-b-0 [&>*:last-child]:after:border-b-0": isTable,
                 },
             ],
         },
@@ -133,9 +145,11 @@ patchTheme({
          * The shared row wrapper for table rows and card rows. It carries hover, selected, and marked-destroy states
          * while preserving action controls. Selected rows use a low-primary tint plus a leading primary rail so
          * selection stays distinct from hover. In table layout each row also divides from the next; that divider sits
-         * on the row's cells, because the separated border model does not paint borders on rows. In card layout the row
-         * is the card: it carries the card fill, radius, and edge, so it reads the same on any ground and is the only
-         * edge in that layout.
+         * on the row's cells, because the separated border model does not paint borders on rows. An `::after` cell
+         * after the last field takes the spare width and carries the divider to the right edge, as in
+         * {@api theme-key:ObjectsGrid.headerRow}. The empty-state row sets `data-empty` and drops that cell, because
+         * its `colspan` already covers the spare-width column. In card layout the row is the card: it carries the card
+         * fill, radius, and edge, so it reads the same on any ground and is the only edge in that layout.
          */
         bodyRow: {
             class: ({ isTable }) => {
@@ -160,6 +174,9 @@ patchTheme({
                     // first and last don't help us here.
                     {
                         "!table-row [&>*]:border-b-hairline": isTable,
+                        // Trailing spare-width cell, as in headerRow. The empty-state row sets
+                        // `data-empty` and drops it, because its cell already spans that column.
+                        "after:table-cell after:border-b-hairline data-[empty]:after:hidden": isTable,
                         "p-1 2xs:p-2 2xl:p-4 rounded-vueda-card hairline hairline-border bg-card overflow-y-auto":
                             !isTable,
                     },
