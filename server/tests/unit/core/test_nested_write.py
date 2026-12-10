@@ -260,6 +260,30 @@ class TestNestedInlineRemoval(BaseTestUserMixin, BaseTestGroupMixin):
         assert other_line.invoice_id == other_invoice.pk
         assert other_line.name == "Other line"
 
+    def test_parent_validation_keys_row_errors_by_row_index(self, api_client):
+        """
+        While the parent validates, a row error arrives in an object keyed by the row's index, not in a list.
+
+        DRF builds this shape when ``LIST_SERIALIZER_ERRORS_AS_DICT`` is true, its default. The client turns
+        each key back into a list index, so a change to this shape changes which row shows the error.
+        """
+        api_client.force_authenticate(user=self.users["invoice_updater@domain.invalid"])
+        invoice = store_models.Invoice.objects.create(name="Test Invoice")
+
+        response = api_client.patch(
+            reverse("store.invoice-detail", kwargs={"pk": invoice.pk}),
+            data={
+                "invoice_lines": [
+                    {"name": "First line", "amount": "10.00"},
+                    {"name": "Second line", "amount": "not a number"},
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        assert response.json()["invoice_lines"] == {"1": {"amount": ["A valid number is required."]}}
+
 
 class _CustomerReadonlySerializer(VuedaReadonlySerializer):
     class Meta(VuedaReadonlySerializer.Meta):

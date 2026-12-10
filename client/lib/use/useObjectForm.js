@@ -11,7 +11,7 @@ import { memoizedStartCase } from "@vueda/utils/case.js";
 import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
-import { ignoredArrayItems, toDisplayedPaths } from "@vueda/utils/submittedPaths.js";
+import { ignoredArrayItems, toDisplayedPaths, toListIndexPaths } from "@vueda/utils/submittedPaths.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import omit from "lodash-es/omit.js";
 import pick from "lodash-es/pick.js";
@@ -676,12 +676,13 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             return;
         }
         const error = instanceObject.state.error;
-        // The server names a list item by its index in the submitted list. The form shows the ignored items
-        // too, so each index moves past the ignored items before any hook reads the feedback. A bulk 409 keys
-        // its warnings by object id and has no list indexes to map.
+        // The server names a list item by its index in the submitted list, sometimes as an object key such as
+        // `rows.1.q`. Each index first takes the `[n]` form, checked against the submitted body. The form shows the
+        // ignored items too, so each index then moves past the ignored items before any hook reads the feedback.
+        // A bulk 409 keys its warnings by object id and has no list indexes to map.
         if (error instanceof ServerFeedbackError && !error.bulk) {
-            error.errors = toDisplayedPaths(error.errors, ignoredItems);
-            error.messages = toDisplayedPaths(error.messages, ignoredItems);
+            error.errors = toDisplayedPaths(toListIndexPaths(error.errors, args.object), ignoredItems);
+            error.messages = toDisplayedPaths(toListIndexPaths(error.messages, args.object), ignoredItems);
         }
         // Only enter the confirmation flow when we have a digest to acknowledge with. A 409 without
         // one (e.g. a project with a custom EXCEPTION_HANDLER that drops it) would otherwise retry
