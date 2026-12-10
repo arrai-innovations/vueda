@@ -214,7 +214,7 @@ onMounted(() => {
                         <!-- @slot [transition-button] Override an individual workflow transition button in the sticky bar. -->
                         <slot
                             :app="app"
-                            :label="getSentenceTitle(transition)"
+                            :label="actions.transitionLabels[transition]"
                             :model="model"
                             name="transition-button"
                             :pk="currentPk"
@@ -223,7 +223,7 @@ onMounted(() => {
                             <link-model-view
                                 :app="app"
                                 button
-                                :label="getSentenceTitle(transition)"
+                                :label="actions.transitionLabels[transition]"
                                 :model="model"
                                 :pk="currentPk"
                                 :view="transition"

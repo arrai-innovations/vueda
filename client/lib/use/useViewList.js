@@ -134,7 +134,7 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useWorkflowTransitions } from "@vueda/use/useWorkflowTransitions.js";
 import { breakpointsVueda } from "@vueda/utils/breakpoints.js";
-import { getSentenceTitle } from "@vueda/utils/case.js";
+import { getSentenceTitle, getTransitionLabel } from "@vueda/utils/case.js";
 import {
     ALL_PAGES,
     COLUMN_TOTALS_PARAM,
@@ -1217,6 +1217,9 @@ export function useViewList(options) {
     const availableTransitions = computed(() => {
         return new Set(workflow.transitions.map((transition) => transition.code));
     });
+    const transitionLabels = computed(() =>
+        Object.fromEntries(workflow.transitions.map((transition) => [transition.code, getTransitionLabel(transition)])),
+    );
 
     const columns = ref([]);
     // The columns a reader sees before anyone has chosen any: every display field, minus the ones
@@ -1438,7 +1441,9 @@ export function useViewList(options) {
                     app: appRef,
                     model: modelRef,
                     view: addedKey,
-                    label: getSentenceTitle(addedKey),
+                    label: availableTransitionsSet.has(addedKey)
+                        ? transitionLabels.value[addedKey]
+                        : getSentenceTitle(addedKey),
                     click: isBulk ? detailActionOnClick(addedKey) : undefined,
                     selectedObjects: isBulk ? selectedObjects : undefined,
                 };

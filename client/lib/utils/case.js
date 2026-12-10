@@ -98,6 +98,19 @@ export const getSentenceTitle = memoize((name) => {
 }, unwrapNested);
 
 /**
+ * Builds the button label for a workflow transition.
+ *
+ * The label is the transition's display name in sentence case, so "Re-open" stays "Re-open". When the transition has
+ * no display name, the label is its code split into words in sentence case: `re_open` becomes "Re open".
+ *
+ * @param {{code: string, name?: string}} transition - A workflow transition, as `valid_transitions` lists it.
+ * @returns {string} The label.
+ */
+export function getTransitionLabel(transition) {
+    return transition?.name ? sentenceCase(transition.name) : getSentenceTitle(transition?.code);
+}
+
+/**
  * Get the primary key route part in camelCase for a given model.
  *
  * @param {string} model - The model name.

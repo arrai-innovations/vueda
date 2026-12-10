@@ -314,7 +314,7 @@ Some parts of a finished screen are additions to the default views:
 
 - `ViewRead` renders one flat form. Grouping fields into titled sections is a customization.
 - `PageTitle` renders the title text. A status badge beside it goes in the [`title`]{@api vue:component:PageTitle:slot:title} slot.
-- Action and transition button labels are the action name in title case. To change one on `ViewRead`, use the [`action-button`]{@api vue:component:ViewRead:slot:action-button}, [`targetless-action-button`]{@api vue:component:ViewRead:slot:targetless-action-button}, and [`transition-button`]{@api vue:component:ViewRead:slot:transition-button} slots; each replaces one button and receives its label.
+- An action button's label is the action name split into words in sentence case, such as "Partial update". A transition button's label is the transition's display name with its first letter capitalized, such as "Re-open". To change one on `ViewRead`, use the [`action-button`]{@api vue:component:ViewRead:slot:action-button}, [`targetless-action-button`]{@api vue:component:ViewRead:slot:targetless-action-button}, and [`transition-button`]{@api vue:component:ViewRead:slot:transition-button} slots; each replaces one button and receives its label.
 - `ViewDestroy` passes its slots through to its form. The [`confirm-button`]{@api vue:component:ModelActionForm:slot:confirm-button} and [`cancel-button`]{@api vue:component:ActionForm:slot:cancel-button} slots replace either button.
 
 Theme keys by area:

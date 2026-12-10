@@ -1,4 +1,4 @@
-import { getSentenceTitle, midSentenceCase, sentenceCase } from "@vueda/utils/case.js";
+import { getSentenceTitle, getTransitionLabel, midSentenceCase, sentenceCase } from "@vueda/utils/case.js";
 import { describe, expect, it } from "vitest";
 
 describe("sentenceCase", () => {
@@ -46,5 +46,20 @@ describe("getSentenceTitle", () => {
     it("returns an empty string for an empty or missing name", () => {
         expect(getSentenceTitle("")).toBe("");
         expect(getSentenceTitle(undefined)).toBe("");
+    });
+});
+
+describe("getTransitionLabel", () => {
+    it("uses the display name with its punctuation", () => {
+        expect(getTransitionLabel({ code: "re_open", name: "Re-open" })).toBe("Re-open");
+    });
+
+    it("capitalizes the first letter of the display name and keeps the rest", () => {
+        expect(getTransitionLabel({ code: "send_to_qa", name: "send to QA" })).toBe("Send to QA");
+    });
+
+    it("splits the code into words when there is no display name", () => {
+        expect(getTransitionLabel({ code: "re_open" })).toBe("Re open");
+        expect(getTransitionLabel({ code: "re_open", name: "" })).toBe("Re open");
     });
 });

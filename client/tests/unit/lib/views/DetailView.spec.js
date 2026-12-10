@@ -291,8 +291,27 @@ describe("lib/views/DetailView.vue", () => {
             expect(buttons.get('[data-qa="prime-button"]').text()).toBe("Update");
             const transition = buttons.get('[data-qa="link-model-view"]');
             expect(transition.attributes("data-view")).toBe("submit_for_approval");
-            // The label splits the code into words in sentence case.
             expect(transition.attributes("data-label")).toBe("Submit for approval");
+        });
+
+        scopedIt("labels a transition button with the transition's display name", async () => {
+            instanceState.object = {
+                available_actions: [],
+                valid_transitions: [{ name: "Re-open", code: "re_open" }],
+            };
+            const wrapper = mountWithContext({ props: { viewName: "update" } });
+            await vue.nextTick();
+            const transition = wrapper.get('[data-qa="update-action-button"] [data-qa="link-model-view"]');
+            expect(transition.attributes("data-view")).toBe("re_open");
+            expect(transition.attributes("data-label")).toBe("Re-open");
+        });
+
+        scopedIt("labels a transition button with its code when the transition has no display name", async () => {
+            instanceState.object = { available_actions: [], valid_transitions: [{ code: "re_open" }] };
+            const wrapper = mountWithContext({ props: { viewName: "update" } });
+            await vue.nextTick();
+            const transition = wrapper.get('[data-qa="update-action-button"] [data-qa="link-model-view"]');
+            expect(transition.attributes("data-label")).toBe("Re open");
         });
     });
 

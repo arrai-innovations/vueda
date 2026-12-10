@@ -622,6 +622,7 @@ describe("lib/use/useDetailView.js", () => {
             expect(actions).toHaveProperty("nonDetailActions");
             expect(actions).toHaveProperty("detailActions");
             expect(actions).toHaveProperty("availableTransitions");
+            expect(actions).toHaveProperty("transitionLabels");
             expect(actions).toHaveProperty("primaryActions");
         });
     });
@@ -811,6 +812,15 @@ describe("lib/use/useDetailView.js", () => {
             mockInstanceObject.state.object.valid_transitions = undefined;
             const { actions } = await withSetup(() => useDetailView(props, formInitialValue));
             expect(actions.availableTransitions).toBeUndefined();
+        });
+
+        scopedIt("transitionLabels maps each transition code to its display name", async () => {
+            mockInstanceObject.state.object.valid_transitions = [
+                { code: "re_open", name: "Re-open" },
+                { code: "close_out" },
+            ];
+            const { actions } = await withSetup(() => useDetailView(props, formInitialValue));
+            expect(actions.transitionLabels).toEqual({ re_open: "Re-open", close_out: "Close out" });
         });
     });
 
