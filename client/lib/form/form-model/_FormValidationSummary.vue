@@ -122,7 +122,7 @@ const title = computed(() => {
                                 {{ entry.label }}
                             </span>
                             <span :class="theme('validationMsg')">
-                                {{ entry.messages.join("; ") }}
+                                {{ entry.messages.join(" ") }}
                             </span>
                         </li>
                     </ul>
