@@ -69,6 +69,9 @@ export function useSubForm({ parentPath }) {
         // *** Field Metadata ***
         labels: {},
         showsErrors: {},
+        renderFailures: {},
+        renderErrored: computed(() => Object.values(state.renderFailures).some(Boolean)),
+        renderError: computed(() => Object.values(state.renderFailures).find(Boolean)?.error ?? null),
     });
 
     for (const nestedValues of ["values", "initialValues"]) {
@@ -119,6 +122,7 @@ export function useSubForm({ parentPath }) {
         "dependencyValues",
         "labels",
         "showsErrors",
+        "renderFailures",
     ]) {
         watch(
             () => Object.keys(parentState[flatList]).filter((key) => key.startsWith(unref(parentPath))),
@@ -206,6 +210,10 @@ export function useSubForm({ parentPath }) {
         unregisterShowsErrors: parentFormContext.unregisterShowsErrors,
         // Takes a key of state.errors, which holds the parent's full paths, so there is no path to prefix.
         isErrorShownInPlace: parentFormContext.isErrorShownInPlace,
+        registerRenderFailure: (localName, renderFailureHook) =>
+            parentFormContext.registerRenderFailure(prefixLocalName(localName), renderFailureHook),
+        // Takes the registration id returned by registerRenderFailure, so there is no path to prefix.
+        unregisterRenderFailure: parentFormContext.unregisterRenderFailure,
     };
 
     provide(FormContextSymbol, returnObject);

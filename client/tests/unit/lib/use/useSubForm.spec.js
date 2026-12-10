@@ -29,6 +29,7 @@ const getFormContextMock = (vue) => {
             dependencyValues: {},
             labels: {},
             showsErrors: {},
+            renderFailures: {},
             containerPaths: [],
             focused: null,
             anyErrors: false,
@@ -77,6 +78,8 @@ const getFormContextMock = (vue) => {
         registerShowsErrors: vi.fn(() => "shows-errors-registration-id"),
         unregisterShowsErrors: vi.fn(),
         isErrorShownInPlace: vi.fn(() => true),
+        registerRenderFailure: vi.fn(() => "render-failure-registration-id"),
+        unregisterRenderFailure: vi.fn(),
     };
 };
 
@@ -176,6 +179,17 @@ describe("lib/use/useSubForm.js", () => {
         const { subForm, fc } = mountSubForm();
         expect(subForm.isErrorShownInPlace("child.email")).toBe(true);
         expect(fc.isErrorShownInPlace).toHaveBeenCalledWith("child.email");
+    });
+
+    scopedIt("registers render failures under the prefixed path and unregisters by the parent's id", () => {
+        const { subForm, fc } = mountSubForm();
+        const renderFailureHook = () => ({ path: "child.email", label: "Email", error: new Error("boom") });
+        const id = subForm.registerRenderFailure("email", renderFailureHook);
+        expect(fc.registerRenderFailure).toHaveBeenCalledWith("child.email", renderFailureHook);
+        expect(id).toBe("render-failure-registration-id");
+
+        subForm.unregisterRenderFailure(id);
+        expect(fc.unregisterRenderFailure).toHaveBeenCalledWith("render-failure-registration-id");
     });
 
     scopedIt("maps focused state from parent", async () => {

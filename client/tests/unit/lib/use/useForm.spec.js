@@ -2201,6 +2201,52 @@ describe("lib/use/useForm.js", () => {
             });
         });
         describe("Field Metadata", () => {
+            describe("registerRenderFailure", () => {
+                scopedIt("reports no failure before any field registers one", () => {
+                    const { formContext } = getForm({});
+                    expect(formContext.state.renderFailures).toEqual({});
+                    expect(formContext.state.renderErrored).toBe(false);
+                    expect(formContext.state.renderError).toBe(null);
+                });
+
+                scopedIt("aggregates failures by path, with the first failure's error", async () => {
+                    const { formContext } = getForm({});
+                    const first = new Error("first");
+                    const second = new Error("second");
+                    formContext.registerRenderFailure("a", () => ({ path: "a", label: "A", error: first }));
+                    const id = formContext.registerRenderFailure("rows[1].b", () => ({
+                        path: "rows[1].b",
+                        label: "B",
+                        error: second,
+                    }));
+                    await flushPromises();
+                    expect(formContext.state.renderFailures).toEqual({
+                        a: { path: "a", label: "A", error: first },
+                        "rows[1].b": { path: "rows[1].b", label: "B", error: second },
+                    });
+                    expect(formContext.state.renderErrored).toBe(true);
+                    expect(formContext.state.renderError).toBe(first);
+
+                    formContext.unregisterRenderFailure(id);
+                    await flushPromises();
+                    expect(Object.keys(formContext.state.renderFailures)).toEqual(["a"]);
+                });
+
+                scopedIt("clears the aggregate when the last failure unregisters", async () => {
+                    const { formContext } = getForm({});
+                    const id = formContext.registerRenderFailure("a", () => ({
+                        path: "a",
+                        label: "A",
+                        error: new Error("boom"),
+                    }));
+                    await flushPromises();
+                    formContext.unregisterRenderFailure(id);
+                    await flushPromises();
+                    expect(formContext.state.renderFailures).toEqual({});
+                    expect(formContext.state.renderErrored).toBe(false);
+                    expect(formContext.state.renderError).toBe(null);
+                });
+            });
             describe("registerLabel", () => {
                 scopedIt("should return a registration id", () => {
                     const { formContext } = getForm({});

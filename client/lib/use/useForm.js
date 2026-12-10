@@ -70,6 +70,19 @@ import { computed, provide, reactive, readonly, ref, toRef, watch } from "vue";
  *  the reader can see them, keyed by field path. True when any live registration for the path reports that it does. A
  *  path with no rendered field has no entry, which is how a form-level summary tells an error nothing else reports from
  *  one a field already shows.
+ * @property {{[path: string]: RenderFailure}} renderFailures - The fields that failed to render, keyed by field path.
+ *  A field's `FieldRenderer` registers an entry while the field is failed and removes it when the field recovers or
+ *  unmounts. A field inside an inline row reports under its row path, such as `rows[2].q`.
+ * @property {boolean} renderErrored - Whether any field in the form failed to render.
+ * @property {Error|null} renderError - The error of the first field in `renderFailures`, or `null` when no field
+ *  failed.
+ */
+
+/**
+ * @typedef {object} RenderFailure
+ * @property {string} path - The field's form path, the same key that `errors` and `showsErrors` use.
+ * @property {string} label - The field's label, for listing the field to the reader.
+ * @property {Error} error - The error that stopped the field rendering.
  */
 
 /**
@@ -722,6 +735,10 @@ function isErrorShownInPlace(state, path) {
  * @property {(path: string) => boolean} isErrorShownInPlace - Report whether the reader sees a path's errors where
  *  they belong. The path is a key of `state.errors`. `NON_FIELD_ERRORS_KEY` counts as shown, because `FormMessage`
  *  shows it. Any other path counts as shown when a rendered field reports that it displays its own error messages.
+ * @property {(name: string, renderFailureHook: () => RenderFailure) => string} registerRenderFailure -
+ *  Register a hook returning a failed field's render failure, grouped by field path; returns a registration id.
+ * @property {(id: string) => boolean} unregisterRenderFailure -
+ *  Unregister a previously registered render failure hook by its registration id.
  */
 
 /**
@@ -815,6 +832,9 @@ export function useForm(props) {
     // Default some-of-booleans aggregation: a path shows its errors when any rendered
     // instance for it does.
     const showsErrorsHookRegistry = useReactiveHookRegistry();
+    // Aggregates to the last-registered surviving hook for a path, as `labels` does, so a field
+    // replaced under the same path reports the incoming instance's failure.
+    const renderFailureHookRegistry = useReactiveHookRegistry((values) => values[values.length - 1]);
 
     /** @type {FormContextState} */
     const state = reactive({
@@ -881,6 +901,9 @@ export function useForm(props) {
         // *** Field Metadata ***
         labels: labelHookRegistry.computedAggregates,
         showsErrors: showsErrorsHookRegistry.computedAggregates,
+        renderFailures: renderFailureHookRegistry.computedAggregates,
+        renderErrored: computed(() => Object.values(state.renderFailures).some(Boolean)),
+        renderError: computed(() => Object.values(state.renderFailures).find(Boolean)?.error ?? null),
     });
     const dependencyRegistry = useFieldDependencyValuesRegistry(state.values);
     state.dependencyValues = dependencyRegistry.dependencyValues;
@@ -973,6 +996,8 @@ export function useForm(props) {
         registerShowsErrors: showsErrorsHookRegistry.registerHook,
         unregisterShowsErrors: showsErrorsHookRegistry.unregisterHook,
         isErrorShownInPlace: isErrorShownInPlace.bind(null, state),
+        registerRenderFailure: renderFailureHookRegistry.registerHook,
+        unregisterRenderFailure: renderFailureHookRegistry.unregisterHook,
     };
     provide(FormContextSymbol, formContext);
     return formContext;
