@@ -385,8 +385,10 @@ watch(
                             hide-label
                             :form-model="fieldSetTabularInline.formModel"
                             :form-model-name="fieldObj.name"
-                            :object-grid-field-slot-props="objectGridFieldSlotProps"
-                            v-bind="{ doCreate: fieldSetTabularInline.doCreate }"
+                            :object-grid-field-slot-props="{
+                                ...objectGridFieldSlotProps,
+                                doCreate: fieldSetTabularInline.doCreate,
+                            }"
                         >
                             <template
                                 v-for="slotName in fieldSetTabularInline.state.remainingSlotNames"
