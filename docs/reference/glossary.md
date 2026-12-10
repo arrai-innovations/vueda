@@ -41,7 +41,7 @@ How `ViewActionRouter` picks the view component for a route that passed {@term R
 
 ## Action-Scoped Expand
 
-A per-action list of the relations a request to that action may {@term Expand}, set on the viewset as `permit_<action>_expands`. An action without one allows every declared expand, except `list`, which allows none until you set `permit_list_expands`. On `list`, `retrieve`, `create`, `update`, and `partial_update`, the server rejects a request that expands a relation that the action does not permit.
+A per-action list of the relations a request to that action may {@term Expand}, set on the viewset as `permit_<action>_expands`. An action without one allows every declared expand, except `list`, which allows none until you set `permit_list_expands`. On `list`, `retrieve`, `create`, `update`, and `partial_update`, the server rejects a request that expands a relation that the action does not permit. Each action reads only its own list. A `PATCH` runs `partial_update` and reads `permit_partial_update_expands`. `permit_update_expands` does not apply to it.
 
 - Names: `permit_<action>_expands`; [`FlexFieldsMixin`]{@api py:class:vueda.core.viewsets.FlexFieldsMixin}
 - Described in: [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md)

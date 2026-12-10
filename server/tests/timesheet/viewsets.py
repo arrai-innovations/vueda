@@ -138,6 +138,14 @@ class TimesheetLockedExpandsViewSet(viewsets.VuedaViewSet):
     permission_classes = [IsAuthenticated]
 
 
+class TimesheetSplitWriteLocksViewSet(viewsets.VuedaViewSet):
+    """A ``PUT`` cannot set ``employee`` and a ``PATCH`` cannot set ``supervisor``."""
+
+    queryset = models.Timesheet.objects.all()
+    serializer_class = serializers.TimesheetSplitWriteLocksSerializer
+    permission_classes = [IsAuthenticated]
+
+
 class TimesheetWildcardWriteViewSet(viewsets.VuedaViewSet):
     """No write permit list, so a write may expand every name in ``expandable_fields``."""
 
