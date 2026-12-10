@@ -55,7 +55,7 @@ The update and read forms now show:
 - `items` as a {@api vue:component:FieldSetStackedInline}: a card for each related row, with a Create button for a new row.
 - `customer` as a {@api vue:component:FieldSetSingularStackedInline}: one card for the related object.
 
-The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Like a form for the related model, each card leaves out the primary key and any field that model info marks hidden. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
+The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card leaves out the primary key and any field that model info marks hidden. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
 
 ## Show the Rows as a Table
 
@@ -94,7 +94,7 @@ const formConfig = {
 };
 ```
 
-The form sends the primary key of each saved row whether or not the row shows it. The server matches each row to its saved row by that key.
+The form sends the primary key of each saved row whether or not the row shows it. [Send the Full Set of Children on Update](./nested-writable-inlines.md#send-the-full-set-of-children-on-update) describes how the server uses that key.
 
 ## Hide Fields and Change Labels
 
