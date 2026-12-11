@@ -16,6 +16,7 @@ const defaultUrls = {
     infoModelInfo: "/routes/vueda.info/model_info/",
     infoModelInfoChoices: "/routes/vueda.info/model_info_choices/",
     infoModelInfoFilterChoices: "/routes/vueda.info/model_info_filter_choices/",
+    infoRouteNames: "/routes/vueda.info/route_names/",
     infoServer: "/routes/vueda.info/server_info/",
     // storeUser fills {pk} and {token} from the reset link; the server reads them from the query string.
     isResetLinkValid: "/routes/vueda.user/reset-password/?pk={pk}&token={token}",

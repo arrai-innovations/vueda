@@ -65,7 +65,7 @@ export default defineConfig({
     ...mergeConfig(
         vuedaViteConfig({
             extraAliases: {
-                // The action router uses this alias to discover views in src/views.
+                // The action router uses this alias to discover views in src/views/vueda.
                 "@": path.resolve(__dirname, "src"),
             },
         }),

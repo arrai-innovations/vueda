@@ -100,11 +100,26 @@ const baseProjectViews = () =>
         ActionABList: ModelActionStub,
         ListAB: ProjectModelStub,
     });
+const NameErrorStub = defineComponent({
+    name: "NameErrorStub",
+    props: ["failures"],
+    setup() {
+        return () => h("div", { "data-qa": "name-error" });
+    },
+});
+vi.mock("@vueda/views/ViewProjectViewNameError.vue", () => ({ default: NameErrorStub }));
+
 const projectViews = {};
 const warnUnmatchedProjectViews = vi.fn();
+const checkProjectViewNames = vi.fn(() => []);
+const loadRouteNames = vi.fn(async () => null);
+const reportProjectViewNameFailures = vi.fn();
 vi.mock("@vueda/utils/projectViewOverrides.js", () => ({
     projectViews,
     warnUnmatchedProjectViews,
+    checkProjectViewNames,
+    loadRouteNames,
+    reportProjectViewNameFailures,
 }));
 
 const modelConfig = reactive({
@@ -142,6 +157,8 @@ beforeEach(async () => {
     ViewActionRouter = (await import("@vueda/views/ViewActionRouter.vue")).default;
     vi.clearAllMocks();
     crudComponents.list.mockReset().mockResolvedValue(CrudStub);
+    checkProjectViewNames.mockReset().mockReturnValue([]);
+    loadRouteNames.mockReset().mockResolvedValue(null);
     modelConfig.loading = false;
     modelConfig.info = { actions: [] };
     workflow.transitions = [];
@@ -248,35 +265,72 @@ describe("lib/views/ViewActionRouter.vue", () => {
             vi.unstubAllEnvs();
         });
 
-        scopedIt(
-            "checks the project's view files against the model's actions, transitions, and registry keys",
-            async () => {
-                modelConfig.info = { actions: [{ name: "list" }] };
-                workflow.transitions = [{ code: "void", name: "Void" }];
-                mount(ViewActionRouter, { props: { app: "a", model: "b", action: "list" } });
-                await flushPromises();
-                expect(warnUnmatchedProjectViews).toHaveBeenCalledWith(Object.keys(projectViews), {
-                    app: "a",
-                    model: "b",
-                    actionNames: ["list"],
-                    transitionCodes: ["void"],
-                    registryKeys: Object.keys(crudComponents),
-                });
-            },
-        );
+        const routeNames = [{ app: "a", model: "b", actions: ["list"], transitions: [] }];
+        const failure = { fileName: "ViewLsit.vue", problem: "unmatched", message: "m", matches: ["ViewList.vue"] };
 
-        scopedIt("skips the check without model info", async () => {
+        scopedIt("checks the project's view files against the route names list", async () => {
+            loadRouteNames.mockResolvedValue(routeNames);
+            modelConfig.info = { actions: [{ name: "list" }] };
+            mount(ViewActionRouter, { props: { app: "a", model: "b", action: "list" } });
+            await flushPromises();
+            expect(checkProjectViewNames).toHaveBeenCalledWith(Object.keys(projectViews), {
+                routeNames,
+                registryKeys: Object.keys(crudComponents),
+            });
+            // The full list decides every name, so the per-model warning does not run.
+            expect(warnUnmatchedProjectViews).not.toHaveBeenCalled();
+        });
+
+        scopedIt("renders the error view and logs the failures in place of the resolved view", async () => {
+            checkProjectViewNames.mockReturnValue([failure]);
+            modelConfig.info = { actions: [{ name: "list" }] };
+            const wrapper = mount(ViewActionRouter, { props: { app: "a", model: "b", action: "list" } });
+            await vi.waitFor(() => expect(wrapper.findComponent(NameErrorStub).exists()).toBe(true));
+            expect(wrapper.findComponent(NameErrorStub).props("failures")).toEqual([failure]);
+            expect(reportProjectViewNameFailures).toHaveBeenCalledWith([failure]);
+            expect(crudComponents.list).not.toHaveBeenCalled();
+        });
+
+        scopedIt("renders the error view on a route whose action does not exist", async () => {
+            checkProjectViewNames.mockReturnValue([failure]);
+            modelConfig.info = undefined;
+            const wrapper = mount(ViewActionRouter, { props: { app: "a", model: "b", action: "missing" } });
+            await vi.waitFor(() => expect(wrapper.findComponent(NameErrorStub).exists()).toBe(true));
+        });
+
+        scopedIt("warns per model with the model's permitted routes when the server serves no list", async () => {
+            modelConfig.info = { actions: [{ name: "list" }] };
+            workflow.transitions = [{ code: "void", name: "Void" }];
+            mount(ViewActionRouter, { props: { app: "a", model: "b", action: "list" } });
+            await flushPromises();
+            expect(checkProjectViewNames).toHaveBeenCalledWith(Object.keys(projectViews), {
+                routeNames: null,
+                registryKeys: Object.keys(crudComponents),
+            });
+            expect(warnUnmatchedProjectViews).toHaveBeenCalledWith(Object.keys(projectViews), {
+                app: "a",
+                model: "b",
+                actionNames: ["list"],
+                transitionCodes: ["void"],
+                registryKeys: Object.keys(crudComponents),
+            });
+        });
+
+        scopedIt("skips the per-model warning without model info", async () => {
             modelConfig.info = undefined;
             mount(ViewActionRouter, { props: { app: "a", model: "b", action: "list" } });
             await flushPromises();
             expect(warnUnmatchedProjectViews).not.toHaveBeenCalled();
         });
 
-        scopedIt("skips the check outside development builds", async () => {
+        scopedIt("skips the check and the list request outside development builds", async () => {
             vi.stubEnv("DEV", false);
+            checkProjectViewNames.mockReturnValue([failure]);
             modelConfig.info = { actions: [{ name: "list" }] };
-            mount(ViewActionRouter, { props: { app: "a", model: "b", action: "list" } });
-            await flushPromises();
+            const wrapper = mount(ViewActionRouter, { props: { app: "a", model: "b", action: "list" } });
+            await vi.waitFor(() => expect(wrapper.findComponent(CrudStub).exists()).toBe(true));
+            expect(loadRouteNames).not.toHaveBeenCalled();
+            expect(checkProjectViewNames).not.toHaveBeenCalled();
             expect(warnUnmatchedProjectViews).not.toHaveBeenCalled();
         });
     });
