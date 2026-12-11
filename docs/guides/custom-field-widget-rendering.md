@@ -192,6 +192,7 @@ const widget = useWidget(props, emit);
 - Bind the value through `widget.state.adaptedValue` or `widget.state.combinedValue`. Writing to either updates the form value.
 - Call `widget.blur` and `widget.focus` from the control. Blur marks the field touched.
 - Use {@api js:property:@arrai-innovations/vueda/utils/symbols#FieldContextSymbol} for the field's `fieldId`, so the field's label points at your control.
+- A `<label for>` works only with a form control, such as an input. When your control is a contenteditable element, set `aria-labelledby` to the field context's [`labelId`]{@api js:property:@arrai-innovations/vueda/use/useField#FieldContextRawState.labelId}. When `labelId` is `null`, the field shows no label, so set `aria-label` to the field's `label` instead. `FormField` focuses a contenteditable control when the user clicks its label.
 
 Assign the widget through model config, props, or a type mapping. Your own props, such as `placeholder` here, come from `widgetProps`.
 
@@ -209,20 +210,23 @@ const props = defineProps({
     hidden: { type: Boolean, default: false },
 });
 const emit = defineEmits([...FIELD_EMITS]);
-const field = useField(props, emit, { showsErrors: () => !props.hidden });
+const field = useField(props, emit, {
+    showsErrors: () => !props.hidden,
+    hasLabel: () => !props.hidden,
+});
 </script>
 
 <template>
     <slot v-if="hidden" />
     <div v-else class="my-field">
-        <label :for="field.state.fieldId">{{ field.state.label }}</label>
+        <label :id="field.state.labelId" :for="field.state.fieldId">{{ field.state.label }}</label>
         <slot />
         <p v-for="(message, code) in field.state.errors" :key="code">{{ message }}</p>
     </div>
 </template>
 ```
 
-`FieldRenderer` passes `hidden` as `true` for fields inside an inline, which render their widget alone. Declare `hidden`, and any other `FormField` prop that your field needs, such as `validation` or `orientation`. An undeclared prop falls through as an HTML attribute. The `showsErrors` option tells the form whether this field shows its own errors; a hidden field leaves them to the form-level summary.
+`FieldRenderer` passes `hidden` as `true` for fields inside an inline, which render their widget alone. Declare `hidden`, and any other `FormField` prop that your field needs, such as `validation` or `orientation`. An undeclared prop falls through as an HTML attribute. The `showsErrors` option tells the form whether this field shows its own errors; a hidden field leaves them to the form-level summary. The `hasLabel` option tells the field context that the component renders a label with the id in `labelId`. A widget whose control cannot take `<label for>` uses that id to name its control.
 
 ## Map a Field Type to a Widget
 
