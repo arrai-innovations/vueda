@@ -496,9 +496,6 @@ onMounted(() => {
             data-qa="view-list-column-error"
             while-text="rendering the list columns"
         />
-        <!-- todo: filters/search -->
-        <!-- todo: hide/show columns -->
-        <!-- todo: filters return here? @submit=filterList -->
         <slot name="before-list">
             <!-- FormMessage renders only a comment when it has nothing to show; empty:hidden keeps the
                  padding from leaving an 8px strip between the constraints band and the grid. -->

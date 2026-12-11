@@ -503,7 +503,8 @@ export function useField(props, emit, options = {}) {
                     }
                 },
             }),
-            // todo: Investigate why valueIsInitial uses submittingValue instead of value
+            // Compare the value that the form would submit, so that a row marked for removal and a field
+            // marked to submit as null count as modified only when the submission changes.
             valueIsInitial: computed(() => isEqual(state.submittingValue, state.initialValue)),
             initialValueUnset: computed(() => isUnsetValue(state.initialValue)),
             valueUnset: computed(() => isUnsetValue(state.value)),
