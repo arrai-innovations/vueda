@@ -642,6 +642,31 @@ describe("lib/use/useFormModel.js", () => {
                 },
             );
         }
+
+        // Model info reports a ListField of ChoiceField with its child's type and choices, and with `many`.
+        for (const typeModel of ["CharField", null]) {
+            scopedIt(
+                `renders a ListField of ChoiceField over typeModel ${typeModel} with the ChoiceField multi-select`,
+                async () => {
+                    const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+                    const state = await buildRelationForm({
+                        name: "groups",
+                        typeSerializer: "ChoiceField",
+                        typeModel,
+                        many: true,
+                        choices: [
+                            { label: "A", value: "a" },
+                            { label: "B", value: "b" },
+                        ],
+                        readOnly: false,
+                    });
+
+                    expect(state.widgetComponents.groups).toBe(availableWidgets.WidgetCombobox);
+                    expect(state.widgetProps.groups).toMatchObject({ multiple: true });
+                },
+            );
+        }
     });
     describe("fields and expands locked for one write action", () => {
         /**
