@@ -501,7 +501,7 @@ describe("lib/views/ActionForm.vue", () => {
             expect(field.text()).toBe("Email");
         });
 
-        scopedIt("falls back to the field key when no field registered a label for it", () => {
+        scopedIt("names the field from its key when no field registered a label for it", () => {
             const { wrapper } = mountActionForm({
                 formContext: {
                     state: {
@@ -512,10 +512,10 @@ describe("lib/views/ActionForm.vue", () => {
                 },
             });
             const field = wrapper.get('[data-qa="action-form-validation-field"]');
-            expect(field.text()).toBe("purchase_order");
+            expect(field.text()).toBe("Purchase order");
         });
 
-        scopedIt("keeps an error keyed to a field the form does not render, identified by its key", () => {
+        scopedIt("keeps an error keyed to a field the form does not render, named from its key", () => {
             const { wrapper } = mountActionForm({
                 formContext: {
                     state: {
@@ -529,7 +529,7 @@ describe("lib/views/ActionForm.vue", () => {
                 },
             });
             const fields = wrapper.findAll('[data-qa="action-form-validation-field"]').map((f) => f.text());
-            expect(fields).toEqual(["Email", "non_rendered_field"]);
+            expect(fields).toEqual(["Email", "Non rendered field"]);
         });
 
         scopedIt("shows no summary when every field error is already shown beside its field", () => {
@@ -580,7 +580,7 @@ describe("lib/views/ActionForm.vue", () => {
                 },
             });
             const fields = wrapper.findAll('[data-qa="action-form-validation-field"]').map((f) => f.text());
-            expect(fields).toEqual(["Token", "non_rendered_field"]);
+            expect(fields).toEqual(["Token", "Non rendered field"]);
             expect(wrapper.get('[data-qa="action-form-validation-title"]').text()).toBe(
                 "Cannot run action — 2 fields need attention",
             );

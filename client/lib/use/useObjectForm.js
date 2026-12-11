@@ -8,7 +8,12 @@ import { toast } from "@arrai-innovations/vue-sonner";
 import { useConfirmationController } from "@vueda/use/useConfirmationController.js";
 import { useLeaveUnload } from "@vueda/use/useLeaveUnload.js";
 import { sentenceCase } from "@vueda/utils/case.js";
-import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
+import {
+    DETAIL_VIEW_CRUD_NAME,
+    LIST_VIEW_CRUD_NAME,
+    NON_FIELD_ERRORS_KEY,
+    VALIDATION_SUMMARY_ANCHOR,
+} from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
 import { ignoredArrayItems, toDisplayedPaths } from "@vueda/utils/submittedPaths.js";
@@ -272,16 +277,23 @@ export const defaultOnSubmitAnyError = async ({ state, formContext, toast }) => 
 export const defaultOnSubmissionError = async ({ state, error, formContext, toast }) => {
     if (error instanceof ServerFeedbackError && !(error instanceof ConfirmationRequiredError)) {
         formContext.handleServerFormValidationError(error);
-        const plural = Object.keys(error.errors).length > 1;
-        toast.warning("Save Validation Failed", {
-            description: `Please review the new error${plural ? "s" : ""} displayed. You have been scrolled to the first error.`,
-            duration: 15000,
-        });
-        // scroll to the anchor we render for each field by path/name.
-        const elementsByName = document.getElementsByName(state.firstErrorField);
-        if (elementsByName.length) {
-            elementsByName[0].scrollIntoView({ behavior: "smooth", block: "center" });
+        const plural = Object.keys(error.errors).length > 1 ? "s" : "";
+        // The non-field error alert and the validation summary, with their anchors, render only once the errors do.
+        await nextTick();
+        // Scroll to the first error's own anchor only when the reader can see that error there. Otherwise the
+        // validation summary lists it, so scroll there.
+        const field = state.firstErrorField;
+        const fieldShown = field === NON_FIELD_ERRORS_KEY || !!formContext.state?.showsErrors?.[field];
+        const fieldAnchor = field && fieldShown ? document.getElementsByName(field)[0] : undefined;
+        const summaryAnchor = fieldAnchor ? undefined : document.getElementsByName(VALIDATION_SUMMARY_ANCHOR)[0];
+        let description = `Please review the new error${plural} displayed.`;
+        if (fieldAnchor) {
+            description = `${description} You have been scrolled to the first error.`;
+        } else if (summaryAnchor) {
+            description = `Please review the error${plural} listed at the top of the form.`;
         }
+        toast.warning("Save Validation Failed", { description, duration: 15000 });
+        (fieldAnchor ?? summaryAnchor)?.scrollIntoView({ behavior: "smooth", block: "center" });
         return true;
     }
     return false;
@@ -713,11 +725,13 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             return;
         }
         state.submitErrored = true;
+        // Clear the instance error before the hook runs. While it is set, the view's ErrorDisplay renders it above
+        // the form, and the hook would measure that layout when it scrolls to the first error.
+        instanceObject.clearError();
         const handled = await returnObject.onSubmissionError({ error, formContext, toast, isUpdate, state });
         if (generation !== targetGeneration) {
             return;
         }
-        instanceObject.clearError();
         if (!handled) {
             // The hook only ingests errors it recognizes (field validation, by default). An error it
             // doesn't recognize (permission refusal, server failure, network failure) still needs to

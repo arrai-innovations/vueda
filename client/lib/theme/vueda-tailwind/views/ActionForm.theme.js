@@ -5,6 +5,7 @@
  * its consuming SFC, so a route chunk that pulls only that SFC drags only this
  * component's theme entry, not the entire views family.
  */
+import "@vueda/theme/vueda-tailwind/form/_FormValidationSummaryPrimitives.theme.js";
 import { patchTheme } from "@vueda/theme/vueda-tailwind/registry.js";
 
 patchTheme({
@@ -117,68 +118,69 @@ patchTheme({
          * route through `group-data-[tone=danger]/action-form-validation:` variants.
          */
         validation: {
-            class: [
-                "flex items-start gap-3 p-3 my-2",
-                "rounded-vueda-card hairline [--vueda-hairline-color:color-mix(in_oklab,var(--destructive)_40%,transparent)]",
-                "bg-[color-mix(in_oklab,var(--destructive)_6%,transparent)]",
-            ],
+            composes: ["_FormValidationSummary.validation"],
+            class: [],
         },
         /**
          * Destructive 36 px icon tile leading the validation alert. Matches the icon-tile recipe used on the
          * {@api theme-key:ModelActionForm.bannerIcon} banner so the two destructive surfaces read as siblings.
          */
         validationIcon: {
-            class: [
-                "flex items-center justify-center shrink-0",
-                "w-9 h-9 rounded-full bg-destructive text-destructive-foreground",
-                "text-[18px] leading-none",
-            ],
+            composes: ["_FormValidationSummary.validationIcon"],
+            class: [],
         },
         /**
          * Inner body column inside the validation alert (title, description, bullet list). `min-w-0` lets the bullet
          * list ellipsize a long field message instead of pushing the alert wider.
          */
         validationBody: {
-            class: ["flex flex-col gap-1 min-w-0"],
+            composes: ["_FormValidationSummary.validationBody"],
+            class: [],
         },
         /** Validation alert title. 14 px / 600 / foreground; carries the "Fix these to continue" headline copy. */
         validationTitle: {
-            class: ["text-[14px] font-semibold leading-[1.3] text-foreground"],
+            composes: ["_FormValidationSummary.validationTitle"],
+            class: [],
         },
         /**
          * One-line description beneath the validation title. 12 px / muted-foreground so the headline / supporting-copy
          * hierarchy reads at a glance.
          */
         validationDesc: {
-            class: ["text-[12px] font-normal leading-[1.5] text-muted-foreground"],
+            composes: ["_FormValidationSummary.validationDesc"],
+            class: [],
         },
         /**
          * Tight unmarked list of per-field errors. Removes the default `<ul>` margin and bullet glyph since the row
          * itself carries the field / message pairing.
          */
         validationList: {
-            class: ["flex flex-col gap-0.5 m-0 mt-1 p-0 list-none"],
+            composes: ["_FormValidationSummary.validationList"],
+            class: [],
         },
         /**
          * One row in the validation list: mono field name beside the human-readable message. Baseline-aligned so
          * descenders stay even with the field label.
          */
         validationListItem: {
-            class: ["flex items-baseline gap-2 text-[12px] leading-[1.5]"],
+            composes: ["_FormValidationSummary.validationListItem"],
+            class: [],
         },
         /**
          * Field-name fragment in a validation row. Mono / 11.5 px / 500 / foreground; `shrink-0` keeps the name from
          * wrapping when the message is long.
          */
         validationField: {
-            class: ["font-mono text-[11.5px] font-medium text-foreground shrink-0"],
+            composes: ["_FormValidationSummary.validationField"],
+            class: [],
         },
         /**
          * Human-readable message fragment in a validation row. 12 px / muted-foreground so the field name reads as the
          * primary token and the message as supporting copy.
          */
         validationMsg: {
-            class: ["text-[12px] font-normal text-muted-foreground"],
+            composes: ["_FormValidationSummary.validationMsg"],
+            class: [],
         },
     },
 });

@@ -13,7 +13,10 @@ vi.mock("@vueda/display/error-display/ErrorDisplay.vue", () => ({
     default: defineComponent({ name: "ErrorDisplay", template: "<div />" }),
 }));
 vi.mock("@vueda/form/form-model/FormModel.vue", () => ({
-    default: defineComponent({ name: "FormModel", template: "<div />" }),
+    default: defineComponent({
+        name: "FormModel",
+        template: "<div data-qa='form-model'><slot name='form-level-chores' /></div>",
+    }),
 }));
 vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", () => ({
     default: defineComponent({ name: "LinkModelView", template: "<div />" }),
@@ -531,6 +534,37 @@ describe("lib/views/ViewUpdate.vue", () => {
             });
             expect(wrapper.find('[data-qa="field-warnings-list"]').exists()).toBe(false);
             expect(JSON.parse(wrapper.get('[data-qa="custom-warnings"]').text())).toEqual({ count: ["unusual"] });
+        });
+    });
+
+    describe("Validation summary", () => {
+        const mountWithErrors = async (formState) => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            mockComposableResult.modelConfig.config.fieldDetails = { owner: { label: "Owner" } };
+            Object.assign(mockComposableResult.formContext.state, { labels: {}, showsErrors: {}, ...formState });
+            return mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+        };
+
+        scopedIt("lists an error for a field the form does not render, labelled from fieldDetails", async () => {
+            const wrapper = await mountWithErrors({
+                anyError: true,
+                errors: { owner: { server: "This field is required." } },
+            });
+            const formModel = wrapper.get('[data-qa="form-model"]');
+            expect(formModel.findAll('[data-qa="form-validation-summary-field"]').map((f) => f.text())).toEqual([
+                "Owner",
+            ]);
+            expect(formModel.text()).toContain("This field is required.");
+        });
+
+        scopedIt("shows no summary when every error belongs to a field that shows it", async () => {
+            const wrapper = await mountWithErrors({
+                anyError: true,
+                errors: { name: { server: "This name is taken." } },
+                labels: { name: "Name" },
+                showsErrors: { name: true },
+            });
+            expect(wrapper.find('[data-qa="form-validation-summary"]').exists()).toBe(false);
         });
     });
 });

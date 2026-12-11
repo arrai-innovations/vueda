@@ -1,5 +1,6 @@
 import { mockProvideInject, scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
+import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import { defineComponent, h } from "vue";
 
 var provideStore, mockedProvide, mockedInject;
@@ -390,6 +391,48 @@ describe("lib/views/ViewCreate.vue", () => {
             });
             expect(wrapper.find('[data-qa="field-warnings-list"]').exists()).toBe(false);
             expect(JSON.parse(wrapper.get('[data-qa="custom-warnings"]').text())).toEqual({ count: ["unusual"] });
+        });
+    });
+
+    describe("Validation summary", () => {
+        const mountWithErrors = (formState, options = {}) => {
+            mockedInject.mockReturnValueOnce({});
+            modelConfig.config.fieldDetails = { owner: { label: "Owner" }, name: { label: "Name" } };
+            // useForm is mocked here, so stand in for the form context it provides.
+            provideStore.set(FormContextSymbol, { state: vue.reactive({ labels: {}, showsErrors: {}, ...formState }) });
+            return mount(ViewCreate, { props: { app: "app", model: "model" }, ...options });
+        };
+
+        scopedIt("lists an error for a field the form does not render, labelled from fieldDetails", () => {
+            const wrapper = mountWithErrors({
+                anyError: true,
+                errors: { owner: { server: "This field is required." } },
+            });
+            const chores = wrapper.get('[data-slot="form-level-chores"]');
+            expect(chores.findAll('[data-qa="form-validation-summary-field"]').map((f) => f.text())).toEqual(["Owner"]);
+            expect(chores.get('[data-qa="form-validation-summary-title"]').text()).toBe(
+                "Cannot save — 1 field needs attention",
+            );
+            expect(chores.text()).toContain("This field is required.");
+        });
+
+        scopedIt("shows no summary when every error belongs to a field that shows it", () => {
+            const wrapper = mountWithErrors({
+                anyError: true,
+                errors: { name: { server: "This name is taken." } },
+                labels: { name: "Name" },
+                showsErrors: { name: true },
+            });
+            expect(wrapper.find('[data-qa="form-validation-summary"]').exists()).toBe(false);
+        });
+
+        scopedIt("leaves a form-level-chores override in place of the summary", () => {
+            const wrapper = mountWithErrors(
+                { anyError: true, errors: { owner: { server: "This field is required." } } },
+                { slots: { "form-level-chores": "<span data-qa='custom-chores' />" } },
+            );
+            expect(wrapper.find('[data-qa="custom-chores"]').exists()).toBe(true);
+            expect(wrapper.find('[data-qa="form-validation-summary"]').exists()).toBe(false);
         });
     });
 });

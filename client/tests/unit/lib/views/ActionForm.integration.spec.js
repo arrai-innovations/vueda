@@ -147,7 +147,7 @@ describe("lib/views/ActionForm.vue", () => {
                 form.setAllTouched();
                 await flushPromises();
 
-                expect(summaryFields(wrapper)).toEqual(["reference", "legacy_flag"]);
+                expect(summaryFields(wrapper)).toEqual(["Reference", "Legacy flag"]);
                 expect(wrapper.get(summarySelector).text()).toContain("This reference is unknown.");
                 expect(wrapper.get(summarySelector).text()).toContain("This flag is no longer supported.");
             } finally {
@@ -225,7 +225,7 @@ describe("lib/views/ActionForm.vue", () => {
 
                     // The list-level error shows in the field set's own message block and the entry error
                     // under its entry, so only the error on an entry the set does not render remains.
-                    expect(summaryFields(wrapper)).toEqual(["emails[5]"]);
+                    expect(summaryFields(wrapper)).toEqual(["Emails 5"]);
                     expect(wrapper.text().split("Remove the duplicate addresses.")).toHaveLength(2);
                     expect(wrapper.text().split("Enter a valid email address.")).toHaveLength(2);
                     expect(wrapper.get('[data-qa="field-set-many"]').text()).toContain("Enter a valid email address.");
@@ -259,8 +259,8 @@ describe("lib/views/ActionForm.vue", () => {
 
                     showEmail.value = false;
                     await flushPromises();
-                    // No rendered field reports a label for the key either, so the row names it by key.
-                    expect(summaryFields(wrapper)).toEqual(["email"]);
+                    // No rendered field reports a label for the key either, so the row names it from the key.
+                    expect(summaryFields(wrapper)).toEqual(["Email"]);
                     expect(wrapper.get(summarySelector).text()).toContain("Enter a valid email address.");
 
                     showEmail.value = true;

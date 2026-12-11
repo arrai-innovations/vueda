@@ -181,7 +181,7 @@ The [`messages`]{@api vue:component:FieldMessage:prop:messages} prop takes strin
 Two `FormField` props remove parts of the shell:
 
 - [`hideLabel`]{@api vue:component:FormField:prop:hideLabel} drops the label. Help text, errors, and warnings still render below the control. {@api vue:component:FieldSetTabularInline} sets it, because its column headers (or card headers on narrow screens) name each field.
-- [`hidden`]{@api vue:component:FormField:prop:hidden} renders the widget alone, with no label, help text, or messages. {@api vue:component:ActionForm} lists that field's errors in its validation summary.
+- [`hidden`]{@api vue:component:FormField:prop:hidden} renders the widget alone, with no label, help text, or messages. The validation summary of {@api vue:component:ActionForm}, {@api vue:component:ViewCreate}, or {@api vue:component:ViewUpdate} lists that field's errors.
 
 VUEDA ships no compact feedback indicator for tight layouts. The theme registry has a {@api theme-key:FormHiddenFeedback} key, but no component reads it, so its values have no visible effect.
 
