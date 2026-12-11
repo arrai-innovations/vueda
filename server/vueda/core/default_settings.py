@@ -289,7 +289,6 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
                 "rest_framework",
                 "corsheaders",
                 "django_extensions",
-                "private_storage",
                 "django_filters",
                 "generic_relations",
                 "phonenumber_field",
@@ -364,10 +363,6 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
         },
         "TEST_RUNNER": "django.test.runner.DiscoverRunner",
         "TEST_POSTGRES_DB": env("TEST_POSTGRES_DB", default="dbname=postgres user=postgres"),
-        **{
-            "PRIVATE_STORAGE_AUTH_FUNCTION": "private_storage.permissions.allow_authenticated",
-            "PRIVATE_STORAGE_ROOT": "/tmp/media/secure",
-        },
         **{  # our custom pagination settings
             "MAX_PAGE_SIZE": 200,
             "PAGE_SIZE_QUERY_PARAM": "ps",
