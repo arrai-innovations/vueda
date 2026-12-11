@@ -356,11 +356,22 @@ export function useLookupContext() {
                 if (!consumerPromises[key][pk].length) {
                     delete consumerPromises[key][pk];
                 }
-                if (!Object.keys(consumerPromises[key]).length) {
-                    // last one out, cancel the inner promise
-                    // await inflightPromises?.[key]?.[pk]?.cancel(reason);
-                    if (inflightPromises[key]?.[pk]) {
-                        await inflightPromises[key][pk].cancel(reason);
+                // Finish the bookkeeping before awaiting the batch's cancel. A consumer often requests another pk
+                // under the same key right after it cancels, and a later delete would drop that new request.
+                const lastOut = !Object.keys(consumerPromises[key]).length;
+                const batchPromise = inflightPromises[key]?.[pk];
+                if (lastOut) {
+                    delete consumerPromises[key];
+                }
+                if (batchPromise) {
+                    delete inflightPromises[key][pk];
+                }
+                if (inflightPromises[key] && !Object.keys(inflightPromises[key]).length) {
+                    delete inflightPromises[key];
+                }
+                if (lastOut) {
+                    if (batchPromise) {
+                        await batchPromise.cancel(reason);
                     } else {
                         console.warn(
                             "[useLookupContext.PerConsumerPromise.cancel] No inflightPromise yet for",
@@ -369,14 +380,6 @@ export function useLookupContext() {
                             "- skipping cancel",
                         );
                     }
-                    delete consumerPromises[key];
-                }
-                if (inflightPromises?.[key]?.[pk]) {
-                    delete inflightPromises[key][pk];
-                }
-                if (inflightPromises[key] && !Object.keys(inflightPromises[key]).length) {
-                    // this *should* be true if we cancelled the inner promise
-                    delete inflightPromises[key];
                 }
             }),
             resolve,

@@ -6,6 +6,7 @@ import flushPromises from "flush-promises";
 let listSpies;
 let retrieveSpies;
 let failingRetrievePks;
+let pendingRetrievePks;
 let useLookupContext;
 let useResolvedLookupObjects;
 let vue;
@@ -17,6 +18,7 @@ beforeEach(async () => {
     listSpies = [];
     retrieveSpies = [];
     failingRetrievePks = new Set();
+    pendingRetrievePks = new Set();
 
     vi.doMock("@vueda/stores/storeModelInfo.js", () => ({
         storeModelInfo: () => ({
@@ -34,6 +36,12 @@ beforeEach(async () => {
             useObject: ({ props }) => {
                 const state = reactive({ crud: { args: crudArgs(props) }, params: props.params, object: {} });
                 const retrieve = vi.fn(() => {
+                    if (pendingRetrievePks.has(props.pk)) {
+                        return actual.CancellablePromise(
+                            new Promise(() => {}),
+                            vi.fn(() => Promise.resolve()),
+                        );
+                    }
                     if (failingRetrievePks.has(props.pk)) {
                         return actual.CancellablePromise(Promise.reject(new Error("not found")), vi.fn());
                     }
@@ -123,5 +131,20 @@ describe("lib/use/useResolvedLookupObjects.js with the lookup context", () => {
         expect(result.objects["1"]).toBeUndefined();
         expect(result.errored).toBe(true);
         consoleError.mockRestore();
+    });
+
+    scopedIt("resolves a new primary key after cancelling the in-flight request for the previous one", async () => {
+        pendingRetrievePks.add("13");
+        const { pksRef, result } = mountUnderLookupContext([13]);
+        await settle();
+        expect(retrieveCalls()).toBe(1);
+        expect(result.loading).toBe(true);
+
+        pksRef.value = [1];
+        await settle();
+
+        expect(retrieveCalls()).toBe(2);
+        expect(result.objects["1"]).toMatchObject({ id: 1, formatted_name: "Object 1" });
+        expect(result.loading).toBe(false);
     });
 });

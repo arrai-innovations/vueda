@@ -1,6 +1,6 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
-import { FieldContextSymbol } from "@vueda/utils/symbols.js";
+import { FieldContextSymbol, LookupContextSymbol } from "@vueda/utils/symbols.js";
 import flushPromises from "flush-promises";
 import { defineComponent, h, reactive } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -98,9 +98,11 @@ describe("lib/widgets/WidgetReadOnly.vue with the real LinkModelView", () => {
     scopedIt("links an object of a model with a custom lookup field by its lookup value", async () => {
         state.modelConfig.info = { pk: "id", lookupField: "sage_id" };
         state.widgetState.combinedValue = 13;
+        // the widget still resolves the value through the lookup context, even with a foreign-key object
+        const lookup = { requestObject: vi.fn(() => Promise.resolve({})) };
         const wrapper = mount(WidgetReadOnly, {
             props: { app: "hr", model: "employee", foreignKeyObj: { id: 13, sage_id: "SAGE-13", formatted_name: "X" } },
-            global: { provide: { [FieldContextSymbol]: { state: { fieldId: "f" } } } },
+            global: { provide: { [FieldContextSymbol]: { state: { fieldId: "f" } }, [LookupContextSymbol]: lookup } },
         });
         await flushPromises();
         expect(wrapper.get('[data-qa="link"]').attributes("href")).toBe("/hr/employee/SAGE-13/read");
@@ -109,7 +111,6 @@ describe("lib/widgets/WidgetReadOnly.vue with the real LinkModelView", () => {
     scopedIt("links a foreign-key value by the same rule", async () => {
         state.widgetState.combinedValue = 13;
         // the foreign-key object resolves through the lookup context
-        const { LookupContextSymbol } = await import("@vueda/utils/symbols.js");
         const lookup = { requestObject: vi.fn(() => Promise.resolve({ id: 13, formatted_name: "Thirteen" })) };
         const wrapper = mount(WidgetReadOnly, {
             props: { app: "hr", model: "employee" },
