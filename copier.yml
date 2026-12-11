@@ -1,5 +1,8 @@
 _min_copier_version: "9.0.0"
 _templates_suffix: ".jinja"
+_subdirectory: "templates/{{ template }}"
+# Copier drops its default exclude list when _subdirectory is set, so the first
+# entries restate it.
 _exclude:
     - "copier.yaml"
     - "copier.yml"
@@ -9,15 +12,31 @@ _exclude:
     - ".git"
     - ".DS_Store"
     - ".svn"
-    - "{% if js_package_manager == 'pnpm' %}.copier-exclude-nothing{% else %}pnpm-workspace.yaml{% endif %}"
+    - "{% if template == 'integrator-monorepo-dx' and js_package_manager != 'pnpm' %}pnpm-workspace.yaml{% else %}.copier-exclude-nothing{% endif %}"
+# The generated project keeps its secrets in this Git-ignored file, so an
+# update must not regenerate it.
+_skip_if_exists:
+    - "server/config.local.toml"
 _message_after_copy: |
     Next steps:
 
     cd {{ _copier_conf.dst_path }}
+    {%- if template == 'integrator-monorepo-dx' %}
     git init
     just bootstrap
+    {%- else %}
+    uv sync --all-packages
+    pnpm install
+    {%- endif %}
 
     Then set SECRET_KEY, DATABASE_URL, and CACHE_URL in server/config.local.toml.
+
+template:
+    type: str
+    help: Which starter template?
+    choices:
+        - integrator-monorepo-dx
+        - integrator-monorepo
 
 project_name:
     type: str
@@ -46,6 +65,7 @@ js_package_manager:
         - pnpm
         - npm
         - yarn
+    when: "{{ template == 'integrator-monorepo-dx' }}"
 
 bind_ip:
     type: str
