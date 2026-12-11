@@ -9,8 +9,12 @@ __all__ = (
     "filter_rows_for_user",
     "has_matching_state_grant",
     "has_row_dependent_authorization",
+    "linkable_rows",
+    "may_list_related_model",
     "permitted_extra_action_methods",
 )
+
+import copy
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -553,3 +557,94 @@ def filter_rows_for_user(queryset, user, perm_type="list"):
                 return queryset.none()
 
     return queryset
+
+
+def _list_request(request):
+    """
+    Return a copy of ``request`` that reads as a ``GET`` of a list route with no query parameters.
+
+    The copy keeps the user and the authenticators. A viewset's ``get_queryset()`` reads query parameters, such as
+    ``e``, from the request, so the copy holds none of the parent request's parameters.
+    """
+    from django.http import QueryDict
+    from rest_framework.request import Request
+
+    list_request = copy.copy(request)
+    list_request.method = "GET"
+    if isinstance(request, Request):
+        # A DRF request reads its query parameters and method from the Django request that it wraps.
+        django_request = copy.copy(request._request)
+        django_request.GET = QueryDict()
+        django_request.method = "GET"
+        list_request._request = django_request
+        list_request._full_data = {}
+    else:
+        list_request.query_params = QueryDict()
+    return list_request
+
+
+def _related_list_rule(model, request):
+    """
+    Return whether ``request.user`` may list ``model``, and the rows that its registered viewset lists for them.
+
+    ``model`` is the related model of a relation field. When ``model`` has no registered viewset, the rows are
+    ``None``, and ``linkable_rows`` narrows the field's own queryset instead. When the user may not list ``model``,
+    the rows are ``None`` as well, and the first value is ``False``. The answer is kept on ``request`` for each model,
+    so a request that links many rows of one model builds them once.
+    """
+    from vueda.info.registration import get_viewset_for_model
+
+    cache = request.__dict__.setdefault("_vueda_related_list_rules", {})
+    if model in cache:
+        return cache[model]
+
+    viewset_class = get_viewset_for_model(model)
+    if viewset_class is None:
+        mapping = settings.PERMISSION_NAMES_MAPPING
+        permission = f"{model._meta.app_label}.{mapping.get('list', 'list')}_{model._meta.model_name}"
+        rule = (request.user.has_perm(permission), None)
+    else:
+        list_request = _list_request(request)
+        view = viewset_class(request=list_request, args=(), kwargs={}, format_kwarg=None)
+        view.action = "list"
+        view.detail = False
+        if check_action_permission(view, list_request, None, "list"):
+            rule = (True, filter_rows_for_user(view.get_queryset(), request.user, perm_type="list"))
+        else:
+            rule = (False, None)
+    cache[model] = rule
+    return rule
+
+
+def may_list_related_model(model, request) -> bool:
+    """
+    Return whether ``request.user`` may list ``model``, the related model of a relation field.
+
+    When ``model`` has a registered viewset, the answer is the model-level check of that viewset's ``list`` route.
+    That check passes a user whom a workflow state grants the ``list`` permission. When ``model`` has no registered
+    viewset, the answer is ``has_perm`` for the model's ``list`` permission.
+    """
+    return _related_list_rule(model, request)[0]
+
+
+def linkable_rows(rows, request):
+    """
+    Return the rows of ``rows`` that ``request.user`` may link through a relation field.
+
+    ``rows`` is the queryset of a relation field, such as the result of the field's ``get_queryset()``. A user may
+    link the rows of ``rows`` that they may list on the related model:
+
+    - When the related model has a registered viewset, the result is the rows of ``rows`` whose primary key is among
+      the viewset's ``get_queryset()`` for a ``list`` request with no query parameters. ``filter_rows_for_user``
+      for ``list`` narrows the viewset's rows first.
+    - When the related model has no registered viewset, the result is ``rows`` narrowed by ``filter_rows_for_user``
+      for ``list``.
+
+    The result is empty when ``may_list_related_model`` refuses the user.
+    """
+    permitted, listed = _related_list_rule(rows.model, request)
+    if not permitted:
+        return rows.none()
+    if listed is None:
+        return filter_rows_for_user(rows, request.user, perm_type="list")
+    return rows.filter(pk__in=listed.order_by().values("pk"))

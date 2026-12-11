@@ -62,6 +62,7 @@ from vueda.core.formatted_name import formatted_name_of
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.open_api import conditional_extend_schema_field_decorator
 from vueda.core.paths import PUBLIC_PATH_SEP
+from vueda.core.permissions import linkable_rows
 from vueda.core.serializers.fields import AvailableActionsField
 from vueda.core.serializers.fields import CompositePrimaryKeyField
 from vueda.core.serializers.fields import FormattedNameField
@@ -365,6 +366,13 @@ class FlexFieldsWriteableNestedSerializerMixin(
             self._requested_expands = ()
         else:
             self._requested_expands = tuple(self._get_query_param_value(settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]))
+        # The saved row that the data under validation updates, the keys that its relations link already, the data
+        # itself, and the saved rows that its nested entries update. to_internal_value() sets them for each row
+        # that it validates.
+        self._link_rule_row = None
+        self._current_linked_pks_cache = {}
+        self._link_rule_data = {}
+        self._saved_nested_rows_cache = {}
 
     @transaction.atomic
     def save(self, **kwargs):
@@ -372,6 +380,9 @@ class FlexFieldsWriteableNestedSerializerMixin(
         return super().save(**kwargs)
 
     def apply_flex_fields(self, fields, flex_options):
+        # The first call receives the fields before any expand replaces them. A pk-only nested entry resolves
+        # through the plain relation field that an expand replaces, so keep each of them.
+        self.__dict__.setdefault("_unexpanded_fields", dict(fields.items()))
         expand_fields, _next_expand_fields = split_levels(flex_options["expand"])
         sparse_fields, next_sparse_fields = split_levels(flex_options["fields"])
 
@@ -441,8 +452,173 @@ class FlexFieldsWriteableNestedSerializerMixin(
         for field_name, field in self.fields.items():
             if isinstance(field, serializers.BaseSerializer) and field_name in initial_data:
                 field.initial_data = initial_data[field_name]
+        # A nested entry's key names the saved row that the entry updates, so a key that the model cannot hold fails
+        # here, before the save pass matches or deletes any row.
+        if self._nested_write_parent() is not None and isinstance(data, Mapping):
+            self._nested_entry_key(self.Meta.model, data)
+        self._link_rule_row = self._find_link_rule_row(data)
+        self._current_linked_pks_cache = {}
+        self._link_rule_data = data if isinstance(data, Mapping) else {}
+        self._saved_nested_rows_cache = {}
         with self._validate_nested_links():
             return super().to_internal_value(data)
+
+    def _link_rule_request(self):
+        """
+        Return the request whose user the link rule applies to.
+
+        The method returns ``None`` when the rule does not apply: the context holds no request, or the request has
+        no user.
+        """
+        request = self.context.get("request")
+        if getattr(request, "user", None) is None:
+            return None
+        return request
+
+    def _find_link_rule_row(self, data):
+        """
+        Return the saved row that the submitted ``data`` updates, or ``None`` for a new row.
+
+        A serializer with an ``instance`` updates that row. A nested row asks its parent serializer, which matches
+        the row as the save pass matches it. The rule for linked rows compares each relation with this row.
+        """
+        if isinstance(self.instance, models.Model):
+            return self.instance
+        if self._link_rule_request() is None:
+            return None
+        parent = self._nested_write_parent()
+        if parent is None or not isinstance(data, Mapping):
+            return None
+        return parent._saved_nested_row(self, data)
+
+    def _nested_write_parent(self):
+        """
+        Return the nested-write serializer that holds this serializer as a nested entry.
+
+        A serializer inside a ``ListSerializer`` returns the parent of that list. The method returns ``None`` for a
+        top-level serializer.
+        """
+        parent = self.parent
+        if isinstance(parent, serializers.ListSerializer):
+            parent = parent.parent
+        return parent if isinstance(parent, FlexFieldsWriteableNestedSerializerMixin) else None
+
+    def _nested_entry_key(self, model, data):
+        """
+        Return the primary key that the nested entry ``data`` carries, converted to the key type of ``model``.
+
+        The key comes from ``pk`` or from the model's primary key name. The method returns ``None`` when ``data``
+        carries no key. A key that is not a valid primary key of ``model``, such as ``"abc"`` for an integer key,
+        raises a validation error under the model's primary key name.
+        """
+        pk = self._get_related_pk(data, model)
+        if pk is None:
+            return None
+        try:
+            return model._meta.pk.to_python(pk)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({model._meta.pk.attname: exc.messages}) from exc
+
+    def _saved_nested_row(self, field, data):
+        """
+        Return the saved row that the save pass matches with the nested entry ``data`` of ``field``.
+
+        ``field`` is the nested serializer, or the child of a ``ListSerializer``. The match depends on the relation:
+
+        - A direct relation and a many-to-many relation name a shared row by primary key. The row comes from the
+          rows that a pk-only entry may name, as ``_nested_link_rows`` returns them.
+        - A reverse relation matches the primary key only among the rows that belong to the parent's saved row.
+
+        An entry without a primary key matches no saved row. For a reverse one-to-one relation, the new row that the
+        save pass creates for the entry replaces the parent's current related row.
+
+        The first entry of a relation reads the saved rows of every entry that the relation submits, in one query.
+        The method returns ``None`` when the entry matches no saved row, so the save pass creates a new row.
+        """
+        bound = field.parent if isinstance(field.parent, serializers.ListSerializer) else field
+        try:
+            related_field, direct = self._get_related_field(bound)
+        except FieldDoesNotExist:
+            return None
+        model = field.Meta.model
+        shared = related_field.many_to_many or direct
+        parent_row = self._link_rule_row
+        if not shared and not isinstance(parent_row, models.Model):
+            return None
+        pk = self._nested_entry_key(model, data)
+        if pk is None:
+            return None
+        key = str(pk)
+
+        cache = self._saved_nested_rows_cache
+        if bound.field_name not in cache:
+            if shared:
+                rows = self._nested_link_rows(field)
+            else:
+                rows = model.objects.filter(**self._get_reverse_relation_lookup(parent_row, related_field))
+            entries = self._link_rule_data.get(bound.field_name)
+            if bound is field or not isinstance(entries, list):
+                entries = [data]
+            cache[bound.field_name] = self._saved_rows_by_pk(rows, field, entries)
+        return cache[bound.field_name].get(key)
+
+    def _current_linked_pks(self, source):
+        """
+        Return the primary keys of the rows that the relation ``source`` links on the saved row.
+
+        The saved row is the one that ``_find_link_rule_row`` returned for the data that this serializer validates.
+        The set is empty for a new row. The keys of each relation are read once for each validated row.
+        """
+        instance = self._link_rule_row
+        if not isinstance(instance, models.Model):
+            return frozenset()
+        cache = self._current_linked_pks_cache
+        if source in cache:
+            return cache[source]
+        try:
+            model_field = instance._meta.get_field(source)
+        except FieldDoesNotExist:
+            model_field = None
+        if model_field is not None and model_field.concrete and model_field.is_relation:
+            # A foreign key or one-to-one field holds the key on the row, so no query reads it unless the field
+            # points at a column other than the related primary key.
+            value = getattr(instance, model_field.attname)
+            if value is None:
+                pks = frozenset()
+            elif model_field.target_field.primary_key:
+                pks = frozenset((value,))
+            else:
+                pks = frozenset(
+                    model_field.related_model._base_manager.filter(
+                        **{model_field.target_field.attname: value}
+                    ).values_list("pk", flat=True)
+                )
+        else:
+            linked = getattr(instance, source, None)
+            if isinstance(linked, models.Model):
+                pks = frozenset((linked.pk,))
+            elif hasattr(linked, "values_list"):
+                pks = frozenset(linked.values_list("pk", flat=True))
+            else:
+                pks = frozenset()
+        cache[source] = pks
+        return pks
+
+    def _linkable(self, rows, source):
+        """
+        Return the rows of ``rows`` that this serializer may link through the relation ``source``.
+
+        Those are the rows that ``linkable_rows`` keeps, plus the rows that the saved row already links through
+        ``source``. Without a requesting user, the method returns ``rows`` unchanged. ``VuedaRelatedFieldMixin``
+        narrows a relation field's queryset with this method.
+        """
+        request = self._link_rule_request()
+        if request is None:
+            return rows
+        current = self._current_linked_pks(source)
+        if not current:
+            return linkable_rows(rows, request)
+        return rows.filter(models.Q(pk__in=linkable_rows(rows, request).values("pk")) | models.Q(pk__in=current))
 
     @contextmanager
     def _validate_nested_links(self):
@@ -486,20 +662,55 @@ class FlexFieldsWriteableNestedSerializerMixin(
         pk_names = {"pk", field.Meta.model._meta.pk.attname}
         return isinstance(data, Mapping) and bool(data) and set(data) <= pk_names
 
-    @staticmethod
-    def _resolve_nested_instance(field, data):
+    def _resolve_nested_instance(self, field, data):
+        """
+        Return the existing row that a nested entry names by primary key.
+
+        The row comes from the rows that ``_nested_link_rows`` returns. A key outside those rows raises the same
+        error as an unknown key. The method returns ``None`` for an entry without a primary key.
+        """
         model = field.Meta.model
         pk_name = model._meta.pk.attname
         if "pk" not in data and pk_name not in data:
             return None
         pk = data.get("pk", data.get(pk_name))
         try:
-            instance = model._default_manager.filter(pk=model._meta.pk.to_python(pk)).first()
+            instance = self._nested_link_rows(field).filter(pk=model._meta.pk.to_python(pk)).first()
         except (DjangoValidationError, ValueError, TypeError):
             instance = None
         if instance is None:
             raise serializers.ValidationError({pk_name: [f"Object with pk={pk} does not exist."]})
         return instance
+
+    def _nested_link_rows(self, field):
+        """
+        Return the rows that a pk-only entry of the nested serializer ``field`` may name.
+
+        Those are the rows that the plain relation field for the same name accepts, the field that the expand
+        replaced. A VUEDA relation field returns them from ``get_queryset()``, which keeps only the rows that the
+        user may link. When the serializer has no writable plain field for the name, the rows are those of the
+        field that ``VuedaSerializer`` builds for the relation: the related model's rows within
+        ``limit_choices_to``, narrowed to the rows that the user may link.
+        """
+        bound = field.parent if isinstance(field.parent, serializers.ListSerializer) else field
+        name, source = bound.field_name, bound.source
+        model = field.Meta.model
+        plain = self.__dict__.get("_unexpanded_fields", {}).get(name)
+        relation = getattr(plain, "child_relation", plain)
+        if isinstance(relation, serializers.RelatedField) and not relation.read_only:
+            if plain.parent is None:
+                plain.bind(name, self)
+            rows = relation.get_queryset()
+            return model._default_manager.none() if rows is None else rows
+        rows = model._default_manager.all()
+        try:
+            model_field = self.Meta.model._meta.get_field(source)
+        except FieldDoesNotExist:
+            model_field = None
+        limit_choices_to = model_field.get_limit_choices_to() if model_field is not None else None
+        if limit_choices_to:
+            rows = rows.complex_filter(limit_choices_to)
+        return self._linkable(rows, source)
 
     def _check_nested_write_permission(self, field, instance, data):
         """Check the related model's canonical viewset as its own create or update action."""
@@ -770,11 +981,27 @@ class FlexFieldsWriteableNestedSerializerMixin(
 
     def _prefetch_related_instances(self, field, related_data):
         """Fetch the existing rows the submitted pks name, within the parent's rows when a lookup is set."""
-        queryset = field.Meta.model.objects.filter(pk__in=self._extract_related_pks(field, related_data))
+        queryset = field.Meta.model.objects.all()
         lookup = getattr(self, "_reverse_relation_lookup", None)
         if lookup is not None:
             queryset = queryset.filter(**lookup)
-        return {str(related_instance.pk): related_instance for related_instance in queryset}
+        return self._saved_rows_by_pk(queryset, field, related_data)
+
+    def _saved_rows_by_pk(self, rows, field, related_data):
+        """
+        Return the rows of ``rows`` that the nested entries ``related_data`` of ``field`` name by primary key.
+
+        The result maps each row's primary key, as a string, to the row. One query reads every row. An entry that
+        is not a mapping, or whose key is not a valid primary key of the model, names no row.
+        """
+        pk_field = field.Meta.model._meta.pk
+        pks = []
+        for pk in self._extract_related_pks(field, [entry for entry in related_data if isinstance(entry, Mapping)]):
+            try:
+                pks.append(pk_field.to_python(pk))
+            except DjangoValidationError:
+                continue
+        return {str(row.pk): row for row in rows.filter(pk__in=pks)}
 
     def _extract_relations(self, validated_data):
         # A read-only serializer validates any input, even a missing key, to `{}`, which the

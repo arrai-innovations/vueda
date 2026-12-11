@@ -15,11 +15,13 @@ __all__ = (
     "VuedaPrimaryKeyRelatedField",
     "VuedaRelatedFieldMixin",
     "VuedaSlugRelatedField",
+    "relation_links_any_row",
     "relation_options_queryset",
     "relation_search_fields",
     "relation_used_without_search",
 )
 
+import functools
 from collections.abc import Iterable
 from collections.abc import Mapping
 
@@ -237,9 +239,35 @@ class CompositePrimaryKeyField(serializers.CharField):
             raise DeserializationError.WithData(e, self.parent.Meta.model, composite_primary_key, data)
 
 
+def _with_link_rule(get_queryset):
+    """
+    Return a ``get_queryset`` method that narrows the rows of ``get_queryset`` to the rows that the user may link.
+
+    A ``get_queryset`` that calls ``super().get_queryset()`` reaches another wrapped method. Only the outermost
+    call narrows the rows, so the rule runs once for each call that DRF makes.
+    """
+
+    @functools.wraps(get_queryset)
+    def get_linkable_queryset(self):
+        if self.__dict__.get("_building_queryset"):
+            return get_queryset(self)
+        self._building_queryset = True
+        try:
+            rows = get_queryset(self)
+        finally:
+            del self._building_queryset
+        if relation_links_any_row(self):
+            return rows
+        return self._linkable_rows(rows)
+
+    get_linkable_queryset.applies_link_rule = True
+    return get_linkable_queryset
+
+
 class VuedaRelatedFieldMixin:
     """
-    Adds the search settings of a relation field's options on the field choices endpoint.
+    Adds the search settings of a relation field's options on the field choices endpoint, and the rule
+    for the related rows that a write may link through the field.
 
     ``search_fields`` lists the columns of the related model that a search term matches, written as
     a viewset's ``search_fields`` are, with the same ``^``, ``=``, ``#``, ``~``, and ``V:`` prefixes.
@@ -257,14 +285,34 @@ class VuedaRelatedFieldMixin:
     Pass both settings as keyword arguments when declaring the field, or through ``Meta.extra_kwargs``
     for a field that ``VuedaSerializer`` builds from the model. With ``many=True``, DRF passes them to
     the field's ``child_relation``.
+
+    ``get_queryset()`` returns only the rows that the requesting user may link. A write accepts only
+    those rows, and the field choices endpoint offers only those rows. The permission model page
+    describes the rule. The rule applies when the field belongs to a ``VuedaSerializer`` whose context
+    holds a request with a user. Without one, ``get_queryset()`` returns the field's whole queryset.
+
+    A subclass can override ``get_queryset()`` to choose the field's rows, with or without calling
+    ``super().get_queryset()``. The mixin narrows the rows that the override returns by the same rule.
+    The rule also applies when the mixin is not the first base class.
+
+    ``links_any_row=True`` declares that a write may link any row of the field's queryset, including a row
+    that the user may not list. Only the value ``True`` counts. Use it for a field whose rows a user links
+    without seeing them, such as a referral code on a public sign-up form. ``get_queryset()`` then returns
+    the field's whole queryset. A pk-only nested entry that resolves through the field accepts the same
+    rows. The field choices endpoint still offers only the rows that the user may list, so a form for the
+    field offers fewer rows than a write accepts. Pass it as a keyword argument when declaring the field,
+    or through ``Meta.extra_kwargs`` for a field that ``VuedaSerializer`` builds from the model. With
+    ``many=True``, DRF passes it to the field's ``child_relation``.
     """
 
     search_fields = None
     used_without_search = False
+    links_any_row = False
 
     def __init__(self, *args, **kwargs):
         self.search_fields = kwargs.pop("search_fields", self.search_fields)
         self.used_without_search = kwargs.pop("used_without_search", self.used_without_search)
+        self.links_any_row = kwargs.pop("links_any_row", self.links_any_row)
         if isinstance(self.search_fields, str):
             raise TypeError(
                 f"search_fields must be a list of field paths, such as [{self.search_fields!r}], not a string."
@@ -275,6 +323,31 @@ class VuedaRelatedFieldMixin:
                 "Pass used_without_search=True for a field whose options need no search."
             )
         super().__init__(*args, **kwargs)
+
+    def __init_subclass__(cls, **kwargs):
+        # A subclass's own get_queryset(), or DRF's when the mixin is not the first base class, would replace the
+        # mixin's method and drop the rule, so the method that the subclass resolves is wrapped with it.
+        super().__init_subclass__(**kwargs)
+        if not getattr(cls.get_queryset, "applies_link_rule", False):
+            cls.get_queryset = _with_link_rule(cls.get_queryset)
+
+    @_with_link_rule
+    def get_queryset(self):
+        """
+        Return the rows of the field's queryset that the requesting user may link.
+
+        A field declared with ``many=True`` is the ``child_relation`` of a ``ManyRelatedField``. The
+        serializer of that ``ManyRelatedField`` then decides the rows.
+        """
+        return super().get_queryset()
+
+    def _linkable_rows(self, rows):
+        """Return the rows of ``rows`` that the serializer that holds this field may link through it."""
+        bound = self.parent if isinstance(getattr(self, "parent", None), serializers.ManyRelatedField) else self
+        linkable = getattr(getattr(bound, "parent", None), "_linkable", None)
+        if rows is None or linkable is None:
+            return rows
+        return linkable(rows, bound.source)
 
 
 class VuedaPrimaryKeyRelatedField(VuedaRelatedFieldMixin, serializers.PrimaryKeyRelatedField):
@@ -291,6 +364,17 @@ class VuedaSlugRelatedField(VuedaRelatedFieldMixin, serializers.SlugRelatedField
 
     ``VuedaSerializer`` builds a foreign key that sets ``to_field`` with this class.
     """
+
+
+def relation_links_any_row(relation):
+    """
+    Report whether a relation field declares ``links_any_row=True``.
+
+    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
+    :type relation: rest_framework.relations.RelatedField
+    :rtype: bool
+    """
+    return getattr(relation, "links_any_row", False) is True
 
 
 def relation_used_without_search(relation):
@@ -314,6 +398,10 @@ def relation_options_queryset(relation):
 
     The result is ``None`` when ``get_queryset()`` returns ``None``. Such a field offers no rows.
 
+    A field that declares ``links_any_row=True`` returns its whole queryset from ``get_queryset()``. Its
+    options are still only the rows that the requesting user may list, because the setting changes what a
+    write accepts, not which rows a user may see.
+
     :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
     :type relation: rest_framework.relations.RelatedField
     :rtype: Optional[django.db.models.QuerySet]
@@ -321,6 +409,8 @@ def relation_options_queryset(relation):
     queryset = relation.get_queryset()
     if queryset is None:
         return None
+    if relation_links_any_row(relation):
+        queryset = relation._linkable_rows(queryset)
     return annotate_formatted_name(queryset)
 
 

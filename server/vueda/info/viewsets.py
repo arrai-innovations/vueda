@@ -43,6 +43,7 @@ from vueda.core.formatted_name import annotate_formatted_name
 from vueda.core.formatted_name import formatted_name_is_python_only
 from vueda.core.formatted_name import formatted_name_of
 from vueda.core.permissions import filter_rows_for_user
+from vueda.core.permissions import may_list_related_model
 from vueda.core.serializers.fields import relation_options_queryset
 from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.viewsets import FlexFieldsMixin
@@ -186,7 +187,7 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
     3. ``check_permissions`` checks ``read`` on the model, plus ``list`` on the related model when
        the options are another model's rows. A missing permission answers 403. The codenames go
        through ``PERMISSION_NAMES_MAPPING``. The viewset sets no ``permission_classes``, so these
-       are the only permission checks.
+       are the only permission checks. Each subclass describes how it checks ``list``.
 
     Every ``value`` is a string, whatever the column type. The exception is a related row whose key
     is null, such as a row whose ``slug_field`` path crosses a null relation. That row's ``value`` is
@@ -201,6 +202,7 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
     def __init__(self, *args, **kwargs):
         self.choices_field = self.choices_serializer_instance = None
         self.choices_queryset_model = self.choices_permissions = None
+        self.choices_related_model = None
         self.choices_content_types = None
         self.choices_resolved = False
 
@@ -226,7 +228,8 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
         For fields:
             If the choices are hard coded on a field, then we check 'read' on the current model.
             If the choices are a foreign key then we check 'read' on the current model and 'list'
-            on the related model.
+            on the related model. ``may_list_related_model`` decides 'list', so a workflow state
+            grant of 'list' on a related model with a registered viewset passes it.
 
         For filters:
             If the choices are hard coded on the filter, then we check 'read' on the current model,
@@ -236,7 +239,7 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
 
         For serializer-only fields (neither a model field nor a model relation):
             We check 'read' on the current model, and for a related field also 'list' on the model
-            of the field's queryset.
+            of the field's queryset, through ``may_list_related_model``.
 
         An unknown field name never reaches this check, because resolve_choices raises Http404 for
         it first.
@@ -249,6 +252,9 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
                     self.permission_denied(
                         request, message=getattr(permission, "message", None), code=getattr(permission, "code", None)
                     )
+
+        if self.choices_related_model is not None and not may_list_related_model(self.choices_related_model, request):
+            self.permission_denied(request)
 
         super().check_permissions(request)
 
@@ -300,12 +306,18 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
     - A serializer-only field, which is neither, needs ``read`` on the model. When it has a
       ``queryset``, it also needs ``list`` on that queryset's model.
 
+    ``may_list_related_model`` decides ``list`` on the related model. When that model has a registered
+    viewset, the check is that viewset's model-scope check for ``list``, which a workflow state grant
+    of ``list`` passes.
+
     A field with static choices (a ``ChoiceField``, or a model field with ``choices``) returns every
     entry, sorted by label, with the value converted to a string. Blank entries stay in the list,
     since a create or update form can offer them.
 
     A related field (``PrimaryKeyRelatedField``, ``SlugRelatedField``, or a many-related field)
-    returns the rows of the serializer field's queryset. The value is the primary key as a string,
+    returns the rows that the serializer field's ``get_queryset()`` returns. A VUEDA relation field
+    returns only the rows that the user may link, as ``VuedaRelatedFieldMixin`` describes. A write
+    through the same field accepts the same rows. The value is the primary key as a string,
     or the ``slug_field`` value for a ``SlugRelatedField``. A many-related field keys its options by
     its child relation's key. The label is the related row's formatted name.
 
@@ -326,8 +338,9 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
     using the search fields that ``relation_search_fields`` returns for the field. By default, a search
     matches the formatted name. A field that declares ``search_fields`` matches those columns instead.
     A field without search fields ignores ``s``. A ranked search (a ``V:`` field) orders the options
-    by rank. A search through a multi-valued relation matches against the field's queryset, so it
-    sees every column and row of that queryset. Static choices ignore ``s``.
+    by rank. A search through a multi-valued relation matches against the field's options, so it
+    sees every column that the field's queryset annotates and every row that the field offers.
+    Static choices ignore ``s``.
 
     The ``value`` query parameter keeps only the options whose value matches. It can repeat, as in
     ``?value=CT&value=ON``, and it matches the same key that the unfiltered list uses. It combines
@@ -353,12 +366,12 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
 
     def get_search_queryset(self):
         """
-        Return the field's queryset with its formatted name, for a search through a multi-valued
+        Return the field's options with their formatted name, for a search through a multi-valued
         relation.
 
-        ``VuedaSearchFilterBackend`` matches such a search inside a subquery built from this queryset.
-        The subquery then sees every column that the field's queryset annotates and every row that it
-        allows.
+        The options are the rows that the field's ``get_queryset()`` returns. ``VuedaSearchFilterBackend``
+        matches such a search inside a subquery built from this queryset. The subquery then sees every
+        column that the field's queryset annotates and every row that the field offers.
         """
         return self.choices_search_queryset
 
@@ -375,10 +388,7 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
 
     def validate_queryset(self, serializer, fields):
         if self.choices_field not in fields or not self.has_choices(fields[self.choices_field]):
-            valid_fieldnames = []
-            for field_name, field in fields.items():
-                if hasattr(field, "choices") and field.choices:
-                    valid_fieldnames.append(field_name)
+            valid_fieldnames = [field_name for field_name, field in fields.items() if self.has_choices(field)]
 
             if valid_fieldnames:
                 raise Http404(
@@ -417,10 +427,6 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
         if "read" in settings.PERMISSION_NAMES_MAPPING:
             permission_read_name = settings.PERMISSION_NAMES_MAPPING["read"]
 
-        permission_list_name = "list"
-        if "list" in settings.PERMISSION_NAMES_MAPPING:
-            permission_list_name = settings.PERMISSION_NAMES_MAPPING["list"]
-
         # If we add field level permissions at some point, then we will want to check them here.
         if self.choices_field in field_info.fields_and_pk:
             model_class = serializer.Meta.model
@@ -432,29 +438,24 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
             related_field_info = field_info.relations[self.choices_field]
             model_class = serializer.Meta.model
             meta = model_class._meta
-            self.choices_permissions = (
-                f"{meta.app_label}.{permission_read_name}_{meta.model_name}",
-                f"{related_field_info.related_model._meta.app_label}.{permission_list_name}"
-                f"_{related_field_info.related_model._meta.model_name}",
-            )
+            self.choices_permissions = (f"{meta.app_label}.{permission_read_name}_{meta.model_name}",)
+            self.choices_related_model = related_field_info.related_model._meta.model
             self.choices_queryset_model = related_field_info.related_model._meta.model
 
         else:
             # A serializer-only field: no model field or relation backs it, but the choices still
             # belong to this model's serializer, so they get the same floor as a model field. A
-            # related one also reads its queryset's rows, so it needs 'list' on that model too.
+            # related one also reads its queryset's rows, so check_permissions checks 'list' on that model too.
             model_class = serializer.Meta.model
             meta = model_class._meta
-            permissions = [f"{meta.app_label}.{permission_read_name}_{meta.model_name}"]
+            self.choices_permissions = (f"{meta.app_label}.{permission_read_name}_{meta.model_name}",)
             field = self.choices_field_instance
             # get_queryset, not the queryset attribute: a relation can leave queryset unset and
             # override get_queryset, and get_queryset is what lists the rows.
             relation = getattr(field, "child_relation", field)
             related_queryset = relation.get_queryset() if hasattr(relation, "get_queryset") else None
             if related_queryset is not None:
-                related_meta = related_queryset.model._meta
-                permissions.append(f"{related_meta.app_label}.{permission_list_name}_{related_meta.model_name}")
-            self.choices_permissions = tuple(permissions)
+                self.choices_related_model = related_queryset.model
             self.choices_queryset_model = related_queryset.model if related_queryset is not None else model_class
 
     def get_requested_values(self):
@@ -599,11 +600,11 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
         """
         Return the field's options.
 
-        For a related field, the result is the field's queryset of related rows, with its formatted
-        name, filtered by the ``value`` query parameter and sorted as the class describes. The search
-        backend and the paginator then narrow it, and ``build_options`` turns the remaining rows into
-        ``{label, value}`` dictionaries. The values of a related field narrow the queryset before any
-        row is read. A key that names a model attribute is the exception, as
+        For a related field, the result is the rows that the field's ``get_queryset()`` returns, with
+        their formatted name, filtered by the ``value`` query parameter and sorted as the class
+        describes. The search backend and the paginator then narrow it, and ``build_options`` turns
+        the remaining rows into ``{label, value}`` dictionaries. The values of a related field narrow
+        the queryset before any row is read. A key that names a model attribute is the exception, as
         ``filter_related_queryset`` describes.
 
         For a field with static choices, the result is a ``ChoicesQueryset`` of ``{label, value}``

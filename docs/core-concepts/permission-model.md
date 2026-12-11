@@ -45,6 +45,39 @@ On a workflow-enabled model, `ObjectPermissions` can defer its own model-scope d
 
 {@term State Permission} rules grant or deny the same CRUD codenames that baseline permissions use, so the {@term Workflow Overlay} adds no separate permission namespace. They form layer 2 of an object check, and [`filter_rows_for_user`]{@api py:function:vueda.core.permissions.filter_rows_for_user} applies them to `list` rows even when the model defines no `RowLevelPermissions`. Executing a transition is a separate check: the user needs every {@term Workflow Permission} and {@term Transition Permission} that the permission rows name, and the transition must leave the object's current state. A workflow or transition with no permission rows denies every user. [Workflow as a Permission Overlay](./workflow-permission-overlay) describes state rule evaluation, the transition gates, and the gate that each workflow endpoint applies.
 
+## Related Rows That a Write Links {#related-rows-that-a-write-links}
+
+A write that sets a relation links the parent to existing rows of the related model, such as a cart to a customer. The user may link only the rows that they may list on the related model. Linking a row needs no `update` permission on that row, and it leaves the row unchanged.
+
+[`linkable_rows`]{@api py:function:vueda.core.permissions.linkable_rows} decides those rows from the relation field's own queryset:
+
+- When the related model has a registered viewset, the user must pass that viewset's model-scope check for `list`. A workflow state grant of `list` passes it, as {@term Model-Scope Deferral} describes. The rows are the viewset's `get_queryset()` for a `list` request with no query parameters, filtered by the related model's row-level and state rules for `list`.
+- When the related model has no registered viewset, the user must hold the related model's `list` codename. The rows are the field's queryset, filtered by the related model's row-level and state rules for `list`.
+
+A row also has to be in the relation field's queryset. That queryset includes the model field's `limit_choices_to`, and a queryset that the serializer declares on the field. When a field class overrides `get_queryset()`, the rule narrows the rows that the override returns.
+
+A VUEDA relation field applies the rule. Its class uses [`VuedaRelatedFieldMixin`]{@api py:class:vueda.core.serializers.fields.VuedaRelatedFieldMixin}, as `VuedaPrimaryKeyRelatedField` and `VuedaSlugRelatedField` do. `VuedaSerializer` builds each relation field that it derives from the model with one of these two classes. A plain DRF relation field, such as a `PrimaryKeyRelatedField` that a serializer declares, applies no rule and links any row of its queryset. The [`check_relation_field_classes`]{@api py:function:vueda.info.checks.check_relation_field_classes} system check reports each such field on a registered serializer as `vueda_info.E020`. It reports each `Meta.expandable_fields` entry that names a plain DRF relation field class too, such as `(serializers.PrimaryKeyRelatedField, {"queryset": Customer.objects.all()})`. A request that expands the entry replaces the relation field with that class, so a write through the expand links any row of its queryset.
+
+A VUEDA relation field declared with `links_any_row=True` links any row of its queryset, including a row that the user may not list. Use it for a field whose rows a user links without seeing them. An example is a referral code on a public sign-up form, which links the customer who referred the visitor. `vueda_info.E020` does not report such a field. A pk-only nested entry that resolves through the field accepts the same rows. Pass the setting as a keyword argument when declaring the field, or through `Meta.extra_kwargs` for a field that `VuedaSerializer` builds from the model:
+
+```python
+class SignUpSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = Customer
+        fields = ["id", "name", "referred_by"]
+        extra_kwargs = {"referred_by": {"links_any_row": True}}
+```
+
+`VuedaSerializer` also applies the rule to a nested entry that names an existing row by its primary key, which links that row. The entry can hold only the key, or the key and changes to the row. A change to the row also needs `update` on the related model, as [Related-Row Authorization](./nested-write-compatibility#related-row-authorization) describes. The rule has these effects and limits:
+
+- A key that names a row outside these rows fails with the same `400` as a key that names no row. The response does not reveal whether the row exists.
+- A value that the saved parent already holds always passes, even when the user may no longer list that row. An update form sends every value with each save, so an unchanged value never blocks the save. Removing a link needs no check.
+- A nested row, such as an item of an order, is checked during the parent's validation. Its unchanged values pass when they match the saved row that the nested row updates. The parent finds that saved row by the nested row's primary key, as the save pass does. A nested row without a primary key is a new row, so every value that it sets is checked.
+- An anonymous request applies the rule too. An anonymous user holds no codename and belongs to no group, so they may link only the rows of a related model whose registered viewset lets anonymous users list. A public form that links other rows declares its field with `links_any_row=True`.
+- A serializer that runs without a request, or with a request that has no user, applies no rule. Code that saves through a serializer outside a request, such as a management command, links any row of the field's queryset.
+
+The field choices endpoint offers the same rows for the same user and field, so a form's options match what a save accepts. It answers `403` to a user who fails the `list` check. For a field declared with `links_any_row=True`, the endpoint still offers only the rows that the user may list. The setting changes which rows a write accepts, not which rows a user may see, so a form for that field offers fewer rows than a save accepts. [Choice-Backed Fields and Lookup Models](../guides/choices-and-lookups) describes the endpoint.
+
 ## Model Info Access
 
 [`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet} answers a signed-in user who may act on the model that the {@term Model Info} describes. The user must pass at least one action of the model's viewset, so that its `model_actions` is not empty. An action counts when it is one of these:

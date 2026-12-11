@@ -495,7 +495,7 @@ class TestModelInfoChoicesInvalidField(BaseModelInfoChoices):
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
         assert (
             response.data["detail"]
-            == "Invalid field 'name'. Valid fields with choices are special_care, tangible_type."
+            == "Invalid field 'name'. Valid fields with choices are distributor, special_care, tangible_type."
         )
 
     def test_info_choices_list_non_choice_field_on_model_with_no_choice_fields(self, authenticated_client):
@@ -534,7 +534,7 @@ class TestModelInfoChoicesInvalidField(BaseModelInfoChoices):
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
         assert (
             response.data["detail"]
-            == "Invalid field 'named'. Valid fields with choices are special_care, tangible_type."
+            == "Invalid field 'named'. Valid fields with choices are distributor, special_care, tangible_type."
         )
 
     def test_info_choices_list_invalid_field_on_model_with_no_choice_fields(self, authenticated_client):

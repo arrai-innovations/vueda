@@ -150,6 +150,14 @@ def case(request, monkeypatch):
     register_view(monkeypatch, related_serializer, related_view)
     grant(owner, type(parent), "create")
     grant(owner, type(parent), "update")
+    # Linking an existing row needs `list` on its model: the related row, and the rows that a new related row
+    # or the parent itself links.
+    grant(owner, type(related), "list")
+    if request.param == "foreign-key":
+        grant(owner, User, "list")
+    elif request.param == "many-to-many":
+        grant(owner, models.Distributor, "list")
+        grant(owner, models.TangibleType, "list")
     return SimpleNamespace(
         kind=request.param,
         user=owner,
@@ -343,6 +351,8 @@ def test_late_many_to_many_denial_rolls_back_parent_rows_and_links(monkeypatch, 
     for action in ("create", "update"):
         grant(actor, models.Product, action)
         grant(actor, models.SpecialCare, action)
+    for model in (models.SpecialCare, models.Distributor, models.TangibleType):
+        grant(actor, model, "list")
     related_view = view_for(SpecialCareSerializer)
     checks = []
 
@@ -513,7 +523,7 @@ def test_expanded_customer_on_the_cart_route(case, api_client, allowed):
         assert case.parent.customer.user_id == case.mutation["user"]
 
 
-def test_related_queryset_restrictions_block_mutations_but_not_links(case, monkeypatch):
+def test_related_queryset_restrictions_block_mutations_and_links(case, monkeypatch):
     grant(case.user, type(case.related), "update")
     monkeypatch.setattr(case.related_view, "queryset", type(case.related).objects.exclude(pk=case.related.pk))
     before = rows(type(case.related))
@@ -521,4 +531,5 @@ def test_related_queryset_restrictions_block_mutations_but_not_links(case, monke
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert rows(type(case.related)) == before
     response = submit(case, "patch", {"id": case.related.pk})
-    assert response.status_code == status.HTTP_200_OK, response.data
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert case.field in response.data
