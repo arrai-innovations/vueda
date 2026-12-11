@@ -10,6 +10,12 @@ Pillow, it keeps the full window and says so.
 
 The script looks for chromium, chromium-browser, google-chrome, and
 google-chrome-stable on PATH. Set CHROME to use another browser binary.
+
+The script runs the browser binary directly, so the skill needs only the
+Python standard library in the projects that install it. Playwright would add
+a package and a separate browser download to each of those projects. In
+exchange, the caller sets the window height, and a fixed time budget stands in
+for waiting on web fonts.
 """
 
 from __future__ import annotations
