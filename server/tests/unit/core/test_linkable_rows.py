@@ -778,7 +778,9 @@ def test_only_true_lets_a_field_link_any_row(world, value):
         pytest.param(AnyRowCartSerializer, status.HTTP_200_OK, id="links-any-row"),
     ],
 )
-def test_an_anonymous_user_links_a_row_only_through_a_field_that_links_any_row(world, serializer, status_code):
+def test_an_anonymous_user_links_a_row_of_a_private_related_viewset_only_through_a_field_that_links_any_row(
+    world, serializer, status_code
+):
     class PublicViewSet(view_for(serializer)):
         permission_classes = [AllowAny]
 
@@ -790,6 +792,29 @@ def test_an_anonymous_user_links_a_row_only_through_a_field_that_links_any_row(w
     assert response.status_code == status_code, response.data
     expected = world.allowed.pk if status_code == status.HTTP_200_OK else world.current.pk
     assert linked_pks(world) == {expected}
+
+
+@pytest.mark.parametrize("pk_only", [False, True], ids=["key", "pk-only"])
+def test_an_anonymous_user_links_the_rows_that_a_public_related_viewset_lists(world, monkeypatch, pk_only):
+    class PublicParentViewSet(world.parent_view):
+        permission_classes = [AllowAny]
+
+    class PublicRelatedViewSet(view_for(world.related_serializer, hidden=world.view_hidden)):
+        permission_classes = [AllowAny]
+
+    register(monkeypatch, world.related_serializer, PublicRelatedViewSet)
+    world.parent_view = PublicParentViewSet
+    anonymous = AnonymousUser()
+
+    for hidden in (world.view_hidden, world.rule_hidden):
+        response = submit(world, hidden.pk, pk_only=pk_only, user=anonymous)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert linked_pks(world) == {world.current.pk}
+
+    response = submit(world, world.allowed.pk, pk_only=pk_only, user=anonymous)
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert linked_pks(world) == {world.allowed.pk}
 
 
 def test_choices_for_a_field_that_links_any_row_offer_only_the_rows_that_the_user_may_list(
