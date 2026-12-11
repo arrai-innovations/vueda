@@ -354,7 +354,7 @@
             "configKey": "SITE_NAME"
         },
         "SPECTACULAR_SETTINGS": {
-            "description": "OpenAPI title, tags, schema options, and hooks supplied only when drf_spectacular imports successfully. Tags depend on the selected VUEDA_APPS."
+            "description": "OpenAPI title, tags, schema options, hooks, and the schema view permission (HasListPermission, which requires auth.list_permission), supplied only when drf_spectacular imports successfully. Tags depend on the selected VUEDA_APPS."
         },
         "SUPPORT_EMAIL": {
             "configKey": "SUPPORT_EMAIL"

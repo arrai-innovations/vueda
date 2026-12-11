@@ -484,6 +484,7 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
             "SHOW_RESPONSE_BODY": True,
             "DEFAULT_MODEL_DEPTH": None,
             "SERVE_INCLUDE_SCHEMA": False,
+            "SERVE_PERMISSIONS": ["vueda.core.permissions.HasListPermission"],
             "PARSER_WHITELIST": ["rest_framework.parsers.JSONParser"],
             "PREPROCESSING_HOOKS": [
                 "vueda.core.spectacular_hooks.preprocessing_hooks",

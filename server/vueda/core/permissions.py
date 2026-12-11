@@ -4,6 +4,7 @@ __all__ = (
     "DEFAULT",
     "BaseRowLevelPermissions",
     "DynamicObjectPermissions",
+    "HasListPermission",
     "ObjectPermissions",
     "check_action_permission",
     "filter_rows_for_user",
@@ -17,12 +18,27 @@ from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db.models import Q
 from django.http import Http404
 from rest_framework import exceptions
+from rest_framework.permissions import BasePermission
 from rest_framework.permissions import DjangoObjectPermissions
 
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.installed_apps import workflow_is_installed
 from vueda.core.utils import ActionView
 from vueda.core.utils import AvailableActionsRequest
+
+
+class HasListPermission(BasePermission):
+    """
+    Allow a signed-in user who holds ``auth.list_permission``.
+
+    VUEDA's developer pages require this permission: the info overview, the permission overview, and
+    the OpenAPI schema route. ``get_defaults()`` names this class in drf-spectacular's
+    ``SERVE_PERMISSIONS``, so a schema view that a project mounts itself requires the same permission.
+    """
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.has_perm("auth.list_permission"))
 
 
 def has_matching_state_grant(model, user, required_permissions) -> bool:

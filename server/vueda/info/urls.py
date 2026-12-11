@@ -9,6 +9,7 @@ from django.conf import settings
 from django.urls import include
 from django.urls import path
 
+from vueda.core.installed_apps import is_installed
 from vueda.info.views import server_info_view
 
 
@@ -27,3 +28,18 @@ if settings.DEBUG:
     urlpatterns += [
         path("vueda.info/overview/", InfoOverviewView.as_view(), name="info-overview"),
     ]
+
+    if is_installed("drf_spectacular"):
+        from drf_spectacular.views import SpectacularAPIView
+
+        from vueda.core.permissions import HasListPermission
+
+        # The route names its permission so that a project that makes its own schema view public
+        # through SERVE_PERMISSIONS does not make this route public too.
+        urlpatterns += [
+            path(
+                "vueda.info/schema/",
+                SpectacularAPIView.as_view(permission_classes=[HasListPermission]),
+                name="info-schema",
+            ),
+        ]
