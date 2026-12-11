@@ -12,6 +12,12 @@ __all__ = (
     "FormattedNameField",
     "TemplateTagsDataField",
     "TemplatedTextField",
+    "VuedaPrimaryKeyRelatedField",
+    "VuedaRelatedFieldMixin",
+    "VuedaSlugRelatedField",
+    "relation_options_queryset",
+    "relation_search_fields",
+    "relation_used_without_search",
 )
 
 from collections.abc import Iterable
@@ -26,6 +32,8 @@ from rest_framework.fields import SkipField
 from rest_framework.fields import empty
 
 from vueda.core.formatted_name import FORMATTED_NAME
+from vueda.core.formatted_name import annotate_formatted_name
+from vueda.core.formatted_name import formatted_name_is_python_only
 from vueda.core.formatted_name import formatted_name_of
 from vueda.core.open_api import conditional_extend_schema_field_decorator
 from vueda.core.permissions import check_action_permission
@@ -227,3 +235,121 @@ class CompositePrimaryKeyField(serializers.CharField):
             return composite_primary_key.to_python(data)
         except Exception as e:
             raise DeserializationError.WithData(e, self.parent.Meta.model, composite_primary_key, data)
+
+
+class VuedaRelatedFieldMixin:
+    """
+    Adds the search settings of a relation field's options on the field choices endpoint.
+
+    ``search_fields`` lists the columns of the related model that a search term matches, written as
+    a viewset's ``search_fields`` are, with the same ``^``, ``=``, ``#``, ``~``, and ``V:`` prefixes.
+    The search runs against the field's queryset, so an entry can name a column that the queryset
+    annotates. The ``vueda_info.E021`` system check reports an entry that the field's queryset cannot
+    resolve. When ``search_fields`` is ``None``, a search matches the related row's
+    ``formatted_name``. A string ``search_fields`` raises ``TypeError``. An empty ``search_fields``
+    raises ``ValueError``, because ``used_without_search`` is the one setting for a field without
+    search.
+
+    ``used_without_search=True`` declares that the field's options need no search. Only the value
+    ``True`` counts. The field then reports in model info that it is not searchable, and the
+    ``vueda_info.W003`` system check leaves it out.
+
+    Pass both settings as keyword arguments when declaring the field, or through ``Meta.extra_kwargs``
+    for a field that ``VuedaSerializer`` builds from the model. With ``many=True``, DRF passes them to
+    the field's ``child_relation``.
+    """
+
+    search_fields = None
+    used_without_search = False
+
+    def __init__(self, *args, **kwargs):
+        self.search_fields = kwargs.pop("search_fields", self.search_fields)
+        self.used_without_search = kwargs.pop("used_without_search", self.used_without_search)
+        if isinstance(self.search_fields, str):
+            raise TypeError(
+                f"search_fields must be a list of field paths, such as [{self.search_fields!r}], not a string."
+            )
+        if self.search_fields is not None and len(self.search_fields) == 0:
+            raise ValueError(
+                "search_fields is empty, so a search matches nothing. "
+                "Pass used_without_search=True for a field whose options need no search."
+            )
+        super().__init__(*args, **kwargs)
+
+
+class VuedaPrimaryKeyRelatedField(VuedaRelatedFieldMixin, serializers.PrimaryKeyRelatedField):
+    """
+    A ``PrimaryKeyRelatedField`` with the search settings of ``VuedaRelatedFieldMixin``.
+
+    ``VuedaSerializer`` builds its primary key relations from the model with this class.
+    """
+
+
+class VuedaSlugRelatedField(VuedaRelatedFieldMixin, serializers.SlugRelatedField):
+    """
+    A ``SlugRelatedField`` with the search settings of ``VuedaRelatedFieldMixin``.
+
+    ``VuedaSerializer`` builds a foreign key that sets ``to_field`` with this class.
+    """
+
+
+def relation_used_without_search(relation):
+    """
+    Report whether a relation field declares ``used_without_search=True``.
+
+    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
+    :type relation: rest_framework.relations.RelatedField
+    :rtype: bool
+    """
+    return getattr(relation, "used_without_search", False) is True
+
+
+def relation_options_queryset(relation):
+    """
+    Return the rows that a relation field offers, with their ``formatted_name``.
+
+    The rows come from the field's ``get_queryset()``, so they keep every filter and annotation that
+    the field's queryset adds. ``annotate_formatted_name`` then adds ``formatted_name`` when the related
+    model has a database path for it. The field choices endpoint lists and searches these rows.
+
+    The result is ``None`` when ``get_queryset()`` returns ``None``. Such a field offers no rows.
+
+    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
+    :type relation: rest_framework.relations.RelatedField
+    :rtype: Optional[django.db.models.QuerySet]
+    """
+    queryset = relation.get_queryset()
+    if queryset is None:
+        return None
+    return annotate_formatted_name(queryset)
+
+
+def relation_search_fields(relation, related_model):
+    """
+    Return the ``search_fields`` that a search of a relation field's options uses.
+
+    The first rule that applies decides the result:
+
+    1. A field that declares ``used_without_search=True`` has no search, so the result is ``None``.
+    2. A field that declares ``search_fields`` uses them.
+    3. A related model whose ``formatted_name`` the database can read is searched by
+       ``formatted_name``.
+    4. A related model whose ``formatted_name`` comes from ``get_formatted_name()`` gives the
+       database nothing to match, so the result is ``None``.
+
+    A field is searchable when the result is a non-empty list.
+
+    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
+    :type relation: rest_framework.relations.RelatedField
+    :param related_model: The model of the field's queryset.
+    :type related_model: Type[django.db.models.Model]
+    :rtype: Optional[list]
+    """
+    if relation_used_without_search(relation):
+        return None
+    search_fields = getattr(relation, "search_fields", None)
+    if search_fields is not None:
+        return list(search_fields)
+    if formatted_name_is_python_only(related_model):
+        return None
+    return [FORMATTED_NAME]

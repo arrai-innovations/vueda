@@ -8,7 +8,7 @@ import { httpOrHttpsHostname } from "@vueda/utils/connectionHostname.js";
 import { PAGE_SIZE_PARAM } from "@vueda/utils/constants.js";
 import { AuthScopeInvalidatedError, FetchError } from "@vueda/utils/errors.js";
 import { fetchHelper } from "@vueda/utils/fetchSupport.js";
-import { getUrl } from "@vueda/utils/urls.js";
+import { getModelChoicesUrl, getUrl } from "@vueda/utils/urls.js";
 import { defineStore } from "pinia";
 import { toRaw } from "vue";
 
@@ -29,13 +29,7 @@ export class ModelChoicesError extends FetchError {
     }
 }
 
-// The server routes carry a trailing slash; omitting it before the query string
-// makes Django's APPEND_SLASH answer with a 301 redirect (an extra round-trip per
-// fetch), so build the canonical slash-terminated path directly.
-const modelChoicesPath = (app, model, field) =>
-    `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase(app)}/${memoizedSnakeCase(model)}/${memoizedSnakeCase(field)}/`;
-
-const modelChoicesUrl = (app, model, field) => `${modelChoicesPath(app, model, field)}?${PAGE_SIZE_PARAM}=200`;
+const modelChoicesUrl = (app, model, field) => `${getModelChoicesUrl({ app, model, field })}?${PAGE_SIZE_PARAM}=200`;
 
 /**
  * The largest number of values that one value-filtered choices request asks for. Every value is a
@@ -72,7 +66,7 @@ const modelChoiceLabelsUrl = (app, model, field, values) => {
     for (const value of values) {
         params.append("value", value);
     }
-    return `${modelChoicesPath(app, model, field)}?${params}`;
+    return `${getModelChoicesUrl({ app, model, field })}?${params}`;
 };
 
 /**

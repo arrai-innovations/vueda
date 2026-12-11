@@ -1046,6 +1046,20 @@ describe("lib/use/useFormModel.js", () => {
             });
         });
 
+        scopedIt("edits a slug relation with WidgetCombobox, which reads the field choices endpoint", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildCountryForm("update", slugDetail({ searchable: false }));
+
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetCombobox);
+            expect(state.widgetProps.country).toMatchObject({
+                fieldApp: "foo",
+                fieldModel: "bar",
+                fieldName: "country",
+                searchable: false,
+            });
+        });
+
         scopedIt("renders a slug relation that model config makes read-only with WidgetModelReadOnly", async () => {
             const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
@@ -1119,6 +1133,23 @@ describe("lib/use/useFormModel.js", () => {
                 expect(state.widgetProps.country).toMatchObject({ app: "geo", model: "country", readOnly: true });
             },
         );
+
+        // Model info reports a to-many slug relation as ManyRelatedField, as it does a to-many primary key relation.
+        // The field choices endpoint keys each option by the field's own key, so the options hold slugs.
+        scopedIt("edits a to-many relation with a multiple WidgetCombobox in field choices mode", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildCountryForm("update", manyToManyDetail({ searchable: true }));
+
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetCombobox);
+            expect(state.widgetProps.country).toMatchObject({
+                multiple: true,
+                fieldApp: "foo",
+                fieldModel: "bar",
+                fieldName: "country",
+                searchable: true,
+            });
+        });
 
         describe("relation that the server marks read-only", () => {
             scopedIt("passes the related model for a slug relation that the server marks read-only", async () => {

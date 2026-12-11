@@ -11,6 +11,7 @@
             "required": false,
             "hidden": false,
             "choices": false,
+            "type_serializer_ancestors": [],
             "pk": true
         },
         "period_start": {
@@ -21,7 +22,8 @@
             "read_only": false,
             "required": true,
             "hidden": false,
-            "choices": false
+            "choices": false,
+            "type_serializer_ancestors": []
         },
         "period_end": {
             "label": "Period End",
@@ -31,11 +33,12 @@
             "read_only": false,
             "required": true,
             "hidden": false,
-            "choices": false
+            "choices": false,
+            "type_serializer_ancestors": []
         },
         "employee": {
             "label": "Employee",
-            "type_serializer": "PrimaryKeyRelatedField",
+            "type_serializer": "VuedaPrimaryKeyRelatedField",
             "type_model": "ForeignKey",
             "many": false,
             "read_only": false,
@@ -44,11 +47,13 @@
             "hidden": false,
             "choices": true,
             "app_label": "employee",
-            "model": "employee"
+            "model": "employee",
+            "searchable": true,
+            "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "supervisor": {
             "label": "Supervisor",
-            "type_serializer": "PrimaryKeyRelatedField",
+            "type_serializer": "VuedaPrimaryKeyRelatedField",
             "type_model": "ForeignKey",
             "many": false,
             "read_only": false,
@@ -57,11 +62,13 @@
             "hidden": false,
             "choices": true,
             "app_label": "employee",
-            "model": "employee"
+            "model": "employee",
+            "searchable": true,
+            "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "approved_by": {
             "label": "Approved By",
-            "type_serializer": "PrimaryKeyRelatedField",
+            "type_serializer": "VuedaPrimaryKeyRelatedField",
             "type_model": "ForeignKey",
             "many": false,
             "read_only": true,
@@ -69,7 +76,8 @@
             "hidden": false,
             "choices": false,
             "app_label": "employee",
-            "model": "employee"
+            "model": "employee",
+            "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "reviewers": {
             "label": "Reviewers",
@@ -81,7 +89,8 @@
             "hidden": false,
             "choices": false,
             "app_label": "employee",
-            "model": "employee"
+            "model": "employee",
+            "type_serializer_ancestors": []
         },
         "timesheet_entries": {
             "label": "Timesheet Entries",
@@ -93,7 +102,8 @@
             "hidden": false,
             "choices": false,
             "app_label": "timesheet",
-            "model": "timesheetentry"
+            "model": "timesheetentry",
+            "type_serializer_ancestors": []
         },
         "formatted_name": {
             "label": "Formatted Name",
@@ -103,7 +113,8 @@
             "read_only": true,
             "required": false,
             "hidden": true,
-            "choices": false
+            "choices": false,
+            "type_serializer_ancestors": []
         },
         "available_actions": {
             "label": "Available Actions",
@@ -113,7 +124,8 @@
             "read_only": true,
             "required": false,
             "hidden": true,
-            "choices": false
+            "choices": false,
+            "type_serializer_ancestors": []
         },
         "object_revision": {
             "label": "Object Revision",
@@ -123,7 +135,8 @@
             "read_only": true,
             "required": false,
             "hidden": true,
-            "choices": false
+            "choices": false,
+            "type_serializer_ancestors": []
         }
     },
     "model_expands": [

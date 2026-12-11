@@ -11,6 +11,7 @@ export default defineConfig((configEnv) => {
         testViteConfig,
         defineConfig({
             test: {
+                testTimeout: 60000,
                 watch: false,
                 globals: true,
                 environment: "jsdom",

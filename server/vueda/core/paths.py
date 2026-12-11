@@ -26,9 +26,9 @@ name on the far side is for the caller's own validation (``VuedaOrderingFilter.g
 declared filter's alias lookup) to reject, not for a generic converter to guess about.
 
 The module also resolves an ``__``-joined path to what it names on a model or a queryset annotation.
-:func:`query_path_field`, :func:`query_path_multiplies_rows`, and :func:`annotation_path_output_field`
-ask Django's own ``Query`` to resolve the path, so they accept exactly what ``order_by()`` and
-``aggregate()`` accept, including a path that ends in transforms such as ``created__year``. Ordering
+:func:`query_path_field`, :func:`query_path_multiplies_rows`, :func:`annotation_path_output_field`, and
+:func:`queryset_path_field` ask Django's own ``Query`` to resolve the path, so they accept exactly what
+``order_by()`` and ``aggregate()`` accept, including a path that ends in transforms such as ``created__year``. Ordering
 and column totals both resolve paths through them, so the two cannot disagree about which paths
 resolve.
 """
@@ -44,6 +44,7 @@ __all__ = (
     "public_ordering_path_to_orm",
     "query_path_field",
     "query_path_multiplies_rows",
+    "queryset_path_field",
     "reject_wildcard",
     "split_ordering_direction",
 )
@@ -338,3 +339,30 @@ def annotation_path_output_field(query, path):
         return annotation_path_field(query, path)
     except FieldDoesNotExist:
         return None
+
+
+def queryset_path_field(queryset, path):
+    """
+    The field that describes the value that a query path names on ``queryset``.
+
+    Django resolves the first segment of a path against the queryset's annotations before the model's
+    fields. A path that starts with an annotation of ``queryset`` resolves through
+    :func:`annotation_path_field`. Any other path resolves on the queryset's model through
+    :func:`query_path_field`. Both resolve every segment of the path, so a misspelled name raises
+    wherever it appears, as in ``product__nmae``.
+
+    A path that Django can't resolve raises ``FieldDoesNotExist`` with the message of the ``FieldError``
+    that a query on the same path fails with.
+
+    :param queryset: The queryset that the path is resolved against.
+    :type queryset: django.db.models.QuerySet
+    :param path: The ``__``-joined path to resolve.
+    :type path: str
+    :return: The field that describes the value that the path names.
+    :rtype: django.db.models.Field
+    :raises django.core.exceptions.FieldDoesNotExist: If Django can't resolve the path on ``queryset``.
+    """
+    query = queryset.query
+    if path_annotation_name(query.annotations, path) is not None:
+        return annotation_path_field(query, path)
+    return query_path_field(queryset.model, path)

@@ -3,7 +3,7 @@
  * @description Provides URL templates and builder functions for all VUEDA API endpoints.
  */
 import { unwrapNested } from "@arrai-innovations/reactive-helpers";
-import { getServerRoutePart } from "@vueda/utils/case.js";
+import { getServerRoutePart, memoizedSnakeCase } from "@vueda/utils/case.js";
 import { httpOrHttpsHostname } from "@vueda/utils/connectionHostname.js";
 
 const defaultUrls = {
@@ -97,6 +97,21 @@ export const getListUrl = ({ app, model, action, query = "" }) => {
     }
     return `${httpOrHttpsHostname}${url}${query}`;
 };
+
+/**
+ * Get the URL of a model field's field choices endpoint, which lists the field's options as `{label, value}` pairs.
+ *
+ * The URL ends with the slash that the server's route has, so a request does not get a redirect from Django's
+ * `APPEND_SLASH`. It carries no query string.
+ *
+ * @param {object} args
+ * @param {string} args.app - The app label of the model that has the field.
+ * @param {string} args.model - The name of the model that has the field.
+ * @param {string} args.field - The field's name. The URL holds it in snake_case.
+ * @returns {string} - The URL.
+ */
+export const getModelChoicesUrl = ({ app, model, field }) =>
+    `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase(app)}/${memoizedSnakeCase(model)}/${memoizedSnakeCase(field)}/`;
 
 /**
  * Encode a lookup value as one segment of a URL path.

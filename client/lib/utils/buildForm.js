@@ -328,6 +328,9 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
                         baseProps.model = detailObject.model;
                         baseProps.fieldName = fieldName;
                     }
+                    if (detailObject.searchable !== undefined) {
+                        baseProps.searchable = detailObject.searchable;
+                    }
                 } else {
                     baseProps.options = detailObject.choices;
                     if (readOnly && detailObject.appLabel && detailObject.model) {

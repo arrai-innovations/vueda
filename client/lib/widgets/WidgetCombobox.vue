@@ -12,6 +12,7 @@ import ComboboxViewport from "@vueda/controls/combobox/ComboboxViewport.vue";
 import ComboboxVirtualizer from "@vueda/controls/combobox/ComboboxVirtualizer.vue";
 import LinkModelView from "@vueda/navigation/link-model-view/LinkModelView.vue";
 import "@vueda/theme/vueda-tailwind/widgets/WidgetCombobox.theme.js";
+import { useComboboxFieldChoices } from "@vueda/use/useComboboxFieldChoices.js";
 import { useComboboxSearch } from "@vueda/use/useComboboxSearch.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
@@ -26,8 +27,16 @@ import { computed, inject } from "vue";
  * selection, grouping, and read-only display. Replaces WidgetSearchableSelect,
  * WidgetAutoComplete, and WidgetMultiSelect.
  *
- * Provide either `options` (static mode) or both `app` and `model` (API mode).
- * The `multiple` prop works in both modes.
+ * The widget has three modes, which it chooses when it mounts:
+ *
+ * - Field choices mode, for a relation field of a form. Give `fieldApp`, `fieldModel`, and `fieldName`. The options
+ *   come from the field choices endpoint, so they follow the field's own queryset. The form passes these props to
+ *   every relation field.
+ * - Related model mode. Give `app` and `model`. The options come from the related model's `list` route. A field of a
+ *   form uses this mode when it sets `relatedModelRoutes`, and a read-only combobox always uses it.
+ * - Static mode. Give `options`.
+ *
+ * The `multiple` prop works in every mode.
  */
 defineOptions({
     inheritAttrs: false,
@@ -39,6 +48,23 @@ const props = defineProps({
     ...WIDGET_PROPS,
     /** Static option array. When provided, filtering is handled client-side via useFilter. */
     options: { type: Array, default: undefined },
+    /** App label of the form's model (field choices mode). */
+    fieldApp: { type: String, default: undefined },
+    /** Name of the form's model (field choices mode). */
+    fieldModel: { type: String, default: undefined },
+    /** Name of the relation field whose options load (field choices mode). */
+    fieldName: { type: String, default: undefined },
+    /**
+     * Whether the field choices endpoint searches the field's options (field choices mode). When false, the combobox
+     * shows no search box. The form passes the value that model info reports for the field.
+     */
+    searchable: { type: Boolean, default: true },
+    /**
+     * Whether a form's relation field loads its options from the related model's routes instead of the field choices
+     * endpoint. Set it through `widgetProps` in model config for a field that needs `modelFields`, `modelExpandFields`,
+     * `modelOrdering`, or grouping. Its options then follow the related model's rules, not the field's.
+     */
+    relatedModelRoutes: { type: Boolean, default: false },
     /** Django app label for the model to search (API mode). */
     app: { type: String, default: undefined },
     /** Django model name (API mode). */
@@ -64,9 +90,9 @@ const props = defineProps({
     readonly: { type: Boolean, default: false },
     /** Placeholder text shown when no value is selected. */
     placeholder: { type: String, default: undefined },
-    /** Extra query parameters merged into every API request (API mode). */
+    /** Extra query parameters merged into every API request (field choices and API modes). */
     extraParams: { type: Object, default: () => ({}) },
-    /** Function returning additional parameters from field dependency values (API mode). */
+    /** Function returning additional parameters from field dependency values (field choices and API modes). */
     getExtraParams: { type: Function, default: undefined },
     /** Whether to group API results by a field (API mode). */
     grouped: { type: Boolean, default: false },
@@ -80,22 +106,38 @@ const emit = defineEmits([...WIDGET_EMITS]);
 const fieldContext = inject(FieldContextSymbol, null);
 const widgetContext = useWidget(props, emit);
 
-const isApiMode = computed(() => !!props.app && !!props.model);
+// The mode is fixed when the widget mounts, because each mode loads its data through its own composable.
+const isFieldChoicesMode =
+    !!(props.fieldApp && props.fieldModel && props.fieldName) && !props.relatedModelRoutes && !props.readonly;
+const isApiMode = computed(() => !isFieldChoicesMode && !!props.app && !!props.model);
+// Whether the options come from the server, in either field choices mode or API mode.
+const isRemoteMode = computed(() => isFieldChoicesMode || isApiMode.value);
 
-const comboboxSearch = useComboboxSearch(props, widgetContext);
+const comboboxSearch = isFieldChoicesMode
+    ? useComboboxFieldChoices(props, widgetContext)
+    : useComboboxSearch(props, widgetContext);
+
+// The options that hold `{label, value}` pairs, with the key of each option's value.
+const valueOptions = computed(() =>
+    isFieldChoicesMode
+        ? { options: comboboxSearch.options, optionValue: comboboxSearch.optionValue }
+        : { options: props.options, optionValue: props.optionValue },
+);
 
 // The key that holds each option's label in the current mode.
-const labelKey = computed(() => (isApiMode.value ? comboboxSearch.optionLabel : (props.optionLabel ?? "label")));
+const labelKey = computed(() => (isRemoteMode.value ? comboboxSearch.optionLabel : (props.optionLabel ?? "label")));
 
 // A choices endpoint sends every option value as a string, while a record holds a relation's
 // primary key as a number. Reka matches a string option value to the bound value only by strict
-// equality, so in static mode the control gets each bound value in its matching option's form.
+// equality, so in static and field choices modes the control gets each bound value in its matching
+// option's form.
 const toOptionValue = (value) => {
-    if (isApiMode.value || !props.options || value == null) {
+    const { options, optionValue } = valueOptions.value;
+    if (isApiMode.value || !options || value == null) {
         return value;
     }
-    const option = findChoice(value, props.options, props.optionValue);
-    return option ? option[props.optionValue] : value;
+    const option = findChoice(value, options, optionValue);
+    return option ? option[optionValue] : value;
 };
 
 // A selected value that matches a value already bound, or the field's initial value, keeps that
@@ -129,7 +171,7 @@ const effectiveValue = computed({
 });
 
 const effectivePlaceholder = computed(
-    () => props.placeholder ?? (isApiMode.value ? `Select a ${props.model}` : "Select an option"),
+    () => props.placeholder ?? (isRemoteMode.value && props.model ? `Select a ${props.model}` : "Select an option"),
 );
 
 // Closed-state display label.
@@ -142,7 +184,7 @@ const closedStateLabel = computed(() => {
 
     if (props.multiple) {
         const count = Array.isArray(val) ? val.length : 1;
-        if (!isApiMode.value && props.options) {
+        if (!isRemoteMode.value && props.options) {
             const values = Array.isArray(val) ? val : [val];
             return values
                 .map((v) =>
@@ -158,18 +200,18 @@ const closedStateLabel = computed(() => {
         return count === 1 ? "1 item selected" : `${count} items selected`;
     }
 
-    if (!isApiMode.value && props.options) {
+    if (!isRemoteMode.value && props.options) {
         return String(choiceLabel(val, props.options, { optionLabel: labelKey.value, optionValue: props.optionValue }));
     }
 
-    // API single: use resolved label from composable.
+    // A single remote value: use the label that the composable resolved.
     const label = comboboxSearch.singleSelectedLabel;
     return label && label !== "\u00A0" ? label : null;
 });
 
 // Options passed to the grouped item renderer (API mode only).
 const displayOptions = computed(() => {
-    if (isApiMode.value) {
+    if (isRemoteMode.value) {
         return comboboxSearch.options;
     }
     return props.options ?? [];
@@ -181,7 +223,7 @@ const { contains } = useFilter({ sensitivity: "base" });
 // The virtualizer bypasses Reka UI's built-in filtering, so static mode
 // options must be filtered manually.
 const filteredDisplayOptions = computed(() => {
-    if (isApiMode.value) {
+    if (isRemoteMode.value) {
         return comboboxSearch.options;
     }
     // Reka UI's ComboboxItem rejects an empty-string value (it is the sentinel for
@@ -210,13 +252,16 @@ const textContentFn = computed(() => {
 });
 
 const emptyMessage = computed(() => {
-    if (isApiMode.value) {
+    if (isRemoteMode.value) {
         return comboboxSearch.emptyMessage;
     }
     return comboboxSearch.query ? "No matching results." : "No options available.";
 });
 
 const isGrouped = computed(() => isApiMode.value && comboboxSearch.isGrouped);
+
+// Field choices mode hides the search box for a field that the endpoint does not search.
+const showSearchInput = computed(() => !isFieldChoicesMode || comboboxSearch.searchable);
 
 const handleOpenChange = (open) => {
     if (open) {
@@ -281,8 +326,9 @@ const icon = useIcons("WidgetCombobox", props);
         </ComboboxAnchor>
         <ComboboxList class="w-[var(--reka-combobox-trigger-width)]">
             <ComboboxInput
+                v-if="showSearchInput"
                 v-model="comboboxSearch.query"
-                :placeholder="isApiMode ? 'Type to search...' : 'Search...'"
+                :placeholder="isRemoteMode ? 'Type to search...' : 'Search...'"
             />
             <ComboboxViewport>
                 <ComboboxEmpty>{{ emptyMessage }}</ComboboxEmpty>
@@ -317,7 +363,7 @@ const icon = useIcons("WidgetCombobox", props);
                     :text-content="textContentFn"
                 >
                     <ComboboxItem
-                        :value="isApiMode ? option[comboboxSearch.optionValue] : option[props.optionValue]"
+                        :value="isRemoteMode ? option[comboboxSearch.optionValue] : option[props.optionValue]"
                         :text-value="option[labelKey]"
                     >
                         {{ option[labelKey] }}

@@ -30,6 +30,7 @@ from vueda.core import viewsets as core_viewsets
 from vueda.core.filters import SEARCH_LOOKUP_PREFIX
 from vueda.core.filters import TRIGRAM_SIMILAR_PREFIX
 from vueda.core.filters import TRIGRAM_WORD_SIMILAR_PREFIX
+from vueda.core.filters import VuedaOrderingFilter
 from vueda.core.filters import VuedaSearchFilterBackend
 
 
@@ -942,6 +943,46 @@ class TestMultiValuedSearchPkTieBreaker:
         # Django's query.order_by contains the ORM-level ordering fields.
         order_by = result_qs.query.order_by
         assert order_by == ("-combined_rank", "pk"), order_by
+
+
+@pytest.mark.django_db
+class TestRankOrderingTieBreakerAndOrderingParameter:
+    """A ranked search sorts by rank with the primary key breaking ties, whether or not it reaches
+    through a multi-valued relation. A view that runs no ordering backend ignores the ordering
+    parameter, because nothing applies it."""
+
+    @staticmethod
+    def search_products(search_field, *, ordering=None, filter_backends=None):
+        request = MagicMock()
+        request.query_params = {settings.REST_FRAMEWORK["SEARCH_PARAM"]: "chair"}
+        if ordering is not None:
+            request.query_params[settings.REST_FRAMEWORK["ORDERING_PARAM"]] = ordering
+        view = SimpleNamespace(search_fields=[search_field])
+        if filter_backends is not None:
+            view.filter_backends = filter_backends
+        queryset = store_models.Product.objects.order_by("name")
+        return VuedaSearchFilterBackend().filter_queryset(request, queryset, view)
+
+    @pytest.mark.parametrize(
+        "search_field", ["V:name", "V:special_care__field_that_contains_the_name"], ids=["own", "many"]
+    )
+    def test_rank_order_breaks_ties_by_pk(self, search_field):
+        assert self.search_products(search_field).query.order_by == ("-combined_rank", "pk")
+
+    @pytest.mark.parametrize(
+        "search_field", ["V:name", "V:special_care__field_that_contains_the_name"], ids=["own", "many"]
+    )
+    def test_view_without_an_ordering_backend_ignores_the_ordering_parameter(self, search_field):
+        result = self.search_products(search_field, ordering="name", filter_backends=[VuedaSearchFilterBackend])
+
+        assert result.query.order_by == ("-combined_rank", "pk")
+
+    def test_view_with_an_ordering_backend_keeps_the_requested_ordering(self):
+        result = self.search_products(
+            "V:name", ordering="name", filter_backends=[VuedaOrderingFilter, VuedaSearchFilterBackend]
+        )
+
+        assert result.query.order_by == ("name",)
 
 
 @pytest.mark.django_db

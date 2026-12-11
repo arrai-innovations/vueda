@@ -131,6 +131,15 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     choices = ChoicesField()
     app_label = serializers.CharField(required=False, help_text=CHOICES_TRUE_SCHEMA_DESCRIPTION)
     model = serializers.CharField(required=False, help_text=CHOICES_TRUE_SCHEMA_DESCRIPTION)
+    searchable = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "Present when `choices` is true. True when the field choices endpoint searches the field's options "
+            "with the `s` query parameter. False when the field sets `used_without_search=True`, and when the "
+            "related model's formatted name comes from `get_formatted_name()` and the field declares no "
+            "`search_fields`."
+        ),
+    )
     list_default = serializers.BooleanField(
         required=False, help_text="Present when the serializer field sets `style={'list_default': ...}`."
     )
@@ -500,10 +509,11 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                     "hidden": False,
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
-                    "type_serializer": "PrimaryKeyRelatedField",
-                    "type_serializer_ancestors": ["RelatedField"],
+                    "type_serializer": "VuedaPrimaryKeyRelatedField",
+                    "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"],
                     "app_label": "store",
                     "model": "customer",
+                    "searchable": True,
                 },
                 "order_state": {
                     "choices": True,
@@ -514,10 +524,11 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                     "hidden": False,
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
-                    "type_serializer": "PrimaryKeyRelatedField",
-                    "type_serializer_ancestors": ["RelatedField"],
+                    "type_serializer": "VuedaPrimaryKeyRelatedField",
+                    "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"],
                     "app_label": "store",
                     "model": "orderstate",
+                    "searchable": True,
                 },
                 "shipping_method": {
                     "choices": [

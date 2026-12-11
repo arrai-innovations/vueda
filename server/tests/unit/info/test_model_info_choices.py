@@ -463,7 +463,7 @@ class TestModelInfoChoicesAdmin(BaseModelInfoChoices):
 
         monkeypatch.setattr(info_viewsets.ModelInfoChoicesBaseViewSet, "initial", counting_initial)
 
-        with django_assert_num_queries(8):
+        with django_assert_num_queries(9):
             response = authenticated_client.get(url, format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
@@ -739,31 +739,34 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_child_re
         ),
     ],
 )
-def test_field_choices_from_get_formatted_name_are_sorted_by_label(
+def test_field_choices_from_get_formatted_name_follow_queryset_order(
     client_with_permissions, serializer_class, viewset_class, url_args, permissions
 ):
-    """Choices whose labels come from ``get_formatted_name()`` are sorted by label, as the
-    ``F()``-annotated branches and the filter-choices endpoint already are. The carts are created in
-    reverse label order, so primary-key order and label order disagree."""
+    """Choices whose labels come from ``get_formatted_name()`` follow the model's ``Meta.ordering``,
+    which sorts carts by ``expected_delivery_time``. The delivery durations put the carts in an order
+    that differs from both their label order and their primary key order."""
     info.registration.get_empty_registry()
     try:
         info.register(serializer_class, viewset_class)
 
         api_client = client_with_permissions(*permissions)
 
-        for letter in ("c", "b", "a"):
+        for letter, delivery_days in (("c", 2), ("b", 3), ("a", 1)):
             user = get_user_model().objects.create(
                 email=f"{letter}-cart-owner@domain.invalid", name=f"Cart Owner {letter}", is_active=True
             )
-            store_models.Cart.objects.create(customer=store_models.Customer.objects.create(user=user))
+            store_models.Cart.objects.create(
+                customer=store_models.Customer.objects.create(user=user),
+                expected_delivery_time=datetime.timedelta(days=delivery_days),
+            )
 
         response = api_client.get(reverse("info.model_info_choices-list", args=url_args), format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert [result["label"] for result in response.data["results"]] == [
             "a-cart-owner@domain.invalid",
-            "b-cart-owner@domain.invalid",
             "c-cart-owner@domain.invalid",
+            "b-cart-owner@domain.invalid",
         ]
     finally:
         info.registration.get_empty_registry()

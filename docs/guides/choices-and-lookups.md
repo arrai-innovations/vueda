@@ -9,7 +9,7 @@ status: draft
 
 This guide shows how to give a field a set of options, how to build a widget that loads those options, and how to declare a {@term Lookup} model for a table of codes and names.
 
-A {@term Choice-Backed Field} carries `choices` in its {@term Model Info} entry. The value is either the full list of `{label, value}` pairs, or `true` when the options are another model's rows. Choice values are always strings. [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline.md#choice-identifier-value-semantics) explains why.
+A {@term Choice-Backed Field} carries `choices` in its {@term Model Info} entry. The value is either the full list of `{label, value}` pairs, or `true` when the options are another model's rows. Choice values are always strings. A value that a user picks from a relation field's options is stored as that string, such as `"7"` for primary key `7`. A saved value keeps the form that it loaded with. [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline.md#choice-identifier-value-semantics) explains why.
 
 ## Make a Field Choice-Backed
 
@@ -21,18 +21,117 @@ A {@term Choice-Backed Field} carries `choices` in its {@term Model Info} entry.
 
 3. Make the options reachable. The source that the default UI loads options from depends on how you declare the field:
 
-    | Model info `choices` | Declared as                                                                                                                              | Default UI loads options from                                                                                                                                   |
-    | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | A list               | Fixed choices on a field or filter                                                                                                       | The list itself, with no request                                                                                                                                |
-    | `true`               | A form field with a [`PrimaryKeyRelatedField`]{@api ext:drf:rest_framework.relations.PrimaryKeyRelatedField}, the default for a relation | The related model's list endpoint, searched as the user types                                                                                                   |
-    | `true`               | A form field with a [`SlugRelatedField`]{@api ext:drf:rest_framework.relations.SlugRelatedField}                                         | {@api rest:endpoint:GET:/vueda.info/model_info_choices/{app_label}/{model}/{field}/}                                                                            |
-    | `true`               | A filter                                                                                                                                 | {@api rest:endpoint:GET:/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/}, when the filter form opens or the URL holds a value for the filter |
+    | Model info `choices` | Declared as                                                      | Default UI loads options from                                                                                                                                   |
+    | -------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | A list               | Fixed choices on a field or filter                               | The list itself, with no request                                                                                                                                |
+    | `true`               | A form field with a primary key or slug relation                 | {@api rest:endpoint:GET:/vueda.info/model_info_choices/{app_label}/{model}/{field}/}, searched as the user types                                                |
+    | `true`               | A form field that sets `relatedModelRoutes` in its `widgetProps` | The related model's list endpoint, searched as the user types                                                                                                   |
+    | `true`               | A filter                                                         | {@api rest:endpoint:GET:/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/}, when the filter form opens or the URL holds a value for the filter |
+
+    A form's relation field reads the field choices endpoint by default, so its options follow the field's own queryset and the related model needs no viewset. A field that needs columns of the related model, such as grouped options, opts into the related model's list endpoint instead. Its options then follow that viewset's queryset and rules, not the field's. Without the opt-in, `modelFields`, `modelExpandFields`, `modelOrdering`, `grouped`, and `groupBy` do nothing, and the combobox logs a console warning that names the field. Set the opt-in through model config:
+
+    ```js
+    storeModelConfig().setConfig("store", "product", {
+        widgetProps: {
+            category: { relatedModelRoutes: true, grouped: true, groupBy: "parent" },
+        },
+    });
+    ```
 
     For the list endpoint, register and route the related model like any other model, as [Create a CRUD Surface](./create-crud-surface.md) describes. Users who fill the field need `read` and `list` on the related model.
 
     For the choice endpoints, users need `read` on the source model. When the options are another model's rows, they also need `list` on that model. The filter choices endpoint builds its options only from the rows that the registered viewset's `list` view reads. For another model's rows, the user must also be able to list each related row. [Filter Choices and Permission Surfaces](../core-concepts/filtering-and-ordering-semantics.md#filter-choices-and-permission-surfaces) describes that rule. [`ModelInfoChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoChoicesViewSet} and [`ModelInfoFilterSetChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoFilterSetChoicesViewSet} describe each endpoint's checks, errors, ordering, and filter narrowing.
 
-4. Check the model info. Request `GET /routes/vueda.info/model_info/<app_label>/<model>/` ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}). Find the field under `model_fields` or the filter under `model_filtering`. Fixed choices appear as a list. Another model's rows appear as `"choices": true`, with `app_label` and `model` naming the related model.
+4. Check the model info. Request `GET /routes/vueda.info/model_info/<app_label>/<model>/` ({@api rest:endpoint:GET:/vueda.info/model_info/{app_label}/{model}/}). Find the field under `model_fields` or the filter under `model_filtering`. Fixed choices appear as a list. Another model's rows appear as `"choices": true`, with `app_label` and `model` naming the related model. A form field's entry also has `searchable`, which is `true` when the field choices endpoint searches the field's options.
+
+## Search a Relation Field's Options
+
+The field choices endpoint, `GET /routes/vueda.info/model_info_choices/<app_label>/<model>/<field>/`, takes the search parameter `s` for a form field whose options are another model's rows. It searches only the rows that the field's queryset allows, and the related model needs no viewset. The `search_fields` prefixes `^`, `=`, `#`, `~`, and `V:` work as [Search Contract Surface](../core-concepts/filtering-and-ordering-semantics.md#search-contract-surface) describes.
+
+The endpoint sorts the options by label, and the primary key breaks ties. When the related model's formatted name comes from `get_formatted_name()`, the options follow the order of the field's queryset instead, which is the model's `Meta.ordering` unless the queryset sets its own order. A ranked search sorts by rank. `ModelInfoChoicesViewSet` describes the endpoint's pages and its `value` filter.
+
+1. Choose what a search matches. By default, a search matches the related row's formatted name, which is the label that each option shows. To match other columns, give the field `search_fields`:
+
+    ```python
+    from vueda.core.serializers import VuedaPrimaryKeyRelatedField
+    from vueda.core.serializers import VuedaSerializer
+
+
+    class ProductSerializer(VuedaSerializer):
+        special_care = VuedaPrimaryKeyRelatedField(
+            queryset=SpecialCare.objects.filter(active=True),
+            many=True,
+            search_fields=["name", "code"],
+        )
+
+        class Meta(VuedaSerializer.Meta):
+            model = Product
+            fields = ["id", "name", "special_care", "category"]
+            extra_kwargs = {
+                "category": {"search_fields": ["name", "code"]},
+            }
+    ```
+
+    - Declare a relation field with [`VuedaPrimaryKeyRelatedField`]{@api py:class:vueda.core.serializers.VuedaPrimaryKeyRelatedField} or [`VuedaSlugRelatedField`]{@api py:class:vueda.core.serializers.VuedaSlugRelatedField}, and pass `search_fields` as an argument. DRF's own `PrimaryKeyRelatedField` and `SlugRelatedField` do not accept `search_fields`.
+    - `VuedaSerializer` builds the relation fields that you do not declare with these classes, so `Meta.extra_kwargs` can set `search_fields` on them, as for `category` above. DRF ignores `extra_kwargs` for a field that the serializer declares.
+    - With `many=True`, DRF passes `search_fields` to the field that handles each related row.
+    - An entry can follow relations, including a reverse foreign key and a many-to-many relation. An option whose related rows match more than once still appears once. An entry can also name a column that the field's queryset annotates. The `vueda_info.E021` system check reports an entry that names neither a column nor an annotation of the field's queryset, such as a misspelled column.
+    - PostgreSQL cannot run a "contains" search on a column with a case-insensitive collation. Name a column with the default collation instead.
+
+2. Handle a related model whose formatted name comes from `get_formatted_name()`. The database has no column to match against that label, so the field is not searchable by default. The endpoint ignores `s` for it, and the `vueda_info.W003` system check warns about the field. Fix the warning in one of three ways:
+    - Give the field `search_fields` that name database columns.
+    - Set `formatted_name_lookup_expression` on the related model, as [Create a CRUD Surface](./create-crud-surface.md#the-formatted-name-contract) describes.
+    - Pass `used_without_search=True` to the field when its options need no search, such as a short list. Only the value `True` counts.
+
+    The `vueda_info.W004` system check warns about `used_without_search=True` on a field whose related model has a database label, because the endpoint could search that field. An empty `search_fields` raises `ValueError` when the field is created, so `used_without_search` is the one setting that turns search off.
+
+3. Check the field. A field that model info reports as not searchable shows no search box in its combobox. Run `python manage.py check`. [`check_relation_search_configuration`]{@api py:function:vueda.info.checks.check_relation_search_configuration} reports `vueda_info.W003`, `vueda_info.W004`, and `vueda_info.E021`. Then request the field's options with a search term, such as `GET /routes/vueda.info/model_info_choices/store/product/special_care/?s=fragile`, as a user who has `read` on the source model and `list` on the related model.
+
+## Narrow a Relation Field's Options by Another Value
+
+A dependent field offers only the rows that match a value chosen elsewhere on the form, such as the cities of the selected country. The field's own `get_queryset()` applies that rule. The field choices endpoint builds the field with the request in its context, so `get_queryset()` can read the value from the query parameters.
+
+1. Write the field. Read the value from the submitted data when the serializer validates a save, and from the query parameters otherwise:
+
+    ```python
+    from vueda.core.serializers import VuedaPrimaryKeyRelatedField
+
+
+    class CountryCityField(VuedaPrimaryKeyRelatedField):
+        def get_queryset(self):
+            queryset = City.objects.all()
+            country = self.selected_country()
+            if country:
+                queryset = queryset.filter(country=country)
+            return queryset
+
+        def selected_country(self):
+            data = getattr(self.root, "initial_data", None)
+            if data is not None:
+                return data.get("country")
+            request = self.context.get("request")
+            if request is None:
+                return None
+            return request.query_params.get("country")
+    ```
+
+    A save sends the country in the request body, not in the query parameters. Reading it from `initial_data` applies the same rule when the form is saved, so the field rejects a city of another country.
+
+2. Declare the field on the serializer, such as `city = CountryCityField()`.
+3. Send the value from the form. In model config, give the field's widget `displayDependencies`, which names the fields whose values it reads, and a `getExtraParams` function. The combobox calls the function with those values, and sends what it returns to the field choices endpoint. When the values change, the combobox drops its loaded options and loads new ones:
+
+    ```js
+    storeModelConfig().setConfig("geo", "address", {
+        widgetProps: {
+            city: {
+                displayDependencies: ["country"],
+                getExtraParams: ({ country }) => ({ country }),
+            },
+        },
+    });
+    ```
+
+4. Check the options. Request `GET /routes/vueda.info/model_info_choices/<app_label>/<model>/city/?country=5`. The response lists only the cities of country `5`. The request can also carry `s` to search those cities.
 
 ## Build a Widget That Loads Choices
 

@@ -64,6 +64,7 @@ from vueda.core.serializers import CompositePrimaryKeyField
 from vueda.core.serializers import VuedaExpandableFieldsSerializerMixin
 from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers.fields import FormattedNameField
+from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.utils import implemented_builtin_actions
 from vueda.info.field_resolution import resolve_serializer_field_model_field
 from vueda.info.field_resolution import serializer_primary_key_field_name
@@ -1538,15 +1539,19 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
             from it for a relation that passes no ``queryset``.
         :type model_field: Optional[django.db.models.Field]
         :return: Returns a tuple, with the first value being the choices list or True if the choices are model-based,
-          or False if there are no choices. The second value is the metadata for the model-based choices.
+          or False if there are no choices. The second value is the metadata for the model-based choices: the
+          related model's ``app_label`` and ``model``, and ``searchable``. ``searchable`` is true when the field
+          choices endpoint searches the field's options, as ``relation_search_fields`` decides.
         :rtype: Tuple[Union[List, Tuple, bool], Optional[django.db.models.options.Options]]
         """
         choices = self.get_choices_data(field, widget)
         meta = self.get_choices_meta(field, choices, model_field=model_field)
         if meta is not None:
+            relation = field.child_relation if isinstance(field, serializers.ManyRelatedField) else field
             return True, {
                 "app_label": meta.app_label,
                 "model": meta.model_name,
+                "searchable": bool(relation_search_fields(relation, meta.model)),
             }
         if choices is True:
             # This shouldn't have happened; if true was returned from `get_choices_data`,
