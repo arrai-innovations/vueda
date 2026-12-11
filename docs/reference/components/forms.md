@@ -787,7 +787,7 @@ The demos on this page keep their edits in a local form and never save. Each dem
 
 ### Stacked rows
 
-`FieldSetStackedInline` shows each related object as a bordered card, with the object's fields in a column. Each card has an action bar for its row controls. When the row list is narrower than the `md` container size, the action bar is a footer below the fields, with a separator line above it. From `md` up, the action bar sits beside the fields at the top end of the card.
+`FieldSetStackedInline` shows each related object as a bordered card, with the object's fields in a column. Each card has an action bar for its row controls on its leading edge, the same edge as the tabular inline's action column. When the row list is narrower than the `md` container size, the action bar is the card's top line, with a separator line below it. From `md` up, the action bar is a column to the left of the fields. The bar comes before the fields in the DOM, so keyboard focus reaches a row's controls before its fields.
 
 - **Unsaved row:** a primary-colored left border marks the card. A Delete button removes the row from the form at once.
 - **Saved row:** a "Delete?" checkbox marks the row for removal. A marked card keeps its place and gets a destructive tint.

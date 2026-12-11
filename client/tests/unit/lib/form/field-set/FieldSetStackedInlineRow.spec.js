@@ -121,6 +121,24 @@ describe("lib/form/field-set/FieldSetStackedInlineRow.vue", () => {
         expect(frs[1].attributes("data-name")).toBe("b");
     });
 
+    scopedIt("renders the action bar before the fields on unsaved and saved rows", () => {
+        for (const pk of [undefined, 1]) {
+            const wrapper = mountWithContext({
+                pk,
+                fieldObjects: [{ name: "a" }],
+                actions: [{ fieldName: "destroy", label: "Delete" }],
+            });
+            const actionBar = wrapper.get('[data-qa="field-set-stacked-inline-row-item-action-bar"]').element;
+            expect(wrapper.element.firstElementChild).toBe(actionBar);
+            expect([...wrapper.element.children].map((child) => child.className)).toEqual([
+                "actionBarOuter",
+                "beforeFields",
+                "fields",
+                "afterFields",
+            ]);
+        }
+    });
+
     scopedIt("emits destroy-row when delete button clicked without pk", async () => {
         const wrapper = mountWithContext({
             actions: [{ fieldName: "destroy", label: "Delete", value: 1 }],
@@ -177,7 +195,7 @@ describe("lib/form/field-set/FieldSetStackedInlineRow.vue", () => {
             expect(wrapper.findComponent(ButtonStub).exists()).toBe(false);
             expect(wrapper.findComponent(WidgetCheckboxStub).exists()).toBe(false);
             expect(wrapper.find('[data-slot="toggle"]').exists()).toBe(false);
-            expect(wrapper.find('[data-qa="field-set-tabular-inline-item-action-bar"]').exists()).toBe(false);
+            expect(wrapper.find('[data-qa="field-set-stacked-inline-row-item-action-bar"]').exists()).toBe(false);
         }
     });
 
