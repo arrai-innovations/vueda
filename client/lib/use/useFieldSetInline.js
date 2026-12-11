@@ -14,7 +14,6 @@ import { FieldSetContentVisibleSymbol, FormContextSymbol, FormModelSymbol } from
 import { useBreakpoints } from "@vueuse/core";
 import cloneDeep from "lodash-es/cloneDeep.js";
 import merge from "lodash-es/merge.js";
-import omit from "lodash-es/omit.js";
 import { computed, inject, onBeforeUpdate, provide, reactive, readonly, toRef, unref, useSlots, watch } from "vue";
 
 /**
@@ -418,9 +417,15 @@ export function useFieldSetInline({ props, emit, slotNames, fieldSetContext, add
                     return reduced;
                 }
 
+                // Without dotted entries, show the fields that a form for the related model shows: no primary key
+                // and no field that model info marks hidden. The row values keep the primary key, so the form
+                // still sends it with each saved row.
                 const fields = formModel?.expandDetails?.[fieldSetContext.state.formModelName]?.f;
-                const omitFields = formModel?.expandDetails?.[fieldSetContext.state.formModelName]?.hidden;
-                return fields ? Object.keys(omit(fields, omitFields)) : [];
+                return fields
+                    ? Object.keys(fields).filter(
+                          (name) => !hidden.includes(name) && !fields[name]?.pk && !fields[name]?.hidden,
+                      )
+                    : [];
             }),
             fieldObjects: computed(() => {
                 if (props.fieldObjects) {

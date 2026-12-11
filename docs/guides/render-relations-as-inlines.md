@@ -55,7 +55,7 @@ The update and read forms now show:
 - `items` as a {@api vue:component:FieldSetStackedInline}: a card for each related row, with a Create button for a new row.
 - `customer` as a {@api vue:component:FieldSetSingularStackedInline}: one card for the related object.
 
-The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card shows every field of the related serializer, and the primary key is read-only. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
+The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card leaves out the primary key and any field that model info marks hidden. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
 
 ## Show the Rows as a Table
 
@@ -83,7 +83,18 @@ const formConfig = {
 };
 ```
 
-When `displayFields` holds a dotted entry for one relation, list dotted entries for every relation in `expand`. A relation without dotted entries then shows a render failure for each of its fields. For `customer`, a message starts with `There was an error while rendering the "customer.id" field`. When `displayFields` holds no dotted entries at all, every inline shows all of its fields.
+When `displayFields` holds a dotted entry for one relation, list dotted entries for every relation in `expand`. A relation without dotted entries then shows a render failure for each of its fields. For `customer`, a message starts with `There was an error while rendering the "customer.name" field`. When `displayFields` holds no dotted entries at all, every inline shows its default fields.
+
+The default fields leave out the primary key and the fields that model info marks hidden. A dotted entry shows either kind. Add `items.id` to show the primary key of each row as a read-only column:
+
+```js
+const formConfig = {
+    expand: ["items", "customer"],
+    displayFields: ["customer", "customer.name", "status", "items", "items.id", "items.product", "items.quantity"],
+};
+```
+
+The form sends the primary key of each saved row whether or not the row shows it. [Send the Full Set of Children on Update](./nested-writable-inlines.md#send-the-full-set-of-children-on-update) describes how the server uses that key.
 
 ## Hide Fields and Change Labels
 
@@ -132,4 +143,4 @@ The create and update views name each relation from `expand` in `e` when the for
 
 **The create or update form shows `items` read-only, and a save leaves the order's items unchanged.** The view's `expand` does not name the relation. A form edits a reverse foreign key only as an inline. Without the expand, the form shows the linked rows read-only and leaves the field out of the request body. Add the relation to the view's `expand`.
 
-**`There was an error while rendering the "customer.id" field.`** `displayFields` lists dotted entries for another relation but none for `customer`. Add dotted entries for `customer`, as [Choose the Fields in Each Row](#choose-the-fields-in-each-row) describes.
+**`There was an error while rendering the "customer.name" field.`** `displayFields` lists dotted entries for another relation but none for `customer`. Add dotted entries for `customer`, as [Choose the Fields in Each Row](#choose-the-fields-in-each-row) describes.

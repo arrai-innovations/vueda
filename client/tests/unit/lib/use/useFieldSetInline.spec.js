@@ -308,4 +308,41 @@ describe("lib/use/useFieldSetInline.js", () => {
         await vue.nextTick();
         expect(instance.state.fieldNames).toEqual(["one", "two", "three"]);
     });
+
+    describe("fieldNames without dotted entries", () => {
+        const f = {
+            id: { pk: true, hidden: false, readOnly: true },
+            name: { hidden: false },
+            secret: { hidden: true },
+            quantity: { hidden: false },
+        };
+        const mountWithExpand = (expandDetail) => {
+            useFormModel.mockReturnValueOnce({ expandDetails: { fs: expandDetail }, fields: ["fs"], expand: ["fs"] });
+            return mountFieldSet({ fieldObjects: undefined });
+        };
+
+        scopedIt("leave out the primary key and the fields that model info marks hidden", async () => {
+            const { instance } = await mountWithExpand({ f });
+
+            expect(instance.state.fieldNames).toEqual(["name", "quantity"]);
+            expect(instance.state.fieldObjects.map((field) => field.name)).toEqual(["fs.name", "fs.quantity"]);
+        });
+
+        scopedIt("leave out the names in expandDetails.<relation>.hidden", async () => {
+            const { instance } = await mountWithExpand({ f, hidden: ["quantity"] });
+
+            expect(instance.state.fieldNames).toEqual(["name"]);
+        });
+    });
+
+    scopedIt("dotted entries show the primary key and fields that model info marks hidden", async () => {
+        useFormModel.mockReturnValueOnce({
+            expandDetails: { fs: { f: { id: { pk: true }, name: {}, secret: { hidden: true } } } },
+            fields: ["fs", "fs.id", "fs.secret", "fs.name"],
+            expand: ["fs"],
+        });
+        const { instance } = await mountFieldSet({ fieldObjects: undefined });
+
+        expect(instance.state.fieldNames).toEqual(["id", "secret", "name"]);
+    });
 });
