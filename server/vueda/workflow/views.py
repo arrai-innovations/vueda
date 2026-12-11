@@ -333,15 +333,19 @@ class WorkflowTransitionEditView(WorkflowUrlsMixin, LogoutMixin, PermissionRequi
         context["head_title"] = "Transition"
         context["title"] = mark_safe('<span class="transition_title">Transition</span>')
         context["formset"] = forms.TransitionModelFormSet(request.POST, request.FILES)
+        source_formset = forms.TransitionSourceFormSet(request.POST, request.FILES, instance=model_instance)
         context["inline_formsets"] = self.get_inlines_context_data(
             formsets=(
                 forms.TransitionPermissionFormSet(request.POST, request.FILES, instance=model_instance),
-                forms.TransitionSourceFormSet(request.POST, request.FILES, instance=model_instance),
+                source_formset,
             )
         )
         is_valid = context["formset"].is_valid()
         for inline_data in context["inline_formsets"]:
             is_valid &= inline_data["formset"].is_valid()
+
+        if is_valid:
+            is_valid = forms.add_target_source_errors(context["formset"].forms[0], source_formset)
 
         if is_valid:
             instance = context["formset"].save()

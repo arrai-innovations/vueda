@@ -74,7 +74,7 @@ A workflow definition has four parts:
 - A {@api py:class:vueda.workflow.models.Workflow} linked to the model's {@term Content Type}. Each model has at most one.
 - {@api py:class:vueda.workflow.models.State} rows, here `draft` and `published`.
 - An {@api py:class:vueda.workflow.models.InitialState}, the state that a new object receives on its first save.
-- {@api py:class:vueda.workflow.models.Transition} rows. Each has a target state and one or more {@api py:class:vueda.workflow.models.TransitionSource} rows naming the states it leaves from.
+- {@api py:class:vueda.workflow.models.Transition} rows. Each has a target state and one or more {@api py:class:vueda.workflow.models.TransitionSource} rows naming the states it leaves from. The target cannot be one of the sources, as [Transition Sources and Targets](../guides/manage-workflows.md#transition-sources-and-targets) describes.
 
 From `server/`, open a Django shell:
 
