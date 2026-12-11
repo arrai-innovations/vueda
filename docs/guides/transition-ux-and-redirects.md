@@ -90,7 +90,7 @@ The response holds `new_state` and `new_transitions`, the transitions the user c
 
 ### Read a Bulk Response
 
-A bulk request checks every object and gates warnings once for the whole batch before it writes any. Its `200`, its `409`, and the `400` for a refused object all hold the same two keys:
+A bulk request checks every object and gates warnings once for the whole batch before it writes any. When any object fails those checks, the request answers `400` and writes nothing. The server then writes each object in its own savepoint. A savepoint is a point inside the request's transaction that the server can roll back to without undoing the rest. A failure during one object's write rolls back only that object. Its `200`, its `207`, its `409`, and the `400` for a refused object all hold the same two keys:
 
 - `target_state` holds the `code` and `name` of the state that the transition moves each object to.
 - `objects` holds one entry for each object, keyed by object id. Each entry holds `state`, the object's state when the request arrived. The state is `null` for an object that has no state.
@@ -99,11 +99,12 @@ The objects sit under `objects` rather than at the top level, so no primary key 
 
 Each status adds its own detail:
 
-| Status | Detail beside `target_state` and `objects`                                                                                                                                  |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  | Each entry also holds `new_state` and `new_transitions`.                                                                                                                    |
-| `400`  | Each refused object's entry also holds `errors`, the messages that explain why it cannot take the transition. No object reports a new state, because the batch rolled back. |
-| `409`  | `warnings` holds each warned object's warnings, keyed by object id, and `digest` holds the value to acknowledge.                                                            |
+| Status | Detail beside `target_state` and `objects`                                                                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`  | Every object moved. Each entry also holds `new_state` and `new_transitions`.                                                                                                                |
+| `207`  | Some objects moved and the others did not. The objects that moved are saved. Each moved object's entry holds `new_state` and `new_transitions`. Each refused object's entry holds `errors`. |
+| `400`  | No object moved, and nothing was written. Each refused object's entry also holds `errors`, the messages that explain why it cannot take the transition.                                     |
+| `409`  | `warnings` holds each warned object's warnings, keyed by object id, and `digest` holds the value to acknowledge.                                                                            |
 
 ```json
 {
@@ -131,11 +132,13 @@ Another request can hold an object's row lock while the server writes. The serve
 
 A dry run returns the same bodies, so a confirmation page that runs one when it opens can name the target state, each object's current state, and each refused object's reason. A missing or unknown `transition_code`, or an `object_ids` value that is not a list, returns `400` with that field's errors instead.
 
-`executeTransition` rejects a bulk `400` with a `FormValidationError` whose errors are keyed by primary key. Its `responseData` keeps the whole body.
+`executeTransition` rejects a bulk `400` with a `FormValidationError` whose errors are keyed by primary key. Its `responseData` keeps the whole body. It rejects a `207` with a `PartialTransitionError`, a `FormValidationError` whose errors are keyed the same way. Its `movedPks` lists the objects that moved. A caller that treats a resolved bulk run as "every object moved" therefore stays correct.
+
+`ViewExecuteTransition` shows a `207` on the confirmation page instead of redirecting. A warning toast names the objects that moved and the objects that did not. Each moved object shows its new state, and each refused object shows its message. The next confirm sends only the objects that did not move, and it leaves out the refused objects that a retry cannot move.
 
 A dry run skips the row lock. The server writes the transition, and the request's rollback discards it. `on_transition` receives `dry_run=True`, so skip external side effects there during a dry run.
 
-Any failure later in the same write rolls the whole write back, such as another object's refusal or a database deadlock. The rollback undoes database writes, but not an email or a call to an outside service that [`on_transition`]{@api py:function:vueda.workflow.models.WorkflowModelMethods.on_transition} already made. Defer such a call with {@api ext:django:django.db.transaction.on_commit}, so it runs only when the write commits. A deferred call also never runs during a dry run, because the dry run rolls back.
+A failure in one object's write rolls back that object's savepoint, such as a refusal under its row lock, a validation error from its hook, or a database deadlock. Any other error from a hook answers `500` and rolls back every object. A rollback undoes database writes, but not an email or a call to an outside service that [`on_transition`]{@api py:function:vueda.workflow.models.WorkflowModelMethods.on_transition} already made. Defer such a call with {@api ext:django:django.db.transaction.on_commit}, so it runs only when the write commits. Django discards the deferred calls of a savepoint that rolls back, so a refused object's calls never run, and the calls of the objects that moved still run. A deferred call also never runs during a dry run, because the dry run rolls back.
 
 Mail that a hook sends through `get_adapter().send_mail` is already deferred when `vueda.vdq` is installed. VDQ saves the message as a queue item and publishes it with `on_commit`, so a rollback discards it. Without VDQ, `send_mail` sends the message at once, so wrap that call in `on_commit` as well.
 
@@ -165,3 +168,4 @@ class PurchaseOrder(VuedaModel):
 - A multi-record transition sends `object_ids` and lands on the list view.
 - A transition with unacknowledged warnings opens the confirmation dialog. Confirming completes the transition, and cancelling leaves it unapplied.
 - A transition attempted while another request holds the row lock shows the lock message.
+- A multi-record transition that moves some records and not others stays on the confirmation page. It shows each record's outcome, and the next confirm sends only the records that did not move.

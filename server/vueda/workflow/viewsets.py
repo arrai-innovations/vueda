@@ -4,6 +4,7 @@ __all__ = ("WorkflowViewSet",)
 
 import pghistory
 from django.contrib.contenttypes.models import ContentType
+from django.db import DatabaseError
 from django.db import transaction
 from django.http import Http404
 from rest_framework import mixins
@@ -15,6 +16,7 @@ from rest_framework.response import Response
 
 from vueda.core.decorators import action
 from vueda.core.exceptions import VuedaValidationError
+from vueda.core.exceptions import _capture_unhandled_exception
 from vueda.core.exceptions import gate_warnings
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.open_api import conditional_extend_schema_decorator
@@ -36,6 +38,10 @@ from vueda.workflow.schema import ObjectStateSerializer
 from vueda.workflow.schema import WorkflowErrorSerializer
 from vueda.workflow.serializers import TransitionSerializer
 from vueda.workflow.serializers import WorkflowSerializer
+
+
+_OBJECT_GONE_MESSAGE = "This object no longer exists."
+_DATABASE_ERROR_MESSAGE = "This object could not be updated. Please try again."
 
 
 class _AlreadyInTargetStateRefusalError(VuedaValidationError):
@@ -353,21 +359,32 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                 raise _BulkTransitionRefusedError({"target_state": target_state, "objects": objects})
             gate_warnings(request, warnings_by_object_id, extra={"target_state": target_state, "objects": objects})
 
-            # The results join the response only when every write succeeded. A refusal here rolls the
-            # whole batch back, so its 400 reports no new state for the objects written before it.
-            results = {}
-            with transaction.atomic():
-                for oid, instance in id_instances:
-                    try:
-                        results[oid] = self._apply_transition_to_instance(instance, transition_code, request)
-                    except VuedaValidationError as e:
-                        _record_refusal(objects[oid], e)
-                        refused = True
-            if refused:
-                raise _BulkTransitionRefusedError({"target_state": target_state, "objects": objects})
-            for oid, result in results.items():
-                objects[oid].update(result)
-            return Response({"target_state": target_state, "objects": objects})
+            # Each object's write runs in its own savepoint, so a failure rolls back only that object.
+            # The exception has to leave the atomic block before the except clause catches it, because
+            # Django rolls back to the savepoint only when the exception propagates out of the block.
+            moved = 0
+            for oid, instance in id_instances:
+                try:
+                    with transaction.atomic():
+                        result = self._apply_transition_to_instance(instance, transition_code, request)
+                except VuedaValidationError as e:
+                    _record_refusal(objects[oid], e)
+                except DatabaseError as e:
+                    # A deadlock, a lock timeout, or a serialization failure. Sentry hears of it the way the
+                    # exception handler reports a 5xx, and the other objects still commit.
+                    _capture_unhandled_exception(e)
+                    _record_refusal(objects[oid], VuedaValidationError(_DATABASE_ERROR_MESSAGE))
+                else:
+                    objects[oid].update(result)
+                    moved += 1
+            body = {"target_state": target_state, "objects": objects}
+            if moved == 0 and id_instances:
+                # Nothing was written, so the batch keeps the raised 400 that means "nothing changed".
+                raise _BulkTransitionRefusedError(body)
+            if moved < len(id_instances):
+                # A raised error would roll back the objects that moved, so a mixed result is returned.
+                return Response(body, status=drf_status.HTTP_207_MULTI_STATUS)
+            return Response(body)
 
     def _get_readable_object(self, model_class, object_id):
         """
@@ -409,13 +426,20 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                 # The locked query skips a row that another request holds and finds no row that was deleted. Only
                 # the held row can succeed later, so only that refusal carries the marker.
                 if not instance.__class__.objects.filter(pk=instance.pk).exists():
-                    raise VuedaValidationError("This object no longer exists.")
+                    raise VuedaValidationError(_OBJECT_GONE_MESSAGE)
                 raise _RowLockedRefusalError("This object cannot be updated right now. Please try again.")
             instance = locked_instance
 
         # The object's state may have changed since preflight. Recheck read and any additional
         # permission classes against the instance we will write, while holding its row lock.
-        self.check_object_permissions(request, instance)
+        try:
+            self.check_object_permissions(request, instance)
+        except Http404:
+            if self.kwargs.get("object_id") is not None:
+                raise
+            # A bulk request answers a lost permission with the 404 of a missing id. Preflight already read this
+            # object, so its refusal reads as a deleted row's does, and the other objects of the batch still move.
+            raise VuedaValidationError(_OBJECT_GONE_MESSAGE) from None
         transition, resolved_user = self._check_transition_for_instance(instance, transition_code, request)
         # Name the request's action after the transition, so its state changes and their side effects
         # read as one "approve" in history. Called as a function rather than entered, this adds to the

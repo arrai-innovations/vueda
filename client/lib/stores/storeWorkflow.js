@@ -168,6 +168,36 @@ export class WorkflowPermissionDeniedError extends WorkflowError {
 }
 
 /**
+ * The rejection of a bulk transition that moved some objects and not others. The server answers such a run with a
+ * 207.
+ *
+ * The objects that moved are saved. The error is a `FormValidationError`, so a form shows each refused object's
+ * errors under its primary key, as it does for a 400. A caller that treats a resolved run as "every object moved"
+ * stays correct. `responseData` keeps the whole body. In that body, the entry of each object that moved holds
+ * `new_state`, and the entry of each object that did not move holds `errors`. `movedPks` lists the primary keys of
+ * the objects that moved.
+ *
+ * @extends {FormValidationError}
+ */
+export class PartialTransitionError extends FormValidationError {
+    /**
+     * Creates an instance of PartialTransitionError.
+     * @param {object} responseData - The 207 response body, which holds `target_state` and `objects`.
+     */
+    constructor(responseData) {
+        super(refusalsByPk(responseData), undefined);
+        this.name = "PartialTransitionError";
+        this.responseData = responseData;
+        /**
+         * The primary keys of the objects that moved.
+         *
+         * @type {string[]}
+         */
+        this.movedPks = movedPksOf(responseData);
+    }
+}
+
+/**
  * @param {import('vue').Ref<string>|string} app
  * @param {import('vue').Ref<string>|string} model
  * @param {import('vue').Ref<string>|string} pk
@@ -239,6 +269,19 @@ const refusalsByPk = (data) => {
     }
     return byPk;
 };
+
+/**
+ * Lists the primary keys of the objects that a bulk transition's body reports as moved. Each moved object's entry
+ * holds `new_state`.
+ *
+ * @param {object} data - The bulk response body.
+ * @returns {string[]} The primary keys of the moved objects.
+ * @private
+ */
+const movedPksOf = (data) =>
+    Object.entries(data?.objects ?? {})
+        .filter(([, entry]) => entry?.new_state)
+        .map(([pk]) => pk);
 
 /**
  * @typedef {ReturnType<typeof storeWorkflow>} WorkflowStore
@@ -558,7 +601,7 @@ export const storeWorkflow = defineStore("workflow", {
         /**
          * Runs a workflow transition on one object or on several objects in one request.
          *
-         * A run that is not a dry run drops the cached workflow state history of each object it ran on,
+         * A run that is not a dry run drops the cached workflow state history of each object that it moved,
          * and a history request still in flight for that object does not cache its result.
          * When `router` and `stateToRoute` are given and the new state code is a key of `stateToRoute`,
          * the router then navigates to that route.
@@ -593,7 +636,9 @@ export const storeWorkflow = defineStore("workflow", {
          *  on a 400, `ConfirmationRequiredError` on a 409, and `WorkflowError` for other failures. A bulk
          *  run's `FormValidationError` keys each refused object's errors by primary key. It leaves out an
          *  object marked `already_in_target_state`, whose message is not an error. Its `responseData` keeps
-         *  the whole body, which holds `target_state` and `objects`.
+         *  the whole body, which holds `target_state` and `objects`. A bulk run that moved some objects and
+         *  not others gets a 207 from the server. It rejects with `PartialTransitionError`, a
+         *  `FormValidationError` that keys the errors the same way. That rejection also comes from a dry run.
          */
         executeTransition(
             app,
@@ -652,15 +697,23 @@ export const storeWorkflow = defineStore("workflow", {
                 },
             )
                 .then((data) => {
-                    if (dryRun) {
-                        // The server rolled a dry run back, so its `new_state` never took effect.
-                        return data;
+                    const bulk = Array.isArray(result.pk);
+                    // A 200 body never holds a refused object, so one that does is the 207 of a mixed result.
+                    const partial =
+                        bulk && Object.values(data?.objects ?? {}).some((entry) => entry && "errors" in entry);
+                    if (!dryRun) {
+                        // The transition recorded a new state for each object that moved, so their cached histories
+                        // and any history request still in flight are stale. The server rolled a dry run back, so
+                        // its `new_state` never took effect.
+                        for (const pk of bulk ? movedPksOf(data) : [result.pk]) {
+                            this.forgetObjectHistory(result.app, result.model, pk);
+                        }
                     }
-                    responseData = data;
-                    // The transition recorded a new state for each object, so their cached histories and any
-                    // history request still in flight are stale.
-                    for (const pk of Array.isArray(result.pk) ? result.pk : [result.pk]) {
-                        this.forgetObjectHistory(result.app, result.model, pk);
+                    if (partial) {
+                        throw new PartialTransitionError(data);
+                    }
+                    if (!dryRun) {
+                        responseData = data;
                     }
                     return data;
                 })
