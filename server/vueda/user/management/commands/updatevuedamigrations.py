@@ -13,8 +13,9 @@ import tempfile
 from pathlib import Path
 
 from django.apps import apps as django_apps
+from django.conf import settings
 from django.core.management import BaseCommand
-from django.db.migrations.exceptions import NodeNotFoundError
+from django.core.management import CommandError
 from django.db.migrations.loader import MigrationLoader
 
 from vueda.user.management.commands.utils import NEWLINE
@@ -39,6 +40,8 @@ class _GeneratedFile:
     writable: bool
     text: str | None = None
     read_problem: str | None = None
+    # A project migration that VUEDA_MIGRATIONS_NOT_UPDATED names. It is reported, but never written.
+    kept: bool = False
 
 
 # What happened to one migration in a run.
@@ -53,8 +56,9 @@ class Command(BaseCommand):
         "Refresh every generated group and workflow migration in your project with the functions and imports that "
         "makevuedamigrations writes now, so fixes in VUEDA reach migrations that copied older versions. Functions "
         "that VUEDA no longer writes are removed when nothing uses them. Code that you added stays. "
-        "Workflow references gain the app and model of the workflow that they name. Apps installed as packages are "
-        "read but never rewritten. A file that needs no change is reported as already up to date."
+        "Workflow references gain the app and model of the workflow that they name. Apps installed as packages, "
+        "and migrations that the VUEDA_MIGRATIONS_NOT_UPDATED setting names, are read but never rewritten. A file "
+        "that needs no change is reported as already up to date."
     )
 
     def add_arguments(self, parser):
@@ -66,25 +70,33 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         self.dry_run = options["dry_run"]
+        not_updated = _read_not_updated_setting()
         kinds = tuple(tool.refresh_kind for tool in get_migration_tools(self) if tool.refresh_kind is not None)
-        files = self._find_generated_migrations(kinds)
+        files = self._find_generated_migrations(kinds, not_updated)
 
         failed = sum(1 for generated in files if generated.writable and generated.read_problem)
-        writable = [generated for generated in files if generated.writable and generated.read_problem is None]
-        if not writable and not failed:
+        reported = [
+            generated
+            for generated in files
+            if (generated.writable or generated.kept) and generated.read_problem is None
+        ]
+        if not reported and not failed:
             self.stdout.write(self.style.SUCCESS(f"{NEWLINE}No generated migrations found to update."))
             return
 
         # Group migrations need no migration graph, so they are refreshed first.
-        writable.sort(key=lambda generated: generated.kind.name == "workflow")
+        reported.sort(key=lambda generated: generated.kind.name == "workflow")
         workflow = None
         updated = {}
         up_to_date = skipped = 0
-        for generated in writable:
-            # Workflow history and the migration graph are needed only to refresh a workflow migration.
-            if workflow is None and generated.kind.name == "workflow":
-                workflow = self._prepare_workflow(files)
-            outcome = self._refresh_file(generated, workflow)
+        for generated in reported:
+            if generated.kept:
+                outcome = self._keep_functions(generated)
+            else:
+                # Workflow history and the migration graph are needed only to refresh a workflow migration.
+                if workflow is None and generated.kind.name == "workflow":
+                    workflow = self._prepare_workflow(files)
+                outcome = self._refresh_file(generated, workflow)
             if outcome == _FAILED:
                 failed += 1
             elif outcome == _UPDATED:
@@ -98,9 +110,14 @@ class Command(BaseCommand):
         if failed:
             sys.exit(1)
 
-    def _find_generated_migrations(self, kinds):
-        """Return every generated migration in every app, with its kind and whether this run may rewrite it."""
+    def _find_generated_migrations(self, kinds, not_updated):
+        """Return every generated migration in every app, with its kind and whether this run may rewrite it.
+
+        ``not_updated`` holds the entries of ``VUEDA_MIGRATIONS_NOT_UPDATED``. Each entry that names no generated
+        migration is reported as a warning.
+        """
         found = []
+        matched = set()
         for app_config in django_apps.get_app_configs():
             migrations_path = get_migrations_path(app_config)
             if migrations_path is None or not os.path.isdir(migrations_path):
@@ -114,12 +131,17 @@ class Command(BaseCommand):
                 if path.name.startswith(("_", "~")) or not path.is_file():
                     continue
                 # A migration that links into a package is that package's file.
-                writable = app_writable and not is_installed_package_location(path.resolve())
+                project_file = app_writable and not is_installed_package_location(path.resolve())
+                names = {app_config.label, f"{app_config.label}.{path.stem}"} & not_updated
+                kept = project_file and bool(names)
+                writable = project_file and not kept
                 try:
                     kind = next((kind for kind in kinds if is_generated_migration(path, kind.markers)), None)
                     if kind is None:
                         continue
-                    generated = _GeneratedFile(path, app_config.label, kind, writable, text=path.read_text("utf-8-sig"))
+                    generated = _GeneratedFile(
+                        path, app_config.label, kind, writable, text=path.read_text("utf-8-sig"), kept=kept
+                    )
                 except (OSError, UnicodeDecodeError) as error:
                     generated = _GeneratedFile(path, app_config.label, None, writable, read_problem=str(error))
                     if writable:
@@ -131,8 +153,15 @@ class Command(BaseCommand):
                                 "the workflows it records are not used to name references."
                             )
                         )
+                matched |= names
                 found.append(generated)
 
+        for entry in sorted(not_updated - matched):
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  VUEDA_MIGRATIONS_NOT_UPDATED entry {entry!r} names no generated group or workflow migration."
+                )
+            )
         return found
 
     def _prepare_workflow(self, files):
@@ -270,9 +299,7 @@ class Command(BaseCommand):
         update_changed_data = None
         blocked = None
         if generated.kind.name == "workflow":
-            blocked, skipped = self._workflow_blocker(generated, workflow)
-            if skipped:
-                return self._keep_functions(generated, blocked)
+            blocked = self._workflow_blocker(generated, workflow)
             if blocked is None:
                 update_changed_data = workflow["module"].changed_data_updater(
                     workflow["identities"], generated.path, stderr=self.stderr, dry_run=self.dry_run
@@ -313,65 +340,48 @@ class Command(BaseCommand):
                 return _FAILED
         return _UPDATED
 
-    def _keep_functions(self, generated, reason):
-        """Leave a migration that has to keep the functions that it was written with exactly as it is.
+    def _keep_functions(self, generated):
+        """Leave a migration that ``VUEDA_MIGRATIONS_NOT_UPDATED`` names exactly as it is.
 
-        ``reason`` says why the migration keeps its functions. The command never changes such a migration. It is
-        skipped, unless it imports a function that VUEDA copies, or imports VUEDA code that no longer exists. Then
-        it would not run as it was written, and it fails with the change to make by hand.
+        The command never changes such a migration. It is skipped, unless it imports a function that VUEDA copies,
+        or imports VUEDA code that no longer exists. Then it would not run as it was written, and it fails with the
+        change to make by hand.
         """
         imported = imports_of_copied_vueda_functions(generated.text, generated.kind)
         if imported:
-            # It would run today's version of the function, which it cannot use.
-            self._ask_for_copies(generated, reason, f"it imports {', '.join(imported)} instead of holding copies")
+            # It would run today's version of the function, which may not suit it.
+            self._ask_for_copies(generated, f"it imports {', '.join(imported)} instead of holding copies")
             return _FAILED
         gone = imports_that_vueda_no_longer_has(generated.text)
         if gone:
             # migrate fails on such an import.
-            self._ask_for_copies(generated, reason, f"it imports {', '.join(gone)}, which VUEDA no longer has")
+            self._ask_for_copies(generated, f"it imports {', '.join(gone)}, which VUEDA no longer has")
             return _FAILED
         self.stdout.write(self.style.WARNING(f"Skipping: {generated.path}"))
-        self.stdout.write(f"  Its {reason}")
+        self.stdout.write(
+            "  VUEDA_MIGRATIONS_NOT_UPDATED names it, so it keeps the functions that it was written with."
+        )
         return _SKIPPED
 
-    def _ask_for_copies(self, generated, reason, problem):
+    def _ask_for_copies(self, generated, problem):
         """Report that a migration that keeps its functions needs its imports changed by hand."""
         self.stderr.write(
             self.style.ERROR(
-                f"  Cannot update {generated.path}: It needs a change by hand: {problem}, and its {reason} Remove "
-                "each such import that nothing in the migration uses. Replace each other one with a copy of the "
-                "function as it was when the migration was made, for example from version control, so that the "
-                "migration holds everything that it runs. Leaving the file unchanged."
+                f"  Cannot update {generated.path}: VUEDA_MIGRATIONS_NOT_UPDATED names it, so it keeps the "
+                f"functions that it was written with, but it needs a change by hand: {problem}. Remove each such "
+                "import that nothing in the migration uses. Replace each other one with a copy of the function as "
+                "it was when the migration was made, for example from version control, so that the migration holds "
+                "everything that it runs. Leaving the file unchanged."
             )
         )
 
     def _workflow_blocker(self, generated, workflow):
-        """Return why the migration graph stops a workflow migration from being refreshed, as a pair.
-
-        The first value is the reason, or None when nothing stops the refresh. The second is True when the reason
-        is one that skips the migration on purpose rather than failing it.
-        """
-        workflow_refresh = workflow["module"]
+        """Return why the migration graph stops a workflow migration from being refreshed, or None."""
         if workflow["loader"] is None:
-            return _sentence(workflow["loader_problem"]), False
-        migration_key = (generated.app_label, generated.path.stem)
-        try:
-            has_workflow_events = workflow_refresh.requires_workflow_events(workflow["loader"], migration_key)
-        except NodeNotFoundError:
-            return (
-                "the migration graph does not include it, for example because a squashed migration replaces it.",
-                False,
-            )
-        if not has_workflow_events:
-            # Such a migration ran before the event tables existed, so its own copies are the ones that it needs.
-            required = workflow_refresh.REQUIRED_WORKFLOW_MIGRATION
-            return (
-                f"dependencies do not include {required[0]}.{required[1]}, which the current workflow "
-                "functions require. Keep its existing functions; review the migration graph before changing "
-                "dependencies.",
-                True,
-            )
-        return None, False
+            return _sentence(workflow["loader_problem"])
+        if (generated.app_label, generated.path.stem) not in workflow["loader"].graph.nodes:
+            return "the migration graph does not include it, for example because a squashed migration replaces it."
+        return None
 
     def _write_summary(self, updated, up_to_date, skipped, failed):
         for kind_name, count in sorted(updated.items()):
@@ -380,10 +390,31 @@ class Command(BaseCommand):
         if up_to_date:
             self.stdout.write(self.style.SUCCESS(f"Already up to date: {up_to_date} migration(s)."))
         if skipped:
-            self.stdout.write(self.style.WARNING(f"Skipped {skipped} migration(s) that must keep their functions."))
+            self.stdout.write(
+                self.style.WARNING(f"Skipped {skipped} migration(s) that VUEDA_MIGRATIONS_NOT_UPDATED names.")
+            )
         if failed:
             verb = "Would have failed updating" if self.dry_run else "Failed updating"
             self.stdout.write(self.style.ERROR(f"{verb} {failed} migration(s)."))
+
+
+def _read_not_updated_setting():
+    """Return the entries of ``VUEDA_MIGRATIONS_NOT_UPDATED`` as a set.
+
+    An entry is an app label, which names every migration of that app, or ``app_label.migration_name``, which names
+    one migration.
+    """
+    entries = getattr(settings, "VUEDA_MIGRATIONS_NOT_UPDATED", ())
+    if not isinstance(entries, list | tuple | set | frozenset):
+        raise CommandError(
+            "VUEDA_MIGRATIONS_NOT_UPDATED must be a list of app labels and app_label.migration_name strings."
+        )
+    for entry in entries:
+        if not isinstance(entry, str) or entry.count(".") > 1 or not all(entry.split(".")):
+            raise CommandError(
+                f"VUEDA_MIGRATIONS_NOT_UPDATED entry {entry!r} is neither an app label nor app_label.migration_name."
+            )
+    return frozenset(entries)
 
 
 def _write_atomically(path, text):

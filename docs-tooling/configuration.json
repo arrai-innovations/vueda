@@ -386,6 +386,9 @@
         "VUEDA_MFA_SENT_CODE_TIMEOUT": {
             "configKey": "VUEDA_MFA_SENT_CODE_TIMEOUT"
         },
+        "VUEDA_MIGRATIONS_NOT_UPDATED": {
+            "description": "List of generated group and workflow migrations that updatevuedamigrations never rewrites. An entry is an app label, which names every migration of that app, or app_label.migration_name, which names one migration. The command reports each named migration as skipped and leaves the file unchanged. Name each workflow migration that runs before vueda_workflow migration 0008_initialstateevent_objectstateevent_stateevent_and_more, and each generated migration that you edited by hand and want to keep. Without the setting, the command rewrites every generated migration in the project."
+        },
         "VUEDA_USER_ADAPTER": {
             "configKey": "VUEDA_USER_ADAPTER"
         },
