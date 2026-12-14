@@ -72,7 +72,7 @@ Cancelling a component's promise removes that component from the shared request.
 
 A cancelled component promise never settles. It neither resolves nor rejects, so code awaiting it stops at the `await`.
 
-The context keeps each resolved object for the context's lifetime. A later request for the same object gets a resolved promise with no `cancel`, and no request is sent.
+The context keeps each resolved object for the context's lifetime. A later request for the same object gets a resolved promise with no `cancel`, and no request is sent. When a request fails, or every waiting component cancels it, the context keeps nothing from it. The next request for that object goes to the server.
 
 The context logs a console warning in three cases: `cancel` runs after the context's records for that object are gone, `cancel` runs twice on one promise, or the last component cancels before the shared request has started. These warnings point to a component that cancels after its request has finished or been torn down.
 
