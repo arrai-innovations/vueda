@@ -266,7 +266,7 @@ After a successful save, the view stays on the page. The [`redirectAfter`]{@api 
 
 ## ViewDestroy
 
-{@api vue:component:ViewDestroy} is a routed page, so a user can link to it, bookmark it, or reach it from a multi-step flow. It renders a {@api vue:component:ModelActionForm} as a page in the danger tone. The sticky action bar holds the Delete button, and the page body below it has three parts:
+{@api vue:component:ViewDestroy} is a routed page, so a user can link to it, bookmark it, or reach it from a multi-step flow. It renders a {@api vue:component:ModelActionForm} as a page in the danger tone. The page body has three parts, and the sticky action bar after it holds the Delete button:
 
 - A banner states what the delete removes. The [`linkedObjectCounts`]{@api vue:component:ViewDestroy:prop:linkedObjectCounts} prop adds one line per related model that the delete also removes.
 - A list shows each selected record, fetched by pk, as its {@term Formatted Name}. A record without one shows its pk.
@@ -289,7 +289,7 @@ The page title reads "Delete" followed by the model's verbose name. A bulk destr
     page-title
   />
   <footer class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-    <span>layout: the same page structure as Read and Update, with the action bar under the title and the body in the page gutter, and no card</span>
+    <span>layout: the same title and page gutter as Read and Update, with no card; the action bar follows the body, as on every action page</span>
     <span>title: "Delete 3 Customers", counted for a bulk destroy</span>
     <span>banner: a destructive icon tile and a title built from the record count and the model's verbose name</span>
     <span>consequences: <code>linkedObjectCounts</code> becomes a {@api vue:component:ConsequencesBullets} list; with none, the banner reads "This action cannot be undone."</span>
