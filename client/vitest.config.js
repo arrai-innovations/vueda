@@ -21,6 +21,12 @@ export default defineConfig((configEnv) => {
                 // window or document, because a VM context makes them
                 // read-only. Spy on their methods instead.
                 pool: "vmThreads",
+                // A VM context leaks memory, so Vitest restarts a worker
+                // whose memory use passes this limit. The default limit is
+                // total memory divided by the worker count, so the workers
+                // can fill all of a CI container's memory before any of them
+                // restarts.
+                vmMemoryLimit: "512MiB",
                 coverage: {
                     reportOnFailure: true,
                     provider: "istanbul",
