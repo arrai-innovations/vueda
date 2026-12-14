@@ -204,6 +204,8 @@ export function useSubForm({ parentPath }) {
             parentFormContext.registerShowsErrors(prefixLocalName(localName), showsErrorsHook),
         // Takes the registration id returned by registerShowsErrors, so there is no path to prefix.
         unregisterShowsErrors: parentFormContext.unregisterShowsErrors,
+        // Takes a key of state.errors, which holds the parent's full paths, so there is no path to prefix.
+        isErrorShownInPlace: parentFormContext.isErrorShownInPlace,
     };
 
     provide(FormContextSymbol, returnObject);

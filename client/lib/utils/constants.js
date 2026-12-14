@@ -23,6 +23,12 @@ export const VITE_PACKAGE_VERSION = import.meta.env.VITE_PACKAGE_VERSION;
 export const NON_FIELD_ERRORS_KEY = "non_field_errors";
 
 /**
+ * Name of the scroll anchor that a form's validation summary renders. A failed save scrolls to it when no rendered
+ * field shows the first error.
+ */
+export const VALIDATION_SUMMARY_ANCHOR = "vueda_validation_summary";
+
+/**
  * Query string param used to specify which fields should be included in object/list responses.
  * e.g., `?f=id,name`
  */

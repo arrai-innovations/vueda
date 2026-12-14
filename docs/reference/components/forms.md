@@ -181,7 +181,7 @@ The [`messages`]{@api vue:component:FieldMessage:prop:messages} prop takes strin
 Two `FormField` props remove parts of the shell:
 
 - [`hideLabel`]{@api vue:component:FormField:prop:hideLabel} drops the label. Help text, errors, and warnings still render below the control. {@api vue:component:FieldSetTabularInline} sets it, because its column headers (or card headers on narrow screens) name each field.
-- [`hidden`]{@api vue:component:FormField:prop:hidden} renders the widget alone, with no label, help text, or messages. {@api vue:component:ActionForm} lists that field's errors in its validation summary.
+- [`hidden`]{@api vue:component:FormField:prop:hidden} renders the widget alone, with no label, help text, or messages. The validation summary of {@api vue:component:ActionForm}, {@api vue:component:ViewCreate}, or {@api vue:component:ViewUpdate} lists that field's errors.
 
 VUEDA ships no compact feedback indicator for tight layouts. The theme registry has a {@api theme-key:FormHiddenFeedback} key, but no component reads it, so its values have no visible effect.
 
@@ -370,6 +370,10 @@ Theme keys: {@api theme-key:FormMessage}, {@api theme-key:Alert}.
     </template>
   </DemoCard>
 </VuedaDemo>
+
+{@api vue:component:FormValidationSummary} lists the field errors that no rendered field shows, such as an error on a `hidden` field or on a key that the form does not render. It reads them from the {@term Form Context} and renders nothing when every error shows beside its field. It renders as one destructive alert with a title that counts the fields and one row for each field: the field's label beside its messages. {@api vue:component:FormModel} renders it between the non-field errors and the non-field warnings. The [default slot]{@api vue:component:FormValidationSummary:slot:default} replaces the alert.
+
+Theme keys: {@api theme-key:FormValidationSummary}.
 
 ## Long-form layout
 

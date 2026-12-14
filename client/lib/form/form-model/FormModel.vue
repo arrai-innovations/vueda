@@ -2,6 +2,7 @@
 import LoadingSpinnerBlock from "@vueda/display/loading/LoadingSpinnerBlock.vue";
 import FormMessage from "@vueda/form/form-model/FormMessage.vue";
 import FormModelField from "@vueda/form/form-model/FormModelField.vue";
+import FormValidationSummary from "@vueda/form/form-model/FormValidationSummary.vue";
 import "@vueda/theme/vueda-tailwind/form/FormModel.theme.js";
 import { useFormModel } from "@vueda/use/useFormModel.js";
 import { useFormModelFieldSlots } from "@vueda/use/useFormModelFieldSlots.js";
@@ -250,9 +251,10 @@ useFormModelFieldSlots(props, formModel, slots);
             <div v-if="slots['before-fields']" :class="theme('beforeFields')">
                 <slot :form-attrs="$attrs" :form-props="$props" name="before-fields" />
             </div>
-            <!-- form-level chores -->
+            <!-- @slot form-level-chores Replace the form-level feedback: the non-field errors, the validation summary, and the non-field warnings. -->
             <slot name="form-level-chores">
                 <form-message type="error" />
+                <form-validation-summary :field-details="formModel.fieldDetails" />
                 <form-message type="message" />
             </slot>
             <div v-bind="$attrs" :class="theme('fields')">
