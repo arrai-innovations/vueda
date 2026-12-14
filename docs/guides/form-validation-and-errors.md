@@ -153,14 +153,14 @@ import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 
 ### Validation Summary
 
-`ActionForm`, `ViewCreate`, and `ViewUpdate` show a validation summary above their fields when a field error has no rendered field showing it. The summary lists errors for these fields:
+{@api vue:component:FormValidationSummary} shows a validation summary above a form's fields when a field error has no rendered field showing it. The summary lists errors for these fields:
 
 - a field rendered with `hidden`
 - a field inside a collapsed inline field set
 - a field whose renderer failed
 - a key that the form does not render
 
-A form whose errors all render beside their fields shows no summary. Each row names its field by the label shown above the input. When no rendered field reports a label, `ViewCreate` and `ViewUpdate` use the field's label from the model's field details. Otherwise the row names the error key in words, such as `Legacy flag` for `legacy_flag`.
+A form whose errors all render beside their fields shows no summary. Each row names its field by the label shown above the input. When no rendered field reports a label, the summary uses the field's label from the [`fieldDetails`]{@api vue:component:FormValidationSummary:prop:fieldDetails} prop. Otherwise the row names the error key in words, such as `Legacy flag` for `legacy_flag`.
 
 After a failed save in `ViewCreate` or `ViewUpdate`, the form scrolls to the first error when a rendered field shows it. Otherwise it scrolls to the summary, and the "Save Validation Failed" toast asks the user to review the errors listed at the top of the form.
 
@@ -174,7 +174,15 @@ A field still counts as showing its errors when a slot override replaces its err
 
 In `ActionForm`, the [`validation-summary`]{@api vue:component:ActionForm:slot:validation-summary} slot replaces the summary. It receives `entries` (each `{ field, label, messages }`), `count`, and `title`, covering only the errors that the summary would list.
 
-In `ViewCreate` and `ViewUpdate`, the summary renders in `FormModel`'s `form-level-chores` slot, between the non-field errors and the non-field warnings. A `form-level-chores` slot passed to the view replaces all three.
+`FormModel` renders the summary in its [`form-level-chores`]{@api vue:component:FormModel:slot:form-level-chores} slot, between the non-field errors and the non-field warnings, so `ViewCreate` and `ViewUpdate` show it. A `form-level-chores` slot passed to `FormModel` or to either view replaces all three. To keep the summary, render it in the replacement:
+
+```vue
+<template #form-level-chores>
+    <form-message type="error" />
+    <form-validation-summary />
+    <form-message type="message" />
+</template>
+```
 
 ### Render Structured Feedback Objects
 

@@ -4,7 +4,7 @@ import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import LoadingSpinnerInline from "@vueda/display/loading/LoadingSpinnerInline.vue";
 import FormConfirmDialog from "@vueda/form/confirm/FormConfirmDialog.vue";
 import FormMessage from "@vueda/form/form-model/FormMessage.vue";
-import FormValidationSummary from "@vueda/form/form-model/_FormValidationSummary.vue";
+import FormValidationSummary from "@vueda/form/form-model/FormValidationSummary.vue";
 import StickyBar from "@vueda/shell/sticky/StickyBar.vue";
 import "@vueda/theme/vueda-tailwind/views/ActionForm.theme.js";
 import { useActionForm } from "@vueda/use/useActionForm.js";

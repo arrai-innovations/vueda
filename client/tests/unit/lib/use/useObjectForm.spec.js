@@ -522,6 +522,7 @@ describe("lib/use/useObjectForm.js", () => {
             const formContext = {
                 state: reactive({ errors: {}, showsErrors }),
                 handleServerFormValidationError: vi.fn(),
+                isErrorShownInPlace: (path) => path === NON_FIELD_ERRORS_KEY || !!showsErrors[path],
             };
             const error = new ServerFeedbackError("Save failed", { errors });
             const handled = await defaultOnSubmissionError({
@@ -877,6 +878,7 @@ describe("lib/use/useObjectForm.js", () => {
                     formContext.state.errors[name] = { server: message };
                 }
             }),
+            isErrorShownInPlace: vi.fn(() => false),
         };
         const error = new CustomServerFeedbackError();
         const instanceObject = {

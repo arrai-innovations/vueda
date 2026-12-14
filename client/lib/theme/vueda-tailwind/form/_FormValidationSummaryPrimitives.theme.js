@@ -2,8 +2,8 @@
  * @module theme/vueda-tailwind/form/_FormValidationSummaryPrimitives.theme
  *
  * Shared theme primitives for the form validation summary: the alert that lists the field errors no rendered field
- * shows. Create and update forms resolve the summary from this entry directly. ActionForm composes these into its own
- * `validation*` keys, so existing overrides of those keys still apply to action forms.
+ * shows. The `FormValidationSummary` entry and ActionForm's `validation*` keys compose these, so an override of either
+ * entry applies to that component alone.
  */
 import { patchTheme } from "@vueda/theme/vueda-tailwind/registry.js";
 

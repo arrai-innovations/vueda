@@ -1,7 +1,7 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { flushPromises, mount } from "@vue/test-utils";
 import FormField from "@vueda/form/form-model/FormField.vue";
-import FormValidationSummary from "@vueda/form/form-model/_FormValidationSummary.vue";
+import FormValidationSummary from "@vueda/form/form-model/FormValidationSummary.vue";
 import { useForm } from "@vueda/use/useForm.js";
 import { NON_FIELD_ERRORS_KEY, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
 import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
@@ -48,7 +48,7 @@ async function reject(form, errors) {
     await flushPromises();
 }
 
-describe("lib/form/form-model/_FormValidationSummary.vue", () => {
+describe("lib/form/form-model/FormValidationSummary.vue", () => {
     scopedIt("names an entry by its registered label, then fieldDetails, then its key", async () => {
         const { wrapper, form } = await renderSummary({
             renderFields: () => [

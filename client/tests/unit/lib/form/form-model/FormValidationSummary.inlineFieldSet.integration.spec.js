@@ -1,7 +1,7 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { flushPromises, mount } from "@vue/test-utils";
 import FieldSetStackedInline from "@vueda/form/field-set/FieldSetStackedInline.vue";
-import FormValidationSummary from "@vueda/form/form-model/_FormValidationSummary.vue";
+import FormValidationSummary from "@vueda/form/form-model/FormValidationSummary.vue";
 import { useForm } from "@vueda/use/useForm.js";
 import { FormModelSymbol } from "@vueda/utils/symbols.js";
 import { createPinia } from "pinia";
@@ -34,7 +34,7 @@ vi.mock("@sentry/vue", () => ({ captureException: vi.fn() }));
 const fieldNames = (wrapper) =>
     wrapper.findAll('[data-qa="form-validation-summary-field"]').map((field) => field.text());
 
-describe("lib/form/form-model/_FormValidationSummary.vue", () => {
+describe("lib/form/form-model/FormValidationSummary.vue", () => {
     beforeAll(() => {
         Element.prototype.scrollIntoView = vi.fn();
     });

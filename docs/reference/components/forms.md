@@ -371,6 +371,10 @@ Theme keys: {@api theme-key:FormMessage}, {@api theme-key:Alert}.
   </DemoCard>
 </VuedaDemo>
 
+{@api vue:component:FormValidationSummary} lists the field errors that no rendered field shows, such as an error on a `hidden` field or on a key that the form does not render. It reads them from the {@term Form Context} and renders nothing when every error shows beside its field. It renders as one destructive alert with a title that counts the fields and one row for each field: the field's label beside its messages. {@api vue:component:FormModel} renders it between the non-field errors and the non-field warnings. The [default slot]{@api vue:component:FormValidationSummary:slot:default} replaces the alert.
+
+Theme keys: {@api theme-key:FormValidationSummary}.
+
 ## Long-form layout
 
 This demo builds a multi-section form from {@api vue:component:FormSection}, {@api vue:component:FormSectionTitle}, and {@api vue:component:FormGrid}. The field shell sits inside the grid. Each section has a title, an aside, and a hairline under its head. A `data-col` attribute on each field sets how many of the grid's twelve columns it takes: 6 for a half row and 4 for a third. A field with no attribute takes the full width. The grid keeps one column until the grid itself is wide enough for the spans, so a narrow window shows the fields stacked.

@@ -23,6 +23,14 @@ const FormMessageStub = defineComponent({
     },
 });
 
+const FormValidationSummaryStub = defineComponent({
+    name: "FormValidationSummaryStub",
+    props: ["fieldDetails"],
+    setup() {
+        return () => h("div", { "data-qa": "form-validation-summary" });
+    },
+});
+
 const LoadingSpinnerBlockStub = defineComponent({
     name: "LoadingSpinnerBlockStub",
     setup(_, { attrs }) {
@@ -37,6 +45,7 @@ const mockedUseFormModel = vi.fn();
 
 vi.mock("@vueda/form/form-model/FieldRenderer.vue", () => ({ default: FieldRendererStub }));
 vi.mock("@vueda/form/form-model/FormMessage.vue", () => ({ default: FormMessageStub }));
+vi.mock("@vueda/form/form-model/FormValidationSummary.vue", () => ({ default: FormValidationSummaryStub }));
 vi.mock("@vueda/display/loading/LoadingSpinnerBlock.vue", () => ({ default: LoadingSpinnerBlockStub }));
 vi.mock("@vueda/use/useTheme.js", () => ({ useTheme: mockedUseTheme, THEME_OVERRIDE_PROPS: {} }));
 vi.mock("@vueda/use/useFormModel.js", () => ({ useFormModel: mockedUseFormModel }));
@@ -132,5 +141,43 @@ describe("lib/form/form-model/FormModel.vue", () => {
         expect(wrapper.find(".theme-afterFields").exists()).toBe(true);
         expect(fields[0].find('[data-slot="foo"] [data-qa="foo-slot"]').exists()).toBe(true);
         expect(wrapper.classes()).toContain("theme-root");
+    });
+
+    describe("form-level-chores", () => {
+        const fieldDetails = { owner: { label: "Owner" } };
+        const mountWithFields = (options = {}) => {
+            mockedUseFormModel.mockReturnValueOnce(
+                reactive({
+                    fields: ["name"],
+                    baseFieldNames: ["name"],
+                    fieldComponents: {},
+                    fieldProps: {},
+                    fieldDetails,
+                    widgetComponents: {},
+                    widgetProps: {},
+                }),
+            );
+            return mount(FormModel, { props: { app: "a", model: "m" }, ...options });
+        };
+
+        scopedIt("renders the validation summary between the non-field errors and warnings by default", () => {
+            const wrapper = mountWithFields();
+            const feedback = wrapper.findAll('[data-qa="form-message"], [data-qa="form-validation-summary"]');
+            expect(feedback.map((node) => node.attributes("data-qa"))).toEqual([
+                "form-message",
+                "form-validation-summary",
+                "form-message",
+            ]);
+            const messages = wrapper.findAllComponents(FormMessageStub);
+            expect(messages.map((message) => message.props("type"))).toEqual(["error", "message"]);
+            expect(wrapper.getComponent(FormValidationSummaryStub).props("fieldDetails")).toEqual(fieldDetails);
+        });
+
+        scopedIt("replaces the messages and the summary with a form-level-chores slot", () => {
+            const wrapper = mountWithFields({ slots: { "form-level-chores": "<span data-qa='custom-chores' />" } });
+            expect(wrapper.find('[data-qa="custom-chores"]').exists()).toBe(true);
+            expect(wrapper.find('[data-qa="form-message"]').exists()).toBe(false);
+            expect(wrapper.find('[data-qa="form-validation-summary"]').exists()).toBe(false);
+        });
     });
 });

@@ -8,12 +8,7 @@ import { toast } from "@arrai-innovations/vue-sonner";
 import { useConfirmationController } from "@vueda/use/useConfirmationController.js";
 import { useLeaveUnload } from "@vueda/use/useLeaveUnload.js";
 import { sentenceCase } from "@vueda/utils/case.js";
-import {
-    DETAIL_VIEW_CRUD_NAME,
-    LIST_VIEW_CRUD_NAME,
-    NON_FIELD_ERRORS_KEY,
-    VALIDATION_SUMMARY_ANCHOR,
-} from "@vueda/utils/constants.js";
+import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
 import { ignoredArrayItems, toDisplayedPaths } from "@vueda/utils/submittedPaths.js";
@@ -283,8 +278,8 @@ export const defaultOnSubmissionError = async ({ state, error, formContext, toas
         // Scroll to the first error's own anchor only when the reader can see that error there. Otherwise the
         // validation summary lists it, so scroll there.
         const field = state.firstErrorField;
-        const fieldShown = field === NON_FIELD_ERRORS_KEY || !!formContext.state?.showsErrors?.[field];
-        const fieldAnchor = field && fieldShown ? document.getElementsByName(field)[0] : undefined;
+        const fieldAnchor =
+            field && formContext.isErrorShownInPlace(field) ? document.getElementsByName(field)[0] : undefined;
         const summaryAnchor = fieldAnchor ? undefined : document.getElementsByName(VALIDATION_SUMMARY_ANCHOR)[0];
         let description = `Please review the new error${plural} displayed.`;
         if (fieldAnchor) {
