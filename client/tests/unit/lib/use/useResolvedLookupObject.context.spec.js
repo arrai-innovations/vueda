@@ -6,6 +6,7 @@ import flushPromises from "flush-promises";
 let listCancelSpies;
 let retrieveSpies;
 let pendingRetrievePks;
+let releaseRetrieves;
 let releaseLists;
 let useLookupContext;
 let useResolvedLookupObject;
@@ -18,6 +19,7 @@ beforeEach(async () => {
     listCancelSpies = [];
     retrieveSpies = [];
     pendingRetrievePks = new Set();
+    releaseRetrieves = [];
     releaseLists = [];
 
     vi.doMock("@vueda/stores/storeModelInfo.js", () => ({
@@ -36,17 +38,37 @@ beforeEach(async () => {
             useObject: ({ props }) => {
                 const state = reactive({ crud: { args: crudArgs(props) }, params: props.params, object: {} });
                 const retrieve = vi.fn(() => {
+                    // A pending retrieve settles when the test calls its entry in `releaseRetrieves`, as an aborted
+                    // fetch settles some time after its cancel. Like reactive-helpers, a cancelled retrieve resolves
+                    // `false` and assigns no object.
                     if (pendingRetrievePks.has(props.pk)) {
+                        const pk = props.pk;
+                        let cancelled = false;
+                        const promise = new Promise((resolve) => {
+                            releaseRetrieves.push(() => {
+                                if (!cancelled) {
+                                    state.object = { id: Number(pk), formatted_name: `Object ${pk}` };
+                                }
+                                resolve(!cancelled);
+                            });
+                        });
                         return actual.CancellablePromise(
-                            new Promise(() => {}),
-                            vi.fn(() => Promise.resolve()),
+                            promise,
+                            vi.fn(() => {
+                                cancelled = true;
+                                return Promise.resolve();
+                            }),
                         );
                     }
                     state.object = { id: Number(props.pk), formatted_name: `Object ${props.pk}` };
                     return actual.CancellablePromise(Promise.resolve(true), vi.fn());
                 });
                 retrieveSpies.push(retrieve);
-                return { state, retrieve, clear: vi.fn() };
+                const clear = vi.fn(() => {
+                    state.object = {};
+                    state.error = null;
+                });
+                return { state, retrieve, clear };
             },
             // Each list request settles when the test calls its entry in `releaseLists`.
             useList: ({ props }) => {
@@ -146,6 +168,67 @@ describe("lib/use/useResolvedLookupObject.js with the lookup context", () => {
 
         expect(retrieveCalls()).toBe(2);
         expect(result.object).toMatchObject({ id: 1, formatted_name: "Object 1" });
+        expect(result.loading).toBe(false);
+    });
+
+    scopedIt("resolves a consumer when another consumer of the same pk moves to a different pk", async () => {
+        const {
+            pkRefs: [firstPk],
+            results: [first, second],
+        } = mountUnderLookupContext([13, 13]);
+        await settle();
+        expect(releaseLists).toHaveLength(1);
+
+        firstPk.value = 1;
+        await settle();
+        releaseLists[0]();
+        await flushPromises();
+
+        expect(first.object).toMatchObject({ id: 1, formatted_name: "Object 1" });
+        expect(second.object).toMatchObject({ id: 13, formatted_name: "Object 13" });
+        expect(second.loading).toBe(false);
+    });
+
+    scopedIt("requests a pk again when its cancelled request settled before the pk came back", async () => {
+        pendingRetrievePks.add("13");
+        const {
+            pkRefs: [pk],
+            results: [result],
+        } = mountUnderLookupContext([13]);
+        await settle();
+        pk.value = 1;
+        await settle();
+        releaseRetrieves[0]();
+        await flushPromises();
+
+        pendingRetrievePks.delete("13");
+        pk.value = 13;
+        await settle();
+
+        expect(retrieveCalls()).toBe(3);
+        expect(result.object).toMatchObject({ id: 13, formatted_name: "Object 13" });
+        expect(result.loading).toBe(false);
+    });
+
+    scopedIt("resolves a pk again when its cancelled request settles after the new request for it", async () => {
+        pendingRetrievePks.add("13");
+        const {
+            pkRefs: [pk],
+            results: [result],
+        } = mountUnderLookupContext([13]);
+        await settle();
+        pk.value = 1;
+        await settle();
+        pk.value = 13;
+        await settle();
+        expect(retrieveCalls()).toBe(3);
+
+        releaseRetrieves[0]();
+        await flushPromises();
+        releaseRetrieves[1]();
+        await flushPromises();
+
+        expect(result.object).toMatchObject({ id: 13, formatted_name: "Object 13" });
         expect(result.loading).toBe(false);
     });
 });

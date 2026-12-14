@@ -196,6 +196,9 @@ export function useLookupContext() {
                     continue;
                 }
                 let instanceCancel = null;
+                // A cancel, or a newer batch for the same pk, replaces this batch's entry in inflightPromises. The
+                // batch then leaves that pk's result and consumer records to whoever replaced it.
+                const ownsPk = (pk) => inflightPromises[key]?.[pk] === batchPromise;
                 const batchPromise = CancellablePromise(
                     (async () => {
                         // Acquired inside the try, so a refused model info still rejects every consumer below.
@@ -210,60 +213,48 @@ export function useLookupContext() {
                             instanceCancel = outcomePromise.cancel;
                             const outcome = await outcomePromise;
 
-                            if (!results[key]) {
-                                results[key] = {};
-                            }
-
                             for (const pk of pks) {
-                                results[key][pk] = cloneDeep(
-                                    isList ? entry.instance.state.objects[pk] : entry.instance.state.object,
-                                );
-
-                                const consumers = consumerPromises?.[key]?.[pk];
-                                if (!consumers) {
-                                    console.warn(
-                                        "[useLookupContext.scheduledRequest] No consumers for this request",
-                                        key,
-                                        pk,
-                                        consumerPromises,
-                                    );
+                                if (!ownsPk(pk)) {
                                     continue;
                                 }
-                                for (const consumer of consumers) {
+                                // Only a successful request caches its objects, so a failed pk is requested again.
+                                const object = isList ? entry.instance.state.objects[pk] : entry.instance.state.object;
+                                if (outcome && object) {
+                                    if (!results[key]) {
+                                        results[key] = {};
+                                    }
+                                    results[key][pk] = cloneDeep(object);
+                                }
+
+                                // The batch owns a pk only while a consumer waits on it.
+                                for (const consumer of consumerPromises[key][pk]) {
                                     if (!outcome) {
                                         consumer.reject(entry.instance.state.error);
                                         continue;
                                     }
-                                    consumer.resolve(readonlyResults[key][pk]);
+                                    consumer.resolve(readonlyResults[key]?.[pk]);
                                 }
                             }
                             return outcome;
                         } catch (err) {
                             console.error("[scheduledRequest] Error in runRequestBatch:", err);
                             for (const pk of pks) {
-                                const consumers = consumerPromises?.[key]?.[pk];
-                                if (!consumers?.length) {
-                                    console.error(
-                                        "[scheduledRequest] No consumers for request rejection",
-                                        key,
-                                        pk,
-                                        consumerPromises,
-                                        err,
-                                    );
+                                if (!ownsPk(pk)) {
                                     continue;
                                 }
-                                for (const consumer of consumers) {
+                                for (const consumer of consumerPromises[key][pk]) {
                                     consumer.reject(err);
                                 }
                             }
                         } finally {
                             for (const pk of pks) {
+                                if (!ownsPk(pk)) {
+                                    continue;
+                                }
                                 if (consumerPromises?.[key]?.[pk]) {
                                     delete consumerPromises[key][pk];
                                 }
-                                if (inflightPromises?.[key]?.[pk]) {
-                                    delete inflightPromises[key][pk];
-                                }
+                                delete inflightPromises[key][pk];
                             }
                             // noinspection ES6MissingAwait
                             nextTick(() => {
@@ -353,7 +344,8 @@ export function useLookupContext() {
                     return;
                 }
                 consumerPromises[key][pk].splice(myIndex, 1);
-                if (!consumerPromises[key][pk].length) {
+                const lastOutForPk = !consumerPromises[key][pk].length;
+                if (lastOutForPk) {
                     delete consumerPromises[key][pk];
                 }
                 // Finish the bookkeeping before awaiting the batch's cancel. A consumer often requests another pk
@@ -363,7 +355,8 @@ export function useLookupContext() {
                 if (lastOut) {
                     delete consumerPromises[key];
                 }
-                if (batchPromise) {
+                // While another consumer still waits on this pk, the batch keeps it and resolves that consumer.
+                if (batchPromise && lastOutForPk) {
                     delete inflightPromises[key][pk];
                 }
                 if (inflightPromises[key] && !Object.keys(inflightPromises[key]).length) {
