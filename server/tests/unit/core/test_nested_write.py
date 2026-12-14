@@ -416,6 +416,20 @@ class _ParcelWithVuedaLabelSerializer(VuedaSerializer):
         fields = ["id", "reference", "label"] + VuedaSerializer.Meta.fields
 
 
+class _ParcelLabelWithoutIdSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = store_models.ParcelLabel
+        fields = ["tracking_number"] + VuedaSerializer.Meta.fields
+
+
+class _ParcelWithLabelWithoutIdSerializer(VuedaSerializer):
+    label = _ParcelLabelWithoutIdSerializer(required=False, allow_null=True)
+
+    class Meta(VuedaSerializer.Meta):
+        model = store_models.Parcel
+        fields = ["id", "reference", "label"] + VuedaSerializer.Meta.fields
+
+
 def _invalid_field_messages(errors):
     return [str(message) for message in errors]
 
@@ -543,10 +557,12 @@ class TestNestedUnknownKeys(BaseTestUserMixin, BaseTestGroupMixin):
 
 @pytest.mark.django_db
 class TestNestedUnknownKeysSingleRelation:
-    def _serializer(self, serializer_class, parcel, data):
-        request = FakeRequest({}, data, "PATCH")
+    def _serializer(self, serializer_class, parcel, data, method="PATCH"):
+        request = FakeRequest({}, data, method)
         view = FakeView(request, serializer_class, queryset=store_models.Parcel.objects.filter(pk=parcel.pk))
-        return serializer_class(parcel, data=data, partial=True, context={"request": request, "view": view})
+        return serializer_class(
+            parcel, data=data, partial=method == "PATCH", context={"request": request, "view": view}
+        )
 
     def test_vueda_child_rejects_unknown_key(self):
         parcel = store_models.Parcel.objects.create(reference="P-1")
@@ -571,6 +587,26 @@ class TestNestedUnknownKeysSingleRelation:
         serializer.save()
         label.refresh_from_db()
         assert label.tracking_number == "T-2"
+
+    @pytest.mark.parametrize("method", ["PATCH", "PUT"])
+    def test_vueda_child_accepts_primary_key_name_that_it_does_not_declare(self, method):
+        """
+        drf-writable-nested adds the primary key's name to a reverse one-to-one row before the save validates the
+        row again. A row serializer whose fields leave out ``id`` still accepts it.
+        """
+        parcel = store_models.Parcel.objects.create(reference="P-1")
+        store_models.ParcelLabel.objects.create(parcel=parcel, tracking_number="T-1")
+        serializer = self._serializer(
+            _ParcelWithLabelWithoutIdSerializer,
+            parcel,
+            {"reference": "P-1", "label": {"tracking_number": "T-2"}},
+            method=method,
+        )
+
+        assert serializer.is_valid(), serializer.errors
+        serializer.save()
+        # The save replaces the label with a new row, so the test reads the label through the parcel.
+        assert store_models.ParcelLabel.objects.get(parcel=parcel).tracking_number == "T-2"
 
     def test_plain_drf_child_drops_unknown_key(self):
         """A nested serializer that does not use NoExtraFieldsSerializerMixin keeps DRF's behavior."""
