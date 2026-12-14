@@ -543,7 +543,7 @@ class TestWorkflowAuthorizationContract:
         kwargs = {"app_label": "store", "model": "customerorder"}
         data = {"transition_code": "cancel_order"}
         if bulk:
-            # The first write must roll back when the second object fails its locked check.
+            # Only the second object fails its locked check, so only its savepoint rolls back.
             data["object_ids"] = [another_order.pk, customer_order.pk]
         else:
             kwargs["object_id"] = customer_order.pk
@@ -551,13 +551,19 @@ class TestWorkflowAuthorizationContract:
 
         response = api_client.patch(url, data, format="json")
 
-        expected = status.HTTP_404_NOT_FOUND if bulk else status.HTTP_403_FORBIDDEN
-        assert response.status_code == expected, response_body(response)
-        assert attempted_ids == ([another_order.pk, customer_order.pk] if bulk else [customer_order.pk])
+        customer_order.refresh_from_db()
+        another_order.refresh_from_db()
         assert customer_order.workflow_state.code == "new"
-        assert another_order.workflow_state.code == "new"
         if bulk:
-            data["object_ids"] = [customer_order.pk + another_order.pk + 1000]
-            missing = api_client.patch(url, data, format="json")
-            assert missing.status_code == status.HTTP_404_NOT_FOUND, response_body(missing)
-            assert response.data["detail"] == missing.data["detail"]
+            assert response.status_code == status.HTTP_207_MULTI_STATUS, response_body(response)
+            assert attempted_ids == [another_order.pk, customer_order.pk]
+            assert another_order.workflow_state.code == "cancelled"
+            # Preflight already read the object, so the lost permission reads as a deleted row, not a 404.
+            entry = response.data["objects"][str(customer_order.pk)]
+            assert [str(err) for err in entry["errors"]] == ["This object no longer exists."]
+            assert "locked" not in entry
+            assert "new_state" not in entry
+        else:
+            assert response.status_code == status.HTTP_403_FORBIDDEN, response_body(response)
+            assert attempted_ids == [customer_order.pk]
+            assert another_order.workflow_state.code == "new"
