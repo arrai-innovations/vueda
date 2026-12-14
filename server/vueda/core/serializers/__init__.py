@@ -44,6 +44,9 @@ from django.db.models import FileField as ModelFileField
 from django.db.models import ImageField as ModelImageField
 from django.db.models import RestrictedError
 from django.http import Http404
+from rest_flex_fields2.config import EXPAND_PARAM
+from rest_flex_fields2.config import FIELDS_PARAM
+from rest_flex_fields2.config import OMIT_PARAM
 from rest_flex_fields2.config import WILDCARD_VALUES
 from rest_flex_fields2.utils import split_levels
 from rest_framework import serializers
@@ -65,6 +68,8 @@ from vueda.core.serializers.fields import CompositePrimaryKeyField
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.serializers.fields import TemplatedTextField
 from vueda.core.serializers.fields import TemplateTagsDataField
+from vueda.core.utils import EXCLUDE_FIELDS_SETTING
+from vueda.core.utils import action_setting_name
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.revision import REVISION_ANNOTATION
 from vueda.history.revision import ObjectRevisionField
@@ -238,9 +243,13 @@ def _first_level_names(names):
 
 class NoExtraFieldsSerializerMixin:
     """
-    Explode on extra fields, but it is not the default behavior of DRF.
+    Reject a body key that the serializer does not declare, with a 400 that lists the valid fields.
 
-    This lets us clean up client code or tests with extraneous keys.
+    The check covers the view's own serializer and every nested row whose serializer uses this mixin, at any
+    depth. A nested row's error appears under that row's path. A nested row also accepts ``pk`` and the name of
+    its model's primary key, which drf-writable-nested reads to match the row to an existing object. A nested
+    serializer that does not use this mixin, such as a plain DRF ``ModelSerializer``, drops an unknown key
+    without an error. Every check accepts ``formatted_name`` on a model that has one.
     """
 
     def to_internal_value(self, data):
@@ -279,15 +288,25 @@ class NoExtraFieldsSerializerMixin:
     def validate(self, attrs):
         attrs = super().validate(attrs)
         errors = {}
-        if hasattr(self, "initial_data") and self.context.get("view").get_serializer_class() == self.__class__:
-            # if the serializer is a nested serializer, we don't want to validate the extra fields
-            # because the parent serializer will validate the extra fields.
-            initial_fields = set()
+        model = getattr(getattr(self, "Meta", None), "model", None)
+        valid_fields = set(self.fields.keys())
+        view = self.context.get("view")
+        if self._is_nested_row():
+            # The row that to_internal_value() received. drf-writable-nested reads `pk` or the primary key's
+            # name to match the row to an existing object, and VUEDA reads them to link a shared row.
+            body = self._submitted_data
+            if model is not None:
+                valid_fields |= {"pk", model._meta.pk.attname}
+        elif hasattr(self, "initial_data") and view is not None and view.get_serializer_class() == self.__class__:
             # A row of a `many=True` write holds the whole list in `initial_data`, so the row comes from the data
             # that to_internal_value() received. Any other write keeps reading its raw body.
             body = self.initial_data
             if not isinstance(body, Mapping):
                 body = getattr(self, "_submitted_data", body)
+        else:
+            body = None
+        if isinstance(body, Mapping):
+            initial_fields = set()
             for field_name in body:
                 # Handle data like cart_items[0]quantity.
                 if field_name.find("[") != -1:
@@ -301,8 +320,8 @@ class NoExtraFieldsSerializerMixin:
 
             # formatted_name is a virtual, model-computed field. It's always a valid field to send
             # back, even when FIELDS_PARAM has restricted self.fields down to a set that excludes it.
-            valid_fields = set(self.fields.keys())
-            if hasattr(getattr(self, "Meta", None), "model") and self.Meta.model._has_formatted_name_field():
+            has_formatted_name_field = getattr(model, "_has_formatted_name_field", None)
+            if has_formatted_name_field is not None and has_formatted_name_field():
                 valid_fields.add("formatted_name")
 
             extra_keys_fields = initial_fields - valid_fields
@@ -316,6 +335,20 @@ class NoExtraFieldsSerializerMixin:
         if errors:
             raise VuedaValidationError(errors)
         return attrs
+
+    def _is_nested_row(self):
+        """
+        Whether this serializer validates one row of a parent's nested relation.
+
+        A row that a parent validates has the parent above it, directly or through a ``ListSerializer``. A
+        serializer that drf-writable-nested builds to save a row has no parent, so the parent marks it.
+        """
+        if getattr(self, "_validates_nested_row", False):
+            return True
+        parent = self.parent
+        if isinstance(parent, serializers.ListSerializer):
+            parent = parent.parent
+        return parent is not None
 
 
 def ensure_flex_fields_applied(serializer):
@@ -364,6 +397,23 @@ class FlexFieldsWriteableNestedSerializerMixin(
     def save(self, **kwargs):
         """Roll back the whole nested write if any related mutation is denied or invalid."""
         return super().save(**kwargs)
+
+    def _get_serializer_for_field(self, field, **kwargs):
+        """
+        Build the serializer that saves one nested row.
+
+        drf-writable-nested builds the serializer from the field's class alone. The serializer also gets the
+        ``fields``, ``omit``, and ``expand`` arguments that the field was built with, such as the field list of
+        an expand in ``expandable_fields``. The row is then validated against the same fields at save time as
+        during the parent's validation. The serializer is marked so that it checks the row as a nested row.
+        """
+        flex_kwargs = getattr(field, "_kwargs", {})
+        for name in (FIELDS_PARAM, OMIT_PARAM, EXPAND_PARAM):
+            if name in flex_kwargs:
+                kwargs.setdefault(name, copy.deepcopy(flex_kwargs[name]))
+        serializer = super()._get_serializer_for_field(field, **kwargs)
+        serializer._validates_nested_row = True
+        return serializer
 
     def apply_flex_fields(self, fields, flex_options):
         expand_fields, _next_expand_fields = split_levels(flex_options["expand"])
@@ -648,8 +698,9 @@ class FlexFieldsWriteableNestedSerializerMixin(
         """
         Return the names of the fields that the current write may not set. The default excludes none.
 
-        ``ExcludeFieldsSerializerMixin`` overrides this with its ``exclude_create_fields`` and
-        ``exclude_update_fields``. ``_make_expanded_field_serializer`` locks the expand of each name it returns.
+        ``ExcludeFieldsSerializerMixin`` overrides this with its ``exclude_create_fields``,
+        ``exclude_update_fields``, and ``exclude_partial_update_fields``. ``_make_expanded_field_serializer``
+        locks the expand of each name it returns.
         """
         return frozenset()
 
@@ -821,9 +872,12 @@ class ExcludeFieldsSerializerMixin:
     """
     Make fields read-only for one kind of write, named in the serializer's ``Meta``.
 
-    ``Meta.exclude_create_fields`` lists fields a ``create`` request cannot set, and
-    ``Meta.exclude_update_fields`` lists fields an ``update`` or ``partial_update`` request cannot set.
-    The fields stay in responses. Model info reports each locked field, and each expand of one, with
+    ``Meta.exclude_create_fields`` lists the fields that a ``create`` (``POST``) cannot set.
+    ``Meta.exclude_update_fields`` lists the fields that an ``update`` (``PUT``) cannot set.
+    ``Meta.exclude_partial_update_fields`` lists the fields that a ``partial_update`` (``PATCH``) cannot set.
+    Each action reads only its own list. A ``PATCH`` does not read ``exclude_update_fields``, so a serializer
+    that sets only that list lets a ``PATCH`` set its fields. The ``vueda_core.W002`` system check warns about
+    such a serializer. The fields stay in responses. Model info reports each locked field, and each expand of one, with
     ``read_only_actions``. That key lists the write actions that lock it, so the client's default forms
     show the field read-only or leave it out. Fields made read-only this way still show as writable in
     OPTIONS responses: https://github.com/encode/django-rest-framework/discussions/8606#discussioncomment-3899252
@@ -852,8 +906,10 @@ class ExcludeFieldsSerializerMixin:
         """
         Return the names of the fields that the view's current action excludes.
 
-        A ``create`` returns ``Meta.exclude_create_fields``. An ``update`` or ``partial_update`` returns
-        ``Meta.exclude_update_fields``. Any other action, or a context with no view, returns an empty set.
+        The method returns the ``Meta.exclude_<action>_fields`` list for the view's action. A ``create`` returns
+        ``Meta.exclude_create_fields``. An ``update`` returns ``Meta.exclude_update_fields``. A ``partial_update``
+        returns ``Meta.exclude_partial_update_fields``. The set is empty when the list is not set, when the
+        action is not one of these, or when the context has no view.
 
         :raises ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
         """
@@ -863,18 +919,16 @@ class ExcludeFieldsSerializerMixin:
                 f"{type(self).__name__} uses ExcludeFieldsSerializerMixin, but its view, {type(view).__name__}, "
                 "is not a ViewSet. The mixin picks its exclusions by the ViewSet's action, which tells a create "
                 "from an update. Without an action, a write through this view could set every field that "
-                "exclude_create_fields or exclude_update_fields locks. Use the serializer on a ViewSet. If the "
-                "view must stay as it is, give it a serializer without the mixin, and lock fields there with "
-                "read_only=True."
+                "exclude_create_fields, exclude_update_fields, or exclude_partial_update_fields locks. Use the "
+                "serializer on a ViewSet. If the view must stay as it is, give it a serializer without the mixin, "
+                "and lock fields there with read_only=True."
             )
         action = getattr(view, "action", None)
-        for exclude_actions in [["create"], ["update", "partial_update"]]:
-            # Membership in the action list, not containment in one action's name: an extra action named
-            # "partial" is not a partial_update, and must not inherit its exclusions.
-            exclude_for = getattr(self.Meta, f"exclude_{exclude_actions[0]}_fields", None)
-            if action in exclude_actions and exclude_for:
-                return frozenset(exclude_for)
-        return frozenset()
+        # Only the write actions have exclusions. An extra action gets none, even when Meta has an
+        # exclude_<action>_fields attribute that matches its name.
+        if action not in WRITE_ACTIONS:
+            return frozenset()
+        return frozenset(getattr(self.Meta, action_setting_name(EXCLUDE_FIELDS_SETTING, action), None) or ())
 
 
 class VuedaExpandableFieldsSerializerMixin:

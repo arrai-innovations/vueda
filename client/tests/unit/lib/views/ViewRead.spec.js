@@ -84,6 +84,7 @@ beforeEach(async () => {
             detailActions: [],
             availableTransitions: [],
             primaryActions: new Set(),
+            transitionLabels: {},
         }),
     };
     useDetailView.mockReturnValue(mockDetailViewResult);

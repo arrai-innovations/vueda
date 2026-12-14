@@ -5,7 +5,7 @@
 				<div class="vk-div">
 					<div class="flex flex-col gap-1 min-w-min">
 						<div class="vk-div-2">
-							<h1 class="vk-h1">Delete 2 Customers</h1>
+							<h1 class="vk-h1">Delete 2 customers</h1>
 							<span class="vk-page-title-loading" data-qa="page-title-loading"></span>
 						</div>
 					</div>
@@ -19,21 +19,6 @@
 		</div>
 		<div>
 			<div data-qa="action-form-root">
-				<div class="vk-sticky-bar-inner" data-qa="sticky-bar-inner">
-					<div class="vk-action-form-buttons" data-qa="action-form-buttons">
-						<button
-							data-slot="button"
-							data-tone="destructive"
-							data-emphasis="fill"
-							class="vk-button-destructive-fill"
-							type="submit"
-							form="vueda-action-form-1"
-							disabled=""
-						>
-							Delete
-						</button>
-					</div>
-				</div>
 				<div class="px-5 py-5 max-w-7xl" data-qa="action-form-content">
 					<div class="flex flex-col gap-1 md:gap-2 2xl:gap-4" data-qa="action-form-inner">
 						<div></div>
@@ -61,7 +46,7 @@
 									</div>
 									<div class="flex flex-col gap-1 min-w-0">
 										<div class="vk-view-destroy-banner-title" data-qa="view-destroy-banner-title">
-											This will permanently delete 2 Customers.
+											This will permanently delete 2 customers.
 										</div>
 										<ul
 											data-slot="consequences-bullets"
@@ -114,7 +99,7 @@
 										data-tone="neutral"
 									>
 										<div class="vk-action-form-selected-objects-div">
-											<span class="vk-sort-group-strip-span"> Selected Customers</span
+											<span class="vk-sort-group-strip-span"> Selected customers</span
 											><span class="vk-action-form-selected-count" data-qa="action-form-selected-count"
 												>2 of 2 selected
 											</span>
@@ -177,7 +162,7 @@
 										</ul>
 									</div>
 									<div class="flex flex-col gap-1.5" data-qa="action-form-message">
-										<p class="vk-action-form-message-p">Are you sure you want to delete the selected Customers?</p>
+										<p class="vk-action-form-message-p">Delete?</p>
 									</div>
 									<label data-slot="typed-confirm-field" data-match="false" class="vk-typed-confirm-field"
 										><span class="vk-typed-confirm-field-label" data-qa="typed-confirm-field-label"
@@ -197,6 +182,21 @@
 								</div>
 							</section>
 						</form>
+					</div>
+				</div>
+				<div class="vk-sticky-bar-inner-2" data-qa="sticky-bar-inner">
+					<div class="vk-action-form-buttons" data-qa="action-form-buttons">
+						<button
+							data-slot="button"
+							data-tone="destructive"
+							data-emphasis="fill"
+							class="vk-button-destructive-fill"
+							type="submit"
+							form="vueda-action-form-1"
+							disabled=""
+						>
+							Delete
+						</button>
 					</div>
 				</div>
 			</div>

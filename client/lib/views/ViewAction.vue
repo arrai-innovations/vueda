@@ -7,7 +7,7 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { LookupContextSymbol } from "@vueda/utils/symbols.js";
 import ModelActionForm from "@vueda/views/ModelActionForm.vue";
 import omit from "lodash-es/omit.js";
@@ -48,9 +48,10 @@ const props = defineProps({
         required: true,
     },
     /**
-     * Page title override. The default title is the start-cased action name followed by the model's verbose name. When
-     * `pk` lists more than one object, the default uses the verbose plural name. The default is empty until the verbose
-     * name is known, so the layout shows a skeleton.
+     * Page title override. The default title is the action name split into words, with its first letter capitalized,
+     * followed by the model's verbose name as written, such as "Partial update purchase order". When `pk` lists more
+     * than one object, the default uses the verbose plural name. The default is empty until the verbose name is known,
+     * so the layout shows a skeleton.
      */
     title: {
         type: String,
@@ -75,10 +76,8 @@ const actionTitleText = computed(() => {
         return props.title;
     }
     const bulk = Array.isArray(props.pk) && props.pk.length > 1;
-    const verboseName = memoizedStartCase(
-        bulk ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName,
-    );
-    return verboseName ? `${memoizedStartCase(props.action)} ${verboseName}` : "";
+    const verboseName = bulk ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName;
+    return verboseName ? `${getSentenceTitle(props.action)} ${verboseName}` : "";
 });
 // Contribute the page title to the layout's PageTitle display.
 usePageTitle(() => ({ title: actionTitleText.value }));

@@ -72,7 +72,7 @@ Content-Type: application/json
 
 Repeat the parameter (`?e=items&e=customer`) or separate names with commas (`?e=items,customer`).
 
-The viewset may set an {@term Action-Scoped Expand} list for the write action: `permit_create_expands`, `permit_update_expands`, or `permit_partial_update_expands`. If it does, include the relation in that list. The server checks `e` before it validates the body. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) describes that check and how `f` and `om` affect a write.
+The viewset may set an {@term Action-Scoped Expand} list for the write action: `permit_create_expands`, `permit_update_expands`, or `permit_partial_update_expands`. If it does, include the relation in that list. Each action reads only its own list, so a `PATCH` does not read `permit_update_expands`. [Per-Action Settings](../core-concepts/field-and-expand-semantics.md#per-action-settings) lists the default for each action. The server checks `e` before it validates the body. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) describes that check and how `f` and `om` affect a write.
 
 The default create and update views send each name in the model config's [`expand`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand} as `e` when the form holds a value for it.
 
@@ -258,7 +258,7 @@ To clear a sibling field's server error when the user leaves a row field, follow
 
 **`{"items": [{"order": ["This field is required."]}]}`.** The child serializer lists the parent's foreign key. Remove it from the child's `fields`, or make it optional. [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md#save-time-child-validation) describes how the server validates each child when it saves.
 
-**Nested children are not created or updated.** The relation uses `VuedaReadonlySerializer` or `VuedaReadonlyListSerializer`, so the server discards its data. Use a writable serializer. The server also discards the data when the write may not set the relation: `exclude_create_fields` or `exclude_update_fields` lists it, or its model field has `editable=False`. For inline children, the relation is a reverse one. It is locked when the child model's foreign key to the parent has `editable=False`. [Read-Only Relations](../core-concepts/nested-write-compatibility.md#read-only-relations) lists these cases.
+**Nested children are not created or updated.** The relation uses `VuedaReadonlySerializer` or `VuedaReadonlyListSerializer`, so the server discards its data. Use a writable serializer. The server also discards the data when the write may not set the relation: the `exclude_<action>_fields` list for the write's action names it, or its model field has `editable=False`. For inline children, the relation is a reverse one. It is locked when the child model's foreign key to the parent has `editable=False`. [Read-Only Relations](../core-concepts/nested-write-compatibility.md#read-only-relations) lists these cases.
 
 **Children disappear after an update.** The body sent the relation's key without them. Send every child that you keep, with its primary key, or leave the key out.
 

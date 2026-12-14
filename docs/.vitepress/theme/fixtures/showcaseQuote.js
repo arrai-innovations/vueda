@@ -70,8 +70,8 @@ export function quoteModelInfo(app) {
     return {
         appLabel: app,
         model: MODEL,
-        verboseName: "Quote",
-        verboseNamePlural: "Quotes",
+        verboseName: "quote",
+        verboseNamePlural: "quotes",
         pk: "id",
         fields: {
             id: {

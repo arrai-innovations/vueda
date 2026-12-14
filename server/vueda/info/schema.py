@@ -121,8 +121,8 @@ class ModelInfoFieldSerializer(serializers.Serializer):
         child=serializers.ChoiceField(choices=list(WRITE_ACTIONS)),
         required=False,
         help_text=(
-            "The write actions that cannot set the field, because the serializer's `exclude_create_fields` or "
-            "`exclude_update_fields` names it. Present only when `read_only` is false and at least one write action "
+            "The write actions that cannot set the field, because the serializer's `exclude_<action>_fields` "
+            "for that action names it. Present only when `read_only` is false and at least one write action "
             "cannot set the field."
         ),
     )
@@ -154,8 +154,8 @@ class ModelInfoExpandSerializer(serializers.Serializer):
         child=serializers.ChoiceField(choices=list(WRITE_ACTIONS)),
         required=False,
         help_text=(
-            "The write actions that ignore the expanded object, because the serializer's `exclude_create_fields` "
-            "or `exclude_update_fields` names the expand or its `source`. Present only when `read_only` is false "
+            "The write actions that ignore the expanded object, because the serializer's `exclude_<action>_fields` "
+            "for that action names the expand or its `source`. Present only when `read_only` is false "
             "and at least one write action ignores the expanded object."
         ),
     )

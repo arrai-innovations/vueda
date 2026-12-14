@@ -33,7 +33,7 @@ DRF does not give nested serializer fields their part of the submitted body. `to
 
 When the mixin collects relations to write, it drops each one whose serializer is a {@api py:class:vueda.core.serializers.VuedaReadonlySerializer} or {@api py:class:vueda.core.serializers.VuedaReadonlyListSerializer}. This applies to forward relations (a foreign key or one-to-one on the parent) and to reverse relations. These serializers mark a relation as display only. The mixin discards the data that the body sends for such a relation, without an error. The request succeeds and the parent saves, but the related rows do not change, and the parent keeps its stored foreign key.
 
-The mixin also discards the data of an expand that the write may not set. Such an expand gets a read-only nested serializer. That happens when `exclude_create_fields` or `exclude_update_fields` lists the field for the current write, as [Lock Fields to Specific Write Actions](../guides/hide-fields-per-write-action.md) describes. It also happens when the model field has `editable=False` and the expand's options set no `read_only`. A reverse relation follows the forward field that declares it. Its rows can be written unless that field has `editable=False`. `Meta.read_only_fields` does not lock an expand. It locks only the plain field, which stops a list of primary keys from being written.
+The mixin also discards the data of an expand that the write may not set. Such an expand gets a read-only nested serializer. That happens when the `exclude_<action>_fields` list for the current write's action names the field, as [Lock Fields to Specific Write Actions](../guides/hide-fields-per-write-action.md) describes. It also happens when the model field has `editable=False` and the expand's options set no `read_only`. A reverse relation follows the forward field that declares it. Its rows can be written unless that field has `editable=False`. `Meta.read_only_fields` does not lock an expand. It locks only the plain field, which stops a list of primary keys from being written.
 
 ## Write Order
 
@@ -92,12 +92,13 @@ The serializer's `save()` runs inside {@api ext:django:django.db.transaction.ato
 
 ## Save-Time Child Validation
 
-Each nested row is validated twice. The first pass runs inside the parent's `is_valid()`, with the nested serializer field that the parent holds. The second pass runs during `save()`. For each row, the parent serializer builds a new instance of the child serializer class, validates that row's submitted data, and saves it. The new instance receives only the request context, the matched existing row, and the data. On a `PATCH`, an existing row is validated as a partial update, and a new row is validated in full. A direct or many-to-many row that carries only its primary key skips both passes, as [Related-Row Authorization](#related-row-authorization) describes.
+Each nested row is validated twice. The first pass runs inside the parent's `is_valid()`, with the nested serializer field that the parent holds. The second pass runs during `save()`. For each row, the parent serializer builds a new instance of the child serializer class, validates that row's submitted data, and saves it.
 
-The second pass explains two failures that appear after `is_valid()` has passed:
+The new instance receives the request context, the matched existing row, and the data. It also receives the `fields`, `omit`, and `expand` options of the parent's nested serializer field. The field list of an `expandable_fields` entry therefore applies to both passes.
 
-- The parent's foreign key reaches the child through `save()`, after validation. A child serializer that lists that foreign key as a required writable field fails with "This field is required." on each new row, and on every row of a `PUT`.
-- The new instance validates against the child class's full field set. Options from the parent's `expandable_fields` entry, such as a `fields` restriction, and expand names below the child do not reach it.
+On a `PATCH`, an existing row is validated as a partial update, and a new row is validated in full. A direct or many-to-many row that carries only its primary key skips both passes, as [Related-Row Authorization](#related-row-authorization) describes.
+
+The second pass explains a failure that appears after `is_valid()` has passed. The parent's foreign key reaches the child through `save()`, after validation. A child serializer that lists that foreign key as a required writable field fails with "This field is required." on each new row, and on every row of a `PUT`.
 
 The error is a `400` under the relation's key. A list relation holds one entry per row in body order, with an empty object for each row that passed, for example `{"invoice_lines": [{}, {"invoice": ["This field is required."]}]}`. [Error and Validation Contract](./error-and-validation-contract#non-field-and-nested-path-semantics) describes how the client turns these into field paths.
 

@@ -1,8 +1,12 @@
 """Shared utilities for template rendering, system user lookup, primary key text, and fake requests and views."""
 
 __all__ = (
+    "EXCLUDE_FIELDS_SETTING",
+    "PERMIT_EXPANDS_SETTING",
+    "SERIALIZER_CLASS_SETTING",
     "ActionView",
     "AvailableActionsRequest",
+    "action_setting_name",
     "get_system_user",
     "implemented_builtin_actions",
     "render_template",
@@ -35,6 +39,28 @@ def get_system_user() -> "User":
 
 
 BUILTIN_ACTIONS = ("list", "retrieve", "create", "update", "partial_update", "destroy")
+
+
+PERMIT_EXPANDS_SETTING = "permit_{action}_expands"
+"""The viewset attribute that lists the fields an action may expand, such as ``permit_retrieve_expands``."""
+
+SERIALIZER_CLASS_SETTING = "{action}_serializer_class"
+"""The viewset attribute that names an action's serializer class, such as ``update_serializer_class``."""
+
+EXCLUDE_FIELDS_SETTING = "exclude_{action}_fields"
+"""The serializer ``Meta`` attribute that lists the fields an action cannot set, such as ``exclude_create_fields``."""
+
+
+def action_setting_name(template: str, action: str) -> str:
+    """
+    Return the name of the setting that ``template`` describes for ``action``.
+
+    ``template`` is ``PERMIT_EXPANDS_SETTING``, ``SERIALIZER_CLASS_SETTING``, or ``EXCLUDE_FIELDS_SETTING``. Each
+    action reads only the setting with its own name. A ``partial_update`` does not read the ``update`` setting.
+    For example, ``action_setting_name(EXCLUDE_FIELDS_SETTING, "partial_update")`` returns
+    ``"exclude_partial_update_fields"``.
+    """
+    return template.format(action=action)
 
 
 def serialized_pk(instance) -> str:

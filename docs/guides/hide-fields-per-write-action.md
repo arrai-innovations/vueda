@@ -7,13 +7,13 @@ status: draft
 
 # Lock Fields to Specific Write Actions
 
-{@api py:class:vueda.core.serializers.ExcludeFieldsSerializerMixin} makes named fields read-only for `create`, or for `update` and `partial_update`, on one serializer. Use it when the read and write field sets differ by only a few fields. For example, a timesheet's `supervisor` is set only after creation, and its `employee` cannot change once the timesheet exists.
+{@api py:class:vueda.core.serializers.ExcludeFieldsSerializerMixin} makes named fields read-only for `create`, `update`, or `partial_update` on one serializer. Use it when the read and write field sets differ by only a few fields. For example, a timesheet's `supervisor` is set only after creation, and its `employee` cannot change once the timesheet exists.
 
 When the write field set differs enough that you want separate serializer classes, follow [Split Read/Write Serializers Safely](split-read-write-serializers) instead.
 
 ## Declare the Exclusions
 
-Put the mixin before {@api py:class:vueda.core.serializers.VuedaSerializer} in the class bases. List field names in `Meta.exclude_create_fields` and `Meta.exclude_update_fields`:
+Put the mixin before {@api py:class:vueda.core.serializers.VuedaSerializer} in the class bases. List field names in `Meta.exclude_create_fields`, `Meta.exclude_update_fields`, and `Meta.exclude_partial_update_fields`:
 
 ```python
 from vueda.core.serializers import ExcludeFieldsSerializerMixin
@@ -26,15 +26,22 @@ class TimesheetSerializer(ExcludeFieldsSerializerMixin, VuedaSerializer):
         fields = ["id", "period_start", "period_end", "employee", "supervisor"] + VuedaSerializer.Meta.fields
         exclude_create_fields = ["supervisor"]
         exclude_update_fields = ["employee"]
+        exclude_partial_update_fields = ["employee"]
 ```
 
-The mixin marks each `exclude_create_fields` entry read-only when the view's action is `create`. It marks each `exclude_update_fields` entry read-only when the action is `update` or `partial_update`, so one list covers `PUT` and `PATCH`. Any other action, including an {@term Extra Action}, gets no exclusions.
+The mixin marks each field in the list for the view's action read-only:
+
+- `exclude_create_fields` applies when the action is `create`, which a `POST` runs.
+- `exclude_update_fields` applies when the action is `update`, which a `PUT` runs.
+- `exclude_partial_update_fields` applies when the action is `partial_update`, which a `PATCH` runs.
+
+Each action reads only its own list. A `PATCH` does not read `exclude_update_fields`, so set both update lists to lock a field for both methods. An empty list counts as set. Any other action, including an {@term Extra Action}, gets no exclusions. [Per-Action Settings](../core-concepts/field-and-expand-semantics.md#per-action-settings) lists every setting that applies to one action, and the default for each action.
 
 The mixin only adds read-only markings. A field that is read-only through `read_only_fields` or `extra_kwargs` stays read-only for every action. Excluded fields stay in `Meta.fields` and in every response.
 
 An expand cannot unlock an excluded field. When a write names the field in the `e` parameter, the field gets a read-only nested serializer, and the write ignores the field's data. An expand whose `source` names the excluded field is locked in the same way. Responses still expand the field. The lock matches the field by name, so it also applies to the expand of a field that the serializer class declares, although that field's plain form stays writable. A `read_only: False` option on the expand does not unlock an excluded field.
 
-The markings go through DRF's `extra_kwargs`, which reach only the fields that the serializer builds from the model. A field declared on the serializer class ignores both lists and stays writable. List only generated fields.
+The markings go through DRF's `extra_kwargs`, which reach only the fields that the serializer builds from the model. A field declared on the serializer class ignores every exclusion list and stays writable. List only generated fields.
 
 Exclude only fields that the database can leave empty: nullable columns, or columns with a default. A `create` that leaves a required column unset raises {@api ext:django:django.db.IntegrityError} on insert, and the client gets a `500`.
 
@@ -57,7 +64,7 @@ Registering the pair with {@api py:function:vueda.info.registration.register} wo
 
 When the context has no view, the mixin excludes no fields. Every field keeps its declared writability. This covers code that builds the serializer without a context.
 
-A {@term Serializer-Only Registration} made with {@api py:function:vueda.info.registration.register_serializer} is also allowed. The serializer has no ViewSet of its own, so it receives no `create` or `update` request for the exclusions to restrict. Model info builds it either without a view or with the model info endpoint's own ViewSet in context. That ViewSet's `retrieve` action matches neither exclusion list, so neither way locks a field. Model info reports no `read_only_actions` for the serializer's fields or expands.
+A {@term Serializer-Only Registration} made with {@api py:function:vueda.info.registration.register_serializer} is also allowed. The serializer has no ViewSet of its own, so it receives no `create` or `update` request for the exclusions to restrict. Model info builds it either without a view or with the model info endpoint's own ViewSet in context. That ViewSet's `retrieve` action reads no exclusion list, so neither way locks a field. Model info reports no `read_only_actions` for the serializer's fields or expands.
 
 ### Views That Are Not ViewSets
 
@@ -74,7 +81,7 @@ VUEDA's own `WhoIsView` is a `RetrieveAPIView`. It uses the serializer named by 
 
 Do not nest this serializer as a declared field on another serializer, and do not name it in another serializer's `Meta.expandable_fields`. A nested or expanded serializer shares its parent's context, so its exclusions would follow the parent view's action rather than an action of its own. VUEDA does not support that behavior, and the system check rejects both placements. Put the exclusions on the routed serializer, and nest or expand a serializer without the mixin.
 
-The parent's own exclusions cannot lock fields inside a nested serializer either. A nested serializer is a declared field, and declared fields ignore both lists. To lock a nested serializer's fields for one action, give that action its own serializer classes. Subclass the nested serializer and mark the fields read-only in its `Meta`. Then subclass the parent to nest that version, and select the parent subclass for the action with {@api py:class:vueda.core.viewsets.PerActionSerializerMixin}:
+The parent's own exclusions cannot lock fields inside a nested serializer either. A nested serializer is a declared field, and declared fields ignore every exclusion list. To lock a nested serializer's fields for one action, give that action its own serializer classes. Subclass the nested serializer and mark the fields read-only in its `Meta`. Then subclass the parent to nest that version, and select the parent subclass for the action with {@api py:class:vueda.core.viewsets.PerActionSerializerMixin}:
 
 ```python
 from vueda.core.serializers import VuedaSerializer
@@ -132,6 +139,22 @@ It also cannot see a serializer that another serializer builds while it renders 
 
 In both cases, the mixin's `ImproperlyConfigured` error is the only report, and it comes when a request builds that serializer.
 
+## Upgrade a Serializer That Sets Only `exclude_update_fields`
+
+Before `exclude_partial_update_fields` existed, `exclude_update_fields` locked its fields for both `update` and `partial_update`. It now applies only to `update`. A serializer that sets `exclude_update_fields` without `exclude_partial_update_fields` therefore lets a `PATCH` set the fields that it locks for a `PUT`.
+
+The `vueda_core.W002` system check warns about each such serializer. To keep `PATCH` the same as `PUT`, add one line to the serializer's `Meta`:
+
+```python
+exclude_partial_update_fields = exclude_update_fields
+```
+
+To give `PATCH` its own rules, list the fields that a `PATCH` cannot set instead. An empty list counts as set, so `exclude_partial_update_fields = []` lets a `PATCH` set every field and stops the warning.
+
+The same check warns about a viewset that sets `permit_update_expands` without `permit_partial_update_expands`, or `update_serializer_class` without `partial_update_serializer_class`. It checks every loaded serializer with the mixin whose `Meta` names a model, and every loaded viewset with a `partial_update` action, including those that pick their serializer in `get_serializer_class()`.
+
+A project can silence the warning with `SILENCED_SYSTEM_CHECKS`. The server still answers a `PATCH` from any caller that has permission, so silencing the warning accepts that a `PATCH` excludes no fields. The bundled client saves an update view with `PUT`, so its default forms do not send a `PATCH`.
+
 ## Reject Submitted Values Explicitly (Optional)
 
 A request that sends a value for an excluded field still succeeds. DRF skips read-only fields when it reads the body, so no `400` is returned:
@@ -184,10 +207,11 @@ Field lists, `fieldDetails`, and `expandDetails` that you set with `setConfig` t
 ## Test Checklist
 
 - A `create` that sends a value for each `exclude_create_fields` entry succeeds and saves the model default.
-- An `update` and a `partial_update` that send a value for each `exclude_update_fields` entry succeed and keep the stored value.
+- An `update` that sends a value for each `exclude_update_fields` entry succeeds and keeps the stored value.
+- A `partial_update` that sends a value for each `exclude_partial_update_fields` entry succeeds and keeps the stored value.
 - The model info response lists `read_only_actions` on each excluded field, and on each expand of an excluded field.
 - The default create form leaves out each `exclude_create_fields` entry. The default update form shows each `exclude_update_fields` entry read-only.
-- `manage.py check` reports no `vueda_core.E007`, `E008`, or `E021` errors.
+- `manage.py check` reports no `vueda_core.E007`, `E008`, or `E021` errors, and no `vueda_core.W002` warning.
 - `manage.py spectacular`, or your schema generation step, succeeds.
 
 ## Troubleshooting
@@ -195,6 +219,10 @@ Field lists, `fieldDetails`, and `expandDetails` that you set with `setConfig` t
 **`manage.py check` reports `vueda_core.E007` or `vueda_core.E008`.** The serializer is nested or expanded somewhere. The error names the parent serializer and field. Remove the mixin from the nested serializer. To lock its fields for one action, follow the example in [Nested and Expanded Serializers](#nested-and-expanded-serializers).
 
 **`manage.py check` reports `vueda_core.E021`, or a request raises `ImproperlyConfigured`.** A DRF view that is not a ViewSet uses a serializer with the mixin. The view has no action, so the mixin cannot tell a `create` from an `update`, and a write could set the fields that the exclusions lock. Route the serializer through a ViewSet, or follow [Views That Are Not ViewSets](#views-that-are-not-viewsets) for other ways to lock the fields.
+
+**`manage.py check` reports `vueda_core.W002`.** The serializer sets `exclude_update_fields` without `exclude_partial_update_fields`, so a `PATCH` can set the fields that a `PUT` cannot. Follow [Upgrade a Serializer That Sets Only `exclude_update_fields`](#upgrade-a-serializer-that-sets-only-exclude-update-fields).
+
+**A `PATCH` sets a field that `exclude_update_fields` lists.** This is expected. A `PATCH` reads only `exclude_partial_update_fields`. Add the field to that list.
 
 **An excluded field is writable outside a request.** This is expected. Without a view in context, the mixin excludes no fields. The exclusions apply only to `create`, `update`, and `partial_update` requests handled by a ViewSet.
 

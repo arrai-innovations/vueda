@@ -11,6 +11,7 @@ class ExcludeFieldsSerializer(ExcludeFieldsSerializerMixin, VuedaSerializer):
         model = my_models.NoExpandableFieldsData
         fields = ["id"] + VuedaSerializer.Meta.fields
         exclude_update_fields = ["formatted_name"]
+        exclude_partial_update_fields = ["formatted_name"]
         exclude_create_fields = ["formatted_name"]
 
 

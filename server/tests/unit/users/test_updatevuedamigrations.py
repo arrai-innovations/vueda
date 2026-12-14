@@ -4,6 +4,7 @@ The tests that only rewrite text need no database.
 """
 
 import ast
+import inspect
 import io
 import os
 import re
@@ -518,6 +519,26 @@ def test_an_old_migration_is_refreshed_and_a_second_refresh_changes_nothing(fixt
     second = refresh_migration(once.source, kind)
     assert not second.changed
     assert second.source == once.source
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [
+        "group_copied_2026_06.py.txt",
+        "group_copied_direct_runpython_2026_06.py.txt",
+        "group_imported_helpers_2026_04.py.txt",
+    ],
+)
+def test_a_refreshed_group_migration_skips_grants_for_deleted_models(fixture):
+    """Older copies of migrate_step raise when a recorded permission's model no longer exists. The refresh replaces
+    them with the current copy, which skips that grant."""
+    source = (OLD_MIGRATIONS / fixture).read_text()
+    assert "content_types.objects.get(" in source
+
+    refreshed = refresh_migration(source, GROUP_MIGRATION_KIND).source
+
+    assert "content_types.objects.get(" not in refreshed
+    assert inspect.getsource(group_operations.migrate_step) in refreshed
 
 
 def test_a_workflow_reference_gains_its_app_and_model_and_a_second_refresh_changes_nothing():

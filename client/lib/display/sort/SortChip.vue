@@ -2,7 +2,7 @@
 import "@vueda/theme/vueda-tailwind/display/SortChip.theme.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { parseSortField } from "@vueda/utils/sortedFields.js";
 import { computed, reactive, toRef } from "vue";
 
@@ -67,7 +67,7 @@ const emit = defineEmits([
 const parsed = computed(() => parseSortField(props.field));
 const base = computed(() => parsed.value.base);
 const descending = computed(() => parsed.value.descending);
-const label = computed(() => props.fieldDetails?.[base.value]?.label || memoizedStartCase(base.value));
+const label = computed(() => props.fieldDetails?.[base.value]?.label || getSentenceTitle(base.value));
 
 const theme = useTheme(
     "SortChip",

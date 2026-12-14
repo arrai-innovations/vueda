@@ -60,6 +60,10 @@ uv run --no-sync vueda update install --non-interactive
 
 `backup` writes `<DATABASE_BACKUP_DIR>/<database>_<YYYY-MM-DD_HHMM>@<revision>.pg`, a `pg_dump` custom-format file. `<revision>` is the abbreviated commit hash that the repository had checked out before `pull`. The database still matches that code when `backup` runs, so restore the dump with that revision checked out. When the run starts at `install` or `backup`, nothing pulled, and the name holds the current commit.
 
+`pg_dump` connects to the database that `DATABASE_URL` names, with its host, port, and user. When `DATABASE_URL` has no host, `pg_dump` connects through the local Unix socket. When it has no user, `pg_dump` connects as the operating system user. `backup` writes the dump file to `DATABASE_BACKUP_DIR` on the machine that runs `vueda update`, even when the database is on another server.
+
+If `DATABASE_URL` holds a password, `backup` writes it to a temporary file that only the current user can read. `backup` deletes that file when `pg_dump` exits. The password does not appear in the printed command or in the process arguments. Without a password, `pg_dump` uses `~/.pgpass` or the server's other authentication methods.
+
 ## Upgrade From VUEDA 3.0.0b2 or Earlier
 
 A deployment runs the `vueda update` that it already has installed. Server 3.0.0b2 and earlier back up the database first, and import the settings before they install packages. If the checked-out code needs a newer VUEDA, its settings can fail to import in that older `vueda update`. Install the locked packages first, then run the update:

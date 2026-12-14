@@ -369,10 +369,10 @@ def check_exclude_fields_serializer_usage(app_configs, **kwargs):
                 hint=(
                     "ExcludeFieldsSerializerMixin picks its exclusions by the ViewSet's action, which tells a "
                     "create from an update. Only a ViewSet has an action. Without one, a write through this view "
-                    "could set every field that exclude_create_fields or exclude_update_fields locks, so the "
-                    "serializer raises ImproperlyConfigured whenever this view builds its fields. Route the "
-                    "serializer through a ViewSet. If the view must stay as it is, give it a serializer without "
-                    "the mixin, and lock fields there with read_only=True."
+                    "could set every field that exclude_create_fields, exclude_update_fields, or "
+                    "exclude_partial_update_fields locks, so the serializer raises ImproperlyConfigured whenever "
+                    "this view builds its fields. Route the serializer through a ViewSet. If the view must stay as "
+                    "it is, give it a serializer without the mixin, and lock fields there with read_only=True."
                 ),
                 obj=view_class,
                 id="vueda_core.E021",
@@ -380,6 +380,104 @@ def check_exclude_fields_serializer_usage(app_configs, **kwargs):
         )
 
     return errors
+
+
+def _iter_subclasses(base):
+    """Yield every loaded subclass of ``base``, at any depth, once each, in a stable order."""
+    seen = set()
+    pending = [base]
+    while pending:
+        for subclass in pending.pop(0).__subclasses__():
+            if subclass not in seen:
+                seen.add(subclass)
+                yield subclass
+                pending.append(subclass)
+
+
+def _partial_update_setting_warning(owner_class, update_name, partial_update_name, patch_outcome):
+    """Return the ``vueda_core.W002`` warning for one ``update`` setting without its ``partial_update`` setting."""
+    return CheckWarning(
+        f"{owner_class.__name__} sets {update_name} but not {partial_update_name}.",
+        hint=(
+            f"A PUT runs the update action and reads {update_name}. A PATCH runs the partial_update action and "
+            f"reads only {partial_update_name}, so without it {patch_outcome}. To keep a PATCH the same as a "
+            f"PUT, set {partial_update_name} to the value of {update_name}. Otherwise, set {partial_update_name} "
+            "to the value that a PATCH should have. An empty list counts as set."
+        ),
+        obj=owner_class,
+        id="vueda_core.W002",
+    )
+
+
+def check_partial_update_settings(app_configs, **kwargs):
+    """
+    Warn about each per-action setting that names ``update`` without a ``partial_update`` setting
+    (``vueda_core.W002``).
+
+    Each action reads only its own setting. A ``PUT`` runs ``update`` and a ``PATCH`` runs ``partial_update``.
+    The check covers three settings:
+
+    - ``Meta.exclude_update_fields`` on a serializer that uses ``ExcludeFieldsSerializerMixin`` and whose
+      ``Meta`` names a model. Without ``Meta.exclude_partial_update_fields``, a ``PATCH`` can set the fields
+      that the list excludes from a ``PUT``.
+    - ``permit_update_expands`` on a viewset that uses ``FlexFieldsMixin`` and has a ``partial_update``
+      method. Without ``permit_partial_update_expands``, a ``PATCH`` may expand every expandable field.
+    - ``update_serializer_class`` on a viewset that uses ``PerActionSerializerMixin`` and has a
+      ``partial_update`` method. Without ``partial_update_serializer_class``, a ``PATCH`` uses the viewset's
+      default serializer class.
+
+    The check finds every loaded subclass of these mixins, so it also reports a viewset that picks its
+    serializer in ``get_serializer_class()``. It loads the URL conf first, so the classes that the routes
+    import are loaded. A ``partial_update`` setting that is an empty list counts as set. The finding is a
+    warning, so it does not stop the project from starting. ``SILENCED_SYSTEM_CHECKS`` can silence it.
+    """
+    from django.urls import get_resolver
+
+    from vueda.core.serializers import ExcludeFieldsSerializerMixin
+    from vueda.core.utils import EXCLUDE_FIELDS_SETTING
+    from vueda.core.utils import PERMIT_EXPANDS_SETTING
+    from vueda.core.utils import SERIALIZER_CLASS_SETTING
+    from vueda.core.utils import action_setting_name
+    from vueda.core.viewsets import FlexFieldsMixin
+    from vueda.core.viewsets import PerActionSerializerMixin
+
+    # Loading the URL conf imports the viewsets and serializers that the routes use.
+    get_resolver().url_patterns  # noqa: B018
+
+    warnings = []
+
+    update_name = action_setting_name(EXCLUDE_FIELDS_SETTING, "update")
+    partial_update_name = action_setting_name(EXCLUDE_FIELDS_SETTING, "partial_update")
+    for serializer_class in _iter_subclasses(ExcludeFieldsSerializerMixin):
+        meta = getattr(serializer_class, "Meta", None)
+        if getattr(meta, "model", None) is None:
+            continue
+        if hasattr(meta, update_name) and not hasattr(meta, partial_update_name):
+            warnings.append(
+                _partial_update_setting_warning(
+                    serializer_class,
+                    f"Meta.{update_name}",
+                    f"Meta.{partial_update_name}",
+                    f"a PATCH can set the fields that Meta.{update_name} excludes from a PUT",
+                )
+            )
+
+    viewset_settings = (
+        (FlexFieldsMixin, PERMIT_EXPANDS_SETTING, "a PATCH may expand every expandable field"),
+        (PerActionSerializerMixin, SERIALIZER_CLASS_SETTING, "a PATCH uses the viewset's default serializer class"),
+    )
+    for mixin, template, patch_outcome in viewset_settings:
+        update_name = action_setting_name(template, "update")
+        partial_update_name = action_setting_name(template, "partial_update")
+        for viewset_class in _iter_subclasses(mixin):
+            if not hasattr(viewset_class, "partial_update"):
+                continue
+            if hasattr(viewset_class, update_name) and not hasattr(viewset_class, partial_update_name):
+                warnings.append(
+                    _partial_update_setting_warning(viewset_class, update_name, partial_update_name, patch_outcome)
+                )
+
+    return warnings
 
 
 def check_model_feature_declaration(model):

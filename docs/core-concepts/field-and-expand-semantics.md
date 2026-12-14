@@ -9,7 +9,7 @@ status: draft
 
 {@term Sparse Fields} and {@term Expand} let a request shape its response. `f` names the fields to return, `om` names fields to drop, and `e` names relations to return inline as nested objects. The {@term Canonical Serializer} defines which fields and expands exist, {@term Model Info} publishes them, and each viewset action decides which expands a request may use.
 
-This page describes that contract: the metadata, the per-action expand rules, how the server checks and applies each parameter on reads and writes, and what an expand costs. [Use Expand and Sparse Field Controls](../guides/expand-and-fields-controls) gives the steps for declaring expands and restricting them per action.
+This page describes that contract: the metadata, the per-action settings and expand rules, how the server checks and applies each parameter on reads and writes, and what an expand costs. [Use Expand and Sparse Field Controls](../guides/expand-and-fields-controls) gives the steps for declaring expands and restricting them per action.
 
 ## Where the Contract Is Defined
 
@@ -98,9 +98,29 @@ A {@api ext:django:django.contrib.contenttypes.fields.GenericForeignKey} can poi
 
 The descriptor for this expand has `type_db: null`, `type_model: "GenericForeignKey"`, and `type_serializer: "GenericForeignKeySerializer"`. It has no `f`, because the related model is known only per object. For the same reason, the server does not check `f` names under a generic foreign key expand. The expand declaration can also target field options at one related model; [Use Expand and Sparse Field Controls](../guides/expand-and-fields-controls) describes that syntax.
 
+## Per-Action Settings
+
+Three settings each change how one viewset action handles a request. Each action reads only the setting that has its own name. When that setting is absent, the action gets the default in the table below. No action falls back to the setting of another action.
+
+A `PUT` runs the `update` action and a `PATCH` runs the `partial_update` action. `permit_update_expands`, `update_serializer_class`, and `exclude_update_fields` therefore apply only to a `PUT`. A `PATCH` reads `permit_partial_update_expands`, `partial_update_serializer_class`, and `exclude_partial_update_fields`.
+
+Each cell gives the value that an action uses when its own setting is absent.
+
+| Setting                     | Set on                                                                                      | `list`             | `retrieve`            | `create`              | `update` (`PUT`)      | `partial_update` (`PATCH`) | Extra action          |
+| --------------------------- | ------------------------------------------------------------------------------------------- | ------------------ | --------------------- | --------------------- | --------------------- | -------------------------- | --------------------- |
+| `permit_<action>_expands`   | Viewset with {@api py:class:vueda.core.viewsets.FlexFieldsMixin}                            | No expands         | Every declared expand | Every declared expand | Every declared expand | Every declared expand      | Every declared expand |
+| `<action>_serializer_class` | Viewset with {@api py:class:vueda.core.viewsets.PerActionSerializerMixin}                   | `serializer_class` | `serializer_class`    | `serializer_class`    | `serializer_class`    | `serializer_class`         | `serializer_class`    |
+| `exclude_<action>_fields`   | Serializer `Meta`, with {@api py:class:vueda.core.serializers.ExcludeFieldsSerializerMixin} | Not read           | Not read              | No field excluded     | No field excluded     | No field excluded          | Not read              |
+
+`VuedaViewSet` and `VuedaReadOnlyViewSet` include `FlexFieldsMixin`. A viewset adds `PerActionSerializerMixin` itself, and a serializer adds `ExcludeFieldsSerializerMixin` itself.
+
+The `vueda_core.W002` system check warns about each `update` setting that has no `partial_update` setting. An empty list counts as set. To keep a `PATCH` the same as a `PUT`, give the `partial_update` setting the value of the `update` setting. Otherwise, set the value that a `PATCH` should have. A project can silence the warning with `SILENCED_SYSTEM_CHECKS`. The server still answers a `PATCH` from any caller that has permission, so silencing the warning accepts the defaults in the table.
+
+The bundled client saves an update view with `PUT`, so its default forms read the `update` settings. A `PATCH` comes from an integrator's code, such as the CRUD adapter's `patch` or a `ModelActionForm` with `requestMethod: "PATCH"`, or from another API caller.
+
 ## Action-Scoped Expands
 
-An {@term Action-Scoped Expand} list, set on the viewset as `permit_<action>_expands`, names the expands that a request to that action may use. {@api py:class:vueda.core.viewsets.FlexFieldsMixin} puts the list in the serializer context.
+An {@term Action-Scoped Expand} list, set on the viewset as `permit_<action>_expands`, names the expands that a request to that action may use. {@api py:class:vueda.core.viewsets.FlexFieldsMixin} puts the list in the serializer context. A `PATCH` reads `permit_partial_update_expands`, and `permit_update_expands` does not apply to it. [Per-Action Settings](#per-action-settings) lists the default for each action.
 
 The default differs by action:
 

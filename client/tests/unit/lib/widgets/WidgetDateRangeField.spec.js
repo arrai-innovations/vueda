@@ -1,3 +1,4 @@
+import { CalendarDate, CalendarDateTime, resetLocalTimeZone, setLocalTimeZone } from "@internationalized/date";
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
@@ -88,11 +89,6 @@ vi.mock("@vueda/shell/popover/PopoverTrigger.vue", () => ({ default: ShellPopove
 
 vi.mock("@vueda/controls/range-calendar/RangeCalendar.vue", () => ({ default: ControlRangeCalendarStub }));
 
-vi.mock("@internationalized/date", () => ({
-    parseDate: vi.fn((str) => ({ toString: () => str, _raw: str })),
-    parseDateTime: vi.fn((str) => ({ toString: () => str, _raw: str })),
-}));
-
 let widgetContext;
 const mockedUseWidget = vi.fn(() => {
     widgetContext = {
@@ -122,9 +118,11 @@ describe("lib/widgets/WidgetDateRangeField.vue", () => {
     beforeEach(async () => {
         WidgetDateRangeField = (await importComponent()).default;
         mockedUseWidget.mockClear();
+        setLocalTimeZone("America/Edmonton");
     });
 
     afterEach(() => {
+        resetLocalTimeZone();
         vi.clearAllMocks();
     });
 
@@ -221,45 +219,66 @@ describe("lib/widgets/WidgetDateRangeField.vue", () => {
     });
 
     describe("Value conversion", () => {
-        scopedIt("converts range object with lower/upper to rangeValue with start/end", async () => {
-            const { parseDate } = await import("@internationalized/date");
-            mount(WidgetDateRangeField);
-            widgetContext.state.combinedValue = { lower: "2025-03-30", upper: "2025-04-05" };
+        const controlValue = (wrapper) => wrapper.getComponent(ControlDateRangeFieldStub).props("modelValue");
+
+        const setCombinedValue = async (raw) => {
+            widgetContext.state.combinedValue = raw;
             const { nextTick } = await vi.importActual("vue");
             await nextTick();
-            expect(parseDate).toHaveBeenCalledWith("2025-03-30");
-            expect(parseDate).toHaveBeenCalledWith("2025-04-05");
+        };
+
+        scopedIt("converts range object with lower/upper to rangeValue with start/end", async () => {
+            const wrapper = mount(WidgetDateRangeField);
+            await setCombinedValue({ lower: "2025-03-30", upper: "2025-04-05" });
+            const { start, end } = controlValue(wrapper);
+            expect(start).toBeInstanceOf(CalendarDate);
+            expect(start.toString()).toBe("2025-03-30");
+            expect(end.toString()).toBe("2025-04-05");
         });
 
         scopedIt("converts null combinedValue to undefined rangeValue", async () => {
             const wrapper = mount(WidgetDateRangeField);
-            widgetContext.state.combinedValue = null;
-            const { nextTick } = await vi.importActual("vue");
-            await nextTick();
-            expect(wrapper.get(QA_SEL).attributes("modelvalue")).toBeUndefined();
+            await setCombinedValue(null);
+            expect(controlValue(wrapper)).toBeUndefined();
         });
 
-        scopedIt("converts datetime range strings using parseDateTime", async () => {
-            const { parseDateTime } = await import("@internationalized/date");
-            mount(WidgetDateRangeField);
-            widgetContext.state.combinedValue = {
-                lower: "2025-03-30T14:30",
-                upper: "2025-04-05T16:00",
-            };
+        scopedIt("converts datetime range strings without an offset at the same wall-clock time", async () => {
+            const wrapper = mount(WidgetDateRangeField, { props: { granularity: "minute" } });
+            await setCombinedValue({ lower: "2025-03-30T14:30", upper: "2025-04-05T16:00" });
+            const { start, end } = controlValue(wrapper);
+            expect(start).toBeInstanceOf(CalendarDateTime);
+            expect(start.toString()).toBe("2025-03-30T14:30:00");
+            expect(end.toString()).toBe("2025-04-05T16:00:00");
+        });
+
+        scopedIt("shows datetime range bounds with Z and a numeric offset in the local time zone", async () => {
+            const wrapper = mount(WidgetDateRangeField, { props: { granularity: "minute" } });
+            await setCombinedValue({ lower: "2026-01-15T14:00:00Z", upper: "2026-01-16T14:00:00-04:00" });
+            const { start, end } = controlValue(wrapper);
+            expect(start.toString()).toBe("2026-01-15T07:00:00");
+            expect(end.toString()).toBe("2026-01-16T11:00:00");
+        });
+
+        scopedIt("writes loaded datetime range bounds back as the same instants", async () => {
+            const lower = "2026-01-15T14:00:00Z";
+            const upper = "2026-01-16T14:00:00-07:00";
+            const wrapper = mount(WidgetDateRangeField, { props: { granularity: "minute" } });
+            await setCombinedValue({ lower, upper });
+            const ctrl = wrapper.getComponent(ControlDateRangeFieldStub);
+            ctrl.vm.$emit("update:modelValue", controlValue(wrapper));
             const { nextTick } = await vi.importActual("vue");
             await nextTick();
-            expect(parseDateTime).toHaveBeenCalledWith("2025-03-30T14:30");
-            expect(parseDateTime).toHaveBeenCalledWith("2025-04-05T16:00");
+            expect(new Date(widgetContext.state.combinedValue.lower).getTime()).toBe(new Date(lower).getTime());
+            expect(new Date(widgetContext.state.combinedValue.upper).getTime()).toBe(new Date(upper).getTime());
         });
 
         scopedIt("setting rangeValue updates combinedValue back to lower/upper", async () => {
             const wrapper = mount(WidgetDateRangeField);
             const ctrl = wrapper.getComponent(ControlDateRangeFieldStub);
-            const newRange = {
-                start: { toString: () => "2025-06-01" },
-                end: { toString: () => "2025-06-15" },
-            };
-            ctrl.vm.$emit("update:modelValue", newRange);
+            ctrl.vm.$emit("update:modelValue", {
+                start: new CalendarDate(2025, 6, 1),
+                end: new CalendarDate(2025, 6, 15),
+            });
             const { nextTick } = await vi.importActual("vue");
             await nextTick();
             expect(widgetContext.state.combinedValue).toEqual({

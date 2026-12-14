@@ -6,7 +6,6 @@ import { loadingCombine, useList } from "@arrai-innovations/reactive-helpers";
 import { useIsActive } from "@vueda/use/useIsActive.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
 import { ConfirmationRequiredError } from "@vueda/utils/errors.js";
 import { allPagePaginatedListCrudAdaptor } from "@vueda/utils/listCrud.js";
 import { lookupValuesListParams } from "@vueda/utils/lookupValues.js";
@@ -82,10 +81,10 @@ export function useViewDestroy(props) {
     const titleStr = computed(() => {
         const count = Array.isArray(props.pk) ? props.pk.length : 1;
         if (count > 1) {
-            const verboseNamePlural = memoizedStartCase(modelConfig.config?.verboseNamePlural);
+            const verboseNamePlural = modelConfig.config?.verboseNamePlural;
             return verboseNamePlural ? `Delete ${count} ${verboseNamePlural}` : "";
         }
-        const verboseName = memoizedStartCase(modelConfig.config?.verboseName);
+        const verboseName = modelConfig.config?.verboseName;
         return verboseName ? `Delete ${verboseName}` : "";
     });
     const pageLoading = computed(() => loadingCombine(modelConfig.loading, instanceList.state.loading));

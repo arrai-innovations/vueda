@@ -53,7 +53,7 @@ describe("lib/form/confirm/FieldWarningsList.vue", () => {
             expect(wrapper.get('[data-qa="form-confirm-warning"]').text()).toBe("Units in stock: Above the maximum.");
         });
 
-        scopedIt("falls back to the start-cased field name when fieldDetails has no entry", () => {
+        scopedIt("falls back to the field name in sentence case when fieldDetails has no entry", () => {
             const wrapper = mount(FieldWarningsList, {
                 props: {
                     messages: { expected_arrival_date: ["Earlier than the lead time."] },
@@ -61,7 +61,7 @@ describe("lib/form/confirm/FieldWarningsList.vue", () => {
                 },
             });
             expect(wrapper.get('[data-qa="form-confirm-warning"]').text()).toBe(
-                "Expected Arrival Date: Earlier than the lead time.",
+                "Expected arrival date: Earlier than the lead time.",
             );
         });
 

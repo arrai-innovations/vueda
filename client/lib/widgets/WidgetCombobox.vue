@@ -51,8 +51,11 @@ const props = defineProps({
     modelOrdering: { type: Array, default: () => [] },
     /** Whether multiple values can be selected. */
     multiple: { type: Boolean, default: false },
-    /** Field name on each option object to use as the displayed label in the search list. */
-    optionLabel: { type: String, default: "formatted_name" },
+    /**
+     * Field name on each option object to use as the displayed label. The default is `label` in static mode, which
+     * matches the `{ label, value }` shape of model info choices. The default is `formatted_name` in API mode.
+     */
+    optionLabel: { type: String, default: undefined },
     /** Field name on each option object to use as the submitted value (static mode). */
     optionValue: { type: String, default: "value" },
     /** Field name on each resolved object to display when the combobox is closed (API mode). */
@@ -80,6 +83,9 @@ const widgetContext = useWidget(props, emit);
 const isApiMode = computed(() => !!props.app && !!props.model);
 
 const comboboxSearch = useComboboxSearch(props, widgetContext);
+
+// The key that holds each option's label in the current mode.
+const labelKey = computed(() => (isApiMode.value ? comboboxSearch.optionLabel : (props.optionLabel ?? "label")));
 
 // A choices endpoint sends every option value as a string, while a record holds a relation's
 // primary key as a number. Reka matches a string option value to the bound value only by strict
@@ -142,7 +148,7 @@ const closedStateLabel = computed(() => {
                 .map((v) =>
                     String(
                         choiceLabel(v, props.options, {
-                            optionLabel: props.optionLabel,
+                            optionLabel: labelKey.value,
                             optionValue: props.optionValue,
                         }),
                     ),
@@ -153,9 +159,7 @@ const closedStateLabel = computed(() => {
     }
 
     if (!isApiMode.value && props.options) {
-        return String(
-            choiceLabel(val, props.options, { optionLabel: props.optionLabel, optionValue: props.optionValue }),
-        );
+        return String(choiceLabel(val, props.options, { optionLabel: labelKey.value, optionValue: props.optionValue }));
     }
 
     // API single: use resolved label from composable.
@@ -194,15 +198,15 @@ const filteredDisplayOptions = computed(() => {
         return opts;
     }
     return opts.filter((opt) => {
-        const label = opt[props.optionLabel];
+        const label = opt[labelKey.value];
         return label != null && contains(String(label), q);
     });
 });
 
 // Text content accessor for the virtualizer's type-ahead support.
 const textContentFn = computed(() => {
-    const labelKey = isApiMode.value ? comboboxSearch.optionLabel : props.optionLabel;
-    return (opt) => String(opt[labelKey] ?? "");
+    const key = labelKey.value;
+    return (opt) => String(opt[key] ?? "");
 });
 
 const emptyMessage = computed(() => {
@@ -314,9 +318,9 @@ const icon = useIcons("WidgetCombobox", props);
                 >
                     <ComboboxItem
                         :value="isApiMode ? option[comboboxSearch.optionValue] : option[props.optionValue]"
-                        :text-value="isApiMode ? option[comboboxSearch.optionLabel] : option[props.optionLabel]"
+                        :text-value="option[labelKey]"
                     >
-                        {{ isApiMode ? option[comboboxSearch.optionLabel] : option[props.optionLabel] }}
+                        {{ option[labelKey] }}
                         <ComboboxItemIndicator>
                             <component
                                 :is="icon('check').component"

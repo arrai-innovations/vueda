@@ -9,21 +9,26 @@ import { patchTheme } from "@vueda/theme/vueda-tailwind/registry.js";
 
 patchTheme({
     /**
-     * Responsive 12-column grid for form fields. Direct children default to
-     * full width and can opt into configured column spans at the form
-     * breakpoint.
+     * Responsive 12-column grid for form fields. The grid is a size container
+     * named `form-grid`, so its column spans follow the grid's own width. Direct
+     * children default to the full width. A child with a `data-col` attribute
+     * claims that many columns when the grid is at least the theme's `@3xl`
+     * container size wide.
      */
     FormGrid: {
-        /** Twelve-column field grid with `data-col` span hooks at the form breakpoint. */
+        /**
+         * Twelve-column field grid with `data-col` span hooks at the `@3xl` container size. The full-width default has
+         * zero specificity, so a span class on a child overrides it.
+         */
         root: {
             class: [
-                "grid grid-cols-12 gap-x-5 gap-y-4 min-w-0",
-                "[&>*]:col-span-12 [&>*]:min-w-0",
-                "[@media(min-width:720px)]:[&>[data-col='3']]:col-span-3",
-                "[@media(min-width:720px)]:[&>[data-col='4']]:col-span-4",
-                "[@media(min-width:720px)]:[&>[data-col='6']]:col-span-6",
-                "[@media(min-width:720px)]:[&>[data-col='8']]:col-span-8",
-                "[@media(min-width:720px)]:[&>[data-col='9']]:col-span-9",
+                "@container/form-grid grid grid-cols-12 gap-x-5 gap-y-4 min-w-0",
+                "[:where(&>*)]:col-span-12 [:where(&>*)]:min-w-0",
+                "@3xl/form-grid:[&>[data-col='3']]:col-span-3",
+                "@3xl/form-grid:[&>[data-col='4']]:col-span-4",
+                "@3xl/form-grid:[&>[data-col='6']]:col-span-6",
+                "@3xl/form-grid:[&>[data-col='8']]:col-span-8",
+                "@3xl/form-grid:[&>[data-col='9']]:col-span-9",
             ],
         },
     },

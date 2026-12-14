@@ -57,7 +57,7 @@ The mixin returns the class that the current action's attribute names. An action
 
 - {@api py:class:vueda.core.viewsets.VuedaViewSet} does not include the mixin, so add it yourself.
 - List the mixin before `VuedaViewSet`. When the mixin comes after `VuedaViewSet`, DRF's [`get_serializer_class`]{@api ext:drf:rest_framework.generics.GenericAPIView.get_serializer_class} answers first, and the mixin never runs.
-- Set `partial_update_serializer_class` as well as `update_serializer_class`. A PATCH request runs the `partial_update` action. Without its own attribute, that action uses `serializer_class`.
+- Set `partial_update_serializer_class` as well as `update_serializer_class`. A `PATCH` request runs the `partial_update` action, which does not read `update_serializer_class`. Without its own attribute, that action uses `serializer_class`, and the `vueda_core.W002` system check warns about the viewset. [Per-Action Settings](../core-concepts/field-and-expand-semantics.md#per-action-settings) lists every setting that applies to one action.
 
 ## Match the Fields Each View Requests
 

@@ -13,7 +13,6 @@
  * <script setup>
  * import FormConfirmDialog from "@vueda/form/confirm/FormConfirmDialog.vue";
  * import { useViewCreate } from "@vueda/use/useViewCreate.js";
- * import { memoizedStartCase } from "@vueda/utils/case.js";
  * import { onMounted, toRef } from "vue";
  *
  * const props = defineProps({ app: String, model: String, redirectAfter: String });
@@ -73,7 +72,6 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
 import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
 import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
 import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
@@ -119,8 +117,8 @@ const VIEW_NAME = "create";
  * @property {boolean} pageLoading - True while model configuration is loading.
  * @property {string} formId - Stable HTML `id` for the `<form>` element; use as `:id` on the form and `:form` on submit
  *  buttons.
- * @property {Error|null} combinedError - The first active error across model config, instance, and form submission;
- *  null when none.
+ * @property {Error|null} combinedError - The first active error from model config or form submission. It is null
+ *  when neither has an error.
  * @property {boolean} combinedErrored - True when `combinedError` is non-null.
  * @property {string} combinedWhileText - Human-readable description of the operation that produced `combinedError`;
  *  empty string when no error.
@@ -143,7 +141,8 @@ const VIEW_NAME = "create";
  *  submit trigger.
  * @property {import('@vueda/use/useModelConfig.js').ModelConfigState} modelConfig - Model metadata and view config.
  * @property {import('@arrai-innovations/reactive-helpers').ObjectInstance} instanceObject - The submit-side object
- *  instance.
+ *  instance. `combinedError` does not read this instance's error. `useObjectForm` moves an error that no hook handles
+ *  onto `objectForm.state.error`.
  * @property {import('vue').UnwrapNestedRefs<ViewCreateInstanceGroup>} instance - Computed display state.
  * @property {import('vue').UnwrapNestedRefs<ViewCreateActionsGroup>} actions - Available action lists.
  */
@@ -170,7 +169,7 @@ export function useViewCreate(options) {
     // Empty until the model's verbose name is known, so PageTitle shows a skeleton instead of a
     // guessed label. A skeleton that never resolves points at the missing model config.
     const titleStr = computed(() => {
-        const verboseName = memoizedStartCase(modelConfig.config?.verboseName);
+        const verboseName = modelConfig.config?.verboseName;
         return verboseName ? `Create ${verboseName}` : "";
     });
 
@@ -233,6 +232,9 @@ export function useViewCreate(options) {
         intendToRetrieve: false,
     });
 
+    // The view does not read this instance's error. The instance holds each failed attempt's error until
+    // useObjectForm routes it, including a 409 that useObjectForm turns into a confirmation prompt. useObjectForm
+    // moves an error that no hook handles onto objectForm.state.error, which combinedError reads.
     const instanceObject = useObject({ props: instanceObjectProps });
 
     const arrayFields = computed(() => {
@@ -260,16 +262,10 @@ export function useViewCreate(options) {
 
     const objectForm = useObjectForm({ props: objectFormProps, formContext, instanceObject });
 
-    const combinedError = computed(() => modelConfig.error || instanceObject.state.error || objectForm.state.error);
+    const combinedError = computed(() => modelConfig.error || objectForm.state.error);
     const combinedErrored = computed(() => !!combinedError.value);
     const combinedWhileText = computed(() =>
-        modelConfig.error
-            ? "getting model information"
-            : instanceObject.state.error
-              ? "fetching object data"
-              : objectForm.state.error
-                ? "submitting form"
-                : "",
+        modelConfig.error ? "getting model information" : objectForm.state.error ? "submitting form" : "",
     );
     const pageLoading = computed(() => modelConfig.loading);
     const formId = computed(() => `form-${options.app}-${options.model}-${VIEW_NAME}`);

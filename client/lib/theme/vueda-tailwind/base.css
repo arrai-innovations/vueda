@@ -335,6 +335,18 @@
     --vueda-focus-ring-color: var(--destructive);
 }
 
+/* `form-col-<span>` gives a direct child of `FormGrid` that many of the grid's
+ * twelve columns. It applies at the same container size as FormGrid's own
+ * `data-col` spans, so changing `--container-3xl` moves both. Below that size,
+ * and outside a `FormGrid`, the child keeps its full width. The spans are 3, 4,
+ * 6, 8, 9, and 12; any other value generates no CSS. Put the class on
+ * `FormModelField` in a `#fields` layout, as in `form-col-6`. */
+@utility form-col-* {
+    @variant @3xl/form-grid {
+        grid-column: span --value("3", "4", "6", "8", "9", "12") / span --value("3", "4", "6", "8", "9", "12");
+    }
+}
+
 @theme inline {
     /* Breakpoints (generates responsive variants).
      * Keep these values in sync with client/lib/utils/breakpoints.js so

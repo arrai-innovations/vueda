@@ -33,10 +33,12 @@ __all__ = (
 )
 
 import argparse
+import datetime
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import typing
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -246,6 +248,41 @@ def get_short_rev(stderr: typing.TextIO):
     return rev_sp.stdout.decode().strip()
 
 
+def _pg_dump_connection_args(database: dict) -> list[str]:
+    """
+    Return the ``pg_dump`` options for the host, port, and user in a ``DATABASES`` entry.
+
+    The list leaves out each option whose value is missing or empty. ``pg_dump`` then uses its own default for it:
+    the local Unix socket, the default port, and the operating system user.
+    """
+    args = []
+    for option, key in (("-h", "HOST"), ("-p", "PORT"), ("-U", "USER")):
+        value = database.get(key)
+        if value:
+            args += [option, str(value)]
+    return args
+
+
+@contextmanager
+def _pg_password_file(password: str):
+    """
+    Write ``password`` to a new libpq password file, and yield the file's path.
+
+    Only the current user can read the file. The single entry matches any host, port, database, and user, so it
+    serves only the ``pg_dump`` run that names it in ``PGPASSFILE``. The context manager deletes the file on exit,
+    including when the body raises.
+    """
+    escaped = password.replace("\\", "\\\\").replace(":", "\\:")
+    # mkstemp creates the file with mode 0600.
+    fd, path = tempfile.mkstemp(prefix="vueda-pgpass-")
+    try:
+        with os.fdopen(fd, "w") as password_file:
+            password_file.write(f"*:*:*:*:{escaped}\n")
+        yield path
+    finally:
+        os.remove(path)
+
+
 def backup(
     stdout: typing.TextIO,
     stderr: typing.TextIO,
@@ -257,14 +294,20 @@ def backup(
 
     The backup file name holds the git revision from the ``BACKUP_REV_ENV`` environment variable, which ``pull``
     sets. Without it, the name holds the current revision.
+
+    ``pg_dump`` connects with the host, port, user, and password in ``DATABASES["default"]``. When the entry has a
+    password, ``pg_dump`` reads it from a temporary password file that ``PGPASSFILE`` names, so the password does not
+    appear in the command. When the entry has no password, ``pg_dump`` uses ``~/.pgpass`` or the server's other
+    authentication methods.
     """
     # Configure Django settings and get config up front in this command, so we are not halfway through and throw an
     # error
     _, _, manage_py_dir = detect_package_manager()
     settings = configure_django_settings(manage_py_dir)
     backup_dir = os.path.expanduser(settings.DATABASE_BACKUP_DIR)
-    database_name = settings.DATABASES["default"]["NAME"]
-    database_user = settings.DATABASES["default"]["USER"]
+    database = settings.DATABASES["default"]
+    database_name = database["NAME"]
+    database_password = database.get("PASSWORD")
 
     backup_dir_blue = blue_color(backup_dir)
     rev = os.environ.pop(BACKUP_REV_ENV, "") or get_short_rev(stderr)
@@ -289,13 +332,14 @@ def backup(
             print(wrap_text(f"{orange_color('Creating')}: backup folder {backup_dir_blue}"), file=stdout)
             os.makedirs(backup_dir)
         # backup the database
-        echo_and_eval(
-            stdout,
-            stderr,
-            f"pg_dump -Fc -U {database_user} {database_name}"
-            f' > "{backup_dir}/{database_name}_$(date +%F_%H%M)@{rev}.pg"',
-            shell=True,
-        )
+        timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M")
+        backup_path = os.path.join(backup_dir, f"{database_name}_{timestamp}@{rev}.pg")
+        command = ["pg_dump", "-Fc", "-f", backup_path, *_pg_dump_connection_args(database), database_name]
+        if database_password:
+            with _pg_password_file(database_password) as password_path:
+                echo_and_eval(stdout, stderr, command, extra_env={"PGPASSFILE": password_path})
+        else:
+            echo_and_eval(stdout, stderr, command)
 
 
 def pull(

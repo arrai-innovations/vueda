@@ -200,21 +200,21 @@ describe("lib/use/useViewDestroy.js", () => {
         scopedIt("names the operation and the model's verbose name", async () => {
             mockModelConfig.config = { verboseName: "widget", verboseNamePlural: "widgets" };
             const result = await withSetup(() => useViewDestroy(props));
-            expect(result.titleStr.value).toBe("Delete Widget");
+            expect(result.titleStr.value).toBe("Delete widget");
         });
 
         scopedIt("counts and pluralizes a bulk destroy", async () => {
             mockModelConfig.config = { verboseName: "widget", verboseNamePlural: "widgets" };
             props.pk = ["1", "2", "3"];
             const result = await withSetup(() => useViewDestroy(props));
-            expect(result.titleStr.value).toBe("Delete 3 Widgets");
+            expect(result.titleStr.value).toBe("Delete 3 widgets");
         });
 
         scopedIt("still names one record when a bulk route carries a single pk", async () => {
             mockModelConfig.config = { verboseName: "widget", verboseNamePlural: "widgets" };
             props.pk = ["1"];
             const result = await withSetup(() => useViewDestroy(props));
-            expect(result.titleStr.value).toBe("Delete Widget");
+            expect(result.titleStr.value).toBe("Delete widget");
         });
 
         scopedIt("is empty until the model verbose name is known", async () => {
@@ -224,7 +224,7 @@ describe("lib/use/useViewDestroy.js", () => {
 
             mockModelConfig.config.verboseName = "widget";
             await nextTick();
-            expect(result.titleStr.value).toBe("Delete Widget");
+            expect(result.titleStr.value).toBe("Delete widget");
         });
 
         scopedIt("is empty for a bulk destroy until the model plural verbose name is known", async () => {
@@ -235,7 +235,7 @@ describe("lib/use/useViewDestroy.js", () => {
 
             mockModelConfig.config.verboseNamePlural = "widgets";
             await nextTick();
-            expect(result.titleStr.value).toBe("Delete 3 Widgets");
+            expect(result.titleStr.value).toBe("Delete 3 widgets");
         });
 
         scopedIt("reports loading while either the config or the records are in flight", async () => {

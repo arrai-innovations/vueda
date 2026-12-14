@@ -35,8 +35,8 @@ function orderModelInfo(app) {
     return {
         appLabel: app,
         model: MODEL,
-        verboseName: "Order",
-        verboseNamePlural: "Orders",
+        verboseName: "order",
+        verboseNamePlural: "orders",
         pk: "id",
         fields: {
             id: {
