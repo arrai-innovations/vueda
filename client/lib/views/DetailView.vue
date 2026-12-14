@@ -165,7 +165,7 @@ const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
                         />
                     </slot>
                 </template>
-                <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. -->
+                <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. The area is an `ActionSet` with no primary action, so a `Button` or `LinkModelView` here without an `emphasis` prop renders as an outline. Give a `tone="primary"` button `emphasis="fill"` to render it solid. -->
                 <slot name="extra-buttons" />
             </action-set>
         </page-actions>
@@ -198,7 +198,7 @@ const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
                             </Button>
                         </slot>
                         <template v-for="actionName in actions.detailActions" :key="actionName">
-                            <!-- @slot [action-button] Override an individual action link button in the sticky bar. -->
+                            <!-- @slot [action-button] Override an individual action link button in the sticky bar. The slot props include the resolved `emphasis`, and `primary` for the promoted action. `primary` is a `LinkModelView` prop: binding the slot props onto `LinkModelView` renders the same button as the default. -->
                             <slot
                                 :app="app"
                                 :label="getSentenceTitle(actionName)"
@@ -206,6 +206,7 @@ const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
                                 name="action-button"
                                 :pk="pk"
                                 :view="actionName"
+                                :primary="actions.primaryActions.has(actionName)"
                                 :emphasis="actions.primaryActions.has(actionName) ? 'fill' : stickyEmphasis"
                             >
                                 <link-model-view

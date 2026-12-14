@@ -235,6 +235,24 @@ describe("lib/views/ViewRead.vue", () => {
             );
             expect(emphasisByView).toEqual({ create: "outline", update: "fill", history: "fill", approve: "fill" });
         });
+
+        scopedIt("passes primary to the action-button slot for the promoted action", async () => {
+            const { default: ViewRead } = await import("@vueda/views/ViewRead.vue");
+            mockDetailViewResult.actions.detailActions = ["update", "history"];
+            mockDetailViewResult.actions.primaryActions = new Set(["update"]);
+            const wrapper = mount(ViewRead, {
+                props: { app: "a", model: "m", pk: "1" },
+                slots: {
+                    "action-button": `<template #action-button="{ view, primary }"><span data-qa="slot-button" :data-view="view" :data-primary="String(primary)" /></template>`,
+                },
+            });
+            const primaryByView = Object.fromEntries(
+                wrapper
+                    .findAll('[data-qa="slot-button"]')
+                    .map((node) => [node.attributes("data-view"), node.attributes("data-primary")]),
+            );
+            expect(primaryByView).toEqual({ update: "true", history: "false" });
+        });
     });
 
     describe("rendering", () => {

@@ -605,6 +605,28 @@ describe("lib/views/ViewList.vue", () => {
             wrapper.unmount();
         });
 
+        scopedIt("passes primary to a targetless action button slot for the promoted action", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureTargetless(["create", "export"]);
+            const wrapper = mount(ViewList, {
+                props: { app: "app", model: "model" },
+                slots: {
+                    // The mocked slot-name resolver always answers "button", the shared fallback name.
+                    button: `<template #button="{ view, primary }">
+                        <span data-qa="slot-button" :data-view="view" :data-primary="String(primary)" />
+                    </template>`,
+                },
+            });
+            await vue.nextTick();
+            const primaryByView = Object.fromEntries(
+                wrapper
+                    .findAll('[data-qa="page-actions"] [data-qa="slot-button"]')
+                    .map((node) => [node.attributes("data-view"), node.attributes("data-primary")]),
+            );
+            expect(primaryByView).toEqual({ create: "true", export: "false" });
+            wrapper.unmount();
+        });
+
         scopedIt("labels workflow transition buttons with the transition's display name", async () => {
             mockedUseWorkflowTransitions.mockReturnValue(
                 vue.readonly(

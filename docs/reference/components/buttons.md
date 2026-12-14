@@ -407,6 +407,26 @@ filled confirm button.
   </DemoCard>
 </VuedaDemo>
 
+### Add buttons to a view's action groups
+
+The built-in views set the emphasis of their own action groups. A button that
+an app adds through a view's slot follows the same rule. The recommended way is
+to leave `emphasis` unset and let the group decide. Set `emphasis` only when a
+button should step outside the group's rule, because the explicit prop always
+wins.
+
+The page-title group of `ViewRead`, `ViewUpdate`, and `DetailView` holds no
+primary action. A button in their `extra-buttons` slot therefore renders as an
+outline. Give a `tone="primary"` button there `emphasis="fill"` to render it
+solid. The view still treats the group as one without a primary action, so its
+own page-title actions stay outlines beside that button.
+
+A slot that replaces a single action button receives the resolved `emphasis` in
+its slot props, and `primary` for a promoted action. Bind the slot props onto
+`LinkModelView` to render the same button as the default. `primary` is a
+`LinkModelView` prop: on a plain `Button`, pass `emphasis`, and set
+`tone="primary"` for a promoted action.
+
 ### Pick tone by meaning
 
 - **`neutral`** is the resting default. A bare `<Button>` is a neutral fill,

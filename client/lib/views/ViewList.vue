@@ -276,6 +276,7 @@ const themedButtonSlotProps = computed(() => {
         result[key] = {
             ...value,
             ...(isBulk ? { size: "sm" } : {}),
+            primary: actions.primaryActions.has(key),
             emphasis,
             class: isBulk ? theme("bulkActionButton") : theme("targetlessActionButton"),
         };
@@ -371,13 +372,9 @@ onMounted(() => {
                         v-for="actionName in actions.targetlessActions"
                         :key="getCRUDName({ app: app, model: model, view: actionName })"
                     >
-                        <!-- @slot [targetless-action-button, button] Replaces an individual targetless action button. -->
+                        <!-- @slot [targetless-action-button, button] Replaces an individual targetless action button. The slot props include the resolved `emphasis`, and `primary` for a promoted action such as Create. `primary` is a `LinkModelView` prop: binding the slot props onto `LinkModelView` renders the same button as the default. -->
                         <slot :name="targetlessActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
-                            <link-model-view
-                                button
-                                v-bind="themedButtonSlotProps[actionName]"
-                                :primary="actions.primaryActions.has(actionName)"
-                            />
+                            <link-model-view button v-bind="themedButtonSlotProps[actionName]" />
                         </slot>
                     </template>
                 </slot>

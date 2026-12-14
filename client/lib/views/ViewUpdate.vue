@@ -167,7 +167,7 @@ const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
                         />
                     </slot>
                 </template>
-                <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. -->
+                <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. The area is an `ActionSet` with no primary action, so a `Button` or `LinkModelView` here without an `emphasis` prop renders as an outline. Give a `tone="primary"` button `emphasis="fill"` to render it solid. -->
                 <slot name="extra-buttons" />
             </action-set>
         </page-actions>

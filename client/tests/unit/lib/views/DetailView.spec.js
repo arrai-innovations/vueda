@@ -320,6 +320,23 @@ describe("lib/views/DetailView.vue", () => {
             );
             expect(emphasisByView).toEqual({ create: "outline", update: "fill", activate: "fill" });
         });
+
+        scopedIt("passes primary to the action-button slot for the promoted action", async () => {
+            configureDetailActions(["update", "activate"]);
+            const wrapper = mountWithContext({
+                slots: {
+                    "action-button": `<template #action-button="{ view, primary }"><span data-qa="slot-button" :data-view="view" :data-primary="String(primary)" /></template>`,
+                },
+            });
+            await vue.nextTick();
+            const primaryByView = Object.fromEntries(
+                wrapper
+                    .get('[data-qa="sticky-bar"]')
+                    .findAll('[data-qa="slot-button"]')
+                    .map((node) => [node.attributes("data-view"), node.attributes("data-primary")]),
+            );
+            expect(primaryByView).toEqual({ update: "true", activate: "false" });
+        });
     });
 
     describe("Submit button", () => {
