@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
-from django.db import DatabaseError
+from django.db import OperationalError
 from django.db import connection
 from django.db import transaction
 from django.db.models import Q
@@ -845,8 +845,9 @@ class TestWorkflowViewSet(BaseTestUserMixin):
         assert customer_order.workflow_state.code == "new"
         assert another_order.workflow_state.code == "packed"
 
+    @pytest.mark.parametrize("sqlstate", ["serialization_failure", "deadlock_detected", "lock_not_available"])
     def test_execute_transition_bulk_rolls_back_only_the_object_whose_write_fails_in_the_database(
-        self, api_client, workflow_user, customer_order, another_order
+        self, api_client, workflow_user, customer_order, another_order, sqlstate
     ):
         api_client.force_authenticate(workflow_user)
         bulk_url = reverse(
@@ -856,7 +857,7 @@ class TestWorkflowViewSet(BaseTestUserMixin):
         def fail_in_the_database(instance, transition, user=None, dry_run=False):
             if instance.pk == another_order.pk:
                 with connection.cursor() as cursor:
-                    cursor.execute("SELECT 1 / 0")
+                    cursor.execute(f"DO $$ BEGIN RAISE EXCEPTION 'retry me' USING ERRCODE = '{sqlstate}'; END $$")
 
         with (
             patch.object(store_models.CustomerOrder, "on_transition", fail_in_the_database),
@@ -874,10 +875,38 @@ class TestWorkflowViewSet(BaseTestUserMixin):
         assert "new_state" not in failed
         assert response.data["objects"][str(customer_order.pk)]["new_state"]["code"] == "packed"
         capture.assert_called_once()
-        assert isinstance(capture.call_args.args[0], DatabaseError)
+        assert isinstance(capture.call_args.args[0], OperationalError)
         customer_order.refresh_from_db()
         another_order.refresh_from_db()
         assert customer_order.workflow_state.code == "packed"
+        assert another_order.workflow_state.code == "new"
+
+    def test_execute_transition_bulk_rolls_back_every_object_when_a_write_fails_in_the_database_for_good(
+        self, api_client, workflow_user, customer_order, another_order
+    ):
+        # Another attempt cannot avoid an error in the write itself, so it stays a 500 and the request transaction
+        # undoes every write.
+        api_client.force_authenticate(workflow_user)
+        bulk_url = reverse(
+            "workflow.workflow-execute-transition", kwargs={"app_label": "store", "model": "customerorder"}
+        )
+
+        def divide_by_zero(instance, transition, user=None, dry_run=False):
+            if instance.pk == another_order.pk:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1 / 0")
+
+        with patch.object(store_models.CustomerOrder, "on_transition", divide_by_zero):
+            response = api_client.patch(
+                bulk_url,
+                {"transition_code": "pack_order", "object_ids": [customer_order.pk, another_order.pk]},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR, response_body(response)
+        customer_order.refresh_from_db()
+        another_order.refresh_from_db()
+        assert customer_order.workflow_state.code == "new"
         assert another_order.workflow_state.code == "new"
 
     def test_execute_transition_bulk_rolls_back_every_object_when_a_hook_raises_another_error(

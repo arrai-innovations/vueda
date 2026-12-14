@@ -4,9 +4,10 @@ __all__ = ("WorkflowViewSet",)
 
 import pghistory
 from django.contrib.contenttypes.models import ContentType
-from django.db import DatabaseError
+from django.db import OperationalError
 from django.db import transaction
 from django.http import Http404
+from psycopg import errors as psycopg_errors
 from rest_framework import mixins
 from rest_framework import status as drf_status
 from rest_framework import viewsets
@@ -42,6 +43,13 @@ from vueda.workflow.serializers import WorkflowSerializer
 
 _OBJECT_GONE_MESSAGE = "This object no longer exists."
 _DATABASE_ERROR_MESSAGE = "This object could not be updated. Please try again."
+# The database errors that another attempt can avoid, because they come from other transactions rather than from
+# the write itself. Any other database error answers 500.
+_RETRYABLE_DATABASE_ERRORS = (
+    psycopg_errors.SerializationFailure,
+    psycopg_errors.LockNotAvailable,
+    psycopg_errors.DeadlockDetected,
+)
 
 
 class _AlreadyInTargetStateRefusalError(VuedaValidationError):
@@ -369,9 +377,11 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                         result = self._apply_transition_to_instance(instance, transition_code, request)
                 except VuedaValidationError as e:
                     _record_refusal(objects[oid], e)
-                except DatabaseError as e:
-                    # A deadlock, a lock timeout, or a serialization failure. Sentry hears of it the way the
-                    # exception handler reports a 5xx, and the other objects still commit.
+                except OperationalError as e:
+                    if not isinstance(e.__cause__, _RETRYABLE_DATABASE_ERRORS):
+                        raise
+                    # Sentry hears of it the way the exception handler reports a 5xx, and the other objects still
+                    # commit.
                     _capture_unhandled_exception(e)
                     _record_refusal(objects[oid], VuedaValidationError(_DATABASE_ERROR_MESSAGE))
                 else:
