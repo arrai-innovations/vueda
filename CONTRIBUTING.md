@@ -35,8 +35,11 @@ step links to the rules that it relies on.
 2. Write a test that fails without the change. Server tests live under
    `server/tests/unit/` and run with `just test-server <path>`. Client tests
    live under `client/tests/unit/` and run with `just test-client <path>`. A
-   path is relative to its package directory. Before you write a server test,
-   read [server/tests/README.md](server/tests/README.md). It explains which
+   client check that needs real layout, such as element sizes or scroll
+   positions, goes under `client/tests/browser/` and runs in headless Chromium
+   with `just test-client-browser <path>`. A path is relative to its package
+   directory. Before you write a server test, read
+   [server/tests/README.md](server/tests/README.md). It explains which
    database a test gets, how to test commands that write migrations, and which
    tests must not run in parallel.
 3. Make the change until the test passes. Run `just fix`, then `just check`.

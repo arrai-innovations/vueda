@@ -36,10 +36,14 @@ Packages: `server`, `client`, `docs-tooling` (and its sub-targets `docs-tooling-
 
 `test` and `coverage` sub-targets:
 
-| Verb | server | client | docs-tooling-js | docs-tooling-py |
-|------|--------|--------|-----------------|-----------------|
-| `test` | `test-server` | `test-client` | `test-docs-tooling-js` | `test-docs-tooling-py` |
-| `coverage` | `coverage-server` | `coverage-client` | `coverage-docs-tooling-js` | `coverage-docs-tooling-py` |
+| Verb | server | client | client (browser) | docs-tooling-js | docs-tooling-py |
+|------|--------|--------|------------------|-----------------|-----------------|
+| `test` | `test-server` | `test-client` | `test-client-browser` | `test-docs-tooling-js` | `test-docs-tooling-py` |
+| `coverage` | `coverage-server` | `coverage-client` | none | `coverage-docs-tooling-js` | `coverage-docs-tooling-py` |
+
+`test-client` runs the jsdom specs under `client/tests/unit/`.
+`test-client-browser` runs the specs under `client/tests/browser/` in headless
+Chromium, for checks that need real layout.
 
 `check` and `fix` sub-targets:
 
@@ -63,6 +67,7 @@ relative to the package directory, not the repo root.
 just test-server -k test_login
 just test-server tests/test_auth.py
 just test-client tests/unit/lib/views/ViewActionRouter.spec.js
+just test-client-browser tests/browser/widgets/WidgetCombobox.spec.js
 just coverage-server --cov-report=html
 just test-docs-tooling-py -x --lf
 ```
