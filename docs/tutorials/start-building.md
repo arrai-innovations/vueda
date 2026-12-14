@@ -50,19 +50,15 @@ VUEDA provides two [Copier](https://copier.readthedocs.io/) templates for scaffo
 - **`integrator-monorepo`**: minimal setup with direct `uv`/`pnpm` workflows.
 - **`integrator-monorepo-dx`**: DX-focused setup with repository automation via `just` (includes linting, formatting, git hooks, and `just serve` for running both servers concurrently).
 
-Clone the VUEDA repository, then copy one template from the clone:
+Generate the project from the VUEDA repository URL:
 
 ```console
-git clone https://github.com/arrai-innovations/vueda.git
-
-# DX template (recommended)
-uvx copier copy vueda/templates/integrator-monorepo-dx ./your-project
-
-# or: minimal template
-uvx copier copy vueda/templates/integrator-monorepo ./your-project
+uvx copier copy --prereleases gh:arrai-innovations/vueda ./your-project
 ```
 
-Copier will prompt you for a project name, slug, ports, and other options. The defaults are sensible for most setups.
+Copier asks which template to use. Choose `integrator-monorepo-dx` unless you want the minimal setup. It then asks for a project name, slug, ports, and other options. The defaults suit most setups.
+
+Every v3 release so far is a prerelease, and Copier skips prereleases without `--prereleases`. Pass the flag until VUEDA 3.0.0.
 
 The template generates:
 
@@ -72,6 +68,15 @@ The template generates:
 - A Vue client under `client/` with VUEDA's router and action system bootstrapped
 - A `uv` workspace root and `pnpm` workspace definition
 - (DX template only) A `Justfile`, `lefthook` config, `ruff`, `eslint`, and `prettier` setup
+- A `.copier-answers.yml` file that records the template version and your answers
+
+Commit `.copier-answers.yml` with the rest of the project. When a later VUEDA release changes the templates, commit your work and run this command from the project root:
+
+```console
+uvx copier update --prereleases
+```
+
+Copier applies the template changes since your project's version. It does not overwrite an existing `server/config.local.toml`. See [Versions](https://github.com/arrai-innovations/vueda/blob/main/templates/README.md#versions) in the templates README for how VUEDA versions its templates.
 
 ## Initialize the Repository
 
