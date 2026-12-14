@@ -28,7 +28,7 @@ A viewset that sets its own `filter_backends` replaces this list. [Filtering and
 DRF ignores query parameters that a view does not read and request body keys that a serializer does not declare. VUEDA answers both with a `400` validation error that names the valid choices:
 
 - {@api py:class:vueda.core.viewsets.NoExtraFieldsForViewSetMixin}, part of {@api py:class:vueda.core.viewsets.VuedaViewSet} and {@api py:class:vueda.core.viewsets.VuedaReadOnlyViewSet}, rejects any query key that `list` or `retrieve` does not accept. It also rejects `f` and `e` values that name no field or expand. [Filtering and Ordering Semantics](./filtering-and-ordering-semantics) describes these [validation rules]{@term Query Parameter Validation}.
-- {@api py:class:vueda.core.serializers.NoExtraFieldsSerializerMixin}, part of {@api py:class:vueda.core.serializers.VuedaSerializer}, rejects top-level body keys that the serializer does not declare. It checks only the view's own serializer class, so keys inside a nested payload are not checked. [Error and Validation Contract](./error-and-validation-contract) describes the error body.
+- {@api py:class:vueda.core.serializers.NoExtraFieldsSerializerMixin}, part of {@api py:class:vueda.core.serializers.VuedaSerializer}, rejects body keys that the serializer does not declare. It checks the top level of the body and each nested row whose serializer uses the mixin. A nested plain DRF serializer drops unknown keys, as DRF does by default. [Error and Validation Contract](./error-and-validation-contract) describes the error body.
 
 A typo or a stale client gets an error that names the valid keys. An integration that adds its own query parameters or body keys fails until the viewset or serializer declares them.
 
