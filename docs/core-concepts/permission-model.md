@@ -68,6 +68,8 @@ class SignUpSerializer(VuedaSerializer):
         extra_kwargs = {"referred_by": {"links_any_row": True}}
 ```
 
+Through a field declared with `links_any_row=True`, a user can learn about rows that they may not list, and then read them. A write that names a hidden row succeeds, while a key that names no row fails with a `400`, so the response tells the user which keys exist. A request that expands the relation returns the linked row's fields, and that includes the write that links the row. An expand applies neither the related model's permissions nor its row rules. Every action except `list` permits every declared expand unless the parent's viewset sets `permit_<action>_expands`. Issue [#813](https://github.com/arrai-innovations/vueda/issues/813) tracks which permissions an expand applies. Until it is resolved, set `permit_<action>_expands` on the parent's viewset for each action that a user of the field can call, and leave the relation out of each list.
+
 `VuedaSerializer` also applies the rule to a nested entry that names an existing row by its primary key, which links that row. The entry can hold only the key, or the key and changes to the row. A change to the row also needs `update` on the related model, as [Related-Row Authorization](./nested-write-compatibility#related-row-authorization) describes. The rule has these effects and limits:
 
 - A key that names a row outside these rows fails with the same `400` as a key that names no row. The response does not reveal whether the row exists.
