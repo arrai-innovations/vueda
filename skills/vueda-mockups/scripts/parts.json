@@ -24,7 +24,7 @@
  },
  "buttons": {
   "destructive/fill/default": "<button data-slot=\"button\" data-tone=\"destructive\" data-emphasis=\"fill\" class=\"vk-button-destructive-fill\" {{attrs}}>{{label}}</button>",
-  "destructive/outline/default": "<button data-slot=\"button\" data-tone=\"destructive\" data-emphasis=\"outline\" class=\"vk-button-destructive-outline\" {{attrs}}>{{label}}</button>",
+  "neutral/fill/default": "<button data-slot=\"button\" data-tone=\"neutral\" data-emphasis=\"fill\" class=\"vk-button-neutral-fill\" {{attrs}}>{{label}}</button>",
   "neutral/ghost/xs": "<button data-slot=\"button\" data-tone=\"neutral\" data-emphasis=\"ghost\" data-size=\"xs\" class=\"vk-button-neutral-ghost-xs\" {{attrs}}>{{label}}</button>",
   "neutral/outline/default": "<button data-slot=\"button\" data-tone=\"neutral\" data-emphasis=\"outline\" class=\"vk-button-neutral-outline\" {{attrs}}>{{label}}</button>",
   "neutral/outline/sm": "<button data-slot=\"button\" data-tone=\"neutral\" data-emphasis=\"outline\" data-size=\"sm\" class=\"vk-popover-trigger-neutral-outline-sm\" {{attrs}}>{{label}}</button>",

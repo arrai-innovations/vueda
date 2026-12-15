@@ -1,5 +1,7 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
+import Button from "@vueda/controls/button/Button.vue";
 import AlertDialog from "@vueda/shell/alert-dialog/AlertDialog.vue";
 import AlertDialogAction from "@vueda/shell/alert-dialog/AlertDialogAction.vue";
 import AlertDialogCancel from "@vueda/shell/alert-dialog/AlertDialogCancel.vue";
@@ -250,4 +252,33 @@ describe("lib/shell/alert-dialog/AlertDialog.vue", () => {
             expect(w.attributes("data-slot")).toBe("alert-dialog-description");
         });
     });
+});
+
+describe("dialog content inside an ActionSet", () => {
+    // A slot replacement in a view's action bar can open a dialog from inside the bar's ActionSet.
+    // The dialog's buttons keep their own defaults rather than the bar's group emphasis.
+    for (const [name, Root, Content] of [
+        ["DialogContent", Dialog, DialogContent],
+        ["AlertDialogContent", AlertDialog, AlertDialogContent],
+    ]) {
+        scopedIt(`${name} clears the enclosing ActionSet's default emphasis`, () => {
+            const wrapper = mount({
+                components: { ActionSet, Button, Content, Root },
+                template: `
+                    <ActionSet :has-primary="false">
+                        <Button data-qa="bar-button">Assign</Button>
+                        <Root :open="true">
+                            <Content>
+                                <Button data-qa="confirm" tone="primary">Assign</Button>
+                                <Button data-qa="other">Preview</Button>
+                            </Content>
+                        </Root>
+                    </ActionSet>
+                `,
+            });
+            expect(wrapper.get('[data-qa="bar-button"]').attributes("data-emphasis")).toBe("outline");
+            expect(wrapper.get('[data-qa="confirm"]').attributes("data-emphasis")).toBe("fill");
+            expect(wrapper.get('[data-qa="other"]').attributes("data-emphasis")).toBe("fill");
+        });
+    }
 });
