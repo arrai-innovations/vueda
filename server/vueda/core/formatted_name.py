@@ -15,11 +15,16 @@ __all__ = (
     "split_alias_path",
 )
 
+from collections.abc import Iterable
+
 from django.contrib.admin.utils import NotRelationField
 from django.contrib.admin.utils import get_fields_from_path
 from django.contrib.admin.utils import get_model_from_relation
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import F
+from django.db.models import Field
+from django.db.models import Model
+from django.db.models import QuerySet
 from django.db.models.constants import LOOKUP_SEP
 
 
@@ -33,7 +38,7 @@ FORMATTED_NAME_LOOKUP_EXPRESSION = "formatted_name_lookup_expression"
 FORMATTED_NAME_SELECT_RELATED = "formatted_name_select_related"
 
 
-def formatted_name_annotation_path(model):
+def formatted_name_annotation_path(model: type[Model]) -> str | None:
     """
     The path to annotate as ``formatted_name`` on ``model``'s querysets, or ``None`` when there is
     nothing to annotate.
@@ -60,10 +65,11 @@ def formatted_name_annotation_path(model):
     model a query orders and filters by the expression while the serialized value comes from the
     column. Declare one or the other.
 
-    :param model: The model whose querysets are being built.
-    :type model: Type[django.db.models.Model]
-    :return: The path to annotate as ``formatted_name``, or ``None``.
-    :rtype: Optional[str]
+    Args:
+        model: The model whose querysets are being built.
+
+    Returns:
+        The path to annotate as ``formatted_name``, or ``None``.
     """
     lookup_expression = getattr(model, FORMATTED_NAME_LOOKUP_EXPRESSION, None)
     if not isinstance(lookup_expression, str):
@@ -77,7 +83,7 @@ def formatted_name_annotation_path(model):
     return None
 
 
-def formatted_name_is_python_only(model):
+def formatted_name_is_python_only(model: type[Model]) -> bool:
     """
     Whether ``model``'s ``formatted_name`` is computed in Python by ``get_formatted_name()``.
 
@@ -86,10 +92,11 @@ def formatted_name_is_python_only(model):
     querysets. A serializer must call the method to get the value, and ordering by the value is not
     possible.
 
-    :param model: The model to inspect.
-    :type model: Type[django.db.models.Model]
-    :return: True when ``get_formatted_name()`` is the only source of the model's formatted name.
-    :rtype: bool
+    Args:
+        model: The model to inspect.
+
+    Returns:
+        True when ``get_formatted_name()`` is the only source of the model's formatted name.
     """
     try:
         model._meta.get_field(FORMATTED_NAME)
@@ -104,7 +111,7 @@ def formatted_name_is_python_only(model):
     return callable(getattr(model, "get_formatted_name", None))
 
 
-def formatted_name_of(instance):
+def formatted_name_of(instance: Model) -> str | None:
     """
     The formatted name of one model instance.
 
@@ -114,11 +121,12 @@ def formatted_name_of(instance):
     For one of those, this calls the model's own ``get_formatted_name()``. A plain model without
     that method gets its ``formatted_name`` attribute read, which may be a property.
 
-    :param instance: The model instance to name.
-    :type instance: django.db.models.Model
-    :return: The formatted name. ``None`` when the instance has no formatted name, or none of its
+    Args:
+        instance: The model instance to name.
+
+    Returns:
+        The formatted name. ``None`` when the instance has no formatted name, or none of its
         methods applies.
-    :rtype: Optional[str]
     """
     get_formatted_name = getattr(instance, "_get_formatted_name", None)
     if not callable(get_formatted_name):
@@ -132,7 +140,7 @@ def formatted_name_of(instance):
     return get_formatted_name() or None
 
 
-def formatted_name_select_related_paths(model):
+def formatted_name_select_related_paths(model: type[Model]) -> tuple[str, ...]:
     """
     The relation paths to join for ``model``'s ``get_formatted_name()``.
 
@@ -142,10 +150,11 @@ def formatted_name_select_related_paths(model):
     would load related rows that nothing reads and would only slow the query down. A model that has
     both a column and the method keeps its joins, because the choice endpoints call the method.
 
-    :param model: The model whose querysets are being built.
-    :type model: Type[django.db.models.Model]
-    :return: The relation paths to pass to ``select_related()``.
-    :rtype: Tuple[str, ...]
+    Args:
+        model: The model whose querysets are being built.
+
+    Returns:
+        The relation paths to pass to ``select_related()``.
     """
     if not callable(getattr(model, "get_formatted_name", None)):
         return ()
@@ -154,7 +163,7 @@ def formatted_name_select_related_paths(model):
     return tuple(getattr(model, FORMATTED_NAME_SELECT_RELATED, None) or ())
 
 
-def annotate_formatted_name(queryset):
+def annotate_formatted_name(queryset: QuerySet) -> QuerySet:
     """
     Annotate ``formatted_name`` on ``queryset`` when its model has a path to annotate, apply
     ``formatted_name_select_related`` when its model's ``get_formatted_name()`` needs it, and return
@@ -183,11 +192,12 @@ def annotate_formatted_name(queryset):
     declares ``formatted_name_select_related``. ``vueda_info.E011`` reports a model that declares
     both a lookup expression and ``formatted_name_select_related``.
 
-    :param queryset: The queryset to annotate.
-    :type queryset: django.db.models.QuerySet
-    :return: The queryset with whichever of the annotation and the ``select_related`` its model
+    Args:
+        queryset: The queryset to annotate.
+
+    Returns:
+        The queryset with whichever of the annotation and the ``select_related`` its model
         needs applied, or ``queryset`` itself when it needs neither.
-    :rtype: django.db.models.QuerySet
     """
     model = queryset.model
 
@@ -202,7 +212,7 @@ def annotate_formatted_name(queryset):
     return queryset
 
 
-def path_multiplies_rows(fields):
+def path_multiplies_rows(fields: Iterable[Field]) -> bool:
     """
     Whether a query path traverses a relation that can reach more than one row.
 
@@ -224,15 +234,16 @@ def path_multiplies_rows(fields):
     Takes the resolved fields rather than a path, because both callers have already resolved one and
     resolving is what raises for a path that names nothing.
 
-    :param fields: The fields the path traverses, as returned by ``get_fields_from_path``.
-    :type fields: Iterable[django.db.models.Field]
-    :return: True when any field in the path can reach more than one row.
-    :rtype: bool
+    Args:
+        fields: The fields the path traverses, as returned by ``get_fields_from_path``.
+
+    Returns:
+        True when any field in the path can reach more than one row.
     """
     return any(field.many_to_many or field.one_to_many for field in fields)
 
 
-def split_alias_path(model, field_name, alias):
+def split_alias_path(model: type[Model], field_name: str, alias: str) -> tuple[str, type[Model], list[Field]] | None:
     """
     Split a query path whose last segment is ``alias`` into the prefix to put back on whatever the
     alias expands to, the model that segment belongs to, and the fields the prefix traverses.
@@ -241,14 +252,13 @@ def split_alias_path(model, field_name, alias):
     ``NotRelationField`` when the prefix names no path on ``model``, the same way resolving any other
     path would.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param field_name: The query path to split, e.g. ``"customer__formatted_name"``.
-    :type field_name: str
-    :param alias: The trailing segment to split on, e.g. ``"pk"`` or ``"formatted_name"``.
-    :type alias: str
-    :return: ``(prefix, alias_model, prefix_fields)``, or ``None`` when the path doesn't end in ``alias``.
-    :rtype: Optional[Tuple[str, Type[django.db.models.Model], List[django.db.models.Field]]]
+    Args:
+        model: The model the path starts from.
+        field_name: The query path to split, e.g. ``"customer__formatted_name"``.
+        alias: The trailing segment to split on, e.g. ``"pk"`` or ``"formatted_name"``.
+
+    Returns:
+        ``(prefix, alias_model, prefix_fields)``, or ``None`` when the path doesn't end in ``alias``.
     """
     path, _, last_name = field_name.rpartition(LOOKUP_SEP)
     if last_name != alias:
@@ -264,7 +274,7 @@ def split_alias_path(model, field_name, alias):
     return f"{path}{LOOKUP_SEP}", get_model_from_relation(fields[-1]), fields
 
 
-def resolve_formatted_name_path(model, field_name):
+def resolve_formatted_name_path(model: type[Model], field_name: str) -> str | None:
     """
     The database path behind a query path ending in ``formatted_name``, taken from the
     ``formatted_name_lookup_expression`` of the model that segment belongs to.
@@ -298,12 +308,12 @@ def resolve_formatted_name_path(model, field_name):
     multiply rows just the same. That half is validated once at startup, against the model that
     declares it, by the ``vueda_info.E008`` system check.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param field_name: The query path to resolve, e.g. ``"customer__formatted_name"``.
-    :type field_name: str
-    :return: The database path to use in place of ``field_name``, or ``None`` when there is none.
-    :rtype: Optional[str]
+    Args:
+        model: The model the path starts from.
+        field_name: The query path to resolve, e.g. ``"customer__formatted_name"``.
+
+    Returns:
+        The database path to use in place of ``field_name``, or ``None`` when there is none.
     """
     try:
         split = split_alias_path(model, field_name, FORMATTED_NAME)
@@ -330,7 +340,7 @@ def resolve_formatted_name_path(model, field_name):
     return f"{prefix}{lookup_expression}"
 
 
-def resolve_formatted_name_transform_path(model, field_name):
+def resolve_formatted_name_transform_path(model: type[Model], field_name: str) -> str | None:
     """
     The database path behind a query path that reaches ``formatted_name`` and may continue with
     transforms, such as ``customer__formatted_name__unaccent``.
@@ -350,13 +360,13 @@ def resolve_formatted_name_transform_path(model, field_name):
     ``None`` when the path has no ``formatted_name`` segment, or when ``resolve_formatted_name_path``
     has nothing to rewrite for the part up to it.
 
-    :param model: The model the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param field_name: The query path to resolve, e.g. ``"customer__formatted_name__unaccent"``.
-    :type field_name: str
-    :return: The database path to use in place of ``field_name``. None when there is nothing to
+    Args:
+        model: The model the path starts from.
+        field_name: The query path to resolve, e.g. ``"customer__formatted_name__unaccent"``.
+
+    Returns:
+        The database path to use in place of ``field_name``. None when there is nothing to
         rewrite.
-    :rtype: Optional[str]
     """
     names = field_name.split(LOOKUP_SEP)
     if FORMATTED_NAME not in names:

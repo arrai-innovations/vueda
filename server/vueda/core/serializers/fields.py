@@ -27,9 +27,11 @@ from django.core.exceptions import FieldDoesNotExist
 from django.core.serializers.base import DeserializationError
 from django.core.serializers.base import SerializationError
 from django.db.models import Model
+from django.db.models import QuerySet
 from rest_framework import serializers
 from rest_framework.fields import SkipField
 from rest_framework.fields import empty
+from rest_framework.relations import RelatedField
 
 from vueda.core.formatted_name import FORMATTED_NAME
 from vueda.core.formatted_name import annotate_formatted_name
@@ -293,18 +295,17 @@ class VuedaSlugRelatedField(VuedaRelatedFieldMixin, serializers.SlugRelatedField
     """
 
 
-def relation_used_without_search(relation):
+def relation_used_without_search(relation: RelatedField) -> bool:
     """
     Report whether a relation field declares ``used_without_search=True``.
 
-    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
-    :type relation: rest_framework.relations.RelatedField
-    :rtype: bool
+    Args:
+        relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
     """
     return getattr(relation, "used_without_search", False) is True
 
 
-def relation_options_queryset(relation):
+def relation_options_queryset(relation: RelatedField) -> QuerySet | None:
     """
     Return the rows that a relation field offers, with their ``formatted_name``.
 
@@ -314,9 +315,8 @@ def relation_options_queryset(relation):
 
     The result is ``None`` when ``get_queryset()`` returns ``None``. Such a field offers no rows.
 
-    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
-    :type relation: rest_framework.relations.RelatedField
-    :rtype: Optional[django.db.models.QuerySet]
+    Args:
+        relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
     """
     queryset = relation.get_queryset()
     if queryset is None:
@@ -324,7 +324,7 @@ def relation_options_queryset(relation):
     return annotate_formatted_name(queryset)
 
 
-def relation_search_fields(relation, related_model):
+def relation_search_fields(relation: RelatedField, related_model: type[Model]) -> list[str] | None:
     """
     Return the ``search_fields`` that a search of a relation field's options uses.
 
@@ -339,11 +339,9 @@ def relation_search_fields(relation, related_model):
 
     A field is searchable when the result is a non-empty list.
 
-    :param relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
-    :type relation: rest_framework.relations.RelatedField
-    :param related_model: The model of the field's queryset.
-    :type related_model: Type[django.db.models.Model]
-    :rtype: Optional[list]
+    Args:
+        relation: A DRF relation field. For a to-many field, pass its ``child_relation``.
+        related_model: The model of the field's queryset.
     """
     if relation_used_without_search(relation):
         return None
