@@ -103,6 +103,19 @@ just bootstrap
 
 Bootstrap installs both workspaces and the Lefthook Git hooks.
 
+On Windows, `just` runs each recipe with `sh`. Git for Windows installs `sh` in
+`C:\Program Files\Git\bin`, but its installer adds only
+`C:\Program Files\Git\cmd` to `PATH` by default. Add the `bin` folder to your
+user `PATH` from PowerShell, then open a new terminal:
+
+```powershell
+$p = [Environment]::GetEnvironmentVariable('Path', 'User')
+[Environment]::SetEnvironmentVariable('Path', "$p;C:\Program Files\Git\bin", 'User')
+```
+
+`(Get-Command sh).Source` then prints `C:\Program Files\Git\bin\sh.exe`, and the
+`just` commands work from PowerShell and cmd.exe.
+
 | Command                                 | Purpose                                        |
 | --------------------------------------- | ---------------------------------------------- |
 | `just check`                            | Run lint and formatting checks                 |

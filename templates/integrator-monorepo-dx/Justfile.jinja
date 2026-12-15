@@ -6,50 +6,50 @@ default:
   @just --list
 
 bootstrap:
-  cd {% raw %}{{justfile_directory()}}{% endraw %} && {{ js_install }}
-  cd {% raw %}{{justfile_directory()}}{% endraw %} && {{ js_exec }} lefthook install
-  cd {% raw %}{{justfile_directory()}}{% endraw %} && uv sync --all-groups --all-packages
+  {{ js_install }}
+  {{ js_exec }} lefthook install
+  uv sync --all-groups --all-packages
 
 check:
-  cd {% raw %}{{justfile_directory()}}{% endraw %} && {{ js_exec }} concurrently -n server,client -c green,cyan "just check-server" "just check-client"
+  {{ js_exec }} concurrently -n server,client -c green,cyan "just check-server" "just check-client"
 
 check-server:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/server && uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
+  cd server && uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
 
 check-client:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/client && {{ js_run }} lint && {{ js_run }} format
+  cd client && {{ js_run }} lint && {{ js_run }} format
 
 fix:
-  cd {% raw %}{{justfile_directory()}}{% endraw %} && {{ js_exec }} concurrently -n server,client -c green,cyan "just fix-server" "just fix-client"
+  {{ js_exec }} concurrently -n server,client -c green,cyan "just fix-server" "just fix-client"
 
 fix-server:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/server && uv run --no-sync ruff check --fix . && uv run --no-sync ruff format .
+  cd server && uv run --no-sync ruff check --fix . && uv run --no-sync ruff format .
 
 fix-client:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/client && {{ js_run }} eslint && {{ js_run }} prettier
+  cd client && {{ js_run }} eslint && {{ js_run }} prettier
 
 test:
-  cd {% raw %}{{justfile_directory()}}{% endraw %} && {{ js_exec }} concurrently -n server,client -c green,cyan "just test-server" "just test-client"
+  {{ js_exec }} concurrently -n server,client -c green,cyan "just test-server" "just test-client"
 
 # Extra arguments go to pytest; paths are relative to server/.
 [positional-arguments]
 test-server *args:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/server && uv run --no-sync pytest "$@"
+  cd server && uv run --no-sync pytest "$@"
 
 # Extra arguments go to vitest; paths are relative to client/.
 [positional-arguments]
 test-client *args:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/client && {{ js_run }} test run "$@"
+  cd client && {{ js_run }} test run "$@"
 
 manage *args:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/server && uv run --no-sync python manage.py {% raw %}{{args}}{% endraw %}
+  cd server && uv run --no-sync python manage.py {% raw %}{{args}}{% endraw %}
 
 serve:
-  cd {% raw %}{{justfile_directory()}}{% endraw %} && {{ js_exec }} concurrently -n server,client -c green,cyan "just serve-server" "just serve-client"
+  {{ js_exec }} concurrently -n server,client -c green,cyan "just serve-server" "just serve-client"
 
 # Serves over HTTPS when server/localhost.pem exists; see the Local HTTPS Development guide.
 serve-server:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/server && uv run --no-sync uvicorn config.asgi:application --reload --host {{ bind_ip }} --port {{ server_port }} $([ -f localhost.pem ] && echo --ssl-certfile localhost.pem --ssl-keyfile localhost-key.pem)
+  cd server && uv run --no-sync uvicorn config.asgi:application --reload --host {{ bind_ip }} --port {{ server_port }} $([ -f localhost.pem ] && echo --ssl-certfile localhost.pem --ssl-keyfile localhost-key.pem)
 
 serve-client:
-  cd {% raw %}{{justfile_directory()}}{% endraw %}/client && {{ js_exec }} vite --host {{ bind_ip }} --port {{ client_port }}
+  cd client && {{ js_exec }} vite --host {{ bind_ip }} --port {{ client_port }}

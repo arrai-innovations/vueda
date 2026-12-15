@@ -15,6 +15,9 @@ This directory contains starter templates for integrator VUEDA monorepos.
 - [uv](https://docs.astral.sh/uv/)
 - [pnpm](https://pnpm.io/) for `integrator-monorepo`, or the JavaScript
   package manager selected for `integrator-monorepo-dx`
+- [just](https://just.systems/) for `integrator-monorepo-dx`. On Windows, `just`
+  also needs Git's `sh` on `PATH`. See
+  [Run `just` on Windows](https://vueda.dev/v3/tutorials/start-building.html#run-just-on-windows).
 - Python 3.12+
 - Node.js 22+
 
