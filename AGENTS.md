@@ -133,9 +133,13 @@ Configuration lives in `lefthook.yml`. When editing hook commands:
   `sh -c` inside double quotes and does not escape the quotes in the command,
   so `sh` receives a truncated script. Use single quotes, or a relative path in
   place of `"$(git rev-parse --show-toplevel)/..."` (commands run from the
-  repository root). Use `{1}` for a Git hook argument, because lefthook escapes
-  it. Move a script that needs double quotes into a file under `scripts/` and
-  run that file.
+  repository root). Move a script that needs double quotes into a file under
+  `scripts/` and run that file.
+- **Single-quote `{1}`.** Lefthook inserts a Git hook argument such as `{1}`
+  into the command text without escaping it. In a linked worktree, Git passes an
+  absolute path, which can contain a space. Write `'{1}'` so that the path
+  reaches the command as one argument. A path that contains a single quote
+  still breaks the command.
 
 ## Documentation Language Guardrails
 
