@@ -1,5 +1,6 @@
 import { mockLifecycle, scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
+import { NON_FIELD_ERRORS_KEY } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError } from "@vueda/utils/errors.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import flushPromises from "flush-promises";
@@ -143,6 +144,7 @@ function createFormContext(overrides = {}) {
         setAllTouched: vi.fn(),
         handleServerFormValidationError: vi.fn(),
         clearServerErrors: vi.fn(),
+        isErrorShownInPlace: (path) => path === NON_FIELD_ERRORS_KEY || !!state.showsErrors?.[path],
         ...overrides.methods,
     };
 }
@@ -217,15 +219,18 @@ describe("lib/views/ActionForm.vue", () => {
             expect(wrapper.findComponent({ name: "StickyBar" }).exists()).toBe(false);
         });
 
-        scopedIt("with page, renders the action bar in a StickyBar before the content", () => {
+        scopedIt("with page, renders the action bar in a bottom-zone StickyBar after the content", () => {
             const { wrapper } = mountActionForm({ props: { page: true } });
             const stickyBar = wrapper.findComponent({ name: "StickyBar" });
             expect(stickyBar.exists()).toBe(true);
+            expect(stickyBar.props("zone")).toBe("bottom");
+            expect(stickyBar.props("reveal")).toBe("always");
             const buttons = stickyBar.get('[data-qa="action-form-buttons"]');
-            expect(wrapper.get("form").find('[data-qa="action-form-buttons"]').exists()).toBe(false);
             const content = wrapper.get('[data-qa="action-form-content"]');
+            // Outside the content wrapper, so the bar stays out of the page gutter without a sticky stack.
+            expect(content.find('[data-qa="action-form-buttons"]').exists()).toBe(false);
             const order = buttons.element.compareDocumentPosition(content.element);
-            expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(order & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
         });
 
         scopedIt("ties the confirm button to the form by id, so it submits from outside the form", () => {
@@ -501,7 +506,7 @@ describe("lib/views/ActionForm.vue", () => {
             expect(field.text()).toBe("Email");
         });
 
-        scopedIt("falls back to the field key when no field registered a label for it", () => {
+        scopedIt("names the field from its key when no field registered a label for it", () => {
             const { wrapper } = mountActionForm({
                 formContext: {
                     state: {
@@ -512,10 +517,10 @@ describe("lib/views/ActionForm.vue", () => {
                 },
             });
             const field = wrapper.get('[data-qa="action-form-validation-field"]');
-            expect(field.text()).toBe("purchase_order");
+            expect(field.text()).toBe("Purchase order");
         });
 
-        scopedIt("keeps an error keyed to a field the form does not render, identified by its key", () => {
+        scopedIt("keeps an error keyed to a field the form does not render, named from its key", () => {
             const { wrapper } = mountActionForm({
                 formContext: {
                     state: {
@@ -529,7 +534,7 @@ describe("lib/views/ActionForm.vue", () => {
                 },
             });
             const fields = wrapper.findAll('[data-qa="action-form-validation-field"]').map((f) => f.text());
-            expect(fields).toEqual(["Email", "non_rendered_field"]);
+            expect(fields).toEqual(["Email", "Non rendered field"]);
         });
 
         scopedIt("shows no summary when every field error is already shown beside its field", () => {
@@ -580,7 +585,7 @@ describe("lib/views/ActionForm.vue", () => {
                 },
             });
             const fields = wrapper.findAll('[data-qa="action-form-validation-field"]').map((f) => f.text());
-            expect(fields).toEqual(["Token", "non_rendered_field"]);
+            expect(fields).toEqual(["Token", "Non rendered field"]);
             expect(wrapper.get('[data-qa="action-form-validation-title"]').text()).toBe(
                 "Cannot run action — 2 fields need attention",
             );

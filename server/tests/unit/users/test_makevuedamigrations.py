@@ -508,6 +508,39 @@ class TestMakeVuedaMigrations(BaseTestMigrations):
             call_command("migrate", "erring", second, verbosity=0)
             assert workflow_snapshot("changing") == after_second
 
+    def test_a_transition_source_that_matched_its_target_and_was_removed_round_trips(self, settings):
+        """A transition lists its target as a source for a while, and the source is gone when the command runs.
+
+        The command checks the current rows, so the recorded history does not stop it. The migration replays the
+        added and the removed source, and applying it again leaves the workflow as it was when the command ran.
+        """
+        content_type = ContentType.objects.get_for_model(EnabledWithoutWorkflow)
+
+        with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
+            assert apps_with_pending_changes() <= {"erring"}, (
+                "Another app has pending changes, so the command would write into the source tree."
+            )
+            erring_before = set(Path(erring_dir).glob("*.py"))
+            erring_last_before = max(path.stem for path in erring_before if path.stem[0].isdigit())
+            workflow = Workflow.objects.create(code="looped", name="Looped", content_type=content_type)
+            draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
+            approved = State.objects.create(workflow=workflow, code="approved", name="Approved")
+            InitialState.objects.create(workflow=workflow, state=draft)
+            approve = Transition.objects.create(workflow=workflow, code="approve", name="Approve", target=approved)
+            TransitionSource.objects.create(transition=approve, source=approved, ignored=True)
+            TransitionSource.objects.filter(transition=approve, source=approved).delete()
+            TransitionSource.objects.create(transition=approve, source=draft)
+            after_changes = workflow_snapshot("looped")
+
+            call_command("makevuedamigrations", stdout=io.StringIO())
+
+            (migration,) = new_migration_names(erring_dir, erring_before)
+            call_command("migrate", "erring", migration, fake=True, verbosity=0)
+            call_command("migrate", "erring", erring_last_before, verbosity=0)
+            assert workflow_snapshot("looped") is None
+            call_command("migrate", "erring", migration, verbosity=0)
+            assert workflow_snapshot("looped") == after_changes
+
     def test_edits_to_every_kind_of_workflow_row_and_group_permission_round_trip(self, user_with_permissions, settings):
         """Each kind of workflow row is edited after its first migration, and a group loses a permission.
 
@@ -1077,6 +1110,31 @@ class TestMakeVuedaMigrationsCommand(BaseTestMigrations):
                 call_command("makevuedamigrations", stdout=io.StringIO(), stderr=io.StringIO())
 
             assert new_migration_names(employee_dir, employee_before) == []
+
+    def test_a_transition_that_lists_its_target_as_a_source_stops_the_command(self, settings):
+        """The command names each such transition and writes no migration, whether or not the source is ignored."""
+        content_type = ContentType.objects.get_for_model(EnabledWithoutWorkflow)
+        workflow = Workflow.objects.create(code="self_loops", name="Self Loops", content_type=content_type)
+        draft = State.objects.create(workflow=workflow, code="draft", name="Draft")
+        approved = State.objects.create(workflow=workflow, code="approved", name="Approved")
+        InitialState.objects.create(workflow=workflow, state=draft)
+        approve = Transition.objects.create(workflow=workflow, code="approve", name="Approve", target=approved)
+        TransitionSource.objects.create(transition=approve, source=draft)
+        TransitionSource.objects.create(transition=approve, source=approved, ignored=True)
+        reopen = Transition.objects.create(workflow=workflow, code="reopen", name="Reopen", target=draft)
+        TransitionSource.objects.create(transition=reopen, source=draft)
+
+        with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
+            erring_before = set(Path(erring_dir).glob("*.py"))
+
+            with pytest.raises(CommandError) as raised:
+                call_command("makevuedamigrations", stdout=io.StringIO())
+
+            assert new_migration_names(erring_dir, erring_before) == []
+
+        message = str(raised.value)
+        assert "workflow 'self_loops', transition 'approve', state 'approved'" in message
+        assert "workflow 'self_loops', transition 'reopen', state 'draft'" in message
 
     def test_workflow_debug_without_a_name_lists_the_names_it_accepts(self):
         output = io.StringIO()

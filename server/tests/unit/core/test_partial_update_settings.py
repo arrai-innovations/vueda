@@ -33,7 +33,7 @@ from vueda.core.viewsets import VuedaReadOnlyViewSet
 from vueda.core.viewsets import VuedaViewSet
 
 
-EXPAND_PARAM = settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]
+NESTED_WRITE_PARAM = settings.NESTED_WRITE_PARAM
 
 
 @pytest.mark.django_db
@@ -121,7 +121,7 @@ class TestSplitWriteLocks(BaseTestUserMixin):
         self, authenticated_client, timesheet, original_employee, other_employee
     ):
         response = authenticated_client.patch(
-            self.detail_url(timesheet, query={EXPAND_PARAM: "supervisor"}),
+            self.detail_url(timesheet, query={NESTED_WRITE_PARAM: "supervisor"}),
             data={"supervisor": {"id": other_employee.pk}},
             format="json",
         )

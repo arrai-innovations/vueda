@@ -4,6 +4,7 @@ import "@vueda/theme/vueda-tailwind/controls/InputGroup.theme.js";
 import "@vueda/theme/vueda-tailwind/display/SuggestionList.theme.js";
 import "@vueda/theme/vueda-tailwind/form/FieldSetMany.theme.js";
 import "@vueda/theme/vueda-tailwind/form/FieldSetRange.theme.js";
+import "@vueda/theme/vueda-tailwind/form/FieldSetStackedInlineRow.theme.js";
 import "@vueda/theme/vueda-tailwind/form/TypedConfirmField.theme.js";
 import "@vueda/theme/vueda-tailwind/navigation/SidebarMenuButtonChild.theme.js";
 import "@vueda/theme/vueda-tailwind/shell/Item.theme.js";
@@ -49,6 +50,26 @@ describe("lib/theme/vueda-tailwind/**/*.theme.js", () => {
                 );
             });
         }
+
+        scopedIt(
+            "draws the stacked inline row's action bar divider below it and aligns its controls to the start",
+            () => {
+                const classes = slotClasses("FieldSetStackedInlineRow", "actionBarOuter");
+                expect(classes).toEqual(
+                    expect.arrayContaining([
+                        "basis-full",
+                        "justify-start",
+                        "pb-2",
+                        "border-b-hairline",
+                        "@md/inline-rows:basis-auto",
+                        "@md/inline-rows:pb-0",
+                        "@md/inline-rows:border-b-0",
+                    ]),
+                );
+                expect(classes).not.toContain("justify-end");
+                expect(classes.some((token) => token.includes("border-t"))).toBe(false);
+            },
+        );
 
         scopedIt("keeps outline Item borders transparent", () => {
             const classes = slotClasses("Item", "root", { variant: "outline" });

@@ -53,6 +53,14 @@ The overview also warns about two mismatches: a model that enables workflow but 
 
 To edit an existing workflow, select **Edit Workflow** on the overview. Each row under a section heading on the edit forms has a **Delete** checkbox. Check it and save to remove the row.
 
+### Transition Sources and Targets
+
+A transition's sources are the states that it can leave from. Its target state cannot be one of its sources, because applying that transition would leave the object in the state that it started in. To run a state's work again, move the object through another state. For example, VDQ's `retry` transition moves an item from `errored` to `queued`, and the next send attempt starts from `queued`.
+
+The rule also covers a source marked **Ignored**. An ignored source is for a transition that can arrive after a different transition has already moved the object on. A fast transition from an ignored source keeps the current state and calls `on_transition_ignored`. Without the ignored source, the fast transition raises an error. For example, VDQ ignores `succeed` from `cancelled`, so a delivery report that arrives after an operator cancels the item leaves the item cancelled. [Ignored Transitions and Late Events](../core-concepts/vdq-and-background-work.md#ignored-transitions-and-late-events) describes how VDQ uses them.
+
+The edit pages enforce the rule. A transition's target list leaves out its sources, and its **Transition Sources** list leaves out its target. The page refuses a save that would make the target one of the sources. That includes a save that changes the target and adds the same state as a source. `makevuedamigrations` also refuses to run while a transition lists its target as a source, as [Generating Workflow Migrations](#generating-workflow-migrations) describes.
+
 ### Delete a Workflow
 
 The overview shows **Delete Workflow** only when the workflow has no states, transitions, initial state, workflow permissions, or {@term Object State} rows. A state that any object is in cannot be deleted, so these steps apply to a workflow whose model has no object states.
@@ -75,6 +83,8 @@ After you change workflows locally, run `makevuedamigrations`. It writes the wor
 ```console
 python manage.py makevuedamigrations
 ```
+
+The command refuses to run while any transition lists its own target state as a source. It names the workflow, transition, and state of each one and writes no migration. It checks the workflow rows as they are when it runs, so a source that you added and then removed does not stop it.
 
 The same command writes {@term Group Permission Migration}s for the changes made on the {@term Group Management Page}. It writes group and workflow changes in the order that you made them, as [Group Changes and Workflow Migrations](#group-changes-and-workflow-migrations) describes.
 

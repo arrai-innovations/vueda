@@ -61,6 +61,7 @@ const mountInForm = async (initialValues, { fieldProps = {}, widgetProps = {}, b
                 ];
             },
         }),
+        { attachTo: document.body },
     );
     await flushPromises();
     return { wrapper, form, editor: wrapper.findComponent(EditorContent).props("editor") };
@@ -178,6 +179,116 @@ describe("lib/widgets/WidgetHtml.vue", () => {
 
             expect(form.state.values.html).toBe("<p>changed before mount</p>");
             expect(editor.getHTML()).toBe("<p>changed before mount</p>");
+        });
+
+        describe("Field wiring", () => {
+            const editable = (wrapper) => wrapper.get('[contenteditable="true"]');
+
+            scopedIt(
+                "marks the field touched and shows the required message after the user leaves the editor",
+                async () => {
+                    const { wrapper, form, editor } = await mountInForm(
+                        { html: "<p>saved text</p>" },
+                        { fieldProps: { required: true } },
+                    );
+
+                    editable(wrapper).element.focus();
+                    editor.commands.clearContent(true);
+                    await flushPromises();
+                    expect(form.state.focused).toBe("html");
+                    expect(form.state.touched.html).toBeFalsy();
+                    expect(wrapper.text()).not.toContain("This field is required.");
+
+                    editable(wrapper).element.blur();
+                    await flushPromises();
+
+                    expect(form.state.focused).toBeNull();
+                    expect(form.state.touched.html).toBe(true);
+                    expect(wrapper.text()).toContain("This field is required.");
+                },
+            );
+
+            scopedIt("keeps the field focused and untouched when the user moves to a toolbar button", async () => {
+                const { wrapper, form } = await mountInForm({ html: "" }, { fieldProps: { required: true } });
+
+                editable(wrapper).element.focus();
+                wrapper.get('button[title="Bold"]').element.focus();
+                await flushPromises();
+
+                expect(form.state.focused).toBe("html");
+                expect(form.state.touched.html).toBeFalsy();
+            });
+
+            scopedIt("marks the invalid state on the inner frame", async () => {
+                const { wrapper, form, editor } = await mountInForm(
+                    { html: "<p>saved text</p>" },
+                    { fieldProps: { required: true } },
+                );
+                const inner = wrapper.get('[data-qa="widget-html-inner"]');
+                expect(inner.attributes("data-invalid")).toBeUndefined();
+
+                editor.commands.clearContent(true);
+                form.setTouched("html");
+                await flushPromises();
+
+                expect(inner.attributes("data-invalid")).toBe("true");
+            });
+
+            scopedIt("marks the disabled state on the inner frame", async () => {
+                const { wrapper } = await mountInForm({ html: "" }, { widgetProps: { disabled: true } });
+
+                expect(wrapper.get('[data-qa="widget-html-inner"]').attributes("data-disabled")).toBe("true");
+            });
+
+            scopedIt("puts the field id and ARIA attributes on the editable element", async () => {
+                const { wrapper } = await mountInForm({ html: "" }, { fieldProps: { required: true } });
+                const label = wrapper.get("label");
+                const element = editable(wrapper);
+
+                expect(element.attributes("id")).toBe(label.attributes("for"));
+                expect(element.attributes("role")).toBe("textbox");
+                expect(element.attributes("aria-multiline")).toBe("true");
+                expect(element.attributes("aria-required")).toBe("true");
+                expect(element.attributes("aria-invalid")).toBeUndefined();
+                expect(label.attributes("id")).toBeTruthy();
+                expect(element.attributes("aria-labelledby")).toBe(label.attributes("id"));
+                expect(element.attributes("aria-label")).toBeUndefined();
+                const wrapperElement = wrapper.get('[data-qa="widget-html-editor"]');
+                expect(wrapperElement.attributes("id")).toBeUndefined();
+                expect(wrapperElement.attributes("aria-required")).toBeUndefined();
+            });
+
+            scopedIt("updates the ARIA attributes when the field state changes", async () => {
+                // The form's render function reads these props, so changing them re-renders the field.
+                const fieldProps = reactive({ required: true });
+                const { wrapper, form, editor } = await mountInForm({ html: "<p>saved text</p>" }, { fieldProps });
+
+                editor.commands.clearContent(true);
+                form.setTouched("html");
+                await flushPromises();
+                expect(editable(wrapper).attributes("aria-invalid")).toBe("true");
+
+                fieldProps.required = false;
+                await flushPromises();
+                expect(editable(wrapper).attributes("aria-invalid")).toBeUndefined();
+                expect(editable(wrapper).attributes("aria-required")).toBeUndefined();
+            });
+
+            scopedIt("names the editor with the label text when the field hides its label", async () => {
+                const { wrapper } = await mountInForm({ html: "" }, { fieldProps: { hideLabel: true } });
+
+                expect(wrapper.find("label").exists()).toBe(false);
+                expect(editable(wrapper).attributes("aria-label")).toBe("Html");
+                expect(editable(wrapper).attributes("aria-labelledby")).toBeUndefined();
+            });
+
+            scopedIt("focuses the editor when the user clicks the field label", async () => {
+                const { wrapper } = await mountInForm({ html: "" });
+
+                await wrapper.get("label").trigger("click");
+
+                expect(document.activeElement).toBe(editable(wrapper).element);
+            });
         });
 
         scopedIt("registers each extension once", async () => {

@@ -98,6 +98,9 @@ export function defaultIsRequiredViolation(value) {
  * // *** Identification & Metadata ***
  * @property {Readonly<import('vue').Ref<string>>} fieldId - A stable, SSR-safe identifier for the field's primary
  *  control element.
+ * @property {import('vue').ComputedRef<string|null>} labelId - The id of the label element that the calling component
+ *  renders for the field, or `null` when it renders none. A widget whose control cannot take a `<label for>` (such as a
+ *  contenteditable editor) names that control with `aria-labelledby` pointing at this id.
  * @property {import('vue').ComputedRef<string>} name - The name of the field. This is the path to look up the value of
  *  the field in the form context.
  * @property {import('vue').ComputedRef<string>} [formModelName] - The name of the form model for configuration lookup.
@@ -249,6 +252,9 @@ export function defaultIsRequiredViolation(value) {
  *  message row, and a component that suppresses it (such as `FormField` with `hidden`) reports `false` so a form-level
  *  summary can report the field's errors instead. The field also reports its errors as not shown while an enclosing
  *  inline field set is collapsed, since its rows stay mounted out of sight.
+ * @property {() => boolean} [hasLabel] - Reports whether the component renders a label element with the id in
+ *  `state.labelId`. Read reactively, so it can depend on props. Defaults to `false`, which leaves `state.labelId` as
+ *  `null`.
  */
 
 /**
@@ -324,6 +330,7 @@ const setupFieldPropsForTest = (props, localFormContext) => {
 export function useField(props, emit, options = {}) {
     const id = useId();
     const showsErrors = options.showsErrors ?? (() => true);
+    const hasLabel = options.hasLabel ?? (() => false);
     /** @type {import('@vueda/use/useForm.js').FormContext|null} */
     const rawFormContext = inject(FormContextSymbol, null);
     // False while an enclosing inline field set is collapsed: its rows stay mounted but out of sight.
@@ -389,6 +396,7 @@ export function useField(props, emit, options = {}) {
         {
             // *** Identification & Metadata ***
             fieldId: readonly(ref(id)),
+            labelId: computed(() => (hasLabel() ? `${id}-label` : null)),
             name: readonly(toRef(props, "name")),
             formModelName: readonly(toRef(props, "formModelName")),
             clearServerErrorDependents: readonly(toRef(props, "clearServerErrorDependents")),

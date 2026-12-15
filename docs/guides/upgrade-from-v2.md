@@ -39,7 +39,7 @@ Export your own `Historical*` tables before you apply those migrations, so that 
 Server v3 requires Python 3.12 to 3.14, Django 6.1, and Django REST framework 3.18 or later. It installs from the public PyPI index as `vueda`. Remove any private index and source binding for `vueda` from your `pyproject.toml`. The beta is a prerelease. A version range selects it, and every other package resolves to a final release:
 
 ```bash
-uv add "vueda>=3.0.0b3,<4" "psycopg[binary]"
+uv add "vueda>=3.0.0b4,<4" "psycopg[binary]"
 ```
 
 VUEDA requires psycopg 3, the PostgreSQL driver, and your project chooses its build:
@@ -70,6 +70,11 @@ These dependencies changed:
 - **Throttle rates.** The `anon`, `user`, and `dj_rest_auth` rates are gone, and several auth rates are new. Override single keys of `DEFAULT_THROTTLE_RATES` instead of replacing the dictionary. [Rate-Limited Auth Endpoints](configure-cache-and-sessions.md#rate-limited-auth-endpoints) lists the rates and the proxy settings that identify a client address.
 - **Anymail webhooks.** When `EMAIL_BACKEND` is the Mailgun backend, server v2 stored the webhook secret under a key that Anymail never read. Server v3 sets `ANYMAIL_WEBHOOK_SECRET` in that case, so Anymail now checks basic authentication on every webhook. Add `user:password@` credentials that match the secret to each Mailgun webhook URL. Without them, Anymail rejects tracking events, and queue items stay in `awaiting`. `get_defaults()` sets no webhook secret for other email backends, so set `ANYMAIL_WEBHOOK_SECRET` yourself when you use one.
 - **Empty choices.** VUEDA no longer reads `EMPTY_CHOICE_LABEL` or `EMPTY_CHOICE_VALUE`. Remove them from your settings.
+- **Private file storage.** `get_defaults()` does not install or configure `django-private-storage`, and the server package does not depend on it. A model that imports `PrivateFileField` fails at startup with `ImportError`. To keep storing files with the library, take these steps in order:
+    1. Set `PRIVATE_STORAGE_ROOT` to a directory in your project that sits outside `MEDIA_ROOT`. Without this setting, the library stores private files in `MEDIA_ROOT`. A project that serves media then serves those files as public files, and nothing reports an error.
+    2. Add `django-private-storage` to your project's dependencies.
+    3. Add `private_storage` to your installed apps.
+    4. Set `PRIVATE_STORAGE_AUTH_FUNCTION` to the function that decides who can download a private file. Without this setting, the library lets only superusers download them.
 
 ### Update Your Code
 
@@ -134,6 +139,7 @@ Several v2 permission paths admitted requests that v3 refuses. Before you deploy
 - **Transitions need object `read`.** Transition discovery and execution require the `read` permission on each target object. `read_workflow` alone no longer lets a user list or run an object's transitions. [Which Gate Each Workflow Endpoint Applies](../core-concepts/workflow-permission-overlay.md#which-gate-each-workflow-endpoint-applies) lists every endpoint.
 - **Field choices for serializer-only fields** require `read` on the serializer's model. A related field also requires `list` on the related model. Server v2 served these choices to any caller, including anonymous ones.
 - **Filter choices** come only from rows that the user may list.
+- **`UserSerializer` updates and group changes.** Only a superuser may update a superuser. Any other user may update another user only when that user holds no permission that they lack. They may add or remove a group only when they hold every permission that the group or its workflow state rules name. Give a role that manages users the permissions of the users and groups that it manages.
 
 ### Update API Consumers
 
@@ -144,6 +150,7 @@ The VUEDA client handles these changes. Update any other client or integration t
 - `f` and `om` shape only the response on writes. A `POST` or `PUT` must include every required field. [Sparse Fields and Expand on Writes](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) states the rule.
 - `POST`, `PUT`, and `PATCH` check the names in `f` and `e` the same way that `retrieve` does. An unknown `f` name, or an unknown or unpermitted `e` name, answers `400`, and the write saves nothing. Server v2 saved the write and left the unknown `f` name out of the response.
 - An `e` path deeper than 4 levels answers `400`.
+- A write reads a relation's body value as nested objects only when the `nw` query parameter names the relation. Server v2 read nested objects for each relation that `e` named. On a write, `e` shapes only the response, and an object for a relation that `nw` does not name answers `400`. [Sparse Fields and Expand on Writes](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) describes `nw`.
 - Bulk activate and deactivate answer `400` for a key in `pks` that names no row, as bulk delete does. A row that the user may not change counts as missing. Server v2 skipped such keys and counted them in its success message.
 - Object responses include `available_actions` only when `f` names it.
 - `model_ordering` is an object with `default` and `fields`. `model_filtering` reports dotted names. Filter choices have no empty option, and their values are strings.
@@ -154,6 +161,7 @@ The VUEDA client handles these changes. Update any other client or integration t
 - The who-is response carries `auth_pending_flow` in place of `recently_logged_in`.
 - VUEDA routes `vueda.user/forgot-password/` and `vueda.user/reset-password/`. Remove your own routes for those views. Both answer `204` on success, and forgot-password answers `204` for every well-formed address. Errors that are not about one field carry `detail` in place of v2's `result` and `message`. Field errors stay keyed by field name.
 - History responses group events by user action. Workflow `valid_transitions` entries are `{code, name}` objects.
+- A bulk execute-transition commits each object on its own. When some objects move and others fail in the write, it answers `207` with each object's outcome under `objects`. A `400` means that no object moved. Server v2 rolled the whole batch back. [Read a Bulk Response](transition-ux-and-redirects.md#read-a-bulk-response) describes the body.
 - The workflow object-state and execute-transition responses carry `object_state_revision`, a string, in place of the integer `current_history_id`. Object and who-is responses no longer carry `current_history_id`. History-tracked objects carry `object_revision` instead.
 - Workflow state history moved from `object-history/<app_label>/<model>/<object_id>/` (URL name `get-object-history`) to `vueda.history/workflow-state-history/<app_label>/<model>/<object_id>/` (URL name `workflow-state-history`). `vueda.history.urls` carries its own prefix, so include it at `""` in your routes. [Wire Up Workflow URLs](../tutorials/add-workflow.md#wire-up-workflow-urls) shows the include.
 - Debug-only pages moved under the app prefixes: `vueda.user/dev-login/`, `vueda.user/dev-logout/`, `vueda.user/permissions/`, and `vueda.workflow/`. The URL names `local-login` and `local-logout` are now `dev-login` and `dev-logout`.
@@ -173,7 +181,7 @@ pnpm add @arrai-innovations/vueda@beta
 - Raise `@arrai-innovations/reactive-helpers` to 25 and `@vueuse/core` to 14. Both have breaking changes of their own.
 - Use Node 22 or later. The package does not declare this requirement, so a package manager does not warn about an older Node.
 - Install Tailwind CSS 4 and `@tailwindcss/vite`.
-- Spread `vuedaViteConfig()` into your Vite config. It sets the `@` alias to your `src` directory, and VUEDA finds convention-named views in `@/views`. If your source lives in another directory, pass that directory as `extraAliases["@"]`. [View Component Resolution Order](../core-concepts/routing-and-view-resolution-model.md#view-component-resolution-order) describes the lookup.
+- Spread `vuedaViteConfig()` into your Vite config. It sets the `@` alias to your `src` directory, and VUEDA finds convention-named views in `@/views/vueda`. If your source lives in another directory, pass that directory as `extraAliases["@"]`. VUEDA then reads `views/vueda` under that directory. Client 3.0.0-beta.2 read these views from `@/views`. If your project already uses that release, move each file that replaces a VUEDA view into `@/views/vueda` and keep its name. Leave ordinary pages in `@/views`. [View Component Resolution Order](../core-concepts/routing-and-view-resolution-model.md#view-component-resolution-order) describes the lookup.
 
 [Client Plugin Prerequisites](client-plugin-prerequisites.md) lists the setup that each package needs.
 
@@ -302,6 +310,7 @@ Rename `widgetComponents` entries, `mergeDefaultFieldMappings` registrations, an
 - `storeUser.pendingFlow` is now `authPendingFlow`, a string. Replace `recentlyLoggedIn` with `loggedIn && !authPendingFlow`. Replace `init()` with `waitForCurrentUser(pinia)`. `initialized` and `initializingPromise` are removed.
 - `AuthForm` sends a user with a pending reauthentication to the `reauthenticate` route as soon as the form opens. Set `requireRecentAuth` to `false` on an `AuthForm` whose action does not need a recent reauthentication.
 - Users with a two-factor device reauthenticate with a code. Mount `ViewReauthenticate` at the `reauthenticate` route. [Build a Re-Authentication View](build-auth-views.md#build-a-re-authentication-view) covers it.
+- `storeWorkflow.executeTransition` rejects a bulk run that moved some objects and not others with `PartialTransitionError`, a `FormValidationError`. Its `movedPks` lists the objects that moved. Check for it before you treat a bulk `FormValidationError` as "nothing saved".
 - `setUsingVuedaWorkFlow` and `getUsingVuedaWorkFlow` are now `setUsingVuedaWorkflow` and `getUsingVuedaWorkflow`.
 - `storeWorkflow` drops `fetchObjectState`, `fetchObjectTransitions`, `fetchModelStates`, and `initializeObjectTransitions`, and the `objectStates`, `objectTransitions`, and `modelStates` caches. Read an object's state from its `workflow_state_code` and `workflow_state_name` fields, and its transitions from `valid_transitions`. A transition response carries the new state. Nothing replaces the list of a model's states.
 - The custom URL key `workflowObjectHistory` is now `historyWorkflowStateHistory`, and its value is a full template with `:app`, `:model`, and `:pk`. Update each `setCustomUrl` call for that key.
@@ -325,6 +334,7 @@ v3 fixes these v2 defects. Each one may need a review of data or accounts that v
 - **Authenticator app removal.** All of a user's two-factor devices share one secret. Removing an authenticator app while another device remained left that secret unchanged. The removed app still produced codes that confirmed sign-in. v3 gives the secret a new value when a user adds or removes an authenticator app. The upgrade does not change existing secrets. Ask users who removed an app under v2 to add an authenticator app again, which replaces the secret. The same defect broke an app added after an email or SMS device. Its codes never worked, and it keeps failing until the user removes it and sets it up again.
 - **Rate limits.** Code sends and password changes had no limit. Forgot-password had only a one-minute cooldown for addresses with an account.
 - **Anymail webhooks.** On the Mailgun backend, the tracking endpoints of providers other than Mailgun accepted unauthenticated events.
+- **User and group changes through `UserSerializer`.** A user who could update users could change a superuser's password or email, and add any group to any account, including their own. Review password, email, and group changes that a user who is not a superuser made to other accounts or to their own groups. [GHSA-8356-47pq-5ph8](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8356-47pq-5ph8) describes the problem.
 - **Group migrations** deleted a group, with its user memberships, when it lost its last permission.
 - **Client caches** kept the previous user's metadata, choices, and workflow data after a sign-out without a page reload. The server still checked every request.
 

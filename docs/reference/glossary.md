@@ -422,9 +422,9 @@ The contract distinction where `model_actions` advertises model-level action ava
 
 ## Nested Write
 
-A create or update that sends related objects inside the parent payload and saves them in the same request. A relation accepts nested objects when its serializer field is a nested serializer or the request names it in {@term Expand}.
+A create or update that sends related objects inside the parent payload and saves them in the same request. A relation accepts nested objects when its serializer field is a nested serializer or the request names it in the `nw` query parameter.
 
-- Names: [`FlexFieldsWriteableNestedSerializerMixin`]{@api py:class:vueda.core.serializers.FlexFieldsWriteableNestedSerializerMixin}; [`VuedaSerializer`]{@api py:class:vueda.core.serializers.VuedaSerializer}
+- Names: [`FlexFieldsWriteableNestedSerializerMixin`]{@api py:class:vueda.core.serializers.FlexFieldsWriteableNestedSerializerMixin}; [`VuedaSerializer`]{@api py:class:vueda.core.serializers.VuedaSerializer}; [`NESTED_WRITE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#NESTED_WRITE_PARAM}
 - Described in: [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md)
 - Upstream: [drf-writable-nested: `NestedCreateMixin`]{@api ext:drf-writable-nested:drf_writable_nested.NestedCreateMixin}; [drf-writable-nested: `NestedUpdateMixin`]{@api ext:drf-writable-nested:drf_writable_nested.NestedUpdateMixin}; [drf-flex-fields2: `FlexFieldsSerializerMixin`]{@api ext:drf-flex-fields2:rest_flex_fields2.serializers.FlexFieldsSerializerMixin}
 
@@ -725,9 +725,9 @@ The input control inside a {@term Form Field}, such as a text box or a select. V
 
 ## Wire Query Parameters
 
-The short query parameter names that VUEDA endpoints read. `f`, `e`, and `om` shape the fields; `s` searches; `o` orders; `p` and `ps` paginate; `ct` requests column totals. Server settings define the names, and the client holds matching constants.
+The short query parameter names that VUEDA endpoints read. `f`, `e`, and `om` shape the fields; `nw` names the relations that a write reads as nested objects; `s` searches; `o` orders; `p` and `ps` paginate; `ct` requests column totals. Server settings define the names, and the client holds matching constants.
 
-- Names: [`FIELDS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#FIELDS_PARAM}; [`EXPAND_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#EXPAND_PARAM}; [`OMIT_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#OMIT_PARAM}; [`SEARCH_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#SEARCH_PARAM}; [`ORDERING_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#ORDERING_PARAM}; [`PAGE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_PARAM}; [`PAGE_SIZE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_SIZE_PARAM}; [`COLUMN_TOTALS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#COLUMN_TOTALS_PARAM}
+- Names: [`FIELDS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#FIELDS_PARAM}; [`EXPAND_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#EXPAND_PARAM}; [`OMIT_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#OMIT_PARAM}; [`NESTED_WRITE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#NESTED_WRITE_PARAM}; [`SEARCH_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#SEARCH_PARAM}; [`ORDERING_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#ORDERING_PARAM}; [`PAGE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_PARAM}; [`PAGE_SIZE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_SIZE_PARAM}; [`COLUMN_TOTALS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#COLUMN_TOTALS_PARAM}
 - Described in: [Configuration Surface and Defaults](../core-concepts/configuration-surface-and-defaults.md#wire-query-parameter-namespace)
 - Upstream: [DRF: `SearchFilter`]{@api ext:drf:rest_framework.filters.SearchFilter}; [DRF: `OrderingFilter`]{@api ext:drf:rest_framework.filters.OrderingFilter}
 

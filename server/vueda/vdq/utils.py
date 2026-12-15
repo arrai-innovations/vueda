@@ -13,8 +13,8 @@ from logging import getLogger
 from django.db import OperationalError
 from django.db import connection
 from django.db import transaction
-from psycopg import errors
 
+from vueda.core.db import _is_retryable_database_error
 from vueda.vdq.exceptions import QueueItemLockError
 from vueda.vdq.models import QueueItem
 
@@ -25,10 +25,6 @@ log = getLogger(__name__)
 LOCK_TIMEOUT = "5s"
 # How many transactions ``with_locked_queue_item`` runs before it raises ``QueueItemLockError``.
 LOCK_ATTEMPTS = 3
-
-# The errors that end one attempt but not the operation. A new transaction takes a fresh snapshot, so it can succeed
-# where the failed one could not.
-_RETRYABLE_ERRORS = (errors.SerializationFailure, errors.LockNotAvailable, errors.DeadlockDetected)
 
 
 @contextmanager
@@ -61,7 +57,7 @@ def with_locked_queue_item[T](pk, operation: Callable[[QueueItem | None], T]) ->
                 queue_item = QueueItem.objects.select_for_update(of=("self",)).filter(pk=pk).first()
                 return operation(queue_item)
         except OperationalError as exc:
-            if not isinstance(exc.__cause__, _RETRYABLE_ERRORS):
+            if not _is_retryable_database_error(exc):
                 raise
             log.info("Lock attempt %s of %s on QueueItem %s failed: %s", attempt, LOCK_ATTEMPTS, pk, exc)
     raise QueueItemLockError(f"QueueItem {pk} stayed locked through {LOCK_ATTEMPTS} attempts.")

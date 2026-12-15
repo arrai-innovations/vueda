@@ -2351,6 +2351,26 @@ describe("lib/use/useForm.js", () => {
                     expect(formContext.state.showsErrors).toEqual({ field1: true });
                 });
             });
+            describe("isErrorShownInPlace", () => {
+                scopedIt("should report the non-field key as shown", () => {
+                    const { formContext } = getForm({});
+                    expect(formContext.isErrorShownInPlace(NON_FIELD_ERRORS_KEY)).toBe(true);
+                });
+
+                scopedIt("should follow the shows-errors report of a rendered field", async () => {
+                    const { formContext } = getForm({});
+                    formContext.registerShowsErrors("shown", () => true);
+                    formContext.registerShowsErrors("hidden", () => false);
+                    await flushPromises();
+                    expect(formContext.isErrorShownInPlace("shown")).toBe(true);
+                    expect(formContext.isErrorShownInPlace("hidden")).toBe(false);
+                });
+
+                scopedIt("should report a path with no rendered field as not shown", () => {
+                    const { formContext } = getForm({});
+                    expect(formContext.isErrorShownInPlace("detail")).toBe(false);
+                });
+            });
         });
         describe("Hook Registrations", () => {
             describe.todo("registerIsModifiedHook");

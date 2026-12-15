@@ -19,8 +19,11 @@
  *
  * @typedef {object} ViewLoaderContext
  * @property {(name: string, fallback: () => (object|Promise<object>)) => Promise<object>} findProjectView - Imports
- *   `@/views/View<Name><App><Model>.vue` for the route's app and model, then `@/views/View<Name>.vue`. It returns
- *   the first file that exists. When neither file exists, it returns the result of `fallback`.
+ *   `@/views/vueda/View<Name><App><Model>.vue` for the route's app and model, then
+ *   `@/views/vueda/View<Name>.vue`. It returns the first file that exists. When neither file exists, it returns the
+ *   result of `fallback`. `name` must be a registry key in PascalCase, normally the loader's own key, such as `List`
+ *   for `list`. In a development build, the name check accepts only file names that it builds from registry keys. It
+ *   fails a file that another name finds, such as `ViewIndex.vue` for `findProjectView("Index", fallback)`.
  */
 
 /**
@@ -55,7 +58,8 @@ const defaultCrudComponents = {
 
 /**
  * The view loaders for built-in actions, keyed by route action segment. Each default loader returns
- * `@/views/View<Name><App><Model>.vue` when that file exists, then `@/views/View<Name>.vue`, then the VUEDA view.
+ * `@/views/vueda/View<Name><App><Model>.vue` when that file exists, then `@/views/vueda/View<Name>.vue`, then the
+ * VUEDA view.
  * For example, the `list` loader returns `ViewListShopOrder.vue`, then `ViewList.vue`, then VUEDA's `ViewList`.
  *
  * @type {{[actionName: string]: ViewLoader}}

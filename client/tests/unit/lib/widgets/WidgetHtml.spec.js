@@ -33,14 +33,12 @@ vi.mock("@tiptap/vue-3", async () => {
     const vue = await vi.importActual("vue");
     const EditorContent = vue.defineComponent({
         name: "EditorContent",
-        props: ["editor", "id", "ariaRequired"],
+        props: ["editor"],
         setup(props, { attrs }) {
             return () =>
                 vue.h("div", {
                     ...attrs,
-                    id: props.id,
                     "data-qa": attrs["data-qa"] || "widget-html-editor",
-                    "aria-required": props.ariaRequired,
                     "data-stub": "editor-content",
                 });
         },
@@ -53,6 +51,8 @@ vi.mock("@tiptap/vue-3", async () => {
                 getHTML: vi.fn(() => opts.content || ""),
                 isActive: vi.fn(() => false),
                 setEditable: vi.fn(),
+                options: { editorProps: opts.editorProps },
+                setOptions: vi.fn(),
                 chain: vi.fn(() => chainMethods),
                 commands: { setContent: vi.fn() },
             };
@@ -120,14 +120,6 @@ describe("lib/widgets/WidgetHtml.vue", () => {
 
         expect(wrapper.find('[data-qa="widget-html-toolbar"]').exists()).toBe(true);
         expect(wrapper.find('[data-qa="widget-html-editor"]').exists()).toBe(true);
-    });
-
-    scopedIt("passes field id and aria-required to EditorContent", () => {
-        fieldContext.state.required = false;
-        const wrapper = mount(WidgetHtml, { props: { modelValue: "", name: "baz" }, ...mountOptions });
-        const editorEl = wrapper.get('[data-qa="widget-html-editor"]');
-        expect(editorEl.attributes("id")).toBe("test-field-id");
-        expect(editorEl.attributes("aria-required")).toBe("false");
     });
 
     scopedIt("applies editorHeight as inline style", () => {

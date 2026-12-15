@@ -60,11 +60,13 @@ A `400` that is not a validation error carries a `detail` string: `{"detail": ".
 
 ### Unknown input fields
 
-{@api py:class:vueda.core.serializers.NoExtraFieldsSerializerMixin}, part of {@api py:class:vueda.core.serializers.VuedaSerializer}, rejects a write body key that the view's serializer does not declare. Each unknown key gets its own entry with the message `Invalid field.  Valid fields are ...`. The mixin checks a key such as `items[0]quantity` or `items.quantity` by its base name, `items`. It does not check keys inside a nested serializer's payload. It always accepts `formatted_name` on a model that has one.
+{@api py:class:vueda.core.serializers.NoExtraFieldsSerializerMixin}, part of {@api py:class:vueda.core.serializers.VuedaSerializer}, rejects a write body key that the serializer does not declare. Each unknown key gets its own entry with the message `Invalid field.  Valid fields are ...`. The mixin checks a key such as `items[0]quantity` or `items.quantity` by its base name, `items`. It always accepts `formatted_name` on a model that has one.
+
+The mixin checks the view's serializer and each row of a nested relation whose serializer uses the mixin, at any depth. A nested row's errors appear under that row's path, such as `{"invoice_lines": {"1": {"bogus": ["Invalid field. ..."]}}}`. A nested row also accepts `pk` and the name of its model's primary key, which identify an existing row. A nested serializer that does not use the mixin, such as a plain DRF `ModelSerializer`, drops an unknown key without an error.
 
 On `list` and `retrieve`, the server rejects unknown query parameters, as [Filtering and Ordering Semantics](./filtering-and-ordering-semantics.md#query-namespace-and-validation-boundary) describes ({@term Query Parameter Validation}).
 
-An invalid `f` or `e` name returns the same shape with `serverStack`, on a read and on a write. Each invalid name is its own key, such as `"amount": ["Invalid field.  Valid fields are ..."]`. One response reports the invalid names from both parameters. A write checks the names before it validates the body, so it saves nothing. [Field and Expand Semantics](./field-and-expand-semantics.md#validation-of-f-and-e) describes which names each action accepts.
+An invalid `f` or `e` name returns the same shape with `serverStack`, on a read and on a write. So does an invalid `nw` name on a write. Each invalid name is its own key, such as `"amount": ["Invalid field.  Valid fields are ..."]`. One response reports the invalid names from both parameters. A write checks the names before it validates the body, so it saves nothing. [Field and Expand Semantics](./field-and-expand-semantics.md#validation-of-f-and-e) describes which names each action accepts.
 
 ### Other error statuses
 
@@ -136,7 +138,7 @@ Form code branches on the class first. A `ConfirmationRequiredError` with a `dig
 
 ## Observable Failure Signatures
 
-**A key that no component shows.** A `detail` key, a pk key, or a path that matches no rendered field has no field to show it. {@api vue:component:ActionForm} lists these errors in its validation summary. The object form views, {@api vue:component:ViewCreate} and {@api vue:component:ViewUpdate}, have no such summary, so the user sees only the save failure toast.
+**A key that no component shows.** A `detail` key, a pk key, or a path that matches no rendered field has no field to show it. {@api vue:component:ActionForm}, {@api vue:component:ViewCreate}, and {@api vue:component:ViewUpdate} list these errors in their validation summary, which names the key in words, such as `Detail` for `detail`.
 
 **Non-object bodies.** `FormValidationError` spreads the body into an object. A string body becomes one entry per character, keyed `0`, `1`, and so on, and an array body becomes one entry per item. VUEDA's handler always sends an object, so these bodies come from a proxy or a non-VUEDA view.
 

@@ -22,6 +22,8 @@ The {@term Permissions and Workflow Overview} is a read-only page. Use it to aud
 
 An anonymous request redirects to the {@api ext:django:setting:LOGIN_URL} setting. A signed-in user without `auth.list_permission` gets `403`.
 
+In debug mode, the same permission also gives access to the OpenAPI schema at `/routes/vueda.info/schema/`. [Serve the OpenAPI Schema](./serve-the-openapi-schema.md) describes that route and how to write the schema at build time.
+
 ## Read Group Permissions
 
 The page lists only [registered]{@term Canonical Registration} models. It has three levels:

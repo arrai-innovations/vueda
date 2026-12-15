@@ -22,7 +22,7 @@ Add the `streams` extra and the Redis channel layer to `server/pyproject.toml`:
 
 ```toml
 dependencies = [
-    "vueda[redis,streams] >=3.0.0b3,<4",
+    "vueda[redis,streams] >=3.0.0b4,<4",
     "channels-redis >=4.2.0,<5",
 ]
 ```

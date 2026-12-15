@@ -4,6 +4,7 @@ import pytest
 from celery.exceptions import CeleryError
 from django.core.files.base import ContentFile
 
+from tests.store.models import OrderConfirmation
 from vueda.vdq import schedulers
 from vueda.vdq.models import AnyMailQueueItemAttachment
 from vueda.vdq.models import QueueItem
@@ -149,6 +150,18 @@ def test_add_email_schedules_queue_items(monkeypatch, sender, receivers):
 
     assert len(queue_items) == 2  # noqa: PLR2004
     assert captured == [qi.pk for qi in queue_items]
+
+
+@pytest.mark.django_db
+def test_add_email_links_an_origin_whose_key_is_above_the_smallint_range(monkeypatch, sender, receivers):
+    """An origin's key can be any ``AutoField`` value, so the largest one must fit the queue item's ``object_id``."""
+    monkeypatch.setattr(schedulers, "schedule_queue_item", lambda qi: None)
+    origin = OrderConfirmation.objects.create(pk=2147483647, subject="Order confirmed")
+
+    queue_items = schedulers.add_email(sender, [receivers[0]], "Subject", "Body", origin=origin)
+
+    assert [qi.content_object for qi in queue_items] == [origin]
+    assert list(origin.queue_item.all()) == queue_items
 
 
 @pytest.mark.django_db
