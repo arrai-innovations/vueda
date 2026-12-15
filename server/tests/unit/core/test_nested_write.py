@@ -654,7 +654,7 @@ class TestSaveTimeSerializerForExpandedRelation:
             "sku": product_option.sku,
         }
         data = {"quantity": 2, "cart": cart.pk, "product_option": row}
-        request = FakeRequest({settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "product_option"}, data, "PUT")
+        request = FakeRequest({settings.NESTED_WRITE_PARAM: "product_option"}, data, "PUT")
         view = FakeView(
             request,
             store_serializers.CartItemSerializer,

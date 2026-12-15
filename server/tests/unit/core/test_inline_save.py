@@ -4,10 +4,10 @@ Inline saves, sent through a viewset route in the shape that the client sends th
 Each scenario in ``tests/fixtures/inline-save.json`` names an inline action, the rows saved before it, the request that
 the client sends for it, and the rows that the save leaves. The client spec
 ``client/tests/unit/lib/form/field-set/inlineSaveRequest.integration.spec.js`` proves that the real form and inlines
-send each request. These tests send the same request, with the same ``e`` and ``f`` parameters, through the
+send each request. These tests send the same request, with the same ``nw`` and ``f`` parameters, through the
 ``tests.inline`` route for its relation. A change on either side that breaks the other fails one of the two suites.
 
-The request goes through a route, not a serializer call, because ``e`` is what swaps a relation for its nested
+The request goes through a route, not a serializer call, because ``nw`` is what swaps a relation for its nested
 serializer (``FlexFieldsWriteableNestedSerializerMixin._expand_fields_for_write``).
 """
 
@@ -122,8 +122,8 @@ def linked_names(parent, relation):
 
 
 def query_string(request):
-    """Encode ``e`` and ``f`` the way the client's CRUD adapter does: comma-joined, and left out when empty."""
-    params = {key: ",".join(request[key]) for key in ("e", "f") if request[key]}
+    """Encode ``nw`` and ``f`` the way the client's CRUD adapter does: comma-joined, and left out when empty."""
+    params = {key: ",".join(request[key]) for key in ("nw", "f") if request[key]}
     return f"?{urlencode(params)}" if params else ""
 
 
@@ -170,7 +170,7 @@ def test_reverse_one_to_one_request_saves_for_each_plain_field(client_with_inlin
     ``test_inline_save_request`` sends these requests through a serializer that lists ``note`` in
     ``Meta.read_only_fields``. This test sends them through DRF's default field, which is required and rejects
     ``null``, and through a field that ``Meta.extra_kwargs`` makes optional and nullable. Each request that holds
-    ``note`` names it in ``e``, so the nested serializer reads it and the plain field never does.
+    ``note`` names it in ``nw``, so the nested serializer reads it and the plain field never does.
     """
     client = client_with_inline_permissions(*scenario_permissions(scenario))
     assert_scenario_saves(client, scenario, route)
@@ -191,7 +191,7 @@ def test_a_new_reverse_one_to_one_object_replaces_the_saved_child(client_with_in
     """
     saved_note_pk = 9101
     save_parent_and_related("note", {"name": "Parent", "note": {"id": saved_note_pk, "name": "Saved"}})
-    url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?e=note"
+    url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?nw=note"
 
     client = client_with_inline_permissions(UPDATE_PARENT)
     response = client.put(url, data={"name": "Parent", "note": {"name": "Replacement"}}, format="json")
@@ -223,7 +223,7 @@ def test_null_keeps_a_reverse_one_to_one_child_whose_field_sets_null_or_default(
     parent = models.InlineParent.objects.create(id=PARENT_PK, name="Parent")
     models.InlineParent.objects.create(id=models.SPARE_PARENT_PK, name="Spare")
     child_model.objects.create(id=9101, parent=parent, name="Saved")
-    url = reverse(f"inline.parent-{relation}-detail", kwargs={"pk": PARENT_PK}) + f"?e={relation}"
+    url = reverse(f"inline.parent-{relation}-detail", kwargs={"pk": PARENT_PK}) + f"?nw={relation}"
 
     client = client_with_inline_permissions(UPDATE_PARENT)
     response = client.put(url, data={"name": "Parent", relation: None}, format="json")
@@ -248,7 +248,7 @@ def test_null_deletes_a_reverse_one_to_one_child_without_the_child_delete_permis
     )
     api_client.force_authenticate(user=user)
     save_parent_and_related("note", {"name": "Parent", "note": {"id": 9101, "name": "Saved"}})
-    url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?e=note"
+    url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?nw=note"
 
     response = api_client.put(url, data={"name": "Parent", "note": None}, format="json")
 
@@ -262,12 +262,12 @@ def test_null_deletes_a_reverse_one_to_one_child_without_the_child_delete_permis
 def test_an_expand_keeps_a_declared_field_that_rejects_null(client_with_inline_permissions, expand):
     """
     The serializer declares ``contact_ref`` for ``contact`` with ``allow_null=False``, although the model field allows
-    null. Naming an expand of ``contact`` in ``e`` keeps that rule, so ``null`` cannot clear the link through the
+    null. Naming an expand of ``contact`` in ``nw`` keeps that rule, so ``null`` cannot clear the link through the
     expand. The declared field's name differs from its ``source``, so the rule finds it through ``source``.
     ``contact`` reaches the field by its own name, and ``contact_detail`` reaches it through its own ``source``.
     """
     save_parent_and_related("contact", {"name": "Parent", "contact": {"id": 9101, "name": "Saved"}})
-    url = reverse("inline.parent-declared-contact-detail", kwargs={"pk": PARENT_PK}) + f"?e={expand}"
+    url = reverse("inline.parent-declared-contact-detail", kwargs={"pk": PARENT_PK}) + f"?nw={expand}"
 
     client = client_with_inline_permissions(UPDATE_PARENT)
     response = client.put(url, data={"name": "Parent", expand: None}, format="json")
@@ -281,10 +281,10 @@ def test_an_expand_keeps_a_declared_field_that_rejects_null(client_with_inline_p
 def test_an_expand_keeps_an_extra_kwargs_rule_that_rejects_null(client_with_inline_permissions):
     """
     ``Meta.extra_kwargs`` gives ``contact`` ``allow_null=False``, although the model field allows null. Naming it in
-    ``e`` keeps that rule, so ``null`` cannot clear the link through the expand.
+    ``nw`` keeps that rule, so ``null`` cannot clear the link through the expand.
     """
     save_parent_and_related("contact", {"name": "Parent", "contact": {"id": 9101, "name": "Saved"}})
-    url = reverse("inline.parent-not-null-contact-detail", kwargs={"pk": PARENT_PK}) + "?e=contact"
+    url = reverse("inline.parent-not-null-contact-detail", kwargs={"pk": PARENT_PK}) + "?nw=contact"
 
     client = client_with_inline_permissions(UPDATE_PARENT)
     response = client.put(url, data={"name": "Parent", "contact": None}, format="json")
@@ -297,12 +297,12 @@ def test_an_expand_keeps_an_extra_kwargs_rule_that_rejects_null(client_with_inli
 @pytest.mark.django_db
 def test_a_second_expand_of_the_same_field_keeps_the_extra_kwargs_rule(client_with_inline_permissions):
     """
-    ``e=contact,contact_detail`` swaps ``contact`` for its nested serializer before ``contact_detail`` is built. The
+    ``nw=contact,contact_detail`` swaps ``contact`` for its nested serializer before ``contact_detail`` is built. The
     ``contact_detail`` expand still reads the plain ``contact`` field's ``allow_null=False``, so ``null`` through it
     cannot clear the link.
     """
     save_parent_and_related("contact", {"name": "Parent", "contact": {"id": 9101, "name": "Saved"}})
-    url = reverse("inline.parent-not-null-contact-detail", kwargs={"pk": PARENT_PK}) + "?e=contact,contact_detail"
+    url = reverse("inline.parent-not-null-contact-detail", kwargs={"pk": PARENT_PK}) + "?nw=contact,contact_detail"
 
     client = client_with_inline_permissions(UPDATE_PARENT)
     response = client.put(
@@ -325,7 +325,7 @@ def test_null_for_a_restricted_reverse_one_to_one_child_returns_400(client_with_
     """
     parent = save_parent_and_related("note", {"name": "Parent", "note": {"id": 9101, "name": "Saved"}})
     models.InlineNoteHold.objects.create(note=parent.note, name="Hold")
-    url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?e=note"
+    url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?nw=note"
 
     client = client_with_inline_permissions(UPDATE_PARENT)
     response = client.put(url, data={"name": "Parent", "note": None}, format="json")
