@@ -129,6 +129,13 @@ Configuration lives in `lefthook.yml`. When editing hook commands:
   - `stage_fixed: true` re-stages files after the command modifies them
 - Lefthook skips the command automatically when no files match, so
   `if [ -n "$files" ]` guards are unnecessary.
+- **No double quotes in `run:`.** On Windows, lefthook passes the command to
+  `sh -c` inside double quotes and does not escape the quotes in the command,
+  so `sh` receives a truncated script. Use single quotes, or a relative path in
+  place of `"$(git rev-parse --show-toplevel)/..."` (commands run from the
+  repository root). Use `{1}` for a Git hook argument, because lefthook escapes
+  it. Move a script that needs double quotes into a file under `scripts/` and
+  run that file.
 
 ## Documentation Language Guardrails
 

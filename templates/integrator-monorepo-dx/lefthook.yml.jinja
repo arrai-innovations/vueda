@@ -2,7 +2,7 @@
 commit-msg:
     commands:
         commitlint:
-            run: {{ js_exec }} commitlint --edit "$1"
+            run: {{ js_exec }} commitlint --edit {1}
 
 pre-commit:
     parallel: false
@@ -28,4 +28,8 @@ pre-commit:
             stage_fixed: true
             glob: "*.md"
             exclude: 'AGENTS?\.md$'
-            run: uv run --no-sync python -m md_toc -p github {staged_files}
+            env:
+                # Python on Windows reads files in the system code page by default. md_toc
+                # also writes the system line ending unless -n sets one.
+                PYTHONUTF8: "1"
+            run: uv run --no-sync python -m md_toc -p -n '\n' github {staged_files}
