@@ -23,6 +23,12 @@ export const VITE_PACKAGE_VERSION = import.meta.env.VITE_PACKAGE_VERSION;
 export const NON_FIELD_ERRORS_KEY = "non_field_errors";
 
 /**
+ * Name of the scroll anchor that a form's validation summary renders. A failed save scrolls to it when no rendered
+ * field shows the first error.
+ */
+export const VALIDATION_SUMMARY_ANCHOR = "vueda_validation_summary";
+
+/**
  * Query string param used to specify which fields should be included in object/list responses.
  * e.g., `?f=id,name`
  */
@@ -33,6 +39,18 @@ export const FIELDS_PARAM = "f";
  * e.g., `?e=owner,category`
  */
 export const EXPAND_PARAM = "e";
+
+/**
+ * Query string param used on a save to name the relations whose body value holds nested objects.
+ * Each named relation accepts an object, or a list of objects, in the shape of its expanded
+ * serializer. Every other relation accepts primary keys. On a save, `EXPAND_PARAM` shapes only the
+ * response.
+ * e.g., `?nw=lines,contact`
+ *
+ * Must match the server's `NESTED_WRITE_PARAM` setting. A project that changes that setting needs
+ * a matching change here.
+ */
+export const NESTED_WRITE_PARAM = "nw";
 
 /**
  * Query string param used to omit specific fields from the response.
@@ -77,6 +95,13 @@ export const PAGE_SIZE_PARAM = "ps";
  * the param that asks for them lives here.
  */
 export const COLUMN_TOTALS_PARAM = "ct";
+
+/**
+ * Query string param of the hidden filter that matches lookup values, the values of a model's lookup field.
+ * A list request repeats it once for each value, as in `?lookup=SAGE-0042&lookup=SAGE-0043`, so a value that contains
+ * a comma stays whole.
+ */
+export const LOOKUP_PARAM = "lookup";
 
 /**
  * Sentinel page-size value meaning "load every page at once" rather than a fixed

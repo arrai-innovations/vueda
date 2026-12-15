@@ -26,6 +26,9 @@ vi.mock("@vueda/utils/projectViewOverrides.js", () => ({
         "ViewHistoryListAB.vue": async () => ({ default: ProjectHistoryListStub }),
     },
     warnUnmatchedProjectViews: vi.fn(),
+    checkProjectViewNames: () => [],
+    loadRouteNames: async () => null,
+    reportProjectViewNameFailures: vi.fn(),
 }));
 
 const modelConfig = reactive({ loading: false, info: { actions: [] } });

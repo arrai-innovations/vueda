@@ -13,7 +13,7 @@ This guide sets up one viewset that serializes `list` and `retrieve` with a read
 
 The model needs a {@term Canonical Registration} with a viewset. {@term Model Info} builds its field and expand sections from the {@term Canonical Serializer} only, as [Canonical Registration and Model Discovery](../core-concepts/canonical-registration-and-discovery.md#viewset-presence-and-metadata-completeness) describes. Per-action serializers do not change model info. So every view's default {@term View Field Lists} and default `expand` come from the serializer that you register, whichever action serves the request.
 
-That page also describes what a model registered with {@api py:function:vueda.info.registration.register_serializer} lacks. With no viewset, model info lists no actions, and the client blocks every route for the model.
+That page also describes what a model registered with {@api py:function:vueda.info.registration.register_serializer} lacks. With no viewset, model info lists no actions, and the client blocks every route for the model. A user without one of the model's CRUD codenames gets no model info for it at all.
 
 ## Register the Canonical Serializer
 
@@ -57,17 +57,17 @@ The mixin returns the class that the current action's attribute names. An action
 
 - {@api py:class:vueda.core.viewsets.VuedaViewSet} does not include the mixin, so add it yourself.
 - List the mixin before `VuedaViewSet`. When the mixin comes after `VuedaViewSet`, DRF's [`get_serializer_class`]{@api ext:drf:rest_framework.generics.GenericAPIView.get_serializer_class} answers first, and the mixin never runs.
-- Set `partial_update_serializer_class` as well as `update_serializer_class`. A PATCH request runs the `partial_update` action. Without its own attribute, that action uses `serializer_class`.
+- Set `partial_update_serializer_class` as well as `update_serializer_class`. A `PATCH` request runs the `partial_update` action, which does not read `update_serializer_class`. Without its own attribute, that action uses `serializer_class`, and the `vueda_core.W002` system check warns about the viewset. [Per-Action Settings](../core-concepts/field-and-expand-semantics.md#per-action-settings) lists every setting that applies to one action.
 
 ## Match the Fields Each View Requests
 
-The default views send canonical field names in the `f` query parameter and canonical expand names in `e`. Each action's serializer must answer those names. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md) describes how `f`, `e`, and `om` behave on reads and writes.
+The default views send canonical field names in the `f` query parameter. They send canonical expand names in `e` on a read and in `nw` on a save. Each action's serializer must answer those names. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md) describes how `f`, `e`, `om`, and `nw` behave on reads and writes.
 
 **Reads.** `list` and `retrieve` check `f` and `e` against the read serializer. A canonical field or expand that the read serializer lacks fails the request with `400`. {@api vue:component:ViewUpdate} loads its object with `retrieve`, so the update view fails the same way. Declare every canonical field and expand on the read serializer.
 
 A `list` request accepts no expand until the viewset sets `permit_list_expands`. [Use Expand and Sparse Field Controls](./expand-and-fields-controls.md) gives the steps.
 
-**Writes.** A create or update save sends the view's `fetchFields` and the pk in `f`. A save also sends in `e` each configured expand whose form value is set. The write action checks both against the write serializer, with the same rules as a read. A field or expand that the write serializer lacks, or an expand that the action's permit list leaves out, fails the save with `400`. The write action answers before it validates the body, so it saves nothing. Declare every fetched field and every configured expand on the write serializer, or narrow the view's `fetchFields`.
+**Writes.** A create or update save sends the view's `fetchFields` and the pk in `f`. A save also sends in `nw` each configured expand whose form value is set. The write action checks `f` against the write serializer with the same rules as a read. It checks each `nw` name against the write serializer's `expandable_fields` and the action's permit list. A field or expand that the write serializer lacks, or an expand that the action's permit list leaves out, fails the save with `400`. The write action answers before it validates the body, so it saves nothing. Declare every fetched field and every configured expand on the write serializer, or narrow the view's `fetchFields`.
 
 **The pk.** {@api vue:component:ViewCreate} redirects to the update view by default. That redirect, and a redirect to the read view, take the pk from the save response. Include the pk in the write serializer's `Meta.fields`.
 

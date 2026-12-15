@@ -57,6 +57,7 @@ AREA_PREFIXES = (
     ("server/", "area:server"),
     ("docs-tooling/", "area:docs-tooling"),
     ("templates/", "area:templates"),
+    ("skills/", "area:skills"),
     (".circleci/", "area:ci"),
     (".github/workflows/", "area:ci"),
 )

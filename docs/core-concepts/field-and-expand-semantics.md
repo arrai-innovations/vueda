@@ -9,7 +9,7 @@ status: draft
 
 {@term Sparse Fields} and {@term Expand} let a request shape its response. `f` names the fields to return, `om` names fields to drop, and `e` names relations to return inline as nested objects. The {@term Canonical Serializer} defines which fields and expands exist, {@term Model Info} publishes them, and each viewset action decides which expands a request may use.
 
-This page describes that contract: the metadata, the per-action expand rules, how the server checks and applies each parameter on reads and writes, and what an expand costs. [Use Expand and Sparse Field Controls](../guides/expand-and-fields-controls) gives the steps for declaring expands and restricting them per action.
+This page describes that contract: the metadata, the per-action settings and expand rules, how the server checks and applies each parameter on reads and writes, and what an expand costs. [Use Expand and Sparse Field Controls](../guides/expand-and-fields-controls) gives the steps for declaring expands and restricting them per action.
 
 ## Where the Contract Is Defined
 
@@ -19,7 +19,7 @@ The server builds the field and expand sections of model info from the canonical
 
 ## Parameter Namespace and Wire Shape
 
-The parameter names are `f`, `om`, and `e`. [Configuration Surface and Defaults](./configuration-surface-and-defaults#wire-query-parameter-namespace) lists the server settings that define them and the matching client constants, such as {@api js:property:@arrai-innovations/vueda/utils/constants#FIELDS_PARAM} and {@api js:property:@arrai-innovations/vueda/utils/constants#EXPAND_PARAM}.
+The parameter names are `f`, `om`, and `e`. A write also takes `nw`, which [Sparse Fields and Expand on Writes](#sparse-fields-and-expand-on-writes) describes. [Configuration Surface and Defaults](./configuration-surface-and-defaults#wire-query-parameter-namespace) lists the server settings that define them and the matching client constants, such as {@api js:property:@arrai-innovations/vueda/utils/constants#FIELDS_PARAM} and {@api js:property:@arrai-innovations/vueda/utils/constants#EXPAND_PARAM}.
 
 A request that selects fields and expands a relation looks like this:
 
@@ -47,13 +47,27 @@ On every request method, `f` and `om` shape only the response. A `create`, `upda
 
 The request method alone decides which fields the body must contain. A `create` (`POST`) or full `update` (`PUT`) that omits a required field returns a `400` naming it, even when `f` or `om` leaves that field out of the response. A partial update (`PATCH`) treats an omitted field as optional, and validates each field that the body does supply.
 
-`e` also changes how the body is read. A relation named in `e` accepts a nested object, and a relation left out of `e` accepts a primary key. [Nested Write Compatibility](./nested-write-compatibility) describes the nested body and how the serializer handles it.
+`e` also shapes only the response of a write. The response expands each relation that `e` names, with the wildcard and dotted-name rules of a read. A write without a permit list permits every relation in `expandable_fields`.
 
-Only the first level of each name in `e` changes how the body of a write is read. The response follows the whole name, as on a read. `e=customer.user` reads `customer` as a nested object and its `user` as a primary key, and the response expands both. [Which Relations Accept Nested Data](./nested-write-compatibility#which-relations-accept-nested-data) says when a nested relation is required, and when it accepts `null`.
+The `nw` query parameter names the relations whose body value holds nested objects. A relation that `nw` names accepts a nested object, or a list of nested objects for a relation with many rows. Every other relation accepts a primary key, or a list of primary keys.
 
-A wildcard in `e` shapes only the response of a write. The response expands every relation that the write action permits, as on a read. A write without a permit list permits every relation in `expandable_fields`. In the body, a wildcard names no relation, so `e=*` alone reads every relation as a primary key. `e=customer,*` and `e=customer.*` read only `customer` as a nested object. A permit list holds names as the request writes them, so `e=customer.*` needs `customer.*` in the list.
+An expandable field that is not a serializer also reads its body value only when `nw` names it. `UserSerializer` declares `groups` only in `expandable_fields`, as a list of group names, so a user write sets `groups` with `nw=groups`. Without `nw`, the server rejects `groups` as an unknown field with a `400`.
 
-A write checks `f` and `e` names with the same rules and messages as a read, as [Validation of `f` and `e`](#validation-of-f-and-e) describes. The check runs before the body is validated, so a `400` for an invalid name means that the write saved nothing. The valid names come from the serializer that renders the write's response.
+`nw` and `e` do not depend on each other. A relation that only `nw` names comes back in the response as a primary key. A relation that only `e` names reads a primary key from the body. [Nested Write Compatibility](./nested-write-compatibility) describes the nested body and how the serializer handles it. [Which Relations Accept Nested Data](./nested-write-compatibility#which-relations-accept-nested-data) says when a relation that `nw` names is required, and when it accepts `null`.
+
+```text
+PATCH /routes/store/cart/1/?nw=cart_items&e=customer
+```
+
+This request reads `cart_items` from the body as a list of nested rows and `customer` as a primary key. The response expands `customer` and returns `cart_items` as primary keys.
+
+`nw` accepts the first-level names in the serializer's `expandable_fields`. Only the first level of a relation changes how the server reads the body. A wildcard or a dotted name, such as `customer.user`, therefore returns a `400`. A name that the serializer does not declare also returns a `400`.
+
+When the action has a permit list, the list must hold a path whose first level is the name. For example, `"customer"` or `"customer.user"` in `permit_update_expands` permits `nw=customer` on an `update`. The server keys each `400` for an invalid `nw` name by that name. Its message starts with `Invalid nested write.` and lists the names that `nw` accepts.
+
+A body can send an object, or a list that holds an object, for an expandable relation that `nw` does not name. The server then returns a `400` keyed by that relation, and the message names the `nw` parameter. The check skips a name whose plain serializer field is writable and is not a relation field, such as a JSON field. That field reads its own value.
+
+A write checks `f` and `e` names with the same rules and messages as a read, as [Validation of `f` and `e`](#validation-of-f-and-e) describes. It checks `nw` names too. These checks run before the body is validated, so a `400` for an invalid name means that the write saved nothing. The valid `f` and `e` names come from the serializer that renders the write's response. `retrieve` and `list` reject `nw` as an unknown query parameter.
 
 ## Field Metadata Contract
 
@@ -84,7 +98,7 @@ The canonical serializer produces descriptors only when it inherits {@api py:cla
 
 The client stores the section as {@api js:property:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfo.expand}, a list of {@api js:interface:@arrai-innovations/vueda/stores/storeModelInfo#ExpandInfo} objects. [Server-Client Metadata Contract](./server-client-metadata-contract#client-normalization) describes how the client renames and camelCases the keys.
 
-A view's default {@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand} is empty, so a view requests an expand only when its model config names one. The client still keeps every descriptor in `expandDetails`. The list and detail views send the configured `expand` as `e`. The create and update views send each configured expand whose form value is set. The default field lists name no sub-fields, so each expanded object arrives with all of its fields.
+A view's default {@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand} is empty, so a view requests an expand only when its model config names one. The client still keeps every descriptor in `expandDetails`. The list and detail views send the configured `expand` as `e`. The create and update views send each configured expand whose form value is set as `nw`, and they send no `e` on a save. The default field lists name no sub-fields, so each expanded object arrives with all of its fields.
 
 For each name in a view's `expand`, the client copies the descriptor's `f` entries into {@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.fieldDetails} under dotted keys, such as `owner.name`. The server uses the same names in `f`, so a per-field override for an expanded sub-field uses that key. A view whose `expand` is empty gets no dotted keys. Building the config checks each view's `expand` and dotted field list entries, and throws one error that names each problem:
 
@@ -98,9 +112,29 @@ A {@api ext:django:django.contrib.contenttypes.fields.GenericForeignKey} can poi
 
 The descriptor for this expand has `type_db: null`, `type_model: "GenericForeignKey"`, and `type_serializer: "GenericForeignKeySerializer"`. It has no `f`, because the related model is known only per object. For the same reason, the server does not check `f` names under a generic foreign key expand. The expand declaration can also target field options at one related model; [Use Expand and Sparse Field Controls](../guides/expand-and-fields-controls) describes that syntax.
 
+## Per-Action Settings
+
+Three settings each change how one viewset action handles a request. Each action reads only the setting that has its own name. When that setting is absent, the action gets the default in the table below. No action falls back to the setting of another action.
+
+A `PUT` runs the `update` action and a `PATCH` runs the `partial_update` action. `permit_update_expands`, `update_serializer_class`, and `exclude_update_fields` therefore apply only to a `PUT`. A `PATCH` reads `permit_partial_update_expands`, `partial_update_serializer_class`, and `exclude_partial_update_fields`.
+
+Each cell gives the value that an action uses when its own setting is absent.
+
+| Setting                     | Set on                                                                                      | `list`             | `retrieve`            | `create`              | `update` (`PUT`)      | `partial_update` (`PATCH`) | Extra action          |
+| --------------------------- | ------------------------------------------------------------------------------------------- | ------------------ | --------------------- | --------------------- | --------------------- | -------------------------- | --------------------- |
+| `permit_<action>_expands`   | Viewset with {@api py:class:vueda.core.viewsets.FlexFieldsMixin}                            | No expands         | Every declared expand | Every declared expand | Every declared expand | Every declared expand      | Every declared expand |
+| `<action>_serializer_class` | Viewset with {@api py:class:vueda.core.viewsets.PerActionSerializerMixin}                   | `serializer_class` | `serializer_class`    | `serializer_class`    | `serializer_class`    | `serializer_class`         | `serializer_class`    |
+| `exclude_<action>_fields`   | Serializer `Meta`, with {@api py:class:vueda.core.serializers.ExcludeFieldsSerializerMixin} | Not read           | Not read              | No field excluded     | No field excluded     | No field excluded          | Not read              |
+
+`VuedaViewSet` and `VuedaReadOnlyViewSet` include `FlexFieldsMixin`. A viewset adds `PerActionSerializerMixin` itself, and a serializer adds `ExcludeFieldsSerializerMixin` itself.
+
+The `vueda_core.W002` system check warns about each `update` setting that has no `partial_update` setting. An empty list counts as set. To keep a `PATCH` the same as a `PUT`, give the `partial_update` setting the value of the `update` setting. Otherwise, set the value that a `PATCH` should have. A project can silence the warning with `SILENCED_SYSTEM_CHECKS`. The server still answers a `PATCH` from any caller that has permission, so silencing the warning accepts the defaults in the table.
+
+The bundled client saves an update view with `PUT`, so its default forms read the `update` settings. A `PATCH` comes from an integrator's code, such as the CRUD adapter's `patch` or a `ModelActionForm` with `requestMethod: "PATCH"`, or from another API caller.
+
 ## Action-Scoped Expands
 
-An {@term Action-Scoped Expand} list, set on the viewset as `permit_<action>_expands`, names the expands that a request to that action may use. {@api py:class:vueda.core.viewsets.FlexFieldsMixin} puts the list in the serializer context.
+An {@term Action-Scoped Expand} list, set on the viewset as `permit_<action>_expands`, names the expands that a request to that action may use. {@api py:class:vueda.core.viewsets.FlexFieldsMixin} puts the list in the serializer context. A `PATCH` reads `permit_partial_update_expands`, and `permit_update_expands` does not apply to it. [Per-Action Settings](#per-action-settings) lists the default for each action.
 
 The default differs by action:
 
@@ -120,7 +154,7 @@ On `list`, `retrieve`, `create`, `update`, and `partial_update`, [`validate_flex
 - `f=pk` returns a `400`, because `pk` is not a serializer field name.
 - The server does not check `om` values.
 
-A write through any other action, such as a custom action that calls `is_valid()`, checks `e` the same way, before the body is read. That holds when the action validates with the view's serializer class, or a subclass of it. The action does not check `f`.
+A write through any other action, such as a custom action that calls `is_valid()`, checks `e` the same way, before the body is read. It also reads and checks `nw` as a standard write does. That holds when the action validates with the view's serializer class, or a subclass of it, which `get_serializer()` returns. The action does not check `f`.
 
 A request with any invalid name fails as a whole, and one response reports every invalid `f` and `e` name. Each name maps to a list of message strings, so a name that is invalid in both parameters carries both messages. This is the standard validation shape that [Error and Validation Contract](./error-and-validation-contract) describes. On the client, a read error raises a {@api js:class:@arrai-innovations/vueda/utils/errors#FetchError}, and a save error raises a {@api js:class:@arrai-innovations/vueda/utils/errors#FormValidationError}.
 

@@ -22,7 +22,6 @@ from vueda.workflow.exceptions import WorkflowNotConfiguredError
 class VuedaTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
         "Customer": [
-            ("contenttypes", "ContentType", "read"),
             ("erring", "RelatedObjectsAreMissingData", "read"),
             ("erring", "NoNameField", "list"),
         ]
@@ -51,8 +50,11 @@ class TestModelInfoInvalidChoices:
             err_serializers.RelatedObjectsAreMissingDataSerializer, err_viewsets.RelatedObjectsAreMissingDataViewSet
         )
 
-    def test_invalid_choices_model(self, test_data, api_client):
-        user = test_data.users["test_customer_1@domain.invalid"]
+    def test_invalid_choices_model(self, test_data, api_client, django_user_model):
+        # Only a user who holds read on the named model gets the 404. A superuser holds every permission.
+        user = django_user_model.objects.create_superuser(
+            email="superuser@domain.invalid", name="Superuser", password="testpass"
+        )
         api_client.force_authenticate(user=user)
 
         with use_test_router(
@@ -71,8 +73,11 @@ class TestModelInfoInvalidChoices:
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
         assert 'Unable to find the content type "store.pets".' == response.data["detail"]
 
-    def test_invalid_filter_choices_model(self, test_data, api_client):
-        user = test_data.users["test_customer_1@domain.invalid"]
+    def test_invalid_filter_choices_model(self, test_data, api_client, django_user_model):
+        # Only a user who holds read on the named model gets the 404. A superuser holds every permission.
+        user = django_user_model.objects.create_superuser(
+            email="superuser@domain.invalid", name="Superuser", password="testpass"
+        )
         api_client.force_authenticate(user=user)
 
         with use_test_router(
@@ -137,13 +142,12 @@ class TestModelInfoInvalidChoices:
                 data={},
             )
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
-        assert "Invalid filter 'tangible_type'. Valid filters are id, no_name." == response.data["detail"]
+        assert "Invalid filter 'tangible_type'. Valid filters are id, lookup, no_name." == response.data["detail"]
 
 
 class VuedaWorkflowTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
         "Customer": [
-            ("contenttypes", "ContentType", "read"),
             ("erring", "EnabledWithWorkflow", "read"),
             ("erring", "EnabledWithoutWorkflow", "read"),
             ("erring", "NotEnabledWithWorkflow", "read"),
@@ -160,7 +164,9 @@ class VuedaWorkflowTestData(BaseTestUserMixin, BaseTestGroupMixin):
     }
 
 
-RESULT_KEYS = frozenset({"id", "app_label", "model", "verbose_name", "verbose_name_plural", "workflow_enabled"})
+RESULT_KEYS = frozenset(
+    {"id", "app_label", "model", "verbose_name", "verbose_name_plural", "workflow_enabled", "lookup_field"}
+)
 
 
 @pytest.mark.django_db
@@ -323,7 +329,6 @@ class TestFormattedName:
 class VuedaExcludeFieldsTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
         "Customer": [
-            ("contenttypes", "ContentType", "read"),
             ("erring", "NoExpandableFieldsData", "read"),
         ]
     }
@@ -470,7 +475,6 @@ class TestModelInfoExcludeFieldsSerializerOnlyRegistration:
 class VuedaFieldSourceResolutionTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
         "Customer": [
-            ("contenttypes", "ContentType", "read"),
             ("erring", "SourceResolution", "read"),
             ("erring", "UnresolvableLookupExpression", "read"),
         ]

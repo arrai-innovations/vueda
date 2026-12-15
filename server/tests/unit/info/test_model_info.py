@@ -25,8 +25,6 @@ from vueda.workflow.models import StatePermission
 
 
 ADMIN_PERMISSIONS = (
-    ("contenttypes", "ContentType", "list"),
-    ("contenttypes", "ContentType", "read"),
     ("store", "Cart", "delete"),
     ("store", "Cart", "list"),
     ("store", "Cart", "read"),
@@ -62,6 +60,8 @@ ADMIN_PERMISSIONS = (
     ("store", "InventoryRecordReason", "list"),
     ("store", "InventoryRecordReason", "read"),
     ("store", "InventoryRecordReason", "update"),
+    # InvoiceLine is registered without a viewset, so a CRUD codename is what lets Admin read its model info.
+    ("store", "InvoiceLine", "read"),
     ("store", "Note", "create"),
     ("store", "Note", "delete"),
     ("store", "Note", "list"),
@@ -129,9 +129,16 @@ ADMIN_PERMISSIONS = (
     ("employee", "User", "update"),
 )
 
+# The models that Customer may not act on. Their model info answers 403, and the list leaves them out.
+CUSTOMER_REFUSED_MODELS = frozenset(
+    {
+        ("store", "inventoryrecord"),
+        ("store", "inventoryrecordreason"),
+        ("store", "invoiceline"),
+    }
+)
+
 CUSTOMER_PERMISSIONS = (
-    ("contenttypes", "ContentType", "list"),
-    ("contenttypes", "ContentType", "read"),
     ("store", "Cart", "create"),
     ("store", "Cart", "delete"),
     ("store", "Cart", "read"),
@@ -305,8 +312,10 @@ class BaseModelInfoDetail(BaseModelInfo):
     """
     The detail response for every registered model, checked against the expected results. Subclasses
     differ only in who asks: ``expected_actions_key`` names the actions the subclass's user is
-    allowed to see.
+    allowed to see. ``refused_models`` names the models whose model info answers 403 for that user.
     """
+
+    refused_models: ClassVar[frozenset] = frozenset()
 
     expected_actions_key: ClassVar[str]
 
@@ -468,6 +477,10 @@ class BaseModelInfoDetail(BaseModelInfo):
             data={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: EXPANDED_FIELDS},
         )
 
+        if (app_label, model_name) in self.refused_models:
+            assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
+            return
+
         expected_actions_key = self.expected_actions_key
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
@@ -497,9 +510,12 @@ class TestModelInfoList(BaseModelInfo):
         response = authenticated_client.get(reverse("info.model_info-list"), format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
-        # Compare 'app_label.model' instead of totals, so you can see what is missing.
+        # Compare 'app_label.model' instead of totals, so you can see what is missing. The list leaves out the
+        # models whose detail answers 403 for Customer.
         assert {f"{result['app_label']}.{result['model']}" for result in response.data["results"]} == {
-            f"{result[0]}.{result[1]}" for result in EXPECTED_RESULTS
+            f"{result[0]}.{result[1]}"
+            for result in EXPECTED_RESULTS
+            if (result[0], result[1]) not in CUSTOMER_REFUSED_MODELS
         }
         assert_matches_documented_response(response, "/vueda.info/model_info/", "get")
 
@@ -516,6 +532,7 @@ class TestModelInfoSerializerCustomer(BaseModelInfoDetail):
     test_data_class = CustomerTestData
     user_email = "test_customer_1@domain.invalid"
     expected_actions_key = "expected_actions_customer"
+    refused_models = CUSTOMER_REFUSED_MODELS
 
 
 def get_model_action_names_expecting_ok(client, app_label, model_name):
@@ -539,18 +556,11 @@ class TestHistoryActionMetadataAvailability(BaseTestUserMixin, BaseTestGroupMixi
     """
 
     groups_to_create: ClassVar[dict] = {
-        "No Distributor Permission": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
-        ],
+        "No Distributor Permission": [],
         "Distributor Lister": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
             ("store", "Distributor", "list"),
         ],
         "Distributor Reader": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
             ("store", "Distributor", "read"),
         ],
     }
@@ -580,10 +590,17 @@ class TestHistoryActionMetadataAvailability(BaseTestUserMixin, BaseTestGroupMixi
         yield
         info.registration.get_empty_registry()
 
-    def test_no_permission_reports_no_actions_at_all(self, api_client):
+    def test_no_permission_refuses_the_model_info(self, api_client):
+        # With no permitted action, not even `history-list`, the user may not read the model info at all.
         api_client.force_authenticate(user=self.users["no_permission@domain.invalid"])
 
-        assert get_model_action_names_expecting_ok(api_client, "store", "distributor") == set()
+        response = api_client.get(
+            reverse("info.model_info-detail", args=("store", "distributor")),
+            format="json",
+            data={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "model_actions"},
+        )
+
+        assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
 
     def test_list_permission_alone_does_not_grant_history_access(self, api_client):
         api_client.force_authenticate(user=self.users["lister@domain.invalid"])
@@ -610,8 +627,6 @@ class TestModelActionsOfReadOnlyViewSet(BaseTestUserMixin, BaseTestGroupMixin):
 
     groups_to_create: ClassVar[dict] = {
         "Customer Data Admin": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
             ("store", "CustomerData", "list"),
             ("store", "CustomerData", "read"),
             ("store", "CustomerData", "create"),
@@ -715,6 +730,78 @@ class TestExtraActionUrlPath:
         assert "url_path" not in actions_by_name["update"]
 
 
+class SpecialCareViewSetWithCodeLookup(VuedaViewSet):
+    """A special care viewset whose detail URLs carry the unique ``code`` instead of the primary key."""
+
+    queryset = store_models.SpecialCare.objects.all()
+    serializer_class = store_serializers.SpecialCareSerializer
+    lookup_field = "code"
+
+    @action(detail=True, methods=["post"], permission_classes=())
+    def mark_reviewed(self, request, **kwargs):
+        return Response(status=204)
+
+    @action(detail=True, methods=["get"], permission_classes=(), url_path=r"notes/(?P<note_id>[^/.]+)")
+    def note(self, request, note_id, **kwargs):
+        return Response(status=204)
+
+
+class SpecialCareViewSetWithLeftoverArgument(SpecialCareViewSetWithCodeLookup):
+    """The ``code`` lookup, with an extra action whose method takes an argument that its URL does not capture."""
+
+    @action(detail=True, methods=["post"], permission_classes=())
+    def legacy(self, request, pk=None, **kwargs):
+        return Response(status=204)
+
+
+class SpecialCareViewSetWithRenamedLookupKwarg(SpecialCareViewSetWithCodeLookup):
+    """The ``code`` lookup, with the URL keyword renamed to ``special_care_code``."""
+
+    lookup_url_kwarg = "special_care_code"
+
+
+@pytest.mark.django_db
+class TestDetailActionParameters:
+    """A detail action's ``parameters`` name the viewset's lookup URL keyword, then its own URL arguments."""
+
+    @staticmethod
+    def actions_by_name(viewset):
+        info.registration.get_empty_registry()
+        info.register(store_serializers.SpecialCareSerializer, viewset)
+        try:
+            content_type = ContentType.objects.get(app_label="store", model="specialcare")
+            serializer = ModelInfoSerializer(content_type, context={})
+            return {action["name"]: action for action in serializer.get_model_actions(content_type)}
+        finally:
+            info.registration.get_empty_registry()
+
+    @pytest.mark.parametrize("name", ["retrieve", "update", "partial_update", "destroy"])
+    def test_builtin_detail_action_names_the_lookup_field(self, name):
+        assert self.actions_by_name(SpecialCareViewSetWithCodeLookup)[name]["parameters"] == ["code"]
+
+    @pytest.mark.parametrize("name", ["list", "create"])
+    def test_list_and_create_have_no_parameters(self, name):
+        assert "parameters" not in self.actions_by_name(SpecialCareViewSetWithCodeLookup)[name]
+
+    def test_history_list_names_the_lookup_field(self):
+        assert self.actions_by_name(SpecialCareViewSetWithCodeLookup)["history-list"]["parameters"] == ["code"]
+
+    def test_extra_action_names_the_lookup_field(self):
+        assert self.actions_by_name(SpecialCareViewSetWithCodeLookup)["mark-reviewed"]["parameters"] == ["code"]
+
+    def test_extra_action_adds_the_arguments_of_its_url_path(self):
+        assert self.actions_by_name(SpecialCareViewSetWithCodeLookup)["note"]["parameters"] == ["code", "note_id"]
+
+    def test_extra_action_leaves_out_an_argument_that_its_url_path_does_not_capture(self):
+        assert self.actions_by_name(SpecialCareViewSetWithLeftoverArgument)["legacy"]["parameters"] == ["code"]
+
+    def test_renamed_lookup_url_kwarg_is_reported(self):
+        actions = self.actions_by_name(SpecialCareViewSetWithRenamedLookupKwarg)
+
+        assert actions["retrieve"]["parameters"] == ["special_care_code"]
+        assert actions["note"]["parameters"] == ["special_care_code", "note_id"]
+
+
 @pytest.mark.django_db
 class TestHistoryActionMetadataAvailabilityUnderWorkflowState(BaseTestUserMixin, BaseTestGroupMixin):
     """
@@ -727,10 +814,7 @@ class TestHistoryActionMetadataAvailabilityUnderWorkflowState(BaseTestUserMixin,
     """
 
     groups_to_create: ClassVar[dict] = {
-        "Order Metadata Viewer": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
-        ],
+        "Order Metadata Viewer": [],
     }
 
     users_to_create: ClassVar[dict] = {
@@ -785,18 +869,12 @@ class TestModelActionsSeparatesListFromRetrieve(BaseTestUserMixin, BaseTestGroup
 
     groups_to_create: ClassVar[dict] = {
         "Distributor Lister Only": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
             ("store", "Distributor", "list"),
         ],
         "Distributor Reader Only": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
             ("store", "Distributor", "read"),
         ],
         "Distributor Lister And Reader": [
-            ("contenttypes", "ContentType", "list"),
-            ("contenttypes", "ContentType", "read"),
             ("store", "Distributor", "list"),
             ("store", "Distributor", "read"),
         ],

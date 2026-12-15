@@ -2,7 +2,7 @@
 import FieldPickerMenuList from "@vueda/display/field-picker/FieldPickerMenuList.vue";
 import ResponsiveMenu from "@vueda/display/responsive-menu/ResponsiveMenu.vue";
 import { THEME_OVERRIDE_PROPS } from "@vueda/use/useTheme.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { addSortField, parseSortField } from "@vueda/utils/sortedFields.js";
 import { computed } from "vue";
 
@@ -53,7 +53,7 @@ const emit = defineEmits([
     "update:sorted",
 ]);
 
-const fieldLabel = (field) => props.fieldDetails?.[field]?.label || memoizedStartCase(field);
+const fieldLabel = (field) => props.fieldDetails?.[field]?.label || getSentenceTitle(field);
 // Fields not yet in the sort, in their declared order, as labeled options for the add menu.
 const activeBases = computed(() => props.sorted.map((field) => parseSortField(field).base));
 const availableSortableOptions = computed(() =>

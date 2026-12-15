@@ -105,6 +105,6 @@ def test_a_declared_response_description_follows_the_status_phrase(openapi_docum
         "OK\n\nThe target state, and each object's state and result, keyed by object id."
     )
     assert responses["400"]["description"].startswith(
-        "Bad Request\n\nWhen an object cannot take the transition, the body has the 200 response's shape"
+        "Bad Request\n\nNothing was written. Either an object was refused before any write, or no object moved."
     )
     assert responses["403"]["description"] == "Forbidden"

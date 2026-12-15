@@ -6,6 +6,7 @@ __all__ = (
     "FlexFieldsWriteableNestedSerializerMixin",
     "GenericForeignKeySerializer",
     "MakeReadonly",
+    "ModelFieldValueField",
     "ModelPrimaryKeyValueField",
     "NoExtraFieldsSerializerMixin",
     "PrimaryKeyListSerializer",
@@ -21,9 +22,11 @@ __all__ = (
 
 import copy
 import inspect
+from collections import defaultdict
 from collections.abc import Mapping
 from contextlib import contextmanager
 from functools import partial
+from types import SimpleNamespace
 from typing import ClassVar
 
 import drf_writable_nested
@@ -40,7 +43,11 @@ from django.db import transaction
 from django.db.models import CompositePrimaryKey
 from django.db.models import FileField as ModelFileField
 from django.db.models import ImageField as ModelImageField
+from django.db.models import RestrictedError
 from django.http import Http404
+from rest_flex_fields2.config import EXPAND_PARAM
+from rest_flex_fields2.config import FIELDS_PARAM
+from rest_flex_fields2.config import OMIT_PARAM
 from rest_flex_fields2.config import WILDCARD_VALUES
 from rest_flex_fields2.utils import split_levels
 from rest_framework import serializers
@@ -62,6 +69,8 @@ from vueda.core.serializers.fields import CompositePrimaryKeyField
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.serializers.fields import TemplatedTextField
 from vueda.core.serializers.fields import TemplateTagsDataField
+from vueda.core.utils import EXCLUDE_FIELDS_SETTING
+from vueda.core.utils import action_setting_name
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.revision import REVISION_ANNOTATION
 from vueda.history.revision import ObjectRevisionField
@@ -71,38 +80,52 @@ from vueda.info.registration import get_registration
 from vueda.info.registration import get_serializer_for_model
 
 
-class ModelPrimaryKeyValueField(serializers.Field):
+class ModelFieldValueField(serializers.Field):
+    """
+    Converts one value to the value that a filter on the ``field_name`` field of ``model`` expects.
+
+    The model field does the conversion, so a UUID, string, or other value type converts the way
+    the database lookup needs it. A composite primary key arrives as its JSON array string, such as
+    ``'["1", "42"]'``, the same form that the detail route takes. It converts to a tuple of column
+    values. A value that the field cannot convert fails as ``invalid``.
+    """
+
+    default_error_messages = {"invalid": "Values must be valid for the {field} field."}
+
+    def __init__(self, model, field_name, **kwargs):
+        self.model = model
+        self.model_field = model._meta.get_field(field_name)
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        if isinstance(self.model_field, CompositePrimaryKey):
+            if not isinstance(data, str):
+                self.fail("invalid", field=self.model_field.name)
+            try:
+                return tuple(self.model_field.to_python(data))
+            except (TypeError, ValueError, DjangoValidationError):
+                self.fail("invalid", field=self.model_field.name)
+        try:
+            return self.model_field.to_python(data)
+        except (TypeError, ValueError, DjangoValidationError):
+            self.fail("invalid", field=self.model_field.name)
+
+    def to_representation(self, value):
+        return value
+
+
+class ModelPrimaryKeyValueField(ModelFieldValueField):
     """
     Converts one primary key value to the value that a ``pk`` filter on ``model`` expects.
 
-    The model's primary key field does the conversion, so a UUID, string, or other key type
-    converts the way the database lookup needs it. A composite key arrives as its JSON array
-    string, such as ``'["1", "42"]'``, the same form that the detail route takes. It converts to a
-    tuple of column values. A value that the key field cannot convert fails as ``invalid``.
+    The primary key field does the conversion, as :class:`ModelFieldValueField` describes for any
+    field. A composite key arrives as its JSON array string and converts to a tuple of column values.
     """
 
     default_error_messages = {"invalid": "Primary keys must be valid values for this model's primary key."}
 
     def __init__(self, model, **kwargs):
-        self.model = model
-        super().__init__(**kwargs)
-
-    def to_internal_value(self, data):
-        pk_field = self.model._meta.pk
-        if isinstance(pk_field, CompositePrimaryKey):
-            if not isinstance(data, str):
-                self.fail("invalid")
-            try:
-                return tuple(pk_field.to_python(data))
-            except (TypeError, ValueError, DjangoValidationError):
-                self.fail("invalid")
-        try:
-            return pk_field.to_python(data)
-        except (TypeError, ValueError, DjangoValidationError):
-            self.fail("invalid")
-
-    def to_representation(self, value):
-        return value
+        super().__init__(model, model._meta.pk.name, **kwargs)
 
 
 def _has_integer_primary_key(model):
@@ -149,6 +172,10 @@ def _model_field_is_editable(model, name):
     if isinstance(model_field, models.ForeignObjectRel):
         return isinstance(model_field.field, GenericRelation) or model_field.field.editable
     return isinstance(model_field, GenericRelation)
+
+
+WRITE_ACTIONS = ("create", "update", "partial_update")
+"""The ViewSet actions that write a row. Model info reports a field's per-action locks in this order."""
 
 
 def _expand_is_locked(model, name, expand_options, excluded):
@@ -215,11 +242,76 @@ def _first_level_names(names):
     return tuple(dict.fromkeys(name for name in first_levels if not _is_wildcard(name)))
 
 
+def nested_write_names(serializer):
+    """
+    Return the names that the request's nested-write parameter holds, without repeats.
+
+    ``settings.NESTED_WRITE_PARAM`` (``nw`` by default) names the relations whose body value holds nested objects
+    on a write. The parameter takes comma-separated names, a repeated parameter, or the bracket spelling
+    (``nw[]=``). An empty value names nothing.
+
+    Only a serializer without a parent reads the request. A nested serializer, and a serializer without a request
+    in its context, gets an empty tuple.
+
+    Args:
+        serializer: The serializer whose context holds the request.
+
+    Returns:
+        The names in the order that the request gives them.
+    """
+    request = serializer.context.get("request")
+    if serializer.parent is not None or request is None:
+        return ()
+    param = settings.NESTED_WRITE_PARAM
+    values = request.query_params.getlist(param) or request.query_params.getlist(f"{param}[]")
+    names = (name for value in values for name in value.split(","))
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
+def invalid_nested_write_errors(serializer, names):
+    """
+    Map each nested-write name that ``serializer`` cannot accept to its message.
+
+    A name is valid when it is a key of the serializer's ``Meta.expandable_fields``. When the serializer's context
+    holds the action's permit list (``permitted_expands``), the list must also hold a path whose first level is the
+    name. For example, ``customer`` and ``customer.user`` in the list both permit ``customer``.
+
+    A wildcard, such as ``*``, and a dotted name, such as ``customer.user``, are invalid. Only the first level of a
+    relation changes how the server reads the body, so a deeper name would accept input that the server ignores.
+
+    Args:
+        serializer: The serializer whose expandable fields and permit list decide validity.
+        names: The names from the nested-write parameter, from ``nested_write_names``.
+
+    Returns:
+        A dict of invalid name to message. It is empty when every name is valid.
+    """
+    valid = list(getattr(serializer, "_expandable_fields", {}))
+    if "permitted_expands" in serializer.context:
+        permitted = set(_first_level_names(serializer.context["permitted_expands"] or ()))
+        valid = [name for name in valid if name in permitted]
+    invalid = [name for name in names if name not in valid]
+    if not invalid:
+        return {}
+    param = settings.NESTED_WRITE_PARAM
+    if valid:
+        message = (
+            f"Invalid nested write. The `{param}` parameter accepts these relation names: {', '.join(sorted(valid))}."
+        )
+    else:
+        message = f"Invalid nested write. The `{param}` parameter accepts no relation names here."
+    return dict.fromkeys(invalid, message)
+
+
 class NoExtraFieldsSerializerMixin:
     """
-    Explode on extra fields, but it is not the default behavior of DRF.
+    Reject a body key that the serializer does not declare, with a 400 that lists the valid fields.
 
-    This lets us clean up client code or tests with extraneous keys.
+    The check covers the view's own serializer and every nested row whose serializer uses this mixin, at any
+    depth. A nested row's error appears under that row's path. A nested row also accepts ``pk`` and the name of
+    its model's primary key, which drf-writable-nested reads to match the row to an existing object. A nested
+    serializer that does not use this mixin, such as a plain DRF ``ModelSerializer``, drops an unknown key
+    without an error. Every check accepts ``formatted_name`` on a model that has one.
     """
 
     def to_internal_value(self, data):
@@ -258,15 +350,25 @@ class NoExtraFieldsSerializerMixin:
     def validate(self, attrs):
         attrs = super().validate(attrs)
         errors = {}
-        if hasattr(self, "initial_data") and self.context.get("view").get_serializer_class() == self.__class__:
-            # if the serializer is a nested serializer, we don't want to validate the extra fields
-            # because the parent serializer will validate the extra fields.
-            initial_fields = set()
+        model = getattr(getattr(self, "Meta", None), "model", None)
+        valid_fields = set(self.fields.keys())
+        view = self.context.get("view")
+        if self._is_nested_row():
+            # The row that to_internal_value() received. drf-writable-nested reads `pk` or the primary key's
+            # name to match the row to an existing object, and VUEDA reads them to link a shared row.
+            body = self._submitted_data
+            if model is not None:
+                valid_fields |= {"pk", model._meta.pk.attname}
+        elif hasattr(self, "initial_data") and view is not None and view.get_serializer_class() == self.__class__:
             # A row of a `many=True` write holds the whole list in `initial_data`, so the row comes from the data
             # that to_internal_value() received. Any other write keeps reading its raw body.
             body = self.initial_data
             if not isinstance(body, Mapping):
                 body = getattr(self, "_submitted_data", body)
+        else:
+            body = None
+        if isinstance(body, Mapping):
+            initial_fields = set()
             for field_name in body:
                 # Handle data like cart_items[0]quantity.
                 if field_name.find("[") != -1:
@@ -280,8 +382,8 @@ class NoExtraFieldsSerializerMixin:
 
             # formatted_name is a virtual, model-computed field. It's always a valid field to send
             # back, even when FIELDS_PARAM has restricted self.fields down to a set that excludes it.
-            valid_fields = set(self.fields.keys())
-            if hasattr(getattr(self, "Meta", None), "model") and self.Meta.model._has_formatted_name_field():
+            has_formatted_name_field = getattr(model, "_has_formatted_name_field", None)
+            if has_formatted_name_field is not None and has_formatted_name_field():
                 valid_fields.add("formatted_name")
 
             extra_keys_fields = initial_fields - valid_fields
@@ -295,6 +397,20 @@ class NoExtraFieldsSerializerMixin:
         if errors:
             raise VuedaValidationError(errors)
         return attrs
+
+    def _is_nested_row(self):
+        """
+        Whether this serializer validates one row of a parent's nested relation.
+
+        A row that a parent validates has the parent above it, directly or through a ``ListSerializer``. A
+        serializer that drf-writable-nested builds to save a row has no parent, so the parent marks it.
+        """
+        if getattr(self, "_validates_nested_row", False):
+            return True
+        parent = self.parent
+        if isinstance(parent, serializers.ListSerializer):
+            parent = parent.parent
+        return parent is not None
 
 
 def ensure_flex_fields_applied(serializer):
@@ -338,11 +454,33 @@ class FlexFieldsWriteableNestedSerializerMixin(
             self._requested_expands = ()
         else:
             self._requested_expands = tuple(self._get_query_param_value(settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]))
+        # The request's nested-write names (`settings.NESTED_WRITE_PARAM`), read once. An `expand` argument does not
+        # replace them. It swaps its own relations in get_fields(), and the request's names swap theirs on top.
+        self._requested_nested_writes = nested_write_names(self)
+        # The entries of `fields` that _expand_fields_for_write() replaced, by name. None marks a name that had none.
+        self._nested_write_replaced_fields = {}
 
     @transaction.atomic
     def save(self, **kwargs):
         """Roll back the whole nested write if any related mutation is denied or invalid."""
         return super().save(**kwargs)
+
+    def _get_serializer_for_field(self, field, **kwargs):
+        """
+        Build the serializer that saves one nested row.
+
+        drf-writable-nested builds the serializer from the field's class alone. The serializer also gets the
+        ``fields``, ``omit``, and ``expand`` arguments that the field was built with, such as the field list of
+        an expand in ``expandable_fields``. The row is then validated against the same fields at save time as
+        during the parent's validation. The serializer is marked so that it checks the row as a nested row.
+        """
+        flex_kwargs = getattr(field, "_kwargs", {})
+        for name in (FIELDS_PARAM, OMIT_PARAM, EXPAND_PARAM):
+            if name in flex_kwargs:
+                kwargs.setdefault(name, copy.deepcopy(flex_kwargs[name]))
+        serializer = super()._get_serializer_for_field(field, **kwargs)
+        serializer._validates_nested_row = True
+        return serializer
 
     def apply_flex_fields(self, fields, flex_options):
         expand_fields, _next_expand_fields = split_levels(flex_options["expand"])
@@ -386,16 +524,41 @@ class FlexFieldsWriteableNestedSerializerMixin(
         lives in one place rather than two copies that could drift.
         """
         if "view" in self.context and isinstance(self, self.context["view"].get_serializer_class()):
+            self._restore_nested_write_fields()
             ensure_flex_fields_applied(self)
         return super().to_representation(instance)
 
+    def _restore_nested_write_fields(self):
+        """
+        Put back each entry of ``fields`` that ``_expand_fields_for_write`` replaced for ``?nw=``.
+
+        A relation that ``?nw=`` names then appears in the response as it would without ``?nw=``, and ``?e=`` alone
+        decides whether the response expands it. An entry that did not exist before the swap, such as an expand
+        that only ``Meta.expandable_fields`` declares, leaves ``fields``.
+        """
+        for name, field in self._nested_write_replaced_fields.items():
+            if field is None:
+                self.fields.pop(name, None)
+            else:
+                # The saved field is already bound to this serializer. Assigning it through `fields` binds it again,
+                # which DRF rejects, so it goes into BindingDict's own mapping.
+                self.fields.fields[name] = field
+        self._nested_write_replaced_fields.clear()
+
     def to_internal_value(self, data):
         """
-        ``?e=`` (expand) names relations whose payload is a nested object rather than a flat
-        PK, so each expanded relation is swapped for its nested serializer here, before
-        deserialization, to accept that shape. See the nested-writable-inlines guide for the
-        query-param contract; this half of flex-field handling is independent of sparse-fieldset
-        narrowing and stays on the write path.
+        Read the body with each relation that ``?nw=`` names swapped for its nested serializer.
+
+        ``settings.NESTED_WRITE_PARAM`` (``nw`` by default) names the relations whose body value holds nested
+        objects. Each named relation reads its value through its expanded serializer. Every other relation reads
+        a primary key, whatever ``?e=`` names. On a write, ``?e=`` shapes only the response. See the
+        nested-writable-inlines guide for the query parameter contract.
+
+        Before any field validates, the view's own serializer rejects two kinds of request with a ``400``:
+
+        - A name in ``?nw=`` that ``invalid_nested_write_errors`` rejects.
+        - A body that sends an object, or a list that holds an object, for a relation that ``?nw=`` does not
+          name. The message names the parameter.
 
         ``?f=``/``?om=`` are not applied here. They narrow the representation only, in
         ``to_representation`` (via ``ensure_flex_fields_applied``), so a required field they
@@ -405,6 +568,7 @@ class FlexFieldsWriteableNestedSerializerMixin(
         drop the validator.
         """
         if "view" in self.context and isinstance(self, self.context["view"].get_serializer_class()):
+            self._reject_invalid_nested_writes(data)
             self._expand_fields_for_write(self.fields)
 
         # Django REST Framework does not automatically pass `initial_data` to nested serializers.
@@ -519,9 +683,50 @@ class FlexFieldsWriteableNestedSerializerMixin(
         serializer.is_valid(raise_exception=True)
         return serializer.save(**save_kwargs)
 
+    def _reject_invalid_nested_writes(self, data):
+        """
+        Raise a ``400`` for an invalid ``?nw=`` name, or for nested objects that a relation may not accept.
+
+        A relation accepts nested objects only when ``?nw=`` names it. A body value that is an object, or a list
+        that holds an object, fails for an expandable relation that ``?nw=`` does not name. The check skips two kinds of
+        expandable name. One is a relation that the serializer's ``expand`` argument already swapped. The other has a
+        writable plain field that is not a relation, because that field reads its own value.
+        """
+        names = self._requested_nested_writes
+        errors = {name: [message] for name, message in invalid_nested_write_errors(self, names).items()}
+        if errors:
+            raise VuedaValidationError(errors)
+        if not isinstance(data, Mapping):
+            return
+        param = settings.NESTED_WRITE_PARAM
+        for name in self._expandable_fields:
+            if name in names or name not in data:
+                continue
+            field = self.fields.get(name)
+            if isinstance(field, serializers.BaseSerializer):
+                # An `expand` argument already swapped this relation in get_fields().
+                continue
+            if (
+                field is not None
+                and not field.read_only
+                and not isinstance(field, (serializers.RelatedField, serializers.ManyRelatedField))
+            ):
+                # A writable plain field that is not a relation, such as a JSON field, reads its own value.
+                continue
+            value = data[name]
+            if isinstance(value, Mapping) or (
+                isinstance(value, (list, tuple)) and any(isinstance(item, Mapping) for item in value)
+            ):
+                errors[name] = [
+                    f"Name this relation in the `{param}` query parameter to send nested objects for it. "
+                    "Without that, the relation accepts primary keys."
+                ]
+        if errors:
+            raise VuedaValidationError(errors)
+
     def _expand_fields_for_write(self, fields):
         """
-        Swap each ``?e=`` relation for its nested serializer, the expand half of
+        Swap each ``?nw=`` relation for its nested serializer, the expand half of
         ``apply_flex_fields``, without its sparse-fieldset removal -- a write validates every
         field regardless of ``?f=``/``?om=``, so removal has no place on this path. Nested
         ``?f=``/``?om=`` selectors for the expanded relation (e.g. ``f=employee.name``) are not
@@ -531,38 +736,94 @@ class FlexFieldsWriteableNestedSerializerMixin(
 
         ``_make_expanded_field_serializer`` locks each expand that the write may not set.
 
-        Only the first level of each name changes how the body is read. Below it, and wherever ``e`` holds
-        a wildcard, ``e`` shapes only the response. ``e=*`` swaps nothing, ``e=customer,*`` swaps
-        ``customer``, and ``e=customer.*`` and ``e=customer.user`` swap ``customer`` but none of its own
-        relations.
+        A single-object relation that can be empty accepts ``null``. See
+        ``_allow_null_when_relation_can_be_empty``.
+
+        ``?nw=`` holds first-level relation names only, and ``_reject_invalid_nested_writes`` rejects any other
+        name before this runs. ``?e=`` swaps nothing here. It shapes only the response, through
+        ``to_representation``.
         Swapping a relation changes how the body is read and makes the relation required on a ``create``
-        or a full ``update``, so a wildcard must not do it for relations that the caller did not name.
-        ``to_representation`` still expands every relation that the wildcard names, as on a read.
-
-        A name that the action's permit list does not hold swaps nothing. Unlike a read, a wildcard here does
-        not stand for the whole permit list.
+        or a full ``update``.
         """
-        names = self._requested_expands
-        if "permitted_expands" in self.context:
-            # NoExtraFieldsSerializerMixin rejects such a name before this runs. This guard covers a serializer
-            # that uses this mixin without it. The permit list holds names as a request writes them, such as
-            # `customer.*`, so it filters them before they are cut to their first level.
-            permitted = frozenset(self.context["permitted_expands"])
-            names = tuple(name for name in names if name in permitted)
-
-        for name in _first_level_names(names):
+        # The loop replaces entries of `fields`, so the null rule reads the plain fields from a copy taken first.
+        plain_fields = dict(fields.items())
+        for name in self._requested_nested_writes:
             if name in self._expandable_fields:
+                # to_representation() puts the entry back, so that only `e` shapes the response.
+                self._nested_write_replaced_fields.setdefault(name, plain_fields.get(name))
                 # A swapped relation gets no expands of its own. drf-writable-nested saves each nested row through
                 # a new serializer, which receives none of the levels below, so a deeper nested object could pass
                 # validation here and then fail when the row is saved.
-                fields[name] = self._make_expanded_field_serializer(name, {}, {}, {})
+                field = self._make_expanded_field_serializer(name, {}, {}, {})
+                if not field.read_only:
+                    self._allow_null_when_relation_can_be_empty(name, field, plain_fields)
+                fields[name] = field
+
+    def _allow_null_when_relation_can_be_empty(self, name, field, fields):
+        """
+        Let the expanded serializer ``field`` accept ``null`` when the single relation ``name`` can be empty.
+
+        A reverse one-to-one relation can always be empty. ``null`` deletes the saved child. When the child's
+        one-to-one field uses ``SET_NULL`` or ``SET_DEFAULT``, ``null`` sets that field to null or its default
+        instead, and the child stays. When another row holds the child with ``PROTECT`` or ``RESTRICT``, the
+        delete fails and the response is a ``400``. A forward foreign key or one-to-one relation can be empty
+        when its model field has ``null=True``. ``null`` then clears the link and keeps the related row.
+
+        Without this rule, the nested serializer rejects ``null`` with "This field may not be null.", so a
+        client could not remove a single related object through the expand that it edits the object with.
+
+        A writable plain field in ``fields`` that writes the same relation can change the result. ``fields``
+        holds the serializer's bound fields, before any expand replaces them. A ``HiddenField`` does not count,
+        because a client does not send it. For a forward relation, the
+        plain field's ``allow_null`` decides. DRF builds that field from the model field's ``null`` and
+        ``Meta.extra_kwargs``, and a field that the serializer declares sets its own ``allow_null``. For a
+        reverse relation, only a field that the serializer declares decides, because DRF builds every reverse
+        relation's plain field with ``allow_null=False``. A read-only plain field, such as one that
+        ``Meta.read_only_fields`` lists, does not count. An ``allow_null`` option in ``Meta.expandable_fields``
+        wins over all of these. A collection (``"many": True``) is left as it is, because an empty list removes
+        its rows.
+
+        Only ``_expand_fields_for_write`` applies the rule, so it covers the relations that the view's
+        serializer expands. drf-writable-nested saves each nested row through a new serializer that has none
+        of that row's expands, so a deeper level, such as ``profile`` in ``e=items.profile``, could not save
+        the ``null``. Its expanded serializer keeps rejecting ``null``.
+        """
+        if isinstance(field, serializers.ListSerializer) or not isinstance(field, serializers.BaseSerializer):
+            return
+        _field_serializer, expand_options = unwrap_expandable_field(self._expandable_fields[name])
+        if "allow_null" in expand_options:
+            return
+        source = expand_options.get("source") or name
+        # `field` is not bound yet, so drf-writable-nested's lookup gets the source on a stand-in object.
+        try:
+            related_field, direct = self._get_related_field(SimpleNamespace(source=source))
+        except (AttributeError, FieldDoesNotExist):
+            return
+        plain = next(
+            (
+                plain_field
+                for plain_name, plain_field in fields.items()
+                if plain_field.source == source
+                and not plain_field.read_only
+                and not isinstance(plain_field, (serializers.BaseSerializer, serializers.HiddenField))
+                and (direct or plain_name in self._declared_fields)
+            ),
+            None,
+        )
+        if plain is not None:
+            field.allow_null = plain.allow_null
+        elif direct:
+            field.allow_null = bool(getattr(related_field, "null", False)) and not related_field.many_to_many
+        else:
+            field.allow_null = related_field.one_to_one
 
     def excluded_fields_for_action(self):
         """
         Return the names of the fields that the current write may not set. The default excludes none.
 
-        ``ExcludeFieldsSerializerMixin`` overrides this with its ``exclude_create_fields`` and
-        ``exclude_update_fields``. ``_make_expanded_field_serializer`` locks the expand of each name it returns.
+        ``ExcludeFieldsSerializerMixin`` overrides this with its ``exclude_create_fields``,
+        ``exclude_update_fields``, and ``exclude_partial_update_fields``. ``_make_expanded_field_serializer``
+        locks the expand of each name it returns.
         """
         return frozenset()
 
@@ -648,6 +909,24 @@ class FlexFieldsWriteableNestedSerializerMixin(
             raise serializers.ValidationError({field_name: errors})
         getattr(instance, field_source).add(*instances)
 
+    def perform_nested_delete_or_update(self, pks_to_delete, model_class, instance, related_field, field_source):
+        """
+        Remove the rows that a nested update leaves out, and report a restricted delete as a validation error.
+
+        drf-writable-nested turns a ``ProtectedError`` into a ``400``. A row that another model references with
+        ``on_delete=RESTRICT`` raises ``RestrictedError`` instead, which the library does not catch, so the request
+        would fail with a ``500``. It gets the same ``400`` as a protected row.
+        """
+        try:
+            return super().perform_nested_delete_or_update(
+                pks_to_delete, model_class, instance, related_field, field_source
+            )
+        except RestrictedError as exc:
+            self.fail(
+                "cannot_delete_protected",
+                instances=", ".join(sorted(str(restricted) for restricted in exc.restricted_objects)),
+            )
+
     def _get_reverse_relation_lookup(self, instance, related_field):
         """Return the filter that selects the rows of ``related_field`` that belong to ``instance``."""
         if isinstance(related_field, GenericRelation):
@@ -716,10 +995,15 @@ class ExcludeFieldsSerializerMixin:
     """
     Make fields read-only for one kind of write, named in the serializer's ``Meta``.
 
-    ``Meta.exclude_create_fields`` lists fields a ``create`` request cannot set, and
-    ``Meta.exclude_update_fields`` lists fields an ``update`` or ``partial_update`` request cannot set.
-    The fields stay in responses. Fields made read-only this way still show as writable in OPTIONS
-    responses: https://github.com/encode/django-rest-framework/discussions/8606#discussioncomment-3899252
+    ``Meta.exclude_create_fields`` lists the fields that a ``create`` (``POST``) cannot set.
+    ``Meta.exclude_update_fields`` lists the fields that an ``update`` (``PUT``) cannot set.
+    ``Meta.exclude_partial_update_fields`` lists the fields that a ``partial_update`` (``PATCH``) cannot set.
+    Each action reads only its own list. A ``PATCH`` does not read ``exclude_update_fields``, so a serializer
+    that sets only that list lets a ``PATCH`` set its fields. The ``vueda_core.W002`` system check warns about
+    such a serializer. The fields stay in responses. Model info reports each locked field, and each expand of one, with
+    ``read_only_actions``. That key lists the write actions that lock it, so the client's default forms
+    show the field read-only or leave it out. Fields made read-only this way still show as writable in
+    OPTIONS responses: https://github.com/encode/django-rest-framework/discussions/8606#discussioncomment-3899252
 
     The action comes from the view in the serializer's context. When the context has no view, no fields
     are excluded and every field keeps its declared writability.
@@ -745,10 +1029,13 @@ class ExcludeFieldsSerializerMixin:
         """
         Return the names of the fields that the view's current action excludes.
 
-        A ``create`` returns ``Meta.exclude_create_fields``. An ``update`` or ``partial_update`` returns
-        ``Meta.exclude_update_fields``. Any other action, or a context with no view, returns an empty set.
+        The method returns the ``Meta.exclude_<action>_fields`` list for the view's action. A ``create`` returns
+        ``Meta.exclude_create_fields``. An ``update`` returns ``Meta.exclude_update_fields``. A ``partial_update``
+        returns ``Meta.exclude_partial_update_fields``. The set is empty when the list is not set, when the
+        action is not one of these, or when the context has no view.
 
-        :raises ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
+        Raises:
+            ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
         """
         view = self.context.get("view")
         if view is not None and not hasattr(view, "action"):
@@ -756,18 +1043,16 @@ class ExcludeFieldsSerializerMixin:
                 f"{type(self).__name__} uses ExcludeFieldsSerializerMixin, but its view, {type(view).__name__}, "
                 "is not a ViewSet. The mixin picks its exclusions by the ViewSet's action, which tells a create "
                 "from an update. Without an action, a write through this view could set every field that "
-                "exclude_create_fields or exclude_update_fields locks. Use the serializer on a ViewSet. If the "
-                "view must stay as it is, give it a serializer without the mixin, and lock fields there with "
-                "read_only=True."
+                "exclude_create_fields, exclude_update_fields, or exclude_partial_update_fields locks. Use the "
+                "serializer on a ViewSet. If the view must stay as it is, give it a serializer without the mixin, "
+                "and lock fields there with read_only=True."
             )
         action = getattr(view, "action", None)
-        for exclude_actions in [["create"], ["update", "partial_update"]]:
-            # Membership in the action list, not containment in one action's name: an extra action named
-            # "partial" is not a partial_update, and must not inherit its exclusions.
-            exclude_for = getattr(self.Meta, f"exclude_{exclude_actions[0]}_fields", None)
-            if action in exclude_actions and exclude_for:
-                return frozenset(exclude_for)
-        return frozenset()
+        # Only the write actions have exclusions. An extra action gets none, even when Meta has an
+        # exclude_<action>_fields attribute that matches its name.
+        if action not in WRITE_ACTIONS:
+            return frozenset()
+        return frozenset(getattr(self.Meta, action_setting_name(EXCLUDE_FIELDS_SETTING, action), None) or ())
 
 
 class VuedaExpandableFieldsSerializerMixin:
@@ -800,11 +1085,16 @@ class VuedaExpandableFieldsSerializerMixin:
                 omit.append(omit_path)
         return super().apply_flex_fields(fields, {**flex_options, "omit": omit})
 
-    def generate_expand_model_info(self) -> list:
+    def generate_expand_model_info(self, write_exclusions=None) -> list:
         """
         Build the base list of expand descriptors for the ``/info/`` meta-API from
         ``Meta.expandable_fields``. This is the internal generation step; serializers that need to
         customize the final expand metadata should override ``get_expand_model_info`` instead.
+
+        ``write_exclusions`` maps a write action, such as ``update``, to the field names that the action
+        excludes. Model info builds it from ``excluded_fields_for_action``. An expand whose ``read_only`` is
+        ``False`` gets ``read_only_actions`` when an action in this mapping locks it. That key lists each
+        locking action, in ``WRITE_ACTIONS`` order. Without the mapping, no expand gets the key.
 
         Each expand's serializer is built with a context that holds only this serializer's request. A
         relation field with no ``queryset`` and no model relation behind it gets its related model from
@@ -858,6 +1148,19 @@ class VuedaExpandableFieldsSerializerMixin:
                 expand_item["read_only"] = _expand_is_locked(
                     getattr(meta, "model", None), field_name, expand_options, frozenset()
                 )
+                if not expand_item["read_only"] and write_exclusions:
+                    read_only_actions = [
+                        action
+                        for action in WRITE_ACTIONS
+                        if _expand_is_locked(
+                            getattr(meta, "model", None),
+                            field_name,
+                            expand_options,
+                            write_exclusions.get(action, frozenset()),
+                        )
+                    ]
+                    if read_only_actions:
+                        expand_item["read_only_actions"] = read_only_actions
 
             if hasattr(field_serializer, "Meta") and hasattr(field_serializer.Meta, "model"):
                 field_meta = field_serializer.Meta.model._meta
@@ -881,7 +1184,7 @@ class VuedaExpandableFieldsSerializerMixin:
                 if settings.REST_FLEX_FIELDS2["FIELDS_PARAM"] in expand_options:
                     # We need to call tuple, as we are modifying the dictionary.
                     for field_name, field in tuple(fields.items()):
-                        if field_name == field_meta.pk.name:  # Always keep the pk.
+                        if field.get("pk"):  # Always keep the pk.
                             continue
                         if field_name not in expand_options[settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]]:
                             del fields[field_name]
@@ -1152,7 +1455,47 @@ class VuedaListSerializer(serializers.ListSerializer):
     serving a prefetched relation clones it, discarding the cached prefetch result and forcing a
     fresh query per row. ``vueda.core.viewsets.build_prefetch_plan`` pre-annotates a to-many
     expand's ``Prefetch`` queryset for exactly this reason, so this check finds it already done.
+
+    A ``many=True`` write validates and saves every row through one child serializer. DRF builds that child with the
+    list's ``data=``, so the child's ``initial_data`` is the whole list, and ``get_initial()`` returns ``{}``. The
+    nested-write mixins read each relation's nested data through ``get_initial()``. Before the child validates or saves
+    a row, the list therefore sets the child's ``initial_data`` to that row. This applies to the list that a view or an
+    integrator builds with ``many=True``. A to-many relation inside a row is saved by drf-writable-nested through a new
+    serializer for each of its rows, so a list with a parent leaves its child as it is.
     """
+
+    def to_internal_value(self, data):
+        self._submitted_rows = []
+        return super().to_internal_value(data)
+
+    def run_child_validation(self, data):
+        if self.parent is None:
+            self._submitted_rows.append(data)
+            self.child.initial_data = data
+        return super().run_child_validation(data)
+
+    @transaction.atomic
+    def save(self, **kwargs):
+        """
+        Save every row, and roll back every row if any row's nested write is denied or invalid.
+
+        A single write rolls back the same way. drf-writable-nested reads the keyword arguments of ``save()`` for each
+        relation from the serializer's own ``save()``, which a list write never calls, so the list records them on its
+        child as that method would.
+        """
+        if self.parent is None:
+            self.child._save_kwargs = defaultdict(dict, kwargs)
+        return super().save(**kwargs)
+
+    def create(self, validated_data):
+        rows = getattr(self, "_submitted_rows", None)
+        if self.parent is not None or rows is None:
+            return super().create(validated_data)
+        instances = []
+        for row, attrs in zip(rows, validated_data, strict=True):
+            self.child.initial_data = row
+            instances.append(self.child.create(attrs))
+        return instances
 
     def to_representation(self, data):
         child_model = getattr(getattr(self.child, "Meta", None), "model", None)

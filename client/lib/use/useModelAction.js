@@ -5,11 +5,16 @@
 import { useListInstance, useObjectInstance } from "@arrai-innovations/reactive-helpers";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { getActionRequestMethod } from "@vueda/utils/actionMap.js";
-import { getLowerTitle } from "@vueda/utils/case.js";
+import { getLowerTitle, midSentenceCase, sentenceCase } from "@vueda/utils/case.js";
 import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
+import {
+    comparableLookupValue,
+    hasCustomLookupField,
+    lookupFieldOf,
+    lookupValueOf,
+} from "@vueda/utils/lookupValues.js";
 import { getModelVerboseName, normalizePks } from "@vueda/utils/modelAction.js";
-import startCase from "lodash-es/startCase.js";
-import { computed, reactive, ref, toRef, watch } from "vue";
+import { computed, reactive, shallowRef, toRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 /**
@@ -17,13 +22,22 @@ import { useRoute, useRouter } from "vue-router";
  * @property {string} app - Django app label that owns the model.
  * @property {string} model - Django model name the action targets.
  * @property {string} action - Action identifier sent to the server.
- * @property {string|string[]|number|number[]} [pk] - Optional primary key or primary keys when no fetch state is ready.
- * @property {string} [actionVerboseName] - Human-readable action name.
- * @property {string} [actionSuccessSummary] - Toast summary shown on successful action completion.
- * @property {string} [actionErrorSummary] - Toast summary shown when the action fails.
- * @property {string} [confirmMessage] - Confirmation message shown to the user before submitting.
- * @property {{ objectsInOrder?: object[], objectsMap?: Map<string, object> }} [fetchState] - Selected-object fetch
- *  state.
+ * @property {string|string[]|number|number[]} [pk] - The lookup value or lookup values of the objects that the action
+ *  targets: the value of the model's lookup field (`lookupField` in model info), as the route carries it. One value
+ *  targets one object through its detail URL. Several values target a bulk request. Without `pk`, the rows of
+ *  `fetchState` are the targets.
+ * @property {string} [actionVerboseName] - Human-readable action name, such as "send reminder email". It starts the
+ *  default confirmation prompt, the toast summaries, the banner title, and the confirm button label, which capitalize
+ *  its first letter and keep the rest as written. Without it, the name is `action` split into lower-case words.
+ * @property {string} [actionSuccessSummary] - Toast summary shown on successful action completion. It replaces the
+ *  default, which is the action's name followed by "succeeded".
+ * @property {string} [actionErrorSummary] - Toast summary shown when the action fails. It replaces the default, which
+ *  is the action's name followed by "failed".
+ * @property {string} [confirmMessage] - Confirmation message shown to the user before submitting. It replaces the
+ *  default, which is the action's name followed by a question mark.
+ * @property {import('@vueda/use/useModelAction.js').ModelActionFetchState} [fetchState] - The loaded rows that `pk`
+ *  names, keyed by primary key. For a model whose lookup field is not its primary key field, a bulk request sends the
+ *  loaded rows' primary keys.
  * @property {import('@arrai-innovations/reactive-helpers').ListManager|import('@arrai-innovations/reactive-helpers').ListInstance} [instanceList] -
  *  List instance that holds the selected objects. Bulk actions use it to reconcile displayed rows after a real destroy.
  *  Omit it to use a private transport-only list.
@@ -42,29 +56,54 @@ import { useRoute, useRouter } from "vue-router";
  */
 
 /**
+ * @typedef {object} ModelActionFetchState
+ * @property {boolean} [loading] - Whether the rows are loading.
+ * @property {boolean} [errored] - Whether the request for the rows failed.
+ * @property {object[]} [objectsInOrder] - The loaded rows in list order.
+ * @property {Map<string, object>} [objectsMap] - The loaded rows by string primary key.
+ */
+
+/**
  * @typedef {object} ModelActionRunOptions
  * @property {object} [formValues] - Form values to submit.
  * @property {boolean} [dryRun] - Whether this is a dry-run validation request.
  * @property {string} [acknowledgeWarnings] - Warning digest acknowledged by the user.
+ * @property {unknown[]} [pks] - The primary keys of the targeted objects. `ModelActionForm` passes them to a host
+ *  `runAction`.
  */
 
 /**
  * @typedef {object} ModelActionRawState
  *
  * Target state.
- * @property {import('vue').ComputedRef<unknown[]>} pks - Primary keys targeted by the action.
- * @property {import('vue').ComputedRef<string[]>} pksAsString - String primary keys for rendering.
- * @property {import('vue').ComputedRef<boolean>} bulk - Whether more than one primary key is targeted.
- * @property {import('vue').ComputedRef<number>} pkCount - Number of primary keys targeted.
+ * @property {import('vue').ComputedRef<unknown[]>} pks - Primary keys of the objects that the action targets. A bulk
+ *  request sends them. They are the `pk` values when the model's lookup field is its primary key field. Otherwise
+ *  they come from the loaded rows, and the list is empty until the rows load.
+ * @property {import('vue').ComputedRef<string[]>} pksAsString - The primary keys as strings, for rendering.
+ * @property {import('vue').ComputedRef<boolean>} bulk - Whether `pk` names more than one object.
+ * @property {import('vue').ComputedRef<number>} pkCount - Number of objects that `pk` names.
  * @property {import('vue').ComputedRef<Map<string, object>>} objectsMap - Selected objects by string primary key.
+ * @property {import('vue').ComputedRef<string[]>} missingLookupValues - For a model with a custom lookup field, the
+ *  `pk` values that no loaded row holds, once `fetchState` has loaded without an error and before a real run starts.
+ *  The primary keys that the action sends come from those rows, so the action cannot run while any value is missing.
+ *  A row is missing when someone deleted it or changed its lookup value, or when the user may not read it. For any
+ *  other model, the list is empty, because the action sends the `pk` values themselves.
+ * @property {import('vue').ComputedRef<string>} missingMessage - The message that names `missingLookupValues`. It is
+ *  empty when no value is missing.
  *
  * Copy state.
  * @property {import('vue').ComputedRef<string>} modelVerboseName - Singular or plural model name.
- * @property {import('vue').ComputedRef<string>} actionVerboseNameLowerCase - Human-readable action label.
- * @property {import('vue').ComputedRef<string>} actionSuccessSummary - Success toast summary.
- * @property {import('vue').ComputedRef<string>} actionErrorSummary - Error toast summary.
- * @property {import('vue').ComputedRef<string>} confirmMessage - Confirmation prompt copy.
- * @property {import('vue').ComputedRef<string>} bannerTitle - Banner title.
+ * @property {import('vue').ComputedRef<string>} actionVerboseNameLowerCase - Human-readable action name: the
+ *  `actionVerboseName` prop as written, or `action` split into lower-case words. Copy that starts with the name
+ *  capitalizes its first letter.
+ * @property {import('vue').ComputedRef<string>} actionSuccessSummary - Success toast summary, such as "Send reminder
+ *  email succeeded".
+ * @property {import('vue').ComputedRef<string>} actionErrorSummary - Error toast summary, such as "Send reminder email
+ *  failed".
+ * @property {import('vue').ComputedRef<string>} confirmMessage - Confirmation prompt copy, such as "Send reminder
+ *  email?". The selected-records panel names the targets, so the prompt does not.
+ * @property {import('vue').ComputedRef<string>} bannerTitle - Banner title: the action's name followed by the model's
+ *  verbose name, in sentence case. It holds only the action's name until model info gives the verbose name.
  * @property {import('vue').ComputedRef<string>} bannerDescription - Banner description.
  * @property {import('vue').ComputedRef<string>} bannerIconName - Icon name for the current tone.
  * @property {import('vue').ComputedRef<boolean>} readyToDryRun - Whether the action can run a dry-run request right now
@@ -90,11 +129,42 @@ import { useRoute, useRouter } from "vue-router";
  * @property {import('@vueda/use/useModelConfig.js').ModelConfigState} modelConfig - Model metadata and view config.
  * @property {ModelActionRawState} state - Reactive action state.
  * @property {(options?: ModelActionRunOptions) => Promise<any>} runAction - Runs the action through the registered
- *  crud handlers. Rejects with `viewOnlyMessage` and sends no request when `requestMethod` is `null`.
+ *  crud handlers. Rejects with `viewOnlyMessage` and sends no request when `requestMethod` is `null`. Rejects with
+ *  `missingMessage` and sends no request while a `pk` value has no loaded row. Rejects and sends no request while
+ *  `pks` is empty.
  * @property {(result: any) => Promise<boolean>} redirectTo - Redirects after success or cancel. Goes to the route's
  *  `returnPath` query value when it has one. Otherwise it goes to the model config's `actionRedirects` entry for
  *  the action. Resolves `false` when the router reports a navigation failure, so `useActionForm` keeps the form usable.
  */
+
+/**
+ * Returns the rows of a model action's fetch state.
+ *
+ * @param {ModelActionFetchState|null|undefined} fetchState - The fetch state.
+ * @returns {object[]} The rows. The list is empty when `fetchState` holds no rows.
+ */
+function fetchStateRows(fetchState) {
+    return fetchState?.objectsMap ? Array.from(fetchState.objectsMap.values()) : (fetchState?.objectsInOrder ?? []);
+}
+
+/**
+ * Returns the lookup values of the objects that a model action targets.
+ *
+ * When `routeLookupValues` holds any value, the action targets the objects that those values name, and the function
+ * returns those values. When it is empty, the action targets the rows that `fetchState` holds, and the function returns
+ * the lookup value of each row. A view uses the number of values to choose between a singular and a plural title, so
+ * its title counts the objects that the action runs on.
+ *
+ * @param {import('@vueda/stores/storeModelInfo.js').ModelInfo|null|undefined} info - The model info.
+ * @param {string|string[]|number|number[]|undefined} routeLookupValues - The lookup value or lookup values that the
+ *  route carries, such as a view's `pk` prop.
+ * @param {ModelActionFetchState|null|undefined} fetchState - The loaded rows.
+ * @returns {unknown[]} The lookup values.
+ */
+export function actionTargetLookupValues(info, routeLookupValues, fetchState) {
+    const values = normalizePks(routeLookupValues);
+    return values.length ? values : fetchStateRows(fetchState).map((row) => lookupValueOf(info, row));
+}
 
 /**
  * Provides target, execution, copy, dry-run, and redirect plumbing for model actions.
@@ -109,18 +179,76 @@ export function useModelAction(props) {
     const route = useRoute();
     const modelConfig = useModelConfig(toRef(props, "app"), toRef(props, "model"));
 
-    const pks = computed(() => {
-        const objectPks = props.fetchState?.objectsInOrder?.map((obj) => obj?.id ?? obj) || [];
-        return objectPks.length > 0 ? objectPks : normalizePks(props.pk);
-    });
-    const pksAsString = computed(() => pks.value.map((pk) => pk.toString()));
+    // `pk` holds lookup values, which address objects. A bulk request and a host `runAction` identify each object by
+    // its primary key. The route values are the primary keys when the lookup field is the primary key field.
+    // Otherwise the loaded rows carry them. Without `pk`, the loaded rows are the targets.
+    const pkKey = computed(() => modelConfig.info?.pk ?? "id");
+    // The targets of the last real run: the primary keys that it sent and the lookup values that address them. A dry
+    // run leaves it alone. A change of target clears it, and so does a failure of that run, because a failed run
+    // leaves its rows in place. A shallow ref keeps each run's object, so a run clears only its own entry.
+    const lastRun = shallowRef(null);
+    /**
+     * Clears `lastRun` when it still holds `run`.
+     *
+     * @param {{pks: unknown[], lookupValues: unknown[]}|null} run - The run that failed. A dry run passes `null`.
+     */
+    const forgetFailedRun = (run) => {
+        if (run && lastRun.value === run) {
+            lastRun.value = null;
+        }
+    };
+    const loadedRows = computed(() => fetchStateRows(props.fetchState));
+    const lookupValues = computed(() => actionTargetLookupValues(modelConfig.info, props.pk, props.fetchState));
+    // A route value and a row's value can spell one key differently, such as a composite key `[1, 42]` against
+    // `["1", "42"]`. `comparableLookupValue` gives both spellings one form, so a row matches the value that loaded it.
+    const rowsByLookupValue = computed(
+        () =>
+            new Map(loadedRows.value.map((row) => [comparableLookupValue(lookupValueOf(modelConfig.info, row)), row])),
+    );
+    // The primary keys follow the order of the route values. Only a row that matches a route value is sent, so a
+    // request never acts on a row that the route does not name.
+    const pks = computed(() =>
+        hasCustomLookupField(modelConfig.info)
+            ? lookupValues.value
+                  .map((value) => rowsByLookupValue.value.get(comparableLookupValue(value))?.[pkKey.value])
+                  .filter((pk) => pk != null)
+            : lookupValues.value,
+    );
+    const pksAsString = computed(() => pks.value.map(String));
     const objectsMap = computed(() => props.fetchState?.objectsMap || new Map());
-    const bulk = computed(() => pks.value.length > 1);
-    const pkCount = computed(() => pks.value.length);
+    const bulk = computed(() => lookupValues.value.length > 1);
+    const pkCount = computed(() => lookupValues.value.length);
+    // Only a model with a custom lookup field reads its primary keys from the loaded rows, so only for such a model
+    // does a missing row leave the action without a target. The rows of a real run leave the list once the run
+    // succeeds, so the check stops when a real run starts.
+    const missingLookupValues = computed(() => {
+        if (
+            !hasCustomLookupField(modelConfig.info) ||
+            !props.fetchState ||
+            props.fetchState.loading !== false ||
+            props.fetchState.errored ||
+            lastRun.value
+        ) {
+            return [];
+        }
+        return lookupValues.value
+            .map(String)
+            .filter((value) => !rowsByLookupValue.value.has(comparableLookupValue(value)));
+    });
+    const missingMessage = computed(() => {
+        const missing = missingLookupValues.value;
+        if (!missing.length) {
+            return "";
+        }
+        return missing.length === 1
+            ? `${missing[0]} was not found. It may have been deleted or renamed, or you may not have access to it.`
+            : `${missing.join(", ")} were not found. They may have been deleted or renamed, or you may not have access ` +
+                  "to them.";
+    });
 
     // Bulk actions need a list instance so destroy can reconcile selected rows. Use the caller's list when provided;
-    // otherwise create a private list only for transport. Single-object actions use an object instance owned here.
-    const pkKey = computed(() => modelConfig.info?.pk ?? "id");
+    // otherwise create a private list only for transport. Single-object actions use an object instance owned here,
+    // which sends the request to the object's detail URL, so it carries the lookup value.
     const target = reactive({ app: toRef(props, "app"), model: toRef(props, "model") });
     const fallbackInstanceList = props.instanceList
         ? undefined
@@ -129,8 +257,8 @@ export function useModelAction(props) {
     const instanceObject = useObjectInstance({
         props: reactive({
             target,
-            pk: computed(() => pks.value[0]),
-            pkKey,
+            pk: computed(() => lookupValues.value[0]),
+            pkKey: computed(() => lookupFieldOf(modelConfig.info)),
             params: {},
         }),
     });
@@ -155,23 +283,27 @@ export function useModelAction(props) {
         props.actionVerboseName?.length > 0 ? props.actionVerboseName : getLowerTitle(props.action),
     );
 
+    // The default prompt and toasts start with the action's name and leave out the model, so they read correctly
+    // for any action name and any number of records. The selected-records panel already names the targets.
+    const actionSentenceName = computed(() => sentenceCase(actionVerboseNameLowerCase.value));
+
     const actionSuccessSummary = computed(() => {
         if (props.actionSuccessSummary) {
             return props.actionSuccessSummary;
         }
-        return startCase(`${actionVerboseNameLowerCase.value} ${modelVerboseName.value} successful`);
+        return `${actionSentenceName.value} succeeded`;
     });
 
     const actionErrorSummary = computed(() => {
         if (props.actionErrorSummary) {
             return props.actionErrorSummary;
         }
-        return `Failed to ${props.action} ${props.model} `;
+        return `${actionSentenceName.value} failed`;
     });
 
     const viewOnlyMessage = computed(
         () =>
-            `Only viewing is permitted. You cannot ${actionVerboseNameLowerCase.value} ` +
+            `Only viewing is permitted. You cannot ${midSentenceCase(actionVerboseNameLowerCase.value)} ` +
             (bulk.value ? "these records." : "this record."),
     );
 
@@ -179,14 +311,20 @@ export function useModelAction(props) {
         if (props.confirmMessage) {
             return props.confirmMessage;
         }
-        return `Are you sure you want to ${actionVerboseNameLowerCase.value} the selected ${modelVerboseName.value}?`;
+        return `${actionSentenceName.value}?`;
     });
+
+    // The banner names the model only once model info gives its verbose name, so it never shows a name guessed from
+    // the route's model segment.
+    const bannerModelName = computed(
+        () => (bulk.value ? modelConfig.info?.verboseNamePlural : modelConfig.info?.verboseName) || "",
+    );
 
     const bannerTitle = computed(() => {
         if (props.bannerTitle) {
             return props.bannerTitle;
         }
-        return startCase(`${actionVerboseNameLowerCase.value} ${modelVerboseName.value}`);
+        return sentenceCase([actionVerboseNameLowerCase.value, bannerModelName.value].filter(Boolean).join(" "));
     });
 
     const bannerDescription = computed(() => {
@@ -214,11 +352,10 @@ export function useModelAction(props) {
     // own -- the dry run itself toggles instance loading, so without a latch somewhere the readiness watcher would
     // retrigger for the same target. `dryRunTarget` gives a consumer (`useActionForm`'s dry-run watcher) an identity
     // to latch against instead.
-    const lastRunPks = ref([]);
     watch(
         () => JSON.stringify([props.app, props.model, props.action, props.pk]),
         () => {
-            lastRunPks.value = [];
+            lastRun.value = null;
         },
     );
     const dryRunTarget = computed(() =>
@@ -226,7 +363,7 @@ export function useModelAction(props) {
             props.app,
             props.model,
             props.action,
-            (pks.value.length ? pks.value : lastRunPks.value).map(String),
+            (pks.value.length ? pks.value : (lastRun.value?.pks ?? [])).map(String),
         ]),
     );
     const readyToDryRun = computed(
@@ -239,13 +376,15 @@ export function useModelAction(props) {
                 modelConfig.loading === false &&
                 !!(props.runAction || requestMethod.value) &&
                 pks.value.length > 0 &&
+                missingLookupValues.value.length === 0 &&
                 !actionInstance.value?.state?.loading
             ),
     );
 
-    // Keep the last real target for redirects because a successful bulk destroy may clear `pks` before redirecting.
-    const redirectPks = computed(() => (lastRunPks.value.length > 0 ? lastRunPks.value : pks.value));
-    const redirectBulk = computed(() => redirectPks.value.length > 1);
+    // A redirect names the targets of the last real run by their lookup values. Without `pk`, the targets are the
+    // loaded rows, and a successful destroy removes them before the redirect runs.
+    const redirectLookupValues = computed(() => lastRun.value?.lookupValues ?? lookupValues.value);
+    const redirectBulk = computed(() => redirectLookupValues.value.length > 1);
 
     const redirectTo = async (result) => {
         const returnPath = route.query?.returnPath;
@@ -273,7 +412,7 @@ export function useModelAction(props) {
         }
         return !(await router.push({
             name: DETAIL_VIEW_CRUD_NAME,
-            params: { app: props.app, model: props.model, action: redirect, pk: redirectPks.value[0] },
+            params: { app: props.app, model: props.model, action: redirect, pk: redirectLookupValues.value[0] },
         }));
     };
 
@@ -288,9 +427,16 @@ export function useModelAction(props) {
      * @throws {Error} The instance's stored error, when the action failed.
      */
     const runAction = ({ formValues = {}, dryRun = false, acknowledgeWarnings } = {}) => {
+        let run = null;
         try {
             if (!requestMethod.value) {
                 throw new Error(viewOnlyMessage.value);
+            }
+            if (missingMessage.value) {
+                throw new Error(missingMessage.value);
+            }
+            if (!pks.value.length) {
+                throw new Error("The selected objects have not loaded.");
             }
             const instance = actionInstance.value;
             const runTarget = dryRunTarget.value;
@@ -302,7 +448,8 @@ export function useModelAction(props) {
                 acknowledgeWarnings,
             };
             if (!dryRun) {
-                lastRunPks.value = runPks;
+                run = { pks: runPks, lookupValues: [...lookupValues.value] };
+                lastRun.value = run;
             }
 
             let result;
@@ -327,18 +474,23 @@ export function useModelAction(props) {
                       });
             }
 
-            const promise = Promise.resolve(result).then((response) => {
-                if (cancelled || runTarget !== dryRunTarget.value) {
+            const promise = Promise.resolve(result)
+                .then((response) => {
+                    if (cancelled || runTarget !== dryRunTarget.value) {
+                        return response;
+                    }
+                    if (instance.state.errored) {
+                        const error = instance.state.error;
+                        // The form layer owns action errors, rather than the fetch error display.
+                        instance.clearError();
+                        throw error;
+                    }
                     return response;
-                }
-                if (instance.state.errored) {
-                    const error = instance.state.error;
-                    // The form layer owns action errors, rather than the fetch error display.
-                    instance.clearError();
+                })
+                .catch((error) => {
+                    forgetFailedRun(run);
                     throw error;
-                }
-                return response;
-            });
+                });
             if (result?.cancel) {
                 promise.cancel = (reason) => {
                     cancelled = true;
@@ -347,6 +499,7 @@ export function useModelAction(props) {
             }
             return promise;
         } catch (error) {
+            forgetFailedRun(run);
             return Promise.reject(error);
         }
     };
@@ -359,6 +512,8 @@ export function useModelAction(props) {
             bulk,
             pkCount,
             objectsMap,
+            missingLookupValues,
+            missingMessage,
             modelVerboseName,
             actionVerboseNameLowerCase,
             actionSuccessSummary,

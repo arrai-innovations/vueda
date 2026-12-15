@@ -185,8 +185,11 @@ lightness step (the same `--*-hover` tokens the buttons use), not an alpha
 fade.
 
 Two families of variant share the component. `default`, `secondary`, and
-`destructive` are **solid**: a saturated fill with its own paired foreground
-token for the label. `info`, `success`, and `warning` are **tinted**: a 10 %
+`destructive` are **solid**: a fill with a matching label colour. `default` and
+`destructive` pair a saturated fill with its own foreground token. `secondary`
+paints the {@api css-token:muted} surface with the body text colour, and a
+linked one steps through {@api css-token:accent} on hover and press. `info`,
+`success`, and `warning` are **tinted**: a 10 %
 surface, the tone itself as the label colour, and a 50 % tone hairline. The
 split follows the tokens: the three semantic tones ship no paired foreground
 token, so a solid fill would have no readable label colour to state. Reach for
@@ -197,8 +200,8 @@ A badge presents status the application or server supplied. It is not an
 authorization signal, and hiding one does not withhold a permission.
 
 Theme key: {@api theme-key:Badge}. Token surface:
-{@api css-token:primary}, {@api css-token:secondary},
-{@api css-token:destructive}, {@api css-token:info},
+{@api css-token:primary}, {@api css-token:muted},
+{@api css-token:accent}, {@api css-token:destructive}, {@api css-token:info},
 {@api css-token:success}, {@api css-token:warning},
 {@api css-token:foreground}, {@api css-token:border}, and
 {@api css-token:vueda-control-radius}.

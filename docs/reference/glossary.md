@@ -41,7 +41,7 @@ How `ViewActionRouter` picks the view component for a route that passed {@term R
 
 ## Action-Scoped Expand
 
-A per-action list of the relations a request to that action may {@term Expand}, set on the viewset as `permit_<action>_expands`. An action without one allows every declared expand, except `list`, which allows none until you set `permit_list_expands`. On `list`, `retrieve`, `create`, `update`, and `partial_update`, the server rejects a request that expands a relation that the action does not permit.
+A per-action list of the relations a request to that action may {@term Expand}, set on the viewset as `permit_<action>_expands`. An action without one allows every declared expand, except `list`, which allows none until you set `permit_list_expands`. On `list`, `retrieve`, `create`, `update`, and `partial_update`, the server rejects a request that expands a relation that the action does not permit. Each action reads only its own list. A `PATCH` runs `partial_update` and reads `permit_partial_update_expands`. `permit_update_expands` does not apply to it.
 
 - Names: `permit_<action>_expands`; [`FlexFieldsMixin`]{@api py:class:vueda.core.viewsets.FlexFieldsMixin}
 - Described in: [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md)
@@ -357,6 +357,14 @@ An abstract model base for reference tables of codes and names, such as statuses
 - Described in: [Choice-Backed Fields and Lookup Models](../guides/choices-and-lookups.md#declare-a-lookup-model)
 - Upstream: [Django: abstract base classes]{@api ext:django:django.db.models.Options.abstract}
 
+## Lookup Value
+
+The value of a model's lookup field, which addresses one object in the model's detail URLs and in every client route. The lookup field is the `lookup_field` of the model's {@term Canonical Viewset}, or the primary key when the viewset keeps DRF's default. {@term Model Info} reports the field's name as `lookup_field`, and reports `null` when the lookup field is the primary key. Request bodies, such as bulk `pks` bodies, and workflow requests identify the object by its primary key.
+
+- Names: [`ModelInfo.lookupField`]{@api js:property:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfo.lookupField}; [`get_lookup_field`]{@api py:function:vueda.info.registration.get_lookup_field}; [`LookupInFilterSet`]{@api py:class:vueda.core.filters.LookupInFilterSet}
+- Described in: [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline.md#lookup-field-and-lookup-value)
+- Upstream: [DRF: `lookup_field`]{@api ext:drf:rest_framework.generics.GenericAPIView.lookup_field}
+
 ## Model Actions
 
 The `model_actions` list in {@term Model Info}: the actions the model's viewset offers the current user, with no object in view. Built-in actions appear when a {@term Model-Scope Check} passes; extra actions appear when `get_allowed_extra_actions` includes them. The list shapes client routes and buttons, and each endpoint still enforces its own permissions.
@@ -414,9 +422,9 @@ The contract distinction where `model_actions` advertises model-level action ava
 
 ## Nested Write
 
-A create or update that sends related objects inside the parent payload and saves them in the same request. A relation accepts nested objects when its serializer field is a nested serializer or the request names it in {@term Expand}.
+A create or update that sends related objects inside the parent payload and saves them in the same request. A relation accepts nested objects when its serializer field is a nested serializer or the request names it in the `nw` query parameter.
 
-- Names: [`FlexFieldsWriteableNestedSerializerMixin`]{@api py:class:vueda.core.serializers.FlexFieldsWriteableNestedSerializerMixin}; [`VuedaSerializer`]{@api py:class:vueda.core.serializers.VuedaSerializer}
+- Names: [`FlexFieldsWriteableNestedSerializerMixin`]{@api py:class:vueda.core.serializers.FlexFieldsWriteableNestedSerializerMixin}; [`VuedaSerializer`]{@api py:class:vueda.core.serializers.VuedaSerializer}; [`NESTED_WRITE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#NESTED_WRITE_PARAM}
 - Described in: [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md)
 - Upstream: [drf-writable-nested: `NestedCreateMixin`]{@api ext:drf-writable-nested:drf_writable_nested.NestedCreateMixin}; [drf-writable-nested: `NestedUpdateMixin`]{@api ext:drf-writable-nested:drf_writable_nested.NestedUpdateMixin}; [drf-flex-fields2: `FlexFieldsSerializerMixin`]{@api ext:drf-flex-fields2:rest_flex_fields2.serializers.FlexFieldsSerializerMixin}
 
@@ -474,7 +482,7 @@ The transitions of a model's {@term Workflow} that the current user may execute,
 
 ## Pk Marker
 
-The `pk: true` flag that {@term Model Info} sets on the field whose name matches the model's primary key. The client reads it to find each object's identifier, and fails to load the model's metadata when no field carries it.
+The `pk: true` flag that {@term Model Info} sets on the serializer field that returns the model's primary key value. The client reads it to find each object's identifier, and fails to load the model's metadata when no field carries it.
 
 - Names: [`FieldInfo.pk`]{@api js:property:@arrai-innovations/vueda/stores/storeModelInfo#FieldInfo.pk}; [`ModelInfo.pk`]{@api js:property:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfo.pk}; [`get_model_fields_data`]{@api py:function:vueda.info.serializers.ModelInfoSerializer.get_model_fields_data}
 - Described in: [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline.md#pk-authority-and-metadata-source)
@@ -508,7 +516,7 @@ The persistent work record in VDQ that tracks one queued send operation, its wor
 
 ## Reauthentication
 
-A check that a signed-in user confirmed their identity recently. The account decides which confirmation counts: a code for a user with a two-factor device, the password otherwise. The server enforces the check on sensitive actions, such as two-factor device setup. In the client, `requireRecentAuth` and the auth views route the user to the `reauthenticate` page and back.
+A check that a signed-in user confirmed their identity recently. Signing in does not count as a confirmation. The account decides which confirmation counts: a code for a user with a two-factor device, the password otherwise. The server enforces the check on sensitive actions, such as two-factor device setup. In the client, `requireRecentAuth` and the auth views route the user to the `reauthenticate` page and back.
 
 - Names: [`recent_auth_required`]{@api py:function:vueda.core.decorators.recent_auth_required}; [`auth_pending_flow`]{@api py:class:vueda.user.serializers.WhoIsSerializer}; `authPendingFlow`; [`requireRecentAuth`]{@api js:function:@arrai-innovations/vueda/router/guards#requireRecentAuth}; [`storeUser.reauthenticate`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.reauthenticate}; [`storeUser.twoFactorReauthenticate`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.twoFactorReauthenticate}; [reauthenticate endpoint]{@api rest:endpoint:POST:/vueda.user/reauthenticate/}; [two-factor reauthenticate endpoint]{@api rest:endpoint:POST:/vueda.user/2fa/reauthenticate/}; {@api vue:component:ViewReauthenticate}; [`vueda.core.reauthentication`]{@api py:module:vueda.core.reauthentication}; `ACCOUNT_REAUTHENTICATION_TIMEOUT`
 - Described in: [Build Auth Views](../guides/build-auth-views.md#build-a-re-authentication-view)
@@ -717,9 +725,9 @@ The input control inside a {@term Form Field}, such as a text box or a select. V
 
 ## Wire Query Parameters
 
-The short query parameter names that VUEDA endpoints read. `f`, `e`, and `om` shape the fields; `s` searches; `o` orders; `p` and `ps` paginate; `ct` requests column totals. Server settings define the names, and the client holds matching constants.
+The short query parameter names that VUEDA endpoints read. `f`, `e`, and `om` shape the fields; `nw` names the relations that a write reads as nested objects; `s` searches; `o` orders; `p` and `ps` paginate; `ct` requests column totals. Server settings define the names, and the client holds matching constants.
 
-- Names: [`FIELDS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#FIELDS_PARAM}; [`EXPAND_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#EXPAND_PARAM}; [`OMIT_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#OMIT_PARAM}; [`SEARCH_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#SEARCH_PARAM}; [`ORDERING_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#ORDERING_PARAM}; [`PAGE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_PARAM}; [`PAGE_SIZE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_SIZE_PARAM}; [`COLUMN_TOTALS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#COLUMN_TOTALS_PARAM}
+- Names: [`FIELDS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#FIELDS_PARAM}; [`EXPAND_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#EXPAND_PARAM}; [`OMIT_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#OMIT_PARAM}; [`NESTED_WRITE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#NESTED_WRITE_PARAM}; [`SEARCH_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#SEARCH_PARAM}; [`ORDERING_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#ORDERING_PARAM}; [`PAGE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_PARAM}; [`PAGE_SIZE_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#PAGE_SIZE_PARAM}; [`COLUMN_TOTALS_PARAM`]{@api js:property:@arrai-innovations/vueda/utils/constants#COLUMN_TOTALS_PARAM}
 - Described in: [Configuration Surface and Defaults](../core-concepts/configuration-surface-and-defaults.md#wire-query-parameter-namespace)
 - Upstream: [DRF: `SearchFilter`]{@api ext:drf:rest_framework.filters.SearchFilter}; [DRF: `OrderingFilter`]{@api ext:drf:rest_framework.filters.OrderingFilter}
 

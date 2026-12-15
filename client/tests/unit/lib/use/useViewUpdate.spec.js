@@ -8,7 +8,7 @@ import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useObject404 } from "@vueda/use/useObject404.js";
 import { useObjectForm } from "@vueda/use/useObjectForm.js";
 import { useViewUpdate } from "@vueda/use/useViewUpdate.js";
-import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
+import { EXPAND_PARAM, FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
 import cloneDeep from "lodash-es/cloneDeep.js";
 import { createPinia, setActivePinia } from "pinia";
 import { defineComponent, h, nextTick, reactive, ref } from "vue";
@@ -35,7 +35,10 @@ vi.mock("@vueda/use/useObjectForm.js", async () => {
 // useViewUpdate.js's own wiring — its two separate object instances — surfaces a submission failure.
 // Every other test in this file mocks useDetailView wholesale, so these never get called for them.
 vi.mock("@vueda/use/useLeaveUnload.js", () => ({ useLeaveUnload: vi.fn() }));
-vi.mock("vue-router", async () => ({ ...(await vi.importActual("vue-router")), useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("vue-router", async () => ({
+    ...(await vi.importActual("vue-router")),
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn(), currentRoute: { value: { name: "home", params: {} } } }),
+}));
 vi.mock("@arrai-innovations/vue-sonner", () => ({
     toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), loading: vi.fn(), message: vi.fn() },
 }));
@@ -141,10 +144,11 @@ describe("lib/use/useViewUpdate.js", () => {
             nonDetailActions: [],
             detailActions: [],
             availableTransitions: [],
+            transitionLabels: {},
         });
 
         mockFormContext = {
-            state: reactive({ values: {}, anyModified: false }),
+            state: reactive({ values: {}, submittingValues: {}, submittedAsNull: {}, anyModified: false }),
             getFirstErrorField: vi.fn(() => null),
         };
 
@@ -180,6 +184,7 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(result).toHaveProperty("instanceObject");
             expect(result).toHaveProperty("instance");
             expect(result).toHaveProperty("actions");
+            expect(result).toHaveProperty("currentPk");
         });
 
         scopedIt("formContext is the useForm return value", () => {
@@ -334,14 +339,15 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(fields).toEqual(["id", "name"]);
         });
 
-        scopedIt("EXPAND_PARAM filters expand fields by non-null form values", () => {
-            mockModelConfig.config.expand = ["details", "tags"];
-            mockFormContext.state.values = { details: { id: 1 }, tags: null };
+        scopedIt("NESTED_WRITE_PARAM names each expand that the request body sends, including a null one", () => {
+            mockModelConfig.config.expand = ["details", "contact", "tags", "note"];
+            props.submitFields = ["details", "contact", "tags"];
+            // `tags` has no value, and submitFields leaves out `note`, so the body sends neither.
+            mockFormContext.state.submittingValues = { details: { id: 1 }, contact: null, note: null };
             useViewUpdate(props);
             const objectCall = useObject.mock.calls[0][0];
-            const expand = objectCall.props.params[EXPAND_PARAM];
-            expect(expand).toContain("details");
-            expect(expand).not.toContain("tags");
+            expect(objectCall.props.params[NESTED_WRITE_PARAM]).toEqual(["details", "contact"]);
+            expect(objectCall.props.params).not.toHaveProperty(EXPAND_PARAM);
         });
     });
 
@@ -757,6 +763,46 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(saves[0].body).toEqual({ quantity: 2, lines, address: { city: "Calgary" }, id: "42" });
         });
 
+        scopedIt("sends a relation that a dotted entry narrows as null when the form submits it as null", async () => {
+            const { default: flushPromises } = await import("flush-promises");
+            const { result, saves } = await buildSelectionViewUpdate({
+                config: {
+                    ...orderConfig,
+                    fetchFields: ["quantity", "unit_price", "address"],
+                    submitFields: ["quantity", "address.city"],
+                },
+                retrieved: { id: "42", quantity: 1, unit_price: 5, address: { street: "1 Main St", city: "Calgary" } },
+            });
+            await flushPromises();
+
+            // A saved singular inline object marked for removal submits its relation as null. No field renders
+            // here, so the test reports the relation as modified itself, as its inline would.
+            result.formContext.registerIsModifiedHook("address", () => true);
+            result.formContext.submitAsNull("address");
+            await flushPromises();
+            await result.objectForm.submit();
+            await flushPromises();
+
+            expect(saves[0].body).toEqual({ quantity: 1, address: null, id: "42" });
+        });
+
+        scopedIt("leaves out a null relation that a dotted entry narrows when nothing marks it", async () => {
+            const { default: flushPromises } = await import("flush-promises");
+            const { result, saves } = await buildSelectionViewUpdate({
+                config: {
+                    ...orderConfig,
+                    fetchFields: ["quantity", "unit_price", "address"],
+                    submitFields: ["quantity", "address.city"],
+                },
+                retrieved: { id: "42", quantity: 1, unit_price: 5, address: null },
+            });
+            await flushPromises();
+
+            await editAndSubmit(result, "quantity", 2);
+
+            expect(saves[0].body).toEqual({ quantity: 2, id: "42" });
+        });
+
         scopedIt("saves to the edited object's URL through the default update handler", async () => {
             const { default: flushPromises } = await import("flush-promises");
             const { defaultObjectUpdate } = await import("@vueda/utils/objectCrud.js");
@@ -770,8 +816,8 @@ describe("lib/use/useViewUpdate.js", () => {
             );
             vi.stubGlobal("fetch", fetchMock);
             try {
-                // The server returns an integer pk while the route pk is the string "42", so the body's
-                // "42" shows that the save takes its pk from the route, not from the retrieved object.
+                // The server returns an integer pk while the route value is the string "42". The URL takes the route
+                // value, and the body takes the integer primary key that the retrieved object holds.
                 const { result } = await buildSelectionViewUpdate({
                     config: orderConfig,
                     retrieved: { ...orderRetrieved, id: 42 },
@@ -786,10 +832,141 @@ describe("lib/use/useViewUpdate.js", () => {
                 const [url, options] = fetchMock.mock.calls[0];
                 expect(new URL(url, "http://domain.invalid").pathname).toBe("/routes/testapp/test_model/42/");
                 expect(options.method).toBe("PUT");
-                expect(JSON.parse(options.body)).toEqual({ quantity: 2, id: "42" });
+                expect(JSON.parse(options.body)).toEqual({ quantity: 2, id: 42 });
             } finally {
                 vi.unstubAllGlobals();
             }
+        });
+    });
+
+    describe("real composition: a save that changes the lookup value", () => {
+        /**
+         * Wires the real useViewUpdate() for a model whose lookup field is `slug`. The server stub keeps its rows by
+         * slug, records the lookup value of each retrieve and update, and rejects a retrieve of a slug that names no
+         * row, as the server answers 404.
+         */
+        const buildLookupViewUpdate = async () => {
+            setActivePinia(createPinia());
+            const { useDetailView: realUseDetailView } = await vi.importActual("@vueda/use/useDetailView.js");
+            const { useObjectForm: realUseObjectForm } = await vi.importActual("@vueda/use/useObjectForm.js");
+            const { useForm: realUseForm } = await vi.importActual("@vueda/use/useForm.js");
+            const { useObject: realUseObject } = await vi.importActual("@arrai-innovations/reactive-helpers");
+
+            mockModelConfig.info = { pk: "id", lookupField: "slug" };
+            Object.assign(mockModelConfig.config, {
+                fetchFields: ["slug", "name"],
+                submitFields: ["slug", "name"],
+                fields: ["slug", "name"],
+            });
+            useModelConfig.mockReturnValue(mockModelConfig);
+            useIsActive.mockReturnValue(ref(true));
+            useFilteredActions.mockReturnValue(reactive({ actions: [] }));
+            useObject404.mockReturnValue(undefined);
+            useDetailView.mockImplementation(realUseDetailView);
+            useObjectForm.mockImplementation(realUseObjectForm);
+            useForm.mockImplementation(realUseForm);
+
+            const rows = {
+                old: { id: 7, slug: "old", name: "Widget" },
+                other: { id: 8, slug: "other", name: "Gadget" },
+            };
+            const retrievedKeys = [];
+            const updatedKeys = [];
+            const retrieve = vi.fn(({ pk }) => {
+                retrievedKeys.push(pk);
+                return rows[pk] ? Promise.resolve({ ...rows[pk] }) : Promise.reject(new Error(`No row ${pk}`));
+            });
+            const update = vi.fn(({ object, pk }) => {
+                updatedKeys.push(pk);
+                const saved = { ...rows[pk], ...object };
+                delete rows[pk];
+                rows[saved.slug] = saved;
+                return Promise.resolve({ ...saved });
+            });
+            let callCount = 0;
+            useObject.mockImplementation((options) => {
+                callCount += 1;
+                return callCount === 1
+                    ? realUseObject({ ...options, handlers: { retrieve } })
+                    : realUseObject({ ...options, handlers: { update } });
+            });
+
+            props.pk = "old";
+            const result = await withSetup(() => useViewUpdate(props));
+            const { default: flushPromises } = await import("flush-promises");
+            await flushPromises();
+            return { result, retrievedKeys, updatedKeys, flushPromises };
+        };
+
+        const saveValues = async (result, values, flushPromises) => {
+            for (const [name, value] of Object.entries(values)) {
+                result.formContext.registerIsModifiedHook(name, () => true);
+                result.formContext.updateValue(name, value);
+            }
+            await flushPromises();
+            await result.objectForm.submit();
+            await flushPromises();
+        };
+
+        scopedIt("requests the record by the saved lookup value when the pk comes from a parent", async () => {
+            const { result, retrievedKeys, updatedKeys, flushPromises } = await buildLookupViewUpdate();
+            const reset = vi.spyOn(result.formContext, "reset");
+
+            await saveValues(result, { slug: "new" }, flushPromises);
+
+            // The parent keeps passing "old", and the view requests only the saved value after the save.
+            expect(props.pk).toBe("old");
+            expect(updatedKeys).toEqual(["old"]);
+            expect(retrievedKeys).toEqual(["old", "new"]);
+            expect(result.currentPk.value).toBe("new");
+            expect(result.instance.combinedError).toBeFalsy();
+            expect(reset).not.toHaveBeenCalled();
+        });
+
+        scopedIt("sends no further request when the route's pk reaches the view after the save", async () => {
+            const { result, retrievedKeys, flushPromises } = await buildLookupViewUpdate();
+
+            await saveValues(result, { slug: "new" }, flushPromises);
+            // The route update reaches the view after the submission has ended.
+            props.pk = "new";
+            await flushPromises();
+
+            expect(retrievedKeys).toEqual(["old", "new"]);
+            expect(result.currentPk.value).toBe("new");
+            expect(result.instance.combinedError).toBeFalsy();
+        });
+
+        scopedIt("saves to the saved lookup value on the next save", async () => {
+            const { result, updatedKeys, flushPromises } = await buildLookupViewUpdate();
+
+            await saveValues(result, { slug: "new" }, flushPromises);
+            await saveValues(result, { name: "Renamed" }, flushPromises);
+
+            expect(updatedKeys).toEqual(["old", "new"]);
+        });
+
+        scopedIt("loads the record that a later pk change names and resets the form", async () => {
+            const { result, retrievedKeys, flushPromises } = await buildLookupViewUpdate();
+            await saveValues(result, { slug: "new" }, flushPromises);
+            const reset = vi.spyOn(result.formContext, "reset");
+
+            props.pk = "other";
+            await flushPromises();
+
+            expect(retrievedKeys).toEqual(["old", "new", "other"]);
+            expect(result.currentPk.value).toBe("other");
+            expect(result.formInitialValue).toMatchObject({ slug: "other", name: "Gadget" });
+            expect(reset).toHaveBeenCalled();
+        });
+
+        scopedIt("keeps the requested lookup value after a save that leaves it unchanged", async () => {
+            const { result, retrievedKeys, updatedKeys, flushPromises } = await buildLookupViewUpdate();
+
+            await saveValues(result, { name: "Renamed" }, flushPromises);
+
+            expect(updatedKeys).toEqual(["old"]);
+            expect(retrievedKeys).toEqual(["old", "old"]);
+            expect(result.currentPk.value).toBe("old");
         });
     });
 
@@ -837,7 +1014,11 @@ describe("lib/use/useViewUpdate.js", () => {
             });
             const saves = [];
             const update = vi.fn(({ object, params }) => {
-                saves.push({ body: cloneDeep(object), expand: params[EXPAND_PARAM] });
+                saves.push({
+                    body: cloneDeep(object),
+                    nestedWrites: params[NESTED_WRITE_PARAM],
+                    expand: params[EXPAND_PARAM],
+                });
                 return Promise.resolve({ ...object });
             });
             let callCount = 0;
@@ -865,7 +1046,7 @@ describe("lib/use/useViewUpdate.js", () => {
             expect(retrieves[0].expand).toEqual([]);
             expect(saves).toHaveLength(1);
             expect(saves[0].body).toEqual({ quantity: 2, id: "42" });
-            expect(saves[0].expand).toEqual([]);
+            expect(saves[0].nestedWrites).toEqual([]);
         });
 
         for (const [source, setUp] of [
@@ -881,7 +1062,8 @@ describe("lib/use/useViewUpdate.js", () => {
                 expect(retrieves[0].expand).toEqual(["items"]);
                 expect(saves).toHaveLength(1);
                 expect(saves[0].body).toEqual({ quantity: 2, items, id: "42" });
-                expect(saves[0].expand).toEqual(["items"]);
+                expect(saves[0].nestedWrites).toEqual(["items"]);
+                expect(saves[0].expand).toBeUndefined();
             });
         }
 
@@ -891,7 +1073,7 @@ describe("lib/use/useViewUpdate.js", () => {
 
             expect(retrieves[0].expand).toEqual([]);
             expect(saves[0].body).toEqual({ quantity: 2, id: "42" });
-            expect(saves[0].expand).toEqual([]);
+            expect(saves[0].nestedWrites).toEqual([]);
         });
 
         scopedIt("sends a reverse foreign key that the submitFields prop names", async () => {
@@ -899,7 +1081,7 @@ describe("lib/use/useViewUpdate.js", () => {
             const { saves } = await buildReverseForeignKeyViewUpdate({ expand: [] });
 
             expect(saves[0].body).toEqual({ quantity: 2, items, id: "42" });
-            expect(saves[0].expand).toEqual([]);
+            expect(saves[0].nestedWrites).toEqual([]);
         });
     });
 });

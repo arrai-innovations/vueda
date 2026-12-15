@@ -1,6 +1,6 @@
 import { mockProvideInject, scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, reactive } from "vue";
 
 var provideStore, mockedProvide, mockedInject;
 
@@ -28,15 +28,6 @@ vi.mock("@vueda/use/useTheme.js", () => ({
     THEME_OVERRIDE_PROPS: {},
 }));
 
-vi.mock("@vueda/utils/case.js", async () => {
-    const { default: startCase } = await import("lodash-es/startCase.js");
-    return {
-        memoizedStartCase: startCase,
-        getLowerTitle: (v) => v.toLowerCase(),
-        getPluralizedTitle: (v) => `${v}s`,
-    };
-});
-
 const routerBack = vi.fn();
 vi.mock("vue-router", () => ({
     useRouter: () => ({ back: routerBack }),
@@ -44,7 +35,8 @@ vi.mock("vue-router", () => ({
 
 const executeTransition = vi.fn();
 const workflowStore = { executeTransition };
-vi.mock("@vueda/stores/storeWorkflow.js", () => ({
+vi.mock("@vueda/stores/storeWorkflow.js", async (importOriginal) => ({
+    PartialTransitionError: (await importOriginal()).PartialTransitionError,
     storeWorkflow: () => workflowStore,
 }));
 
@@ -62,6 +54,7 @@ const ModelActionFormStub = defineComponent({
         "actionVerboseName",
         "runAction",
         "pk",
+        "fetchState",
         "skippedPks",
         "pkNotices",
         "bannerDescription",
@@ -86,6 +79,20 @@ const ModelActionFormStub = defineComponent({
 vi.mock("@vueda/views/ModelActionForm.vue", () => ({
     default: ModelActionFormStub,
 }));
+
+/**
+ * Returns the form's `run-action`, called as `ModelActionForm` calls it. The form passes the primary keys of the
+ * objects that it shows as `pks`. For a model with the default lookup, those are the route's values.
+ *
+ * @param {import('@vue/test-utils').VueWrapper} wrapper - The mounted view.
+ * @returns {(options?: object) => Promise<any>} The run function.
+ */
+function formRunAction(wrapper) {
+    const form = wrapper.findComponent(ModelActionFormStub);
+    const pk = form.props("pk");
+    const pks = (Array.isArray(pk) ? pk : [pk]).filter((value) => value !== undefined);
+    return (options = {}) => form.props("runAction")({ pks, ...options });
+}
 
 const ButtonStub = defineComponent({
     name: "ButtonStub",
@@ -197,7 +204,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
     });
 
     describe("Transition display name", () => {
-        scopedIt("resolves action-verbose-name from the matching transition's display name, lower-cased", () => {
+        scopedIt("resolves action-verbose-name from the matching transition's display name, as written", () => {
             mockedInject.mockReturnValueOnce({});
             workflowTransitions.transitions = [
                 { code: "approve", name: "Approve invoice" },
@@ -206,21 +213,20 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             const wrapper = mount(ViewExecuteTransition, {
                 props: { app: "app", model: "invoice", action: "approve" },
             });
-            // Lower-cased for `useModelAction`'s confirm-prompt sentence contract ("Are you sure you
-            // want to {verb} the selected {model}?"); the page title keeps the cased display name.
+            // The prompt and toasts start with the name, so it keeps its casing and punctuation.
             expect(wrapper.find('[data-qa="model-action-form"]').attributes("data-action-verbose-name")).toBe(
-                "approve invoice",
+                "Approve invoice",
             );
         });
 
-        scopedIt("falls back to a lower-cased, start-cased transition code when no transition matches yet", () => {
+        scopedIt("falls back to the transition code in sentence case when no transition matches yet", () => {
             mockedInject.mockReturnValueOnce({});
             workflowTransitions.transitions = [{ code: "reject", name: "Reject invoice" }];
             const wrapper = mount(ViewExecuteTransition, {
                 props: { app: "app", model: "invoice", action: "approve" },
             });
             expect(wrapper.find('[data-qa="model-action-form"]').attributes("data-action-verbose-name")).toBe(
-                "approve",
+                "Approve",
             );
         });
     });
@@ -229,14 +235,14 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
         // The view contributes its title through `usePageTitle(source)`; read the registered getter.
         const pageTitle = () => mockedUsePageTitle.mock.calls[0][0]().title;
 
-        scopedIt("defaults to the transition display name as written, followed by the model's verbose name", () => {
+        scopedIt("defaults to the transition display name, followed by the model's verbose name", () => {
             mockedInject.mockReturnValueOnce({});
             workflowTransitions.transitions = [{ code: "submit", name: "Submit for approval" }];
             modelConfig.config.verboseName = "purchase order";
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "submit", pk: "4" },
             });
-            expect(pageTitle()).toBe("Submit for approval Purchase Order");
+            expect(pageTitle()).toBe("Submit for approval purchase order");
         });
 
         scopedIt("keeps the punctuation of a written display name", () => {
@@ -246,16 +252,16 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "reopen", pk: "4" },
             });
-            expect(pageTitle()).toBe("Re-open Purchase Order");
+            expect(pageTitle()).toBe("Re-open purchase order");
         });
 
-        scopedIt("falls back to the start-cased transition code when no transition matches yet", () => {
+        scopedIt("falls back to the transition code in sentence case when no transition matches yet", () => {
             mockedInject.mockReturnValueOnce({});
             modelConfig.config.verboseName = "purchase order";
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "submit_for_approval", pk: "4" },
             });
-            expect(pageTitle()).toBe("Submit For Approval Purchase Order");
+            expect(pageTitle()).toBe("Submit for approval purchase order");
         });
 
         scopedIt("uses the verbose plural name when pk lists more than one object", () => {
@@ -266,7 +272,20 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             mount(ViewExecuteTransition, {
                 props: { app: "catalog", model: "purchaseorder", action: "approve", pk: ["4", "5"] },
             });
-            expect(pageTitle()).toBe("Approve Purchase Orders");
+            expect(pageTitle()).toBe("Approve purchase orders");
+        });
+
+        scopedIt("uses the verbose plural name when fetchState holds more than one row and pk is absent", () => {
+            mockedInject.mockReturnValueOnce({});
+            workflowTransitions.transitions = [{ code: "approve", name: "Approve" }];
+            modelConfig.config.verboseName = "purchase order";
+            modelConfig.config.verboseNamePlural = "purchase orders";
+            const fetchState = reactive({ loading: false, objectsInOrder: [{ id: 4 }, { id: 5 }] });
+            const wrapper = mount(ViewExecuteTransition, {
+                props: { app: "catalog", model: "purchaseorder", action: "approve", fetchState },
+            });
+            expect(pageTitle()).toBe("Approve purchase orders");
+            expect(wrapper.findComponent(ModelActionFormStub).props("fetchState")).toBe(fetchState);
         });
 
         scopedIt("is empty until the verbose name is known, then resolves", () => {
@@ -277,7 +296,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             });
             expect(pageTitle()).toBe("");
             modelConfig.config.verboseName = "purchase order";
-            expect(pageTitle()).toBe("Submit for approval Purchase Order");
+            expect(pageTitle()).toBe("Submit for approval purchase order");
         });
 
         scopedIt("uses the title prop when given, even before the verbose name is known", () => {
@@ -290,24 +309,27 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
     });
 
     describe("Submission", () => {
-        scopedIt("run-action sends a dry run for one object as a list, with the transition code verbatim", () => {
-            mockedInject.mockReturnValueOnce({});
-            const wrapper = mount(ViewExecuteTransition, {
-                props: { app: "app", model: "invoice", action: "approve", pk: "7" },
-            });
-            const runAction = wrapper.findComponent(ModelActionFormStub).props("runAction");
-            runAction({ dryRun: true, acknowledgeWarnings: "digest-1" });
-            expect(executeTransition).toHaveBeenCalledWith(
-                "app",
-                "invoice",
-                ["7"],
-                "approve",
-                expect.any(Object),
-                undefined,
-                true,
-                "digest-1",
-            );
-        });
+        scopedIt(
+            "run-action sends a dry run for one object as a list of the loaded row's primary key, with the transition code verbatim",
+            () => {
+                mockedInject.mockReturnValueOnce({});
+                const wrapper = mount(ViewExecuteTransition, {
+                    props: { app: "app", model: "invoice", action: "approve", pk: "SAGE-7" },
+                });
+                const runAction = wrapper.findComponent(ModelActionFormStub).props("runAction");
+                runAction({ dryRun: true, acknowledgeWarnings: "digest-1", pks: [7] });
+                expect(executeTransition).toHaveBeenCalledWith(
+                    "app",
+                    "invoice",
+                    ["7"],
+                    "approve",
+                    expect.any(Object),
+                    undefined,
+                    true,
+                    "digest-1",
+                );
+            },
+        );
 
         scopedIt("run-action defaults dryRun to false and forwards undefined acknowledgeWarnings when omitted", () => {
             mockedInject.mockReturnValueOnce({});
@@ -315,7 +337,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 props: { app: "app", model: "invoice", action: "approve", pk: "7" },
             });
             const runAction = wrapper.findComponent(ModelActionFormStub).props("runAction");
-            runAction();
+            runAction({ pks: [7] });
             expect(executeTransition).toHaveBeenCalledWith(
                 "app",
                 "invoice",
@@ -328,17 +350,46 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             );
         });
 
-        scopedIt("run-action forwards a bulk pk array unchanged for bulk transitions", () => {
+        scopedIt("run-action sends the loaded rows' primary keys for bulk transitions", () => {
             mockedInject.mockReturnValueOnce({});
             const wrapper = mount(ViewExecuteTransition, {
-                props: { app: "app", model: "invoice", action: "approve", pk: ["1", "2"] },
+                props: { app: "app", model: "invoice", action: "approve", pk: ["SAGE-1", "SAGE-2"] },
             });
             const runAction = wrapper.findComponent(ModelActionFormStub).props("runAction");
-            runAction();
+            runAction({ pks: [1, 2] });
             expect(executeTransition).toHaveBeenCalledWith(
                 "app",
                 "invoice",
                 ["1", "2"],
+                "approve",
+                expect.any(Object),
+                undefined,
+                false,
+                undefined,
+            );
+        });
+
+        scopedIt("run-action sends a host's single fetchState row as a list when no pk names it", () => {
+            mockedInject.mockReturnValueOnce({});
+            const wrapper = mount(ViewExecuteTransition, {
+                props: { app: "app", model: "invoice", action: "approve" },
+            });
+            const runAction = wrapper.findComponent(ModelActionFormStub).props("runAction");
+            runAction({ pks: [4] });
+            expect(executeTransition.mock.calls[0][2]).toEqual(["4"]);
+        });
+
+        scopedIt("run-action sends every row of a host's fetchState when no pk names them", () => {
+            mockedInject.mockReturnValueOnce({});
+            const wrapper = mount(ViewExecuteTransition, {
+                props: { app: "app", model: "invoice", action: "approve" },
+            });
+            const runAction = wrapper.findComponent(ModelActionFormStub).props("runAction");
+            runAction({ pks: [4, 5, 6] });
+            expect(executeTransition).toHaveBeenCalledWith(
+                "app",
+                "invoice",
+                ["4", "5", "6"],
                 "approve",
                 expect.any(Object),
                 undefined,
@@ -373,7 +424,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             executeTransition.mockReturnValueOnce(
                 Promise.reject(Object.assign(new Error("400"), { responseData: refusedBody })),
             );
-            const request = wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            const request = formRunAction(wrapper)({ dryRun: true });
             await request.catch(() => {});
             await vue.nextTick();
         };
@@ -396,7 +447,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             await runRefusedDryRun(wrapper);
             executeTransition.mockClear();
 
-            wrapper.findComponent(ModelActionFormStub).props("runAction")();
+            formRunAction(wrapper)();
 
             expect(executeTransition).toHaveBeenCalledWith(
                 "app",
@@ -416,7 +467,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             executeTransition.mockClear();
             executeTransition.mockReturnValueOnce(Promise.resolve({ objects: {} }));
 
-            wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            formRunAction(wrapper)({ dryRun: true });
 
             expect(executeTransition.mock.calls[0][2]).toEqual(["1", "2", "3"]);
         });
@@ -428,7 +479,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 Promise.resolve({ target_state: {}, objects: { 1: {}, 2: {}, 3: {} } }),
             );
 
-            await wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            await formRunAction(wrapper)({ dryRun: true });
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("skippedPks")).toEqual([]);
@@ -451,10 +502,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 Promise.reject(Object.assign(new Error("400"), { responseData: confirmBody })),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")()
-                .catch(() => {});
+            await formRunAction(wrapper)().catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("skippedPks")).toEqual(["2", "3", "4"]);
@@ -465,11 +513,11 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             executeTransition.mockReturnValueOnce(
                 Promise.resolve({ target_state: {}, objects: { constructor: {}, abc: {} } }),
             );
-            await wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            await formRunAction(wrapper)({ dryRun: true });
             await vue.nextTick();
             executeTransition.mockClear();
 
-            wrapper.findComponent(ModelActionFormStub).props("runAction")();
+            formRunAction(wrapper)();
 
             expect(executeTransition.mock.calls[0][2]).toEqual(["constructor", "abc"]);
         });
@@ -482,14 +530,11 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                     '{"__proto__": {"state": null, "errors": ["Not from here."]}, "abc": {"state": null}}}',
             );
             executeTransition.mockReturnValueOnce(Promise.reject(Object.assign(new Error("400"), { responseData })));
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")({ dryRun: true })
-                .catch(() => {});
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
             await vue.nextTick();
             executeTransition.mockClear();
 
-            wrapper.findComponent(ModelActionFormStub).props("runAction")();
+            formRunAction(wrapper)();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("skippedPks")).toEqual(["__proto__"]);
             expect(executeTransition.mock.calls[0][2]).toEqual(["abc"]);
@@ -498,7 +543,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
         scopedIt("keeps a one-entry array on the list route for a confirm", () => {
             const wrapper = mountBulk(["5"]);
 
-            wrapper.findComponent(ModelActionFormStub).props("runAction")();
+            formRunAction(wrapper)();
 
             expect(executeTransition.mock.calls[0][2]).toEqual(["5"]);
         });
@@ -523,13 +568,34 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")()
-                .catch(() => {});
+            await formRunAction(wrapper)().catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("skippedPks")).toEqual(["2", "3"]);
+        });
+
+        scopedIt("skips the refused objects of a dry run with a mixed result and marks none as moved", async () => {
+            const { PartialTransitionError } = await import("@vueda/stores/storeWorkflow.js");
+            const wrapper = mountBulk();
+            executeTransition.mockReturnValueOnce(
+                Promise.reject(
+                    new PartialTransitionError({
+                        target_state: { code: "approved", name: "Approved" },
+                        objects: {
+                            1: { state: { code: "draft", name: "Draft" }, new_state: { code: "approved" } },
+                            2: { state: { code: "draft", name: "Draft" }, new_state: { code: "approved" } },
+                            3: { state: { code: "draft", name: "Draft" }, errors: ["The period is closed."] },
+                        },
+                    }),
+                ),
+            );
+
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
+            await vue.nextTick();
+
+            const form = wrapper.findComponent(ModelActionFormStub);
+            expect(form.props("skippedPks")).toEqual(["3"]);
+            expect(form.props("pkNotices")).toEqual({});
         });
 
         scopedIt("passes no primary key when none is selected, so the store rejects the run", () => {
@@ -538,7 +604,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 props: { app: "app", model: "invoice", action: "approve", pk: undefined },
             });
 
-            wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            formRunAction(wrapper)({ dryRun: true });
 
             expect(executeTransition.mock.calls[0][2]).toBeUndefined();
         });
@@ -548,10 +614,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             await runRefusedDryRun(wrapper);
             executeTransition.mockReturnValueOnce(Promise.reject(new Error("network")));
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")()
-                .catch(() => {});
+            await formRunAction(wrapper)().catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("skippedPks")).toEqual(["2", "3"]);
@@ -562,7 +625,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             await runRefusedDryRun(wrapper);
             executeTransition.mockReturnValueOnce(Promise.resolve([]));
 
-            await wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            await formRunAction(wrapper)({ dryRun: true });
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("skippedPks")).toEqual([]);
@@ -587,10 +650,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 Promise.reject(Object.assign(new Error("400"), { responseData: singleBody })),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")({ dryRun: true })
-                .catch(() => {});
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
             await vue.nextTick();
 
             const form = wrapper.findComponent(ModelActionFormStub);
@@ -604,7 +664,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 props: { app: "app", model: "invoice", action: "approve", pk: "2" },
             });
 
-            wrapper.findComponent(ModelActionFormStub).props("runAction")();
+            formRunAction(wrapper)();
 
             expect(executeTransition.mock.calls[0][2]).toBe("2");
         });
@@ -615,7 +675,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             executeTransition.mockReturnValueOnce(
                 Promise.resolve({ target_state: { code: "approved", name: "Approved" }, objects }),
             );
-            await wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            await formRunAction(wrapper)({ dryRun: true });
             await vue.nextTick();
         };
 
@@ -684,14 +744,40 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")({ dryRun: true })
-                .catch(() => {});
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
                 "Moves 1 of the selected invoices from Draft to Approved.",
+            );
+        });
+
+        scopedIt("counts the moved objects and says that the others cannot move", async () => {
+            const { PartialTransitionError } = await import("@vueda/stores/storeWorkflow.js");
+            const wrapper = mountWithNames(["1", "2"]);
+            executeTransition.mockReturnValueOnce(
+                Promise.reject(
+                    new PartialTransitionError({
+                        target_state: { code: "approved", name: "Approved" },
+                        objects: {
+                            1: {
+                                state: { code: "draft", name: "Draft" },
+                                new_state: { code: "approved", name: "Approved" },
+                            },
+                            2: { state: { code: "draft", name: "Draft" }, errors: ["The period is closed."] },
+                        },
+                    }),
+                ),
+            );
+
+            await formRunAction(wrapper)().catch(() => {});
+            await vue.nextTick();
+
+            const form = wrapper.findComponent(ModelActionFormStub);
+            expect(form.props("skippedPks")).toEqual(["1", "2"]);
+            expect(form.props("pkNotices")).toEqual({ 1: "Moved to Approved." });
+            expect(form.props("bannerDescription")).toBe(
+                "1 of the selected invoices moved to Approved. The others cannot move.",
             );
         });
 
@@ -711,10 +797,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")({ dryRun: true })
-                .catch(() => {});
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
@@ -752,10 +835,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")()
-                .catch(() => {});
+            await formRunAction(wrapper)().catch(() => {});
             await vue.nextTick();
 
             const form = wrapper.findComponent(ModelActionFormStub);
@@ -785,7 +865,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                     answer = resolve;
                 }),
             );
-            const staleRequest = wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            const staleRequest = formRunAction(wrapper)({ dryRun: true });
 
             await wrapper.setProps({ pk: ["3", "4"] });
             answer({
@@ -811,10 +891,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")({ dryRun: true })
-                .catch(() => {});
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
@@ -838,10 +915,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")()
-                .catch(() => {});
+            await formRunAction(wrapper)().catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
@@ -857,7 +931,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
             });
             executeTransition.mockReturnValueOnce(Promise.resolve({ target_state: {}, objects: {} }));
 
-            await wrapper.findComponent(ModelActionFormStub).props("runAction")();
+            await formRunAction(wrapper)();
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
@@ -883,10 +957,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")({ dryRun: true })
-                .catch(() => {});
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
@@ -913,10 +984,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 ),
             );
 
-            await wrapper
-                .findComponent(ModelActionFormStub)
-                .props("runAction")({ dryRun: true })
-                .catch(() => {});
+            await formRunAction(wrapper)({ dryRun: true }).catch(() => {});
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBe(
@@ -934,7 +1002,7 @@ describe("lib/views/ViewExecuteTransition.vue", () => {
                 Promise.resolve({ objects: { 1: { state: { code: "draft", name: "Draft" } } } }),
             );
 
-            await wrapper.findComponent(ModelActionFormStub).props("runAction")({ dryRun: true });
+            await formRunAction(wrapper)({ dryRun: true });
             await vue.nextTick();
 
             expect(wrapper.findComponent(ModelActionFormStub).props("bannerDescription")).toBeUndefined();

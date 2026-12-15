@@ -292,6 +292,71 @@ describe("lib/router/makeCrud.js", () => {
         });
     });
 
+    describe("Redirect for an action without a client route", () => {
+        /**
+         * A router that holds the generated records and runs the generated guard on each navigation.
+         *
+         * @param {object} [options] - Extra `makeCRUDRoutes` options.
+         * @returns {import('vue-router').Router} The router.
+         */
+        const makeRealRouter = (options = {}) => {
+            const routes = makeCRUDRoutes({ component, vueApp, router, pinia, actionRedirect, ...options });
+            const guard = registeredGuard();
+            const realRouter = createRouter({ history: createMemoryHistory(), routes });
+            realRouter.beforeEach((to, from) => guard(to, from));
+            return realRouter;
+        };
+
+        beforeEach(() => {
+            requireModelInfo.mockResolvedValue(true);
+        });
+
+        scopedIt("opens the update URL for the same record", async () => {
+            const realRouter = makeRealRouter();
+
+            await realRouter.push("/shop/order/partial_update/4?returnPath=%2Fshop%2Forder%2Flist%2F#notes");
+
+            const current = realRouter.currentRoute.value;
+            expect(current.name).toBe("actionrouter.detailview");
+            expect(current.path).toBe("/shop/order/update/4");
+            expect(current.query).toEqual({ returnPath: "/shop/order/list/" });
+            expect(current.hash).toBe("#notes");
+            expect(current.params).toEqual({ app: "shop", model: "order", action: "update", pk: "4" });
+        });
+
+        scopedIt("runs the checks against the update route", async () => {
+            const realRouter = makeRealRouter();
+
+            await realRouter.push("/shop/order/partial_update/4");
+
+            expect(requireModelInfo).toHaveBeenCalledTimes(1);
+            expect(requireModelInfo.mock.calls[0][2].params.action).toBe("update");
+        });
+
+        scopedIt("keeps the path prefix", async () => {
+            const realRouter = makeRealRouter({ pathPrefix: "pre" });
+
+            await realRouter.push("/pre/shop/order/partial_update/4");
+
+            expect(realRouter.currentRoute.value.fullPath).toBe("/pre/shop/order/update/4");
+        });
+
+        scopedIt("redirects a navigation by name and keeps a composite key intact", async () => {
+            const { getCRUDForTo } = await import("@vueda/router/getCrud.js");
+            const realRouter = makeRealRouter();
+            const pk = '["a/b", "c"]';
+
+            await realRouter.push(await getCRUDForTo({ app: "shop", model: "order", pk, view: "partial_update" }));
+
+            expect(realRouter.currentRoute.value.params).toEqual({
+                app: "shop",
+                model: "order",
+                action: "update",
+                pk,
+            });
+        });
+    });
+
     scopedIt("detail route props read from params", () => {
         const [detail] = makeCRUDRoutes({ component, vueApp, router, pinia, actionRedirect });
 

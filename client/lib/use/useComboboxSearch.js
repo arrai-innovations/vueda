@@ -7,6 +7,7 @@
 import { deepUnref, loadingCombine, useList } from "@arrai-innovations/reactive-helpers";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useResolvedLookupObject } from "@vueda/use/useResolvedLookupObject.js";
+import { useResolvedLookupObjects } from "@vueda/use/useResolvedLookupObjects.js";
 import {
     EXPAND_PARAM,
     FIELDS_PARAM,
@@ -16,6 +17,12 @@ import {
     SEARCH_PARAM,
 } from "@vueda/utils/constants.js";
 import { allPagePaginatedListCrudAdaptor } from "@vueda/utils/listCrud.js";
+import {
+    comparableLookupValue,
+    lookupFieldOf,
+    lookupValueOf,
+    relatedLookupValueOf,
+} from "@vueda/utils/lookupValues.js";
 import debounce from "lodash-es/debounce.js";
 import get from "lodash-es/get.js";
 import IsEmpty from "lodash-es/isEmpty.js";
@@ -50,7 +57,8 @@ function groupByField(objects, groupKey) {
  * @property {string[]} modelFields - Additional fields to fetch alongside the label and PK.
  * @property {string[]} modelExpandFields - Fields to expand in the fetch.
  * @property {string[]} modelOrdering - Default ordering for the list.
- * @property {string} optionLabel - Field name to display as the option label in the search list.
+ * @property {string} [optionLabel] - Field name to display as the option label in the search list. The default is
+ *  `formatted_name`.
  * @property {string} selectedOptionLabel - Field name for the closed-state display label.
  * @property {string} [placeholder] - Placeholder text.
  * @property {{ [key: string]: unknown }} extraParams - Extra query parameters merged into every API request.
@@ -66,13 +74,19 @@ function groupByField(objects, groupKey) {
 /**
  * @typedef {object} ComboboxSearchRaw
  * @property {boolean} loading - Whether a fetch is in progress.
- * @property {readonly object[]} options - Current options to render (search results or the resolved selected value).
+ * @property {readonly object[]} options - Current options to render (search results, or the resolved object of each
+ *  selected value).
  * @property {import('vue').ComputedRef<string>} optionLabel - The label field name.
  * @property {import('vue').ComputedRef<string>} optionValue - The value field name (model PK).
  * @property {import('vue').ComputedRef<string>} placeholder - Effective placeholder text.
  * @property {import('vue').Ref<string>} query - Search term; bind to ComboboxInput v-model.
  * @property {import('vue').ComputedRef<string>} singleSelectedLabel - Display label for a single selected value (closed
  *  state).
+ * @property {import('vue').ComputedRef<unknown>} selectedLookupValue - The lookup value that a link to the selected
+ *  object's read view carries. A single value takes it from the lookup field of the loaded object whose primary key is
+ *  the value. A primary key is the lookup value when the model's lookup field is its primary key field. It is
+ *  `undefined` while the selected object loads on a model with another lookup field, after that load fails, and for an
+ *  array value on such a model.
  * @property {import('vue').ComputedRef<string>} emptyMessage - Text shown when no options match.
  * @property {import('vue').ComputedRef<boolean>} isGrouped - Whether options are returned as group buckets.
  * @property {import('vue').ComputedRef<string|undefined>} groupByField - The field used for grouping headings.
@@ -100,6 +114,7 @@ export function useComboboxSearch(props, widgetContext) {
 
     const modelConfig = useModelConfig(toRef(props, "app"), toRef(props, "model"), "list");
     const pkKey = computed(() => modelConfig.info?.pk ?? "id");
+    const lookupField = computed(() => lookupFieldOf(modelConfig.info));
     const defaultFields = computed(() => modelConfig.config?.fetchFields || []);
     const defaultExpand = computed(() => modelConfig.config?.expand || []);
 
@@ -107,7 +122,7 @@ export function useComboboxSearch(props, widgetContext) {
         const label = props.selectedOptionLabel ?? props.optionLabel;
         const group = props.grouped ? props.groupBy : undefined;
         const explicit = props.modelFields?.length ? props.modelFields : undefined;
-        const base = new Set([unref(pkKey), label, group].filter(Boolean));
+        const base = new Set([unref(pkKey), unref(lookupField), label, group].filter(Boolean));
         return Array.from(new Set([...(explicit || unref(defaultFields)), ...base]));
     });
 
@@ -116,10 +131,27 @@ export function useComboboxSearch(props, widgetContext) {
     );
     const orderingList = computed(() => (props.modelOrdering?.length ? props.modelOrdering : undefined));
 
+    // A multiple combobox holds an array of pks. Each selected pk needs its own lookup, so an array goes to
+    // `useResolvedLookupObjects` and a single value goes to `useResolvedLookupObject`.
+    const singleValue = computed(() => {
+        const value = widgetContext.state.combinedValue;
+        return Array.isArray(value) ? null : value;
+    });
+    const multipleValues = computed(() => {
+        const value = widgetContext.state.combinedValue;
+        return Array.isArray(value) ? value : [];
+    });
     const selectedLookup = useResolvedLookupObject(
         toRef(props, "app"),
         toRef(props, "model"),
-        toRef(widgetContext.state, "combinedValue"),
+        singleValue,
+        toRef(fieldsList),
+        toRef(expandList),
+    );
+    const selectedLookups = useResolvedLookupObjects(
+        toRef(props, "app"),
+        toRef(props, "model"),
+        multipleValues,
         toRef(fieldsList),
         toRef(expandList),
     );
@@ -225,7 +257,12 @@ export function useComboboxSearch(props, widgetContext) {
         if (intendToSearch.value && !searchList.state.loading) {
             return readonly(listObjects.value);
         }
-        if (hasValue.value && !selectedLookup.loading) {
+        const value = widgetContext.state.combinedValue;
+        if (hasValue.value && Array.isArray(value)) {
+            if (!selectedLookups.loading) {
+                return readonly(value.map((pk) => selectedLookups.objects[pk + ""]).filter((o) => !IsEmpty(o)));
+            }
+        } else if (hasValue.value && !selectedLookup.loading) {
             return readonly([selectedLookup.object].filter((o) => !IsEmpty(o)));
         }
         return readonly([]);
@@ -236,6 +273,20 @@ export function useComboboxSearch(props, widgetContext) {
             return "\u00A0";
         }
         return get(selectedLookup.object, props.selectedOptionLabel) ?? widgetContext.state.combinedValue ?? "\u00A0";
+    });
+
+    const selectedLookupValue = computed(() => {
+        const value = widgetContext.state.combinedValue;
+        if (Array.isArray(value)) {
+            const lookupValues = value.map((pk) => relatedLookupValueOf(modelConfig.info, pk));
+            return lookupValues.every((lookupValue) => lookupValue != null) ? lookupValues : undefined;
+        }
+        const object = selectedLookup.object;
+        const objectIsSelected =
+            object?.[unref(pkKey)] != null &&
+            comparableLookupValue(object[unref(pkKey)]) === comparableLookupValue(value);
+        const objectLookupValue = objectIsSelected ? lookupValueOf(modelConfig.info, object) : undefined;
+        return objectLookupValue ?? relatedLookupValueOf(modelConfig.info, value);
     });
 
     const emptyMessage = computed(() => {
@@ -250,13 +301,16 @@ export function useComboboxSearch(props, widgetContext) {
 
     /** @type {ComboboxSearch} */
     const returnObject = reactive({
-        loading: computed(() => loadingCombine(selectedLookup.loading, searchList.state.loading)),
+        loading: computed(() =>
+            loadingCombine(selectedLookup.loading, selectedLookups.loading, searchList.state.loading),
+        ),
         options: computed(() => unref(computedOptions)),
-        optionLabel: computed(() => props.optionLabel),
+        optionLabel: computed(() => props.optionLabel ?? "formatted_name"),
         optionValue: computed(() => unref(pkKey)),
         placeholder: computed(() => props.placeholder || `Select a ${props.model}`),
         query,
         singleSelectedLabel,
+        selectedLookupValue,
         emptyMessage,
         isGrouped: computed(() => !!(props.grouped && props.groupBy)),
         groupByField: computed(() => (props.grouped ? props.groupBy : undefined)),

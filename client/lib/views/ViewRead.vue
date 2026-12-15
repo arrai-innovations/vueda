@@ -1,4 +1,5 @@
 <script setup>
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import Alert from "@vueda/feedback/alert/Alert.vue";
 import AlertDescription from "@vueda/feedback/alert/AlertDescription.vue";
@@ -14,9 +15,10 @@ import { useForm } from "@vueda/use/useForm.js";
 import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { groupEmphasis } from "@vueda/utils/actionVariant.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import omit from "lodash-es/omit.js";
-import { onMounted, reactive, readonly, toRef, useSlots } from "vue";
+import { computed, onMounted, reactive, readonly, toRef, useSlots } from "vue";
 
 /**
  * Read-only detail view that fetches and displays a single model instance identified by its
@@ -40,7 +42,10 @@ const props = defineProps({
         type: String,
         required: true,
     },
-    /** Primary key of the object instance to fetch and display. */
+    /**
+     * Lookup value of the object instance to fetch and display: the value of the model's lookup field (`lookupField` in
+     * model info).
+     */
     pk: {
         type: String,
         required: true,
@@ -106,78 +111,87 @@ onMounted(() => {
     );
     emit("form-context", formContext);
 });
+
+// Whether the sticky bar holds a primary action, and the emphasis it gives the bar's other actions.
+const stickyHasPrimary = computed(() => actions.primaryActions.size > 0);
+const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
 </script>
 <template>
     <div :class="theme('root')" data-qa="read-form-root">
         <!-- Page-level actions teleport into the layout's PageTitle action zone. -->
         <page-actions>
-            <template v-for="actionName in actions.nonDetailActions" :key="actionName">
-                <slot
-                    :app="app"
-                    :label="memoizedStartCase(actionName)"
-                    :model="model"
-                    name="targetless-action-button"
-                    :view="actionName"
-                >
-                    <link-model-view
+            <action-set :has-primary="false">
+                <template v-for="actionName in actions.nonDetailActions" :key="actionName">
+                    <slot
                         :app="app"
-                        button
-                        :label="memoizedStartCase(actionName)"
+                        :label="getSentenceTitle(actionName)"
                         :model="model"
+                        name="targetless-action-button"
                         :view="actionName"
-                        emphasis="outline"
-                    />
-                </slot>
-            </template>
-            <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. -->
-            <slot name="extra-buttons" />
+                        :emphasis="groupEmphasis(false)"
+                    >
+                        <link-model-view
+                            :app="app"
+                            button
+                            :label="getSentenceTitle(actionName)"
+                            :model="model"
+                            :view="actionName"
+                        />
+                    </slot>
+                </template>
+                <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. The area is an `ActionSet` with no primary action, so a `Button` or `LinkModelView` here without an `emphasis` prop renders as an outline. Give a `tone="primary"` button `emphasis="fill"` to render it solid. -->
+                <slot name="extra-buttons" />
+            </action-set>
         </page-actions>
         <sticky-bar zone="top" reveal="scroll-up-or-idle">
             <template #primary>
                 <div class="flex flex-wrap gap-1 2xl:gap-2 w-full sm:w-fit sm:max-w-max" data-qa="read-action-buttons">
-                    <template v-for="actionName in actions.detailActions" :key="actionName">
-                        <!-- @slot [action-button] Override an individual action link button in the sticky bar. -->
-                        <slot
-                            :app="app"
-                            :label="memoizedStartCase(actionName)"
-                            :model="model"
-                            name="action-button"
-                            :pk="pk"
-                            :view="actionName"
-                        >
-                            <link-model-view
+                    <action-set :has-primary="stickyHasPrimary">
+                        <template v-for="actionName in actions.detailActions" :key="actionName">
+                            <!-- @slot [action-button] Override an individual action link button in the sticky bar. The slot props include the resolved `emphasis`, and `primary` for the promoted action. `primary` is a `LinkModelView` prop: binding the slot props onto `LinkModelView` renders the same button as the default. -->
+                            <slot
                                 :app="app"
-                                button
-                                :label="memoizedStartCase(actionName)"
+                                :label="getSentenceTitle(actionName)"
                                 :model="model"
+                                name="action-button"
                                 :pk="pk"
                                 :view="actionName"
-                                emphasis="outline"
                                 :primary="actions.primaryActions.has(actionName)"
-                            />
-                        </slot>
-                    </template>
-                    <template v-for="transition in actions.availableTransitions" :key="transition">
-                        <!-- @slot [transition-button] Override an individual workflow transition button in the sticky bar. -->
-                        <slot
-                            :app="app"
-                            :label="memoizedStartCase(transition)"
-                            :model="model"
-                            name="transition-button"
-                            :pk="pk"
-                            :view="transition"
-                        >
-                            <link-model-view
+                                :emphasis="actions.primaryActions.has(actionName) ? 'fill' : stickyEmphasis"
+                            >
+                                <link-model-view
+                                    :app="app"
+                                    button
+                                    :label="getSentenceTitle(actionName)"
+                                    :model="model"
+                                    :pk="pk"
+                                    :view="actionName"
+                                    :primary="actions.primaryActions.has(actionName)"
+                                />
+                            </slot>
+                        </template>
+                        <template v-for="transition in actions.availableTransitions" :key="transition">
+                            <!-- @slot [transition-button] Override an individual workflow transition button in the sticky bar. -->
+                            <slot
                                 :app="app"
-                                button
-                                :label="memoizedStartCase(transition)"
+                                :label="actions.transitionLabels[transition]"
                                 :model="model"
+                                name="transition-button"
                                 :pk="pk"
                                 :view="transition"
-                                emphasis="outline"
-                            />
-                        </slot>
-                    </template>
+                                :emphasis="stickyEmphasis"
+                            >
+                                <link-model-view
+                                    :app="app"
+                                    button
+                                    :label="actions.transitionLabels[transition]"
+                                    :model="model"
+                                    :pk="pk"
+                                    :view="transition"
+                                />
+                            </slot>
+                        </template>
+                    </action-set>
                 </div>
             </template>
         </sticky-bar>

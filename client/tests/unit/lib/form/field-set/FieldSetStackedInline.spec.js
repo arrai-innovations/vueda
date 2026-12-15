@@ -135,6 +135,31 @@ describe("lib/form/field-set/FieldSetStackedInline.vue", () => {
         expect(warnSpy).toHaveBeenCalledWith("Array contains non-object elements:", [1]);
     });
 
+    scopedIt("puts a class from its attributes on its root element", () => {
+        useField.mockReturnValue({
+            state: reactive({ name: "fs", label: "FS", value: [], help: "", errors: {}, messages: {} }),
+        });
+        useFieldSetInline.mockReturnValue({
+            state: reactive({
+                hidable: false,
+                internalVisible: true,
+                computedFieldProps: {},
+                showCreateButton: false,
+                remainingSlotNames: [],
+            }),
+            resolvedSlotNames: {
+                "create-button": { name: "create" },
+                "toggle-button": { name: "toggle" },
+                "field-set-level-chores": { name: "chores" },
+                title: { name: "title" },
+                "empty-state": { name: "empty-state" },
+            },
+        });
+        const wrapper = mount(FieldSetStackedInline, { props: {}, attrs: { class: "form-col-12" } });
+        expect(wrapper.element.hasAttribute("data-vueda-fieldset")).toBe(true);
+        expect(wrapper.classes()).toContain("form-col-12");
+    });
+
     scopedIt("renders create button and triggers handler", async () => {
         const fieldSetContext = {
             state: reactive({ name: "fs", label: "FS", value: [], help: "", errors: {}, messages: {} }),

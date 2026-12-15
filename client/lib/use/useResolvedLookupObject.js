@@ -25,6 +25,11 @@ import { effectScope, inject, onScopeDispose, reactive, readonly, toRaw, toRef, 
 /**
  * Resolves a single object by pk via the parent lookup context, reactively tracking loading and error state.
  *
+ * The object always belongs to the current app, model, and pk. When any parameter changes, the composable cancels the
+ * previous request and ignores its result. When the app, the model, or the pk becomes empty, it clears `object` and
+ * `loading`. When the current request fails, it clears `object` and sets `error`. It also cancels its request when its
+ * scope is disposed.
+ *
  * @param {import('vue').Ref<string>|string} app
  * @param {import('vue').Ref<string>|string} model
  * @param {import('vue').Ref<string>|string} pk
@@ -55,31 +60,15 @@ export function useResolvedLookupObject(app, model, pk, fields, expand) {
         });
 
         let inflightRequest = null;
-        let scopeDisposed = false;
-        onScopeDispose(() => {
-            scopeDisposed = true;
-            if (inflightRequest?.cancel) {
-                inflightRequest
-                    .cancel("Component unmounted, cancelling request")
-                    .catch((e) =>
-                        console.warn(
-                            "[useResolvedLookupObject] Error cancelling inflight request during scope dispose",
-                            e,
-                        ),
-                    );
-            }
-        });
 
-        const cancelInflightRequest = async () => {
-            if (inflightRequest?.cancel) {
-                console.debug("[cancelInflightRequest] Cancelling inflight request");
-                try {
-                    await inflightRequest.cancel("Parameters changed, lookup cancelled");
-                } catch (err) {
-                    console.warn("[useResolvedLookupObject] Error cancelling inflight request:", err);
-                }
-            }
+        const cancelInflightRequest = () => {
+            const request = inflightRequest;
+            inflightRequest = null;
+            request?.cancel?.("Parameters changed, lookup cancelled")?.catch?.((err) => {
+                console.warn("[useResolvedLookupObject] Error cancelling inflight request:", err);
+            });
         };
+        onScopeDispose(cancelInflightRequest);
 
         watch(
             [
@@ -89,41 +78,47 @@ export function useResolvedLookupObject(app, model, pk, fields, expand) {
                 () => toRaw(internalState.fields),
                 () => toRaw(internalState.expand),
             ],
-            async ([a, m, id, f, e], [oldA, oldM, oldId, oldF, oldE]) => {
-                if (!a || !m || !id) {
-                    await cancelInflightRequest();
-                    assignReactiveObject(internalState.object, {});
-                    return;
-                }
-
+            async ([a, m, id, f, e], [oldA, oldM, oldId, oldF, oldE] = []) => {
                 // a new fields or expand array with the same contents triggers the watch; skip it only
                 // when the object it names is unchanged too
                 if (a === oldA && m === oldM && id === oldId && isEqual(oldF, f) && isEqual(oldE, e)) {
                     return;
                 }
+                cancelInflightRequest();
+                if (!a || !m || !id) {
+                    assignReactiveObject(internalState.object, {});
+                    loadingError.clearLoading();
+                    return;
+                }
 
+                const request = lookup.requestObject(a, m, id, f, e);
+                inflightRequest = request;
                 loadingError.setLoading();
                 loadingError.clearError();
+                let result;
                 try {
-                    const p = lookup.requestObject(a, m, id, f, e);
-                    inflightRequest = p;
-                    const result = await p;
-                    if (scopeDisposed) {
-                        console.warn("[useResolvedLookupObject] Scope was disposed but promise resolved");
+                    result = await request;
+                } catch (err) {
+                    if (inflightRequest !== request) {
                         return;
                     }
-                    if (result && (Array.isArray(result) || typeof result === "object")) {
-                        assignReactiveObject(internalState.object, result);
-                    } else {
-                        assignReactiveObject(internalState.object, {});
-                    }
-                } catch (err) {
-                    loadingError.setError(err);
-                    console.error("[useResolvedLookupObject] Error in useResolvedLookupObject watch:", err);
-                } finally {
                     inflightRequest = null;
+                    assignReactiveObject(internalState.object, {});
+                    loadingError.setError(err);
+                    console.error("[useResolvedLookupObject] Error resolving lookup object:", err);
                     loadingError.clearLoading();
+                    return;
                 }
+                if (inflightRequest !== request) {
+                    return;
+                }
+                inflightRequest = null;
+                if (result && (Array.isArray(result) || typeof result === "object")) {
+                    assignReactiveObject(internalState.object, result);
+                } else {
+                    assignReactiveObject(internalState.object, {});
+                }
+                loadingError.clearLoading();
             },
             { immediate: true },
         );

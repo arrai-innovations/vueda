@@ -72,11 +72,12 @@ export function useLookupContext() {
      * @returns {Promise<{ config: object, instance: import('@vueda/reactive-helpers/use/useList.js').ListManager|import('@vueda/reactive-helpers/use/useObject.js').ObjectManager }>}
      */
     async function acquireManager({ isList, args }) {
+        // Fetch the model info before taking an idle manager, so a refused fetch leaves the pool as it was.
+        const pkKey = (await modelInfoStore.fetchModelInfo(args)).pk + "";
+
         const pool = isList ? idleLists : idleObjects;
         const busy = isList ? busyLists : busyObjects;
         let entry = pool.pop();
-
-        const pkKey = (await modelInfoStore.fetchModelInfo(args)).pk + "";
 
         if (!entry) {
             // Create a new instance
@@ -180,12 +181,16 @@ export function useLookupContext() {
             const localRequests = cloneDeep([...requestsMap.entries()]);
             requestsMap.clear();
             for (const [key, /** @type{Request[]} */ requests] of localRequests) {
-                const pks = Array.from(new Set(requests.map((r) => r.pk)));
+                // A consumer that cancels inside the debounce window leaves its request here, so drop each pk that
+                // no consumer waits on any longer.
+                const pks = Array.from(new Set(requests.map((r) => r.pk))).filter(
+                    (pk) => consumerPromises[key]?.[pk]?.length,
+                );
                 /** @type {Request} */
                 const args = requests[0];
-                const isList = requests.length > 1;
+                const isList = pks.length > 1;
 
-                if (!pks.some((pk) => consumerPromises[key]?.[pk]?.length)) {
+                if (!pks.length) {
                     console.warn(
                         "[useLookupContext.scheduledRequest] skipped request, no consumers",
                         key,
@@ -195,72 +200,65 @@ export function useLookupContext() {
                     continue;
                 }
                 let instanceCancel = null;
+                // A cancel, or a newer batch for the same pk, replaces this batch's entry in inflightPromises. The
+                // batch then leaves that pk's result and consumer records to whoever replaced it.
+                const ownsPk = (pk) => inflightPromises[key]?.[pk] === batchPromise;
                 const batchPromise = CancellablePromise(
                     (async () => {
-                        const entry = await acquireManager({
-                            isList,
-                            args,
-                            pks,
-                        });
+                        // Acquired inside the try, so a refused model info still rejects every consumer below.
+                        let entry;
                         try {
+                            entry = await acquireManager({
+                                isList,
+                                args,
+                                pks,
+                            });
                             const outcomePromise = runRequestBatch(args, entry, isList, key, pks);
                             instanceCancel = outcomePromise.cancel;
                             const outcome = await outcomePromise;
 
-                            if (!results[key]) {
-                                results[key] = {};
-                            }
-
                             for (const pk of pks) {
-                                results[key][pk] = cloneDeep(
-                                    isList ? entry.instance.state.objects[pk] : entry.instance.state.object,
-                                );
-
-                                const consumers = consumerPromises?.[key]?.[pk];
-                                if (!consumers) {
-                                    console.warn(
-                                        "[useLookupContext.scheduledRequest] No consumers for this request",
-                                        key,
-                                        pk,
-                                        consumerPromises,
-                                    );
+                                if (!ownsPk(pk)) {
                                     continue;
                                 }
-                                for (const consumer of consumers) {
+                                // Only a successful request caches its objects, so a failed pk is requested again.
+                                const object = isList ? entry.instance.state.objects[pk] : entry.instance.state.object;
+                                if (outcome && object) {
+                                    if (!results[key]) {
+                                        results[key] = {};
+                                    }
+                                    results[key][pk] = cloneDeep(object);
+                                }
+
+                                // The batch owns a pk only while a consumer waits on it.
+                                for (const consumer of consumerPromises[key][pk]) {
                                     if (!outcome) {
                                         consumer.reject(entry.instance.state.error);
                                         continue;
                                     }
-                                    consumer.resolve(readonlyResults[key][pk]);
+                                    consumer.resolve(readonlyResults[key]?.[pk]);
                                 }
                             }
                             return outcome;
                         } catch (err) {
                             console.error("[scheduledRequest] Error in runRequestBatch:", err);
                             for (const pk of pks) {
-                                const consumers = consumerPromises?.[key]?.[pk];
-                                if (!consumers?.length) {
-                                    console.error(
-                                        "[scheduledRequest] No consumers for request rejection",
-                                        key,
-                                        pk,
-                                        consumerPromises,
-                                        err,
-                                    );
+                                if (!ownsPk(pk)) {
                                     continue;
                                 }
-                                for (const consumer of consumers) {
+                                for (const consumer of consumerPromises[key][pk]) {
                                     consumer.reject(err);
                                 }
                             }
                         } finally {
                             for (const pk of pks) {
+                                if (!ownsPk(pk)) {
+                                    continue;
+                                }
                                 if (consumerPromises?.[key]?.[pk]) {
                                     delete consumerPromises[key][pk];
                                 }
-                                if (inflightPromises?.[key]?.[pk]) {
-                                    delete inflightPromises[key][pk];
-                                }
+                                delete inflightPromises[key][pk];
                             }
                             // noinspection ES6MissingAwait
                             nextTick(() => {
@@ -273,10 +271,18 @@ export function useLookupContext() {
                                 }
                             });
 
-                            if (isList) {
+                            // When acquireManager failed, there is no manager to return to its pool.
+                            if (entry) {
+                                const busy = isList ? busyLists : busyObjects;
+                                const busyIndex = busy.indexOf(entry);
+                                if (busyIndex !== -1) {
+                                    busy.splice(busyIndex, 1);
+                                }
+                            }
+                            if (entry && isList) {
                                 entry.instance.clearList();
                                 idleLists.push(entry);
-                            } else {
+                            } else if (entry) {
                                 entry.instance.clear();
                                 idleObjects.push(entry);
                             }
@@ -342,14 +348,27 @@ export function useLookupContext() {
                     return;
                 }
                 consumerPromises[key][pk].splice(myIndex, 1);
-                if (!consumerPromises[key][pk].length) {
+                const lastOutForPk = !consumerPromises[key][pk].length;
+                if (lastOutForPk) {
                     delete consumerPromises[key][pk];
                 }
-                if (!Object.keys(consumerPromises[key]).length) {
-                    // last one out, cancel the inner promise
-                    // await inflightPromises?.[key]?.[pk]?.cancel(reason);
-                    if (inflightPromises[key]?.[pk]) {
-                        await inflightPromises[key][pk].cancel(reason);
+                // Finish the bookkeeping before awaiting the batch's cancel. A consumer often requests another pk
+                // under the same key right after it cancels, and a later delete would drop that new request.
+                const lastOut = !Object.keys(consumerPromises[key]).length;
+                const batchPromise = inflightPromises[key]?.[pk];
+                if (lastOut) {
+                    delete consumerPromises[key];
+                }
+                // While another consumer still waits on this pk, the batch keeps it and resolves that consumer.
+                if (batchPromise && lastOutForPk) {
+                    delete inflightPromises[key][pk];
+                }
+                if (inflightPromises[key] && !Object.keys(inflightPromises[key]).length) {
+                    delete inflightPromises[key];
+                }
+                if (lastOut) {
+                    if (batchPromise) {
+                        await batchPromise.cancel(reason);
                     } else {
                         console.warn(
                             "[useLookupContext.PerConsumerPromise.cancel] No inflightPromise yet for",
@@ -358,14 +377,6 @@ export function useLookupContext() {
                             "- skipping cancel",
                         );
                     }
-                    delete consumerPromises[key];
-                }
-                if (inflightPromises?.[key]?.[pk]) {
-                    delete inflightPromises[key][pk];
-                }
-                if (inflightPromises[key] && !Object.keys(inflightPromises[key]).length) {
-                    // this *should* be true if we cancelled the inner promise
-                    delete inflightPromises[key];
                 }
             }),
             resolve,

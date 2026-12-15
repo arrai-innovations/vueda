@@ -5,6 +5,7 @@ from tests.product.viewsets import ProductViewSet
 from tests.timesheet.viewsets import TimesheetEntryViewSet
 from tests.timesheet.viewsets import TimesheetLockedExpandsViewSet
 from tests.timesheet.viewsets import TimesheetPermittedWildcardWriteViewSet
+from tests.timesheet.viewsets import TimesheetSplitWriteLocksViewSet
 from tests.timesheet.viewsets import TimesheetViewSet
 from tests.timesheet.viewsets import TimesheetWildcardWriteViewSet
 from tests.timesheet.viewsets import TimesheetWithAliasedEntriesViewSet
@@ -44,6 +45,11 @@ tests_router.register(
     "timesheets_with_locked_expands",
     TimesheetLockedExpandsViewSet,
     basename="timesheet.timesheetlockedexpands",
+)
+tests_router.register(
+    "timesheets_with_split_write_locks",
+    TimesheetSplitWriteLocksViewSet,
+    basename="timesheet.timesheetsplitwritelocks",
 )
 tests_router.register(
     "timesheets_with_wildcard_write",

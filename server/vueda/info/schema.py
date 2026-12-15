@@ -16,7 +16,6 @@ __all__ = (
     "MODEL_INFO_FILTER_CHOICES_403_EXAMPLES",
     "MODEL_INFO_FILTER_CHOICES_404_EXAMPLES",
     "MODEL_INFO_FILTER_CHOICES_EXAMPLES",
-    "MODEL_INFO_LIST_403_EXAMPLES",
     "MODEL_INFO_LIST_EXAMPLES",
     "ModelInfoActionSerializer",
     "ModelInfoChoiceSerializer",
@@ -39,6 +38,7 @@ from vueda.core.open_api import conditional_extend_schema_field_decorator
 from vueda.core.open_api import conditional_open_api_example
 from vueda.core.open_api import error_example_description
 from vueda.core.open_api import error_example_value
+from vueda.core.serializers import WRITE_ACTIONS
 
 
 CHOICES_TRUE_SCHEMA_DESCRIPTION = (
@@ -132,6 +132,15 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     )
     many = serializers.BooleanField(help_text="Whether the value is a list.")
     read_only = serializers.BooleanField()
+    read_only_actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=list(WRITE_ACTIONS)),
+        required=False,
+        help_text=(
+            "The write actions that cannot set the field, because the serializer's `exclude_<action>_fields` "
+            "for that action names it. Present only when `read_only` is false and at least one write action "
+            "cannot set the field."
+        ),
+    )
     required = serializers.BooleanField(help_text="Whether a value is required on submit.")
     hidden = serializers.BooleanField(help_text="Whether the serializer field sets `style={'hidden': True}`.")
     choices = ChoicesField()
@@ -156,6 +165,15 @@ class ModelInfoFieldSerializer(serializers.Serializer):
 class ModelInfoExpandSerializer(serializers.Serializer):
     name = serializers.CharField(help_text="Expandable field name, as sent in the `e` query parameter.")
     read_only = serializers.BooleanField()
+    read_only_actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=list(WRITE_ACTIONS)),
+        required=False,
+        help_text=(
+            "The write actions that ignore the expanded object, because the serializer's `exclude_<action>_fields` "
+            "for that action names the expand or its `source`. Present only when `read_only` is false "
+            "and at least one write action ignores the expanded object."
+        ),
+    )
     many = serializers.BooleanField(help_text="Whether the expanded value is a list.")
     app_label = serializers.CharField(required=False, help_text="Present when the expand has a related model.")
     model = serializers.CharField(required=False, help_text="Present when the expand has a related model.")
@@ -263,6 +281,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
             "verbose_name": "distributor",
             "verbose_name_plural": "distributors",
             "workflow_enabled": False,
+            "lookup_field": None,
         },
     ),
     conditional_open_api_example(
@@ -276,6 +295,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
             "verbose_name": "customer",
             "verbose_name_plural": "customers",
             "workflow_enabled": False,
+            "lookup_field": None,
             "model_actions": [
                 {
                     "name": "list",
@@ -352,8 +372,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                         "get",
                     ],
                     "parameters": [
-                        "args",
-                        "kwargs",
+                        "pk",
                     ],
                     "url_path": "history_list",
                 },
@@ -371,6 +390,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
             "verbose_name": "product",
             "verbose_name_plural": "products",
             "workflow_enabled": False,
+            "lookup_field": None,
             "model_expands": [
                 {
                     "name": "distributor",
@@ -447,6 +467,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
             "verbose_name": "customer order",
             "verbose_name_plural": "customer orders",
             "workflow_enabled": False,
+            "lookup_field": None,
             "model_fields": {
                 "id": {
                     "choices": False,
@@ -580,6 +601,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
             "verbose_name": "cart",
             "verbose_name_plural": "carts",
             "workflow_enabled": False,
+            "lookup_field": None,
             "model_filtering": {
                 "last_modified": {
                     "hidden": False,
@@ -756,6 +778,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
             "verbose_name": "customer order",
             "verbose_name_plural": "customer orders",
             "workflow_enabled": False,
+            "lookup_field": None,
             "model_ordering": {
                 "default": [],
                 "fields": [
@@ -790,6 +813,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
             "verbose_name": "customer order",
             "verbose_name_plural": "customer orders",
             "workflow_enabled": False,
+            "lookup_field": None,
             "model_permissions": [
                 {
                     "codename": "create_customerorder",
@@ -844,6 +868,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "distributor",
                 "verbose_name_plural": "distributors",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 2,
@@ -852,6 +877,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "option type",
                 "verbose_name_plural": "option types",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 6,
@@ -860,6 +886,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "customer",
                 "verbose_name_plural": "customers",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 7,
@@ -868,6 +895,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "cart",
                 "verbose_name_plural": "carts",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 8,
@@ -876,6 +904,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "customer order",
                 "verbose_name_plural": "customer orders",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 11,
@@ -884,6 +913,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "inventory entry reason",
                 "verbose_name_plural": "inventory entry reasons",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 13,
@@ -892,6 +922,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "product",
                 "verbose_name_plural": "products",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 15,
@@ -900,6 +931,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "product option",
                 "verbose_name_plural": "product options",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 16,
@@ -908,6 +940,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "ORDER item",
                 "verbose_name_plural": "ORDER items",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 17,
@@ -916,6 +949,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "inventory entry",
                 "verbose_name_plural": "inventory entries",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 19,
@@ -924,6 +958,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "cart item",
                 "verbose_name_plural": "cart items",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
             {
                 "id": 24,
@@ -932,6 +967,7 @@ MODEL_INFO_LIST_EXAMPLES = [
                 "verbose_name": "Packing Box",
                 "verbose_name_plural": "Packing Boxes",
                 "workflow_enabled": False,
+                "lookup_field": None,
             },
         ],
     ),
@@ -940,15 +976,6 @@ MODEL_INFO_LIST_EXAMPLES = [
         summary="No Results",
         description="uri: /routes/vueda.info/model_info/",
         value=[],
-    ),
-]
-
-MODEL_INFO_LIST_403_EXAMPLES = [
-    conditional_open_api_example(
-        "ListModelsPermissionDeniedExample",
-        summary="Permission denied",
-        description=error_example_description("/routes/vueda.info/model_info/"),
-        value=error_example_value(PermissionDenied()),
     ),
 ]
 
@@ -1069,7 +1096,7 @@ MODEL_INFO_FILTER_CHOICES_404_EXAMPLES = [
         value=error_example_value(
             Http404(
                 "Invalid filter 'invalid_filter'. Valid filters are condition, disabled, distributor, id, "
-                "last_ordered, name, name_icontains, quantity, special_care, tangible_type."
+                "last_ordered, lookup, name, name_icontains, quantity, special_care, tangible_type."
             )
         ),
     ),

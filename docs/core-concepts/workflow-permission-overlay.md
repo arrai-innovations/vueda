@@ -76,7 +76,7 @@ A workflow or transition with no permission rows denies every user. Server code 
 
 On object endpoints and during execution, both permission gates pass the object to [`has_perms`]{@api ext:django:django.contrib.auth.models.PermissionsMixin.has_perms}. State rules and row-level hooks therefore apply to both gates. When the transition permission belongs to the workflow's model, a state rule on its codename allows or blocks the transition per state.
 
-Execution checks the object's read permission and all three gates again after taking the object's row lock. A state change between the two checks therefore cannot bypass them. A bulk request that fails for any object applies no transition.
+Execution checks the object's read permission and all three gates again after taking the object's row lock. A state change between the two checks therefore cannot bypass them. A bulk request writes each object in its own savepoint. When the recheck refuses one object, only that object rolls back, and the other objects still move.
 
 ## Which Gate Each Workflow Endpoint Applies
 

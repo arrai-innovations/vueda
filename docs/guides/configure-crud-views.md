@@ -22,13 +22,13 @@ This guide assumes a working CRUD surface: the model is registered with a viewse
 {@api js:function:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig} builds each view's config from model info. You override only the keys that need to change. The defaults are:
 
 - The {@term View Field Lists}, [`displayFields`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.displayFields} and [`fetchFields`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.fetchFields}: every serializer field except the pk and fields marked [`hidden`]{@api rest:schema:ModelInfoField}. Two views narrow `displayFields`:
-    - `create` shows only writable fields. A new record has no value for a read-only field, and the server ignores input for one.
+    - `create` shows only the fields that a create can set. It leaves out read-only fields, and fields whose model-info entry lists `create` in [`read_only_actions`]{@api rest:schema:ModelInfoField}. A new record has no value for such a field, and the server ignores input for one.
     - `list` shows only fields whose model-info entry does not set [`list_default`]{@api rest:schema:ModelInfoField} to `false`. A workflow model's serializers set `list_default` to `false` on `workflow_state_code` and mark `valid_transitions` hidden ({@api py:function:vueda.workflow.serializers.workflow_serializer_fields}), so a workflow list shows `workflow_state_name` alone. The read and update views also leave out `valid_transitions`, and the detail views request it for their transition buttons.
-- [`submitFields`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.submitFields}: the writable fields. A reverse foreign key, such as an order's `items`, stays out unless the view's `expand` names it. Without the expand, forms show the field read-only.
+- [`submitFields`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.submitFields}: the writable fields. `create` also leaves out each field whose `read_only_actions` lists `create`, and `update` leaves out each field whose `read_only_actions` lists `update`. A reverse foreign key, such as an order's `items`, stays out unless the view's `expand` names it. Without the expand, forms show the field read-only.
 - [`expand`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand}: empty. A view requests an {@term Expand} only when its config names it, and building the config fails when a dotted field list entry names a relation that the view's `expand` omits.
 - [`routeActions`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.routeActions} and [`actions`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.actions}: every action in the user's {@term Model Actions}.
 - [`actionDetails`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.actionDetails}: each action's model-info entry, keyed by action name, including its `detail` and `bulk` flags.
-- [`fieldDetails`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.fieldDetails}: each field's model-info entry, keyed by field name.
+- [`fieldDetails`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.fieldDetails}: each field's model-info entry, keyed by field name. `create` and `update` also set `readOnly` on each field whose `read_only_actions` lists that view's action. When the form shows such a field, it uses the field's read-only widget.
 - [`filterables`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.filterables}: the filters in model info's [`model_filtering`]{@api py:function:vueda.info.serializers.ModelInfoSerializer.get_model_filtering}.
 - [`sortables`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.sortables}: the field names in [`model_ordering.fields`]{@api rest:schema:ModelInfoOrdering}.
 - [`sorted`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.sorted}: the server's default order from `model_ordering.default`. A descending field carries a leading `-`.
@@ -37,7 +37,7 @@ This guide assumes a working CRUD surface: the model is registered with a viewse
 
 ## Register Overrides with `setConfig`
 
-Call [`setConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig} when the application starts, before any view of the model renders. It takes the model, a model-wide override, and a map of per-view overrides:
+Call [`setConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig} when the application starts. A later call also works: each view of the model that is already on screen rebuilds its config with the new overrides. [Model Config Lifecycle](../core-concepts/reactive-data-flow#model-config-lifecycle) describes the rebuild. `setConfig` takes the model, a model-wide override, and a map of per-view overrides:
 
 ```js
 import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";
@@ -67,7 +67,7 @@ Each call replaces what it names. A model-wide object replaces the stored model-
 
 Each view uses the three field lists this way:
 
-- {@api vue:component:ViewList} requests `fetchFields` and renders a column for each `displayFields` entry. It always adds the pk to the request. When you name only `displayFields`, the list's `fetchFields` follow them. The list's [`displayFields`]{@api vue:component:ViewList:prop:displayFields} prop replaces the column list for one list, and its [`fetchFields`]{@api vue:component:ViewList:prop:fetchFields} prop replaces the fetch list. Its [`fieldDetails`]{@api vue:component:ViewList:prop:fieldDetails} prop overrides keys of each field's `fieldDetails` entry for that list. The columns and the sort controls both use these details.
+- {@api vue:component:ViewList} requests `fetchFields` and renders a column for each `displayFields` entry. It always adds the pk and the model's lookup field to the request. Each row's detail link and selection carry its {@term Lookup Value}. When you name only `displayFields`, the list's `fetchFields` follow them. The list's [`displayFields`]{@api vue:component:ViewList:prop:displayFields} prop replaces the column list for one list, and its [`fetchFields`]{@api vue:component:ViewList:prop:fetchFields} prop replaces the fetch list. Its [`fieldDetails`]{@api vue:component:ViewList:prop:fieldDetails} prop overrides keys of each field's `fieldDetails` entry for that list. The columns and the sort controls both use these details.
 - {@api vue:component:ViewRead} and {@api vue:component:ViewUpdate} retrieve `fetchFields` and `expand` through {@api js:function:@arrai-innovations/vueda/use/useDetailView#useDetailView}. They also request the object's {@term Available Actions}, and its `formatted_name` for the record name heading when the model info lists that field. A `formatted_name` requested only for the heading stays out of the form's values.
 - {@api vue:component:ViewCreate} and `ViewUpdate` render `displayFields`, and create derives its initial values from them. The form's [`fields`]{@api vue:component:FormModel:prop:fields} prop replaces the list. Both views take [`fields`]{@api vue:component:ViewCreate:prop:fields} as their own prop.
 
@@ -75,9 +75,9 @@ A save uses all three lists:
 
 - `displayFields` selects the fields that the form renders.
 - `submitFields` selects the values that the request body carries. A value outside `submitFields` stays out of the body, even when the form shows it.
-- `fetchFields` selects the fields that the save response returns, through {@term Sparse Fields}. Both views add the pk.
+- `fetchFields` selects the fields that the save response returns, through {@term Sparse Fields}. Both views add the pk and the model's lookup field.
 
-An update body also carries the pk of the object that the view edits. The update saves to that object, even when `submitFields` names the pk.
+An update request carries the lookup value of the object that the view edits in its URL, and its body carries that object's pk. The update saves to that object, even when `submitFields` names the pk. A lookup field that the form edits keeps its submitted value, so the save stores the new value. When the view stays on its page after that save, it replaces its route with one that carries the new value.
 
 A top-level `submitFields` name, such as `lines`, sends that field's whole value, including nested inline rows. A dotted path, such as `address.city`, sends only that nested value. Do not name a subfield of an expanded relation: the view's config then fails to build, with an error that names the path.
 
@@ -200,6 +200,17 @@ After a successful save, `ViewCreate` and `ViewUpdate` go where their `redirectA
 
 - [`ViewCreate` `redirectAfter`]{@api vue:component:ViewCreate:prop:redirectAfter} defaults to `"update"`, which opens the new record's update view. It also accepts `"read"` and `"list"`.
 - [`ViewUpdate` `redirectAfter`]{@api vue:component:ViewUpdate:prop:redirectAfter} defaults to `null`, which stays on the page. It also accepts `"read"` and `"list"`.
+
+Both props also accept a route location object or a function. Use one of these forms to send the user to a page outside the model's CRUD views, such as a custom page that shows the record:
+
+- A route location object, such as `{ name: "notice" }` or `{ path: "/notices" }`, opens that location. A string always names a CRUD view, so pass a path as `{ path }`.
+- A function receives the saved object and `{ isUpdate }`. It returns a view name or a route location object that the view's prop accepts. It returns `null` to keep the user on the page. The view awaits a promise that the function returns. Any other result, such as a path string or no value, is a mistake. The view then keeps the user on the page and shows an error toast.
+
+```js
+const redirectAfter = (notice) => ({ name: "notice-page", params: { slug: notice.slug } });
+```
+
+The view shows the same success toast for every destination. For a route location object or a function, the toast does not name the destination.
 
 `actionRedirects` sets the {@term Action Redirect} for views that run through {@api vue:component:ModelActionForm}, such as destroy, extra actions, and workflow transitions. Create and update do not read it. [Design Transition UX and Redirects](./transition-ux-and-redirects#redirect-precedence-and-route-targets) describes how an action form picks its redirect.
 

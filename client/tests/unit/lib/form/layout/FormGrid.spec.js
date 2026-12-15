@@ -16,6 +16,20 @@ describe("lib/form/layout/FormGrid.vue", () => {
         expect(classes).toContain("grid-cols-12");
     });
 
+    scopedIt("measures its own width for the column spans", () => {
+        const wrapper = mount(FormGrid);
+        const classes = wrapper.classes();
+        expect(classes).toContain("@container/form-grid");
+        expect(classes).toContain("@3xl/form-grid:[&>[data-col='6']]:col-span-6");
+    });
+
+    scopedIt("gives the full-width default zero specificity", () => {
+        const wrapper = mount(FormGrid);
+        const classes = wrapper.classes();
+        expect(classes).toContain("[:where(&>*)]:col-span-12");
+        expect(classes.some((name) => name.startsWith("[&>*]:"))).toBe(false);
+    });
+
     scopedIt("renders default slot children", () => {
         const wrapper = mount(FormGrid, {
             slots: { default: '<div data-col="6" data-qa="child">a</div>' },

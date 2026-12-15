@@ -94,7 +94,9 @@ def test_error_examples_match_the_responses(openapi_document, api_client, django
     """Each error example is the body that its uri answers with when DEBUG is off.
 
     A 403 example is requested as a user with no permissions. Any other error example is requested as a
-    superuser, who passes every permission check.
+    superuser. An endpoint that names its model in the URL answers an unknown model, an unknown field,
+    and a missing object with a 404 only to a user who holds the permission that it checks on that model.
+    Every other user gets a 403.
     """
     settings.DEBUG = False
     settings.IN_TESTS = False

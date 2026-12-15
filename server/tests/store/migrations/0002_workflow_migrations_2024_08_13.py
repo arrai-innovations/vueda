@@ -1037,7 +1037,7 @@ changed_data = [
                     },
                 },
                 "transition_id": {
-                    "code": "cancel_order",
+                    "code": "ship_order",
                     "workflow_id": {
                         "code": "order_fulfillment",
                         "historical_app_label": "store",
@@ -1055,7 +1055,7 @@ changed_data = [
                 },
             },
             "transition_id": {
-                "code": "cancel_order",
+                "code": "ship_order",
                 "workflow_id": {
                     "code": "order_fulfillment",
                     "historical_app_label": "store",

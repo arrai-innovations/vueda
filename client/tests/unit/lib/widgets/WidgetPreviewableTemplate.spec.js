@@ -80,6 +80,32 @@ describe("lib/widgets/WidgetPreviewableTemplate.vue", () => {
         expect(fc.unregisterDependencyValues).toHaveBeenCalledWith("id1");
     });
 
+    for (const [label, value, expected] of [
+        ["null", null, ""],
+        ["undefined", undefined, ""],
+        ["a number", 42, "42"],
+    ]) {
+        scopedIt(`renders the preview of ${label} as "${expected}" when tag data is present`, async () => {
+            const fc = {
+                state: reactive({ dependencyValues: { preview_tag_data: { name: "World" } } }),
+                registerDependencyValues: vi.fn().mockReturnValue("id4"),
+                unregisterDependencyValues: vi.fn(),
+                setTouched: vi.fn(),
+                clearTouched: vi.fn(),
+                focus: vi.fn(),
+                blur: vi.fn(),
+            };
+            fc.state.value = value;
+            const wrapper = mount(WidgetPreviewableTemplate, {
+                props: { modelValue: value },
+                global: { provide: { [FieldContextSymbol]: fc } },
+            });
+            await flushPromises();
+
+            expect(wrapper.get('[data-qa="widget-previewable-template-preview"]').text()).toBe(expected);
+        });
+    }
+
     scopedIt("previews entity-encoded template text as literal characters", async () => {
         const fc = {
             state: reactive({ dependencyValues: {} }),

@@ -2,6 +2,7 @@ import { assignReactiveObject, del, flattenPaths } from "@arrai-innovations/reac
 import { useFieldDependencyValuesRegistry } from "@vueda/use/useFieldDependencyValuesRegistry.js";
 import { useReactiveHookRegistry } from "@vueda/use/useReactiveHookRegistry.js";
 import { NON_FIELD_ERRORS_KEY } from "@vueda/utils/constants.js";
+import { toListIndexPaths } from "@vueda/utils/submittedPaths.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import cloneDeep from "lodash-es/cloneDeep.js";
 import escapeRegExp from "lodash-es/escapeRegExp.js";
@@ -438,8 +439,9 @@ const clearAllTouched = (state) => {
  * @private
  */
 const handleServerFormValidationError = (state, error) => {
-    const messages = error.messages;
-    const errors = error.errors;
+    // A list index that arrives as an object key, such as `rows.1.q`, takes the `[n]` form that a row's field reads.
+    const messages = toListIndexPaths(error.messages, state.values);
+    const errors = toListIndexPaths(error.errors, state.values);
     for (const [name, message] of Object.entries(messages)) {
         updateErrorOrMessage("message", state, name, RESERVED_SERVER_CODE, message, true);
     }
@@ -627,6 +629,19 @@ function getFirstErrorField(state, displayFields, arrayFields) {
 }
 
 /**
+ * Report whether the reader sees a path's errors where they belong.
+ *
+ * `FormMessage` shows the errors under `NON_FIELD_ERRORS_KEY`, so that key counts as shown. Any other path counts as
+ * shown when a rendered field reports that it displays its own error messages (`state.showsErrors`).
+ * @param {FormContextState} state - The form context state.
+ * @param {string} path - A key of `state.errors`.
+ * @returns {boolean} Whether the path's errors are visible without a validation summary.
+ */
+function isErrorShownInPlace(state, path) {
+    return path === NON_FIELD_ERRORS_KEY || !!state.showsErrors[path];
+}
+
+/**
  * The form context object, providing methods to update form values, errors, messages,
  * touched state, modified state, and form-level behavior.
  *
@@ -706,6 +721,9 @@ function getFirstErrorField(state, displayFields, arrayFields) {
  *  registration id.
  * @property {(id: string) => boolean} unregisterShowsErrors -
  *  Unregister a previously registered shows-errors hook by its registration id.
+ * @property {(path: string) => boolean} isErrorShownInPlace - Report whether the reader sees a path's errors where
+ *  they belong. The path is a key of `state.errors`. `NON_FIELD_ERRORS_KEY` counts as shown, because `FormMessage`
+ *  shows it. Any other path counts as shown when a rendered field reports that it displays its own error messages.
  */
 
 /**
@@ -956,6 +974,7 @@ export function useForm(props) {
         unregisterLabel: labelHookRegistry.unregisterHook,
         registerShowsErrors: showsErrorsHookRegistry.registerHook,
         unregisterShowsErrors: showsErrorsHookRegistry.unregisterHook,
+        isErrorShownInPlace: isErrorShownInPlace.bind(null, state),
     };
     provide(FormContextSymbol, formContext);
     return formContext;

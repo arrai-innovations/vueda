@@ -61,15 +61,21 @@ class WidgetViewSet(VuedaViewSet):
         return {}
 ```
 
-This one hook gates both single and bulk requests. For a bulk request, the default [`get_warnings(action, objs)`]{@api py:function:vueda.core.viewsets.WarningConfirmationMixin.get_warnings} calls it once per object and keys each result by `str(pk)`. To check a bulk request with one query, override `get_warnings` instead. `objs` is a queryset:
+This one hook gates both single and bulk requests. For a bulk request, the default [`get_warnings(action, objs)`]{@api py:function:vueda.core.viewsets.WarningConfirmationMixin.get_warnings} calls it once per object and keys each result by [`serialized_pk`]{@api py:function:vueda.core.utils.serialized_pk}, the object's primary key as a serialized row writes it. To check a bulk request with one query, override `get_warnings` instead. `objs` is a queryset:
 
 ```python
+from vueda.core.utils import serialized_pk
+
+
+class WidgetViewSet(VuedaViewSet):
+    serializer_class = WidgetSerializer
+
     def get_warnings(self, action, objs):
         if action != "destroy":
             return {}
         message = "Published widgets disappear from the storefront when deleted."
-        published = objs.filter(is_published=True).values_list("pk", flat=True)
-        return {str(pk): {"non_field_errors": [message]} for pk in published}
+        published = objs.filter(is_published=True)
+        return {serialized_pk(obj): {"non_field_errors": [message]} for obj in published}
 ```
 
 - `destroy` calls the hook after [`destroy_validation`]{@api py:function:vueda.core.viewsets.VuedaViewSet.destroy_validation} and before it deletes.
@@ -107,7 +113,7 @@ from vueda.core.exceptions import gate_warnings
 
 class InvoiceViewSet(VuedaViewSet):
     @action(detail=True, methods=["post"])
-    def send(self, request, pk=None):
+    def send(self, request, **kwargs):
         invoice = self.get_object()
         serializer = SendInvoiceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)  # blocking errors return 400 first
@@ -121,7 +127,7 @@ class InvoiceViewSet(VuedaViewSet):
 ```
 
 - Pass `{field: [messages]}` when the request identifies one object in its URL or identifies no object.
-- Pass `{object_id: {field: [messages]}}`, keyed by `str(pk)`, when a {@term Bulk Action} request goes to the list URL. The client sends a request for one selected object to its detail URL, so a bulk action body checks whether `pk` is set.
+- Pass `{object_id: {field: [messages]}}`, keyed by `serialized_pk(obj)`, when a {@term Bulk Action} request goes to the list URL. The client sends a request for one selected object to its detail URL, so a bulk action body checks whether [`get_lookup_value`]{@api py:function:vueda.core.viewsets.ObjectLookupViewSetMixin.get_lookup_value} returns a value. That method reads the detail URL's value under the viewset's URL keyword. The keyword is the viewset's `lookup_url_kwarg`, or its `lookup_field` when `lookup_url_kwarg` is unset, so it is `pk` only for a viewset that keeps DRF's defaults. Take the URL keyword through `**kwargs`, because a viewset that sets either attribute passes it under another name.
 - An empty mapping passes the gate.
 - Pass `extra` to add more keys to the `409` body, such as context that the confirmation page shows beside the warnings. The digest covers only the warnings. An extra key cannot replace `confirmation_required`, `digest`, or `warnings`.
 
@@ -134,7 +140,7 @@ For an action that takes no input, declare [`confirm=True`]{@api py:param:vueda.
 ```python
 class InvoiceViewSet(VuedaViewSet):
     @action(detail=True, methods=["post"], confirm=True)
-    def reissue(self, request, pk=None):
+    def reissue(self, request, **kwargs):
         ...
 
     reissue.confirm_message = "Reissuing voids the original invoice."

@@ -17,10 +17,11 @@ class ModelOrderingMultiFieldDefaultTestData(BaseTestUserMixin, BaseTestGroupMix
     groups_to_create: ClassVar[dict] = {}
 
     users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
+        # Reading a model's info needs one permission that gives the user an action on the model.
+        "product_lister@domain.invalid": {
+            "name": "Product Lister",
             "password": "testpass",
-            "is_superuser": True,
+            "permissions": ["product.list_product"],
             "groups": [],
         },
     }
@@ -43,7 +44,7 @@ class TestModelOrderingMultiFieldDefaultValue:
 
     def test_default_lists_both_field_names_in_order(self, api_client, settings):
         test_data = ModelOrderingMultiFieldDefaultTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(
@@ -57,7 +58,7 @@ class TestModelOrderingMultiFieldDefaultValue:
 
     def test_both_default_fields_appear_in_fields_with_ascending(self, api_client, settings):
         test_data = ModelOrderingMultiFieldDefaultTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(
@@ -106,7 +107,7 @@ class TestModelOrderingScalarFunctionMultiFieldValue:
 
     def test_default_is_empty_rather_than_naming_either_field(self, api_client, settings):
         test_data = ModelOrderingMultiFieldDefaultTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(
@@ -120,7 +121,7 @@ class TestModelOrderingScalarFunctionMultiFieldValue:
 
     def test_both_fields_of_the_term_are_reported_in_fields(self, api_client, settings):
         test_data = ModelOrderingMultiFieldDefaultTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(
@@ -141,7 +142,7 @@ class TestModelOrderingScalarFunctionMultiFieldValue:
         """`ascending` describes the reported default ordering. There isn't one here, so no field
         carries it: a client can offer the sort without asserting the rows already arrive that way."""
         test_data = ModelOrderingMultiFieldDefaultTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(

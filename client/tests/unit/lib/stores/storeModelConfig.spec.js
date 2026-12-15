@@ -1,5 +1,6 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { getAppModelDotName, getAppModelViewDotName } from "@vueda/utils/case.js";
+import flushPromises from "flush-promises";
 import { createPinia, setActivePinia } from "pinia";
 
 const dummyModelInfo = {
@@ -1181,6 +1182,116 @@ describe("lib/stores/storeModelConfig.js", () => {
         });
     });
 
+    describe("fields and expands locked for one write action", () => {
+        // A timesheet whose serializer locks `employee` for update and `supervisor` for create, and
+        // declares an expand for each. `boss` expands `supervisor` through its `source`.
+        const field = (label, extra = {}) => ({ label, many: false, readOnly: false, required: false, ...extra });
+        const expand = (name, extra = {}) => ({
+            name,
+            readOnly: false,
+            many: false,
+            appLabel: "empl",
+            model: "employee",
+            f: { id: field("ID", { readOnly: true, pk: true }), number: field("Number") },
+            ...extra,
+        });
+        const updateActions = ["update", "partial_update"];
+        const lockedModelInfo = {
+            ...dummyModelInfo,
+            fields: {
+                id: field("ID", { readOnly: true, pk: true }),
+                period_start: field("Period Start"),
+                employee: field("Employee", { readOnlyActions: updateActions }),
+                supervisor: field("Supervisor", { readOnlyActions: ["create"] }),
+                created_at: field("Created At", { readOnly: true }),
+            },
+            expand: [
+                expand("employee", { readOnlyActions: updateActions }),
+                expand("supervisor", { readOnlyActions: ["create"] }),
+                expand("boss", { readOnlyActions: ["create"] }),
+            ],
+        };
+
+        beforeEach(() => {
+            mockedFetchModelInfo.mockResolvedValue(lockedModelInfo);
+        });
+
+        const getConfig = (view, genericConfig, specificConfigs) => {
+            const store = storeModelConfig();
+            if (genericConfig || specificConfigs) {
+                store.setConfig({ app: "testApp", model: "testModel" }, genericConfig || {}, specificConfigs);
+            }
+            return store.getConfig({ app: "testApp", model: "testModel", view });
+        };
+
+        scopedIt("leaves a create-locked field out of the create form", async () => {
+            const config = await getConfig("create");
+            expect(config.displayFields).toEqual(["period_start", "employee"]);
+            expect(config.submitFields).toEqual(["period_start", "employee"]);
+            expect(config.fieldDetails.supervisor.readOnly).toBe(true);
+            expect(config.fieldDetails.employee.readOnly).toBe(false);
+        });
+
+        scopedIt("shows an update-locked field read-only on the update form and does not submit it", async () => {
+            const config = await getConfig("update");
+            expect(config.displayFields).toEqual(["period_start", "employee", "supervisor", "created_at"]);
+            expect(config.submitFields).toEqual(["period_start", "supervisor"]);
+            expect(config.fieldDetails.employee.readOnly).toBe(true);
+            expect(config.fieldDetails.supervisor.readOnly).toBe(false);
+        });
+
+        scopedIt("marks the expands that each form view's action locks read-only", async () => {
+            const update = await getConfig("update");
+            expect(update.expandDetails.employee.readOnly).toBe(true);
+            expect(update.expandDetails.supervisor.readOnly).toBe(false);
+            expect(update.expandDetails.boss.readOnly).toBe(false);
+
+            const create = await getConfig("create");
+            expect(create.expandDetails.employee.readOnly).toBe(false);
+            expect(create.expandDetails.supervisor.readOnly).toBe(true);
+            expect(create.expandDetails.boss.readOnly).toBe(true);
+        });
+
+        scopedIt("renders a configured expand of a locked field read-only", async () => {
+            const update = await getConfig("update", { expand: ["employee"] });
+            expect(update.fieldDetails.employee.readOnly).toBe(true);
+            expect(update.fieldDetails["employee.number"].readOnly).toBe(false);
+            expect(update.submitFields).not.toContain("employee");
+
+            const create = await getConfig("create", { expand: ["boss"] });
+            expect(create.fieldDetails.boss.readOnly).toBe(true);
+        });
+
+        scopedIt("leaves the list and read views unchanged", async () => {
+            for (const view of ["list", "read", null]) {
+                const config = await getConfig(view);
+                expect(config.displayFields).toEqual(["period_start", "employee", "supervisor", "created_at"]);
+                expect(config.submitFields).toEqual(["period_start", "employee", "supervisor"]);
+                expect(config.fieldDetails.employee.readOnly).toBe(false);
+                expect(config.fieldDetails.supervisor.readOnly).toBe(false);
+                expect(config.expandDetails.employee.readOnly).toBe(false);
+                expect(config.expandDetails.supervisor.readOnly).toBe(false);
+            }
+        });
+
+        scopedIt("lets a model-wide config override the defaults for a locked field", async () => {
+            const config = await getConfig("update", {
+                fieldDetails: { employee: { readOnly: false } },
+                expandDetails: { employee: { readOnly: false } },
+                submitFields: ["period_start", "employee"],
+            });
+            expect(config.fieldDetails.employee.readOnly).toBe(false);
+            expect(config.expandDetails.employee.readOnly).toBe(false);
+            expect(config.submitFields).toEqual(["period_start", "employee"]);
+        });
+
+        scopedIt("lets a model-wide displayFields show a create-locked field", async () => {
+            const config = await getConfig("create", { displayFields: ["period_start", "supervisor"] });
+            expect(config.displayFields).toEqual(["period_start", "supervisor"]);
+            expect(config.fieldDetails.supervisor.readOnly).toBe(true);
+        });
+    });
+
     describe("Caching and concurrency", () => {
         scopedIt("caches the built configuration", async () => {
             const store = storeModelConfig();
@@ -1327,13 +1438,15 @@ describe("lib/stores/storeModelConfig.js", () => {
 
             mockedFetchModelInfo.mockReturnValue(cancellablePromise);
 
+            const key = getAppModelDotName({ app: "testApp", model: "testModel" });
             store.getConfig({ app: "testApp", model: "testModel" });
+            const cancelled = store.initialized[key];
 
             store.setConfig({ app: "testApp", model: "testModel" }, { verboseName: "Updated Timesheet" });
 
             expect(cancelMock).toHaveBeenCalled();
-
-            expect(store.initialized).not.toHaveProperty(getAppModelDotName({ app: "testApp", model: "testModel" }));
+            expect(store.initialized[key]).toBeDefined();
+            expect(store.initialized[key]).not.toBe(cancelled);
         });
 
         scopedIt("leaves configs of a model whose name extends this model's name", async () => {
@@ -1357,6 +1470,134 @@ describe("lib/stores/storeModelConfig.js", () => {
             expect(store.initialized).toHaveProperty(getAppModelViewDotName({ ...itemModel, view: "update" }));
             expect(store.builtConfigs).toHaveProperty(getAppModelDotName(itemModel));
             expect(store.builtConfigs).toHaveProperty(getAppModelViewDotName({ ...itemModel, view: "list" }));
+        });
+    });
+    describe("setConfig rebuilds", () => {
+        const args = { app: "testApp", model: "testModel" };
+        const key = getAppModelDotName(args);
+
+        /**
+         * Makes the next model info fetch wait until the returned function is called.
+         *
+         * @returns {() => void} Resolves the fetch with the dummy model info.
+         */
+        const deferNextFetch = () => {
+            let resolveFetch;
+            mockedFetchModelInfo.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveFetch = resolve;
+                }),
+            );
+            return () => resolveFetch(dummyModelInfo);
+        };
+
+        scopedIt("builds nothing when no config of the model is built", async () => {
+            const store = storeModelConfig();
+
+            store.setConfig(args, { verboseName: "Updated Timesheet" });
+
+            expect(mockedFetchModelInfo).not.toHaveBeenCalled();
+            expect(store.initialized).toEqual({});
+            expect(store.builtConfigs).toEqual({});
+        });
+
+        scopedIt("keeps a built config until its rebuild replaces it", async () => {
+            const store = storeModelConfig();
+            await store.getConfig(args);
+            const original = store.builtConfigs[key];
+
+            const resolveFetch = deferNextFetch();
+            store.setConfig(args, { verboseName: "Updated Timesheet" });
+            await flushPromises();
+            expect(store.builtConfigs[key]).toBe(original);
+
+            resolveFetch();
+            await flushPromises();
+            expect(store.builtConfigs[key].verboseName).toBe("Updated Timesheet");
+            expect(store.initialized).not.toHaveProperty(key);
+        });
+
+        scopedIt("returns the rebuild to getConfig calls made while it runs", async () => {
+            const store = storeModelConfig();
+            await store.getConfig(args);
+
+            const resolveFetch = deferNextFetch();
+            store.setConfig(args, { verboseName: "Updated Timesheet" });
+            const joined = store.getConfig(args);
+            resolveFetch();
+
+            expect((await joined).verboseName).toBe("Updated Timesheet");
+        });
+
+        scopedIt("rebuilds every config of the model with the arguments of its first build", async () => {
+            const store = storeModelConfig();
+            await store.getConfig(args);
+            const createConfig = await store.getConfig({ ...args, view: "create" });
+            mockedFetchModelInfo.mockClear();
+
+            store.setConfig(args, { verboseName: "Updated Timesheet" });
+            await flushPromises();
+
+            expect(mockedFetchModelInfo).toHaveBeenCalledTimes(2);
+            expect(store.builtConfigs[key].verboseName).toBe("Updated Timesheet");
+            const createKey = getAppModelViewDotName({ ...args, view: "create" });
+            expect(store.builtConfigs[createKey].verboseName).toBe("Updated Timesheet");
+            // the create defaults leave out the read-only id, so this shows the rebuild kept its view
+            expect(store.builtConfigs[createKey].displayFields).toEqual(createConfig.displayFields);
+            expect(store.builtConfigs[createKey].displayFields).not.toContain("id");
+        });
+
+        scopedIt("leaves the built configs of other models in place", async () => {
+            const store = storeModelConfig();
+            const otherArgs = { app: "testApp", model: "otherModel" };
+            await store.getConfig(otherArgs);
+            const otherConfig = store.builtConfigs[getAppModelDotName(otherArgs)];
+            await store.getConfig(args);
+            mockedFetchModelInfo.mockClear();
+
+            store.setConfig(args, { verboseName: "Updated Timesheet" });
+            await flushPromises();
+
+            expect(mockedFetchModelInfo).toHaveBeenCalledTimes(1);
+            expect(mockedFetchModelInfo).toHaveBeenCalledWith({ ...args, view: null });
+            expect(store.builtConfigs[getAppModelDotName(otherArgs)]).toBe(otherConfig);
+        });
+
+        scopedIt("keeps the built config and stores the failure when a rebuild fails", async () => {
+            const store = storeModelConfig();
+            await store.getConfig(args);
+            const original = store.builtConfigs[key];
+
+            store.setConfig(args, { displayFields: ["name", "bogus.name"] });
+            await flushPromises();
+
+            expect(store.builtConfigs[key]).toBe(original);
+            await expect(store.getConfig(args)).rejects.toThrow(/bogus/);
+        });
+
+        scopedIt("rebuilds a failed build with the new overrides", async () => {
+            const store = storeModelConfig();
+            mockedFetchModelInfo.mockRejectedValueOnce(new Error("Fetch error"));
+            await expect(store.getConfig(args)).rejects.toThrow("Fetch error");
+
+            store.setConfig(args, { verboseName: "Updated Timesheet" });
+            await flushPromises();
+
+            expect(store.builtConfigs[key].verboseName).toBe("Updated Timesheet");
+        });
+
+        scopedIt("drops a rebuild that clearAuthScoped cancels", async () => {
+            const store = storeModelConfig();
+            await store.getConfig(args);
+
+            const resolveFetch = deferNextFetch();
+            store.setConfig(args, { verboseName: "Updated Timesheet" });
+            store.clearAuthScoped();
+            resolveFetch();
+            await flushPromises();
+
+            expect(store.builtConfigs).toEqual({});
+            expect(store.initialized).toEqual({});
         });
     });
     describe("clearAuthScoped", () => {

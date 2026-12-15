@@ -6,6 +6,8 @@ import flushPromises from "flush-promises";
 let listSpies;
 let retrieveSpies;
 let failingRetrievePks;
+let pendingRetrievePks;
+let releaseRetrieves;
 let useLookupContext;
 let useResolvedLookupObjects;
 let vue;
@@ -17,6 +19,8 @@ beforeEach(async () => {
     listSpies = [];
     retrieveSpies = [];
     failingRetrievePks = new Set();
+    pendingRetrievePks = new Set();
+    releaseRetrieves = [];
 
     vi.doMock("@vueda/stores/storeModelInfo.js", () => ({
         storeModelInfo: () => ({
@@ -34,14 +38,42 @@ beforeEach(async () => {
             useObject: ({ props }) => {
                 const state = reactive({ crud: { args: crudArgs(props) }, params: props.params, object: {} });
                 const retrieve = vi.fn(() => {
+                    // A pending retrieve settles when the test calls its entry in `releaseRetrieves`, as an aborted
+                    // fetch settles some time after its cancel. Like reactive-helpers, a cancelled retrieve resolves
+                    // `false` and assigns no object.
+                    if (pendingRetrievePks.has(props.pk)) {
+                        const pk = props.pk;
+                        let cancelled = false;
+                        const promise = new Promise((resolve) => {
+                            releaseRetrieves.push(() => {
+                                if (!cancelled) {
+                                    state.object = { id: Number(pk), formatted_name: `Object ${pk}` };
+                                }
+                                resolve(!cancelled);
+                            });
+                        });
+                        return actual.CancellablePromise(
+                            promise,
+                            vi.fn(() => {
+                                cancelled = true;
+                                return Promise.resolve();
+                            }),
+                        );
+                    }
+                    // Like reactive-helpers, a failed retrieve resolves `false` and stores the error in its state.
                     if (failingRetrievePks.has(props.pk)) {
-                        return actual.CancellablePromise(Promise.reject(new Error("not found")), vi.fn());
+                        state.error = new Error("not found");
+                        return actual.CancellablePromise(Promise.resolve(false), vi.fn());
                     }
                     state.object = { id: Number(props.pk), formatted_name: `Object ${props.pk}` };
                     return actual.CancellablePromise(Promise.resolve(true), vi.fn());
                 });
                 retrieveSpies.push(retrieve);
-                return { state, retrieve, clear: vi.fn() };
+                const clear = vi.fn(() => {
+                    state.object = {};
+                    state.error = null;
+                });
+                return { state, retrieve, clear };
             },
             useList: ({ props }) => {
                 const state = reactive({ crud: { args: crudArgs(props) }, params: props.params, objects: {} });
@@ -123,5 +155,76 @@ describe("lib/use/useResolvedLookupObjects.js with the lookup context", () => {
         expect(result.objects["1"]).toBeUndefined();
         expect(result.errored).toBe(true);
         consoleError.mockRestore();
+    });
+
+    scopedIt("requests a primary key again after its retrieve request failed", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        failingRetrievePks.add("1");
+        const { pksRef, result } = mountUnderLookupContext([1]);
+        await settle();
+        expect(result.errored).toBe(true);
+
+        failingRetrievePks.delete("1");
+        pksRef.value = [];
+        await settle();
+        pksRef.value = [1];
+        await settle();
+
+        expect(retrieveCalls()).toBe(2);
+        expect(result.objects["1"]).toMatchObject({ id: 1, formatted_name: "Object 1" });
+        expect(result.errored).toBe(false);
+        consoleError.mockRestore();
+    });
+
+    scopedIt("resolves a new primary key after cancelling the in-flight request for the previous one", async () => {
+        pendingRetrievePks.add("13");
+        const { pksRef, result } = mountUnderLookupContext([13]);
+        await settle();
+        expect(retrieveCalls()).toBe(1);
+        expect(result.loading).toBe(true);
+
+        pksRef.value = [1];
+        await settle();
+
+        expect(retrieveCalls()).toBe(2);
+        expect(result.objects["1"]).toMatchObject({ id: 1, formatted_name: "Object 1" });
+        expect(result.loading).toBe(false);
+    });
+
+    scopedIt("requests a primary key again when its cancelled request settled before the key came back", async () => {
+        pendingRetrievePks.add("13");
+        const { pksRef, result } = mountUnderLookupContext([13]);
+        await settle();
+        pksRef.value = [1];
+        await settle();
+        releaseRetrieves[0]();
+        await flushPromises();
+
+        pendingRetrievePks.delete("13");
+        pksRef.value = [13];
+        await settle();
+
+        expect(retrieveCalls()).toBe(3);
+        expect(result.objects["13"]).toMatchObject({ id: 13, formatted_name: "Object 13" });
+        expect(result.loading).toBe(false);
+    });
+
+    scopedIt("resolves a primary key again when its cancelled request settles after the new request", async () => {
+        pendingRetrievePks.add("13");
+        const { pksRef, result } = mountUnderLookupContext([13]);
+        await settle();
+        pksRef.value = [1];
+        await settle();
+        pksRef.value = [13];
+        await settle();
+        expect(retrieveCalls()).toBe(3);
+
+        releaseRetrieves[0]();
+        await flushPromises();
+        releaseRetrieves[1]();
+        await flushPromises();
+
+        expect(result.objects["13"]).toMatchObject({ id: 13, formatted_name: "Object 13" });
+        expect(result.loading).toBe(false);
     });
 });

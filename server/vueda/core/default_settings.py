@@ -289,7 +289,6 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
                 "rest_framework",
                 "corsheaders",
                 "django_extensions",
-                "private_storage",
                 "django_filters",
                 "generic_relations",
                 "phonenumber_field",
@@ -309,10 +308,16 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
         "HEADLESS_CLIENTS": ("browser",),
         "ACCOUNT_USER_MODEL_USERNAME_FIELD": None,
         "ACCOUNT_REAUTHENTICATION_TIMEOUT": env.int("ACCOUNT_REAUTHENTICATION_TIMEOUT", default=300),
+        # The reauthentication methods that VUEDA's client and reauthentication views support.
+        "ACCOUNT_REAUTHENTICATION_METHODS": ["password", "mfa"],
         "ACCOUNT_EMAIL_VERIFICATION": "none",
         "ACCOUNT_LOGIN_METHODS": {"email"},
         "ACCOUNT_SIGNUP_FIELDS": ["email*", "password1*", "password2*"],
-        "MFA_TOTP_TOLERANCE": 5,
+        # Authenticator app codes from one 30-second step before or after the current step still work, which
+        # allows for 30 seconds of clock drift on the user's phone.
+        "MFA_TOTP_TOLERANCE": 1,
+        # How long a code that VUEDA sends by email or SMS works, in seconds, which gives the message time to arrive.
+        "VUEDA_MFA_SENT_CODE_TIMEOUT": env.int("VUEDA_MFA_SENT_CODE_TIMEOUT", default=300),
         "REST_FRAMEWORK": {
             "DEFAULT_THROTTLE_RATES": {
                 "change_password": "5/min",
@@ -358,10 +363,6 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
         },
         "TEST_RUNNER": "django.test.runner.DiscoverRunner",
         "TEST_POSTGRES_DB": env("TEST_POSTGRES_DB", default="dbname=postgres user=postgres"),
-        **{
-            "PRIVATE_STORAGE_AUTH_FUNCTION": "private_storage.permissions.allow_authenticated",
-            "PRIVATE_STORAGE_ROOT": "/tmp/media/secure",
-        },
         **{  # our custom pagination settings
             "MAX_PAGE_SIZE": 200,
             "PAGE_SIZE_QUERY_PARAM": "ps",
@@ -374,6 +375,13 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
             # `@vueda/utils/constants` for VUEDA's client), as they do for every other wire
             # parameter, so changing it here needs a matching client change.
             "COLUMN_TOTALS_PARAM": "ct",
+            # Names the relations whose request body value holds nested objects on a write, e.g.
+            # `?nw=invoice_lines`. Each named relation reads its value through its expanded serializer.
+            # The expand parameter shapes only the response. Not in REST_FLEX_FIELDS2, which
+            # configures drf-flex-fields2, a library that never reads this parameter. Clients hold this
+            # name as a constant of their own (`NESTED_WRITE_PARAM` in `@vueda/utils/constants` for
+            # VUEDA's client), so changing it here needs a matching client change.
+            "NESTED_WRITE_PARAM": "nw",
         },
         **{  # CORS settings, which we use for both django-cors-headers and asgi-cors-middleware
             "CORS_ALLOWED_ORIGINS": env.list("CORS_ALLOWED_ORIGINS"),
@@ -483,6 +491,7 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
             "SHOW_RESPONSE_BODY": True,
             "DEFAULT_MODEL_DEPTH": None,
             "SERVE_INCLUDE_SCHEMA": False,
+            "SERVE_PERMISSIONS": ["vueda.core.permissions.HasListPermission"],
             "PARSER_WHITELIST": ["rest_framework.parsers.JSONParser"],
             "PREPROCESSING_HOOKS": [
                 "vueda.core.spectacular_hooks.preprocessing_hooks",

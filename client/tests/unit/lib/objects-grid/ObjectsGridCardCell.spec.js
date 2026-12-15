@@ -62,6 +62,37 @@ describe("lib/objects-grid/ObjectsGridCardCell.vue", () => {
         expect(mockedUseObjectGridCell).toHaveBeenCalled();
     });
 
+    scopedIt("passes the lookup value that lookupKey names, and the primary key without lookupKey", () => {
+        const mountCell = (props) => {
+            const captured = {};
+            mount(ObjectsGridCardCell, {
+                props: {
+                    field: { name: "foo", label: "Foo" },
+                    obj: { id: 4, sage_id: "SAGE-4" },
+                    relatedObject: {},
+                    calculatedObject: {},
+                    rowIndex: 0,
+                    columnIndex: 0,
+                    rowCount: 1,
+                    columnCount: 1,
+                    ...props,
+                },
+                slots: {
+                    value: (slotProps) => {
+                        Object.assign(captured, slotProps);
+                        return slotProps.formatted;
+                    },
+                },
+            });
+            return captured;
+        };
+
+        const captured = mountCell({ lookupKey: "sage_id" });
+        expect(captured.lookupValue).toBe("SAGE-4");
+        expect(captured.pk).toBe(4);
+        expect(mountCell({}).lookupValue).toBe(4);
+    });
+
     scopedIt("falls back to row/column indexes when pk unavailable", () => {
         const wrapper = mount(ObjectsGridCardCell, {
             props: {

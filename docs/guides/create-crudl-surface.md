@@ -258,6 +258,8 @@ Set a default sort order with the viewset's `ordering` attribute (or the model's
 
 The viewset provides all five standard CRUDL actions by default: `list`, `create`, `retrieve`, `update` (including `partial_update`), and `destroy`. The `destroy` action supports both single-object deletion (via `DELETE` to the `detail` endpoint with a PK in the URL) and bulk deletion (via `DELETE` to the `list` endpoint with a `{"pks": [...]}` payload). Bulk destroy validates that all requested PKs exist before deleting any of them, and supports an optional dry-run mode via the `Dry-Run` header.
 
+To address objects by a unique field other than the primary key, set DRF's `lookup_field` on the viewset, such as `lookup_field = "code"` for `/widget/W-001/`. List that field and the primary key in the serializer's `Meta.fields`, and give the viewset a `filterset_class` built on `VuedaFilterSet`. The client loads the rows that a route names through that filterset's `lookup` filter. Detail URLs and client routes then carry the field's value, the {@term Lookup Value}. Bulk requests and the workflow endpoints keep identifying objects by primary key. [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline.md#lookup-field-and-lookup-value) describes where each value travels.
+
 ::: warning
 `VuedaViewSet` does not wrap its own CRUDL handlers in `transaction.atomic` by default. If you need atomic write behavior, use `AtomicModelViewSetMixin` or manage transaction boundaries explicitly in your viewset. The web process's `ATOMIC_REQUESTS` setting provides request-level atomicity as a safety net, but explicit transaction control is appropriate when the viewset needs finer-grained boundaries.
 :::
@@ -348,13 +350,13 @@ The `actionRedirect` parameter is required. It specifies the route the guard sho
 
 The `requireModelInfo` guard computes its allowlist by intersecting server-advertised actions from model-info, any `routeActions` restrictions from client model-config, and workflow transition codes. This is the {@term Route Admission} check. The guard normalizes action names through a static action-map utility. The server uses `retrieve` and `partial_update`, while the client uses `read` and `update` in route paths. This normalization is automatic; you do not need to manually translate between naming conventions when defining routes.
 
-Once routes are wired, the `ViewActionRouter` component handles runtime view resolution. It picks the view component for the action parameter. A project file in `src/views` named for the view, such as `ViewList.vue` or `ViewListInventoryProduct.vue`, replaces the built-in view. Without such a file, the router renders the built-in CRUDL view, so standard CRUDL surfaces need no per-model client code. [Routing and View Resolution Model](../core-concepts/routing-and-view-resolution-model.md#view-component-resolution-order) gives the full lookup order.
+Once routes are wired, the `ViewActionRouter` component handles runtime view resolution. It picks the view component for the action parameter. A project file in `src/views/vueda` named for the view, such as `ViewList.vue` or `ViewListInventoryProduct.vue`, replaces the built-in view. Without such a file, the router renders the built-in CRUDL view, so standard CRUDL surfaces need no per-model client code. [Routing and View Resolution Model](../core-concepts/routing-and-view-resolution-model.md#view-component-resolution-order) gives the full lookup order.
 
 After the baseline CRUDL surface is working, view behavior can be customized through model config without forking core components. See [Configure CRUDL Views](./configure-crud-views) for the configuration API.
 
 ## Grant Permissions
 
-Model-info filters `model_actions` by the requesting user's permissions, and the client guard admits only listed actions. A user without grants sees "Action Unavailable" on every route.
+Model-info filters `model_actions` by the requesting user's permissions, and the client guard admits only listed actions. A user who may perform no action on the model gets `403` from model info and sees "Permission Denied" on every route. A user who may perform some actions sees "Action Unavailable" on the routes of the others.
 
 Grant `myapp.list_widget`, `myapp.read_widget`, `myapp.create_widget`, `myapp.update_widget`, and `myapp.delete_widget` to a group, then add your test user to that group. Use the group management page described in [Manage Groups and Generate Group Migrations](./manage-groups), or run this in `python manage.py shell`:
 

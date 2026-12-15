@@ -30,6 +30,7 @@ from rest_framework import generics
 from rest_framework import mixins
 from rest_framework.filters import OrderingFilter
 from rest_framework.filters import SearchFilter
+from rest_framework.permissions import BasePermission
 from rest_framework.utils.model_meta import get_field_info
 from rest_framework.viewsets import GenericViewSet
 from rest_framework.viewsets import ReadOnlyModelViewSet
@@ -39,6 +40,7 @@ from vueda.core.open_api import conditional_extend_schema_func
 from vueda.core.open_api import conditional_extend_schema_view_decorator
 from vueda.core.open_api import conditional_open_api_response
 from vueda.core.permissions import filter_rows_for_user
+from vueda.core.permissions import holds_named_model_permission
 from vueda.core.schema import VuedaErrorSerializer
 from vueda.core.viewsets import FlexFieldsMixin
 from vueda.info.registration import get_registered_content_types
@@ -52,18 +54,40 @@ from vueda.info.schema import MODEL_INFO_DETAIL_EXAMPLES
 from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_403_EXAMPLES
 from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_404_EXAMPLES
 from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_EXAMPLES
-from vueda.info.schema import MODEL_INFO_LIST_403_EXAMPLES
 from vueda.info.schema import MODEL_INFO_LIST_EXAMPLES
+from vueda.info.serializers import MODEL_INFO_CODENAME_ACTIONS
 from vueda.info.serializers import ModelInfoChoicesSerializer
 from vueda.info.serializers import ModelInfoFilterSetChoicesSerializer
 from vueda.info.serializers import ModelInfoSerializer
+from vueda.info.serializers import model_info_is_permitted
+from vueda.info.serializers import routed_viewset_instance
+
+
+class ModelInfoPermission(BasePermission):
+    """
+    Let a signed-in user read the model info of each model that they may act on.
+
+    ``has_permission`` refuses a user who is not signed in. ``has_object_permission`` passes a model when
+    ``model_info_is_permitted`` passes it. For a model registered with a viewset, that is when the model's
+    ``model_actions`` would not be empty. A model registered with ``register_serializer`` passes on its CRUD
+    codenames. No ``contenttypes`` permission is needed.
+
+    The list endpoint does not reach ``has_object_permission``. ``ModelInfoViewSet.get_queryset`` drops each
+    model that ``model_info_is_permitted`` refuses, so the list holds only the models whose detail the user may
+    read.
+    """
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated)
+
+    def has_object_permission(self, request, view, obj):
+        return model_info_is_permitted(obj, request, view)
 
 
 @conditional_extend_schema_view_decorator(
     list=conditional_extend_schema_func(
         responses={
             200: conditional_open_api_response(ModelInfoSerializer(many=True), examples=MODEL_INFO_LIST_EXAMPLES),
-            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_LIST_403_EXAMPLES),
         },
     ),
     retrieve=conditional_extend_schema_func(
@@ -79,7 +103,9 @@ class ModelInfoViewSet(FlexFieldsMixin, ReadOnlyModelViewSet):
     This viewset is for providing metadata about models, including fields, actions, and permissions
     to front-end clients. This is a read-only viewset.
 
-    You should be able to list all models, and get information about a specific model.
+    The list holds only the registered models that the user may act on. The detail answers ``403`` for a registered
+    model that the user may not act on. ``ModelInfoPermission`` describes the check. The detail answers a model that
+    is not registered with the same ``403``, unless the user holds a CRUD permission on it.
 
     Effectively, this is a custom model viewset for content types.
 
@@ -93,20 +119,61 @@ class ModelInfoViewSet(FlexFieldsMixin, ReadOnlyModelViewSet):
     object = None  # type: ContentType
     queryset = ContentType.objects.all()
     serializer_class = ModelInfoSerializer
+    permission_classes = [ModelInfoPermission]
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._called_viewsets = {}
+
+    def called_viewset(self, viewset_class):
+        """
+        Return the instance of ``viewset_class`` that this request runs its action permission checks on.
+
+        DRF builds a new ``ModelInfoViewSet`` for each request, so each request gets new instances. The permission
+        check and the ``model_actions`` of the response share each instance. ``check_action_permission`` keeps its
+        answers on the instance, so a check that decided access is not run again for the response.
+        """
+        if viewset_class not in self._called_viewsets:
+            self._called_viewsets[viewset_class] = routed_viewset_instance(viewset_class, self.request)
+        return self._called_viewsets[viewset_class]
 
     def initial(self, request, *args, **kwargs):
+        """
+        Answer a model that is not registered the way a registered model answers a user who may not act on it.
+
+        ``ModelInfoPermission`` refuses a user who is not signed in first. A user who holds a CRUD permission on the
+        named model then gets ``404``, which only an active superuser does for a model that does not exist. Every
+        other user gets ``403``, so the response does not tell them which models exist.
+        """
+        super().initial(request, *args, **kwargs)
         if "app_label" in self.kwargs and "model" in self.kwargs:
+            app_label, model = self.kwargs["app_label"], self.kwargs["model"]
             content_types = ContentType.objects.filter(
-                pk__in=get_registered_content_types(), app_label=self.kwargs["app_label"], model=self.kwargs["model"]
+                pk__in=get_registered_content_types(), app_label=app_label, model=model
             )
 
             if not content_types.exists():
-                raise Http404(f'Unable to find the content type "{self.kwargs["app_label"]}.{self.kwargs["model"]}".')
-
-        return super().initial(request, *args, **kwargs)
+                if any(
+                    holds_named_model_permission(request.user, app_label, model, (action,))
+                    for action in MODEL_INFO_CODENAME_ACTIONS
+                ):
+                    raise Http404(f'Unable to find the content type "{app_label}.{model}".')
+                self.permission_denied(request)
 
     def get_queryset(self):
-        return ContentType.objects.filter(pk__in=get_registered_content_types())
+        """
+        Return the registered models. The list keeps only those whose model info the user may read.
+
+        A model that ``model_info_is_permitted`` refuses would answer ``403`` on the detail endpoint, so the list
+        leaves it out. A user who may act on no registered model gets an empty list.
+        """
+        queryset = ContentType.objects.filter(pk__in=get_registered_content_types())
+        if self.action != "list":
+            return queryset
+        permitted = tuple(
+            content_type.pk for content_type in queryset if model_info_is_permitted(content_type, self.request, self)
+        )
+        return queryset.filter(pk__in=permitted)
 
     def get_object(self):
         obj = generics.get_object_or_404(
@@ -140,17 +207,20 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
     filter on a registered model.
 
     The URL names the model by ``app_label`` and ``model`` (the lowercase model name that its
-    content type stores) and the field or filter by ``field``. A request passes three checks in order:
+    content type stores) and the field or filter by ``field``. ``check_permissions`` runs four checks in order:
 
-    1. The model must be registered with ``register`` or ``register_serializer``. Otherwise the
+    1. The user must hold ``read`` on the named model. Otherwise the endpoint answers 403, whether
+       or not the model and the field exist.
+    2. The model must be registered with ``register`` or ``register_serializer``. Otherwise the
        endpoint answers 404 with ``Unable to find the content type "<app_label>.<model>".`` The
        model that a relation points at does not need to be registered.
-    2. ``resolve_choices`` finds the field or filter. A name that the model does not offer answers 404,
+    3. ``resolve_choices`` finds the field or filter. A name that the model does not offer answers 404,
        and the message lists the valid names.
-    3. ``check_permissions`` checks ``read`` on the model, plus ``list`` on the related model when
-       the options are another model's rows. A missing permission answers 403. The codenames go
-       through ``PERMISSION_NAMES_MAPPING``. The viewset sets no ``permission_classes``, so these
-       are the only permission checks.
+    4. The endpoint checks ``list`` on the related model when the options are another model's rows.
+       A missing permission answers 403.
+
+    The codenames go through ``PERMISSION_NAMES_MAPPING``. The viewset sets no ``permission_classes``,
+    so these are the only permission checks.
 
     Every ``value`` is a string, whatever the column type. The exception is a related row whose key
     is null, such as a row whose ``slug_field`` path crosses a null relation. That row's ``value`` is
@@ -194,23 +264,34 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
     def check_permissions(self, request):
         """
         For fields:
-            If the choices are hard coded on a field, then we check 'read' on the current model.
-            If the choices are a foreign key then we check 'read' on the current model and 'list'
-            on the related model.
+
+        - If the choices are hard coded on a field, then we check 'read' on the current model.
+        - If the choices are a foreign key then we check 'read' on the current model and 'list'
+          on the related model.
 
         For filters:
-            If the choices are hard coded on the filter, then we check 'read' on the current model,
-            because you may not be able to 'list' it.
-            If the choices are a foreign key on the filter, then we check 'read' on the current model
-            and 'list' on the related model.
 
-        For serializer-only fields (neither a model field nor a model relation):
-            We check 'read' on the current model, and for a related field also 'list' on the model
-            of the field's queryset.
+        - If the choices are hard coded on the filter, then we check 'read' on the current model,
+          because you may not be able to 'list' it.
+        - If the choices are a foreign key on the filter, then we check 'read' on the current model
+          and 'list' on the related model.
 
-        An unknown field name never reaches this check, because resolve_choices raises Http404 for
-        it first.
+        For serializer-only fields (neither a model field nor a model relation), we check 'read' on
+        the current model, and for a related field also 'list' on the model of the field's queryset.
+
+        The ``read`` check on the named model comes before the model and the field are resolved. A user
+        without it gets ``403`` for an unknown model or field name, so the response does not tell them
+        which models exist or which names a model offers. A user with it gets ``404`` for a model that
+        is not registered, and for a name that the model does not offer.
         """
+        app_label, model = self.choices_app_label, self.choices_model
+        if not holds_named_model_permission(request.user, app_label, model, ("read",)):
+            self.permission_denied(request)
+
+        registered = ContentType.objects.filter(pk__in=get_registered_content_types(), app_label=app_label, model=model)
+        if not registered.exists():
+            raise Http404(f'Unable to find the content type "{app_label}.{model}".')
+
         self.resolve_choices()
 
         if self.choices_permissions is not None:
@@ -228,16 +309,6 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
         self.choices_field = field
 
         return super().dispatch(request, *args, **kwargs)
-
-    def initial(self, request, *args, **kwargs):
-        content_types = ContentType.objects.filter(
-            pk__in=get_registered_content_types(), app_label=self.choices_app_label, model=self.choices_model
-        )
-
-        if not content_types.exists():
-            raise Http404(f'Unable to find the content type "{self.choices_app_label}.{self.choices_model}".')
-
-        return super().initial(request, *args, **kwargs)
 
     def get_formatted_name_lookup_expression(self, queryset):
         formatted_name = getattr(queryset.model, "formatted_name_lookup_expression", None)

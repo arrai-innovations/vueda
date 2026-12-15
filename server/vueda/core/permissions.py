@@ -4,11 +4,14 @@ __all__ = (
     "DEFAULT",
     "BaseRowLevelPermissions",
     "DynamicObjectPermissions",
+    "HasListPermission",
     "ObjectPermissions",
     "check_action_permission",
     "filter_rows_for_user",
     "has_matching_state_grant",
     "has_row_dependent_authorization",
+    "holds_named_model_permission",
+    "named_model",
     "permitted_extra_action_methods",
 )
 
@@ -17,12 +20,64 @@ from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db.models import Q
 from django.http import Http404
 from rest_framework import exceptions
+from rest_framework.permissions import BasePermission
 from rest_framework.permissions import DjangoObjectPermissions
 
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.installed_apps import workflow_is_installed
 from vueda.core.utils import ActionView
 from vueda.core.utils import AvailableActionsRequest
+
+
+class HasListPermission(BasePermission):
+    """
+    Allow a signed-in user who holds ``auth.list_permission``.
+
+    VUEDA's developer pages require this permission: the info overview, the permission overview, and
+    the OpenAPI schema route. ``get_defaults()`` names this class in drf-spectacular's
+    ``SERVE_PERMISSIONS``, so a schema view that a project mounts itself requires the same permission.
+    """
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.has_perm("auth.list_permission"))
+
+
+def named_model(app_label, model):
+    """
+    Return the installed model class that ``app_label`` and ``model`` name, or ``None``.
+
+    ``model`` is the lowercase model name that the model's content type stores. A content type whose model the
+    project no longer installs gives ``None``. The lookup reads the content type cache, so a repeat call for the
+    same name runs no query.
+    """
+    # Local import, so this module can be imported before the app registry is ready.
+    from django.contrib.contenttypes.models import ContentType
+
+    try:
+        content_type = ContentType.objects.get_by_natural_key(app_label, model)
+    except ContentType.DoesNotExist:
+        return None
+    return content_type.model_class()
+
+
+def holds_named_model_permission(user, app_label, model, actions) -> bool:
+    """
+    Whether ``user`` holds the permission of each of ``actions`` on the model that ``app_label`` and ``model`` name.
+
+    ``PERMISSION_NAMES_MAPPING`` renames each action, as for every other permission check. The check compares
+    permission names, so it does not need the model to exist. For a model that does not exist, it is true for an
+    active superuser and for a user who still holds a permission of a deleted model.
+
+    An endpoint that names its model in the URL uses this check to answer an unknown model. A user who holds the
+    permission that the endpoint checks gets ``404``. Every other user gets the refusal that an existing model
+    gives them, so the response does not tell them which models exist.
+    """
+    # Local import, so importing this module does not depend on patch_django finishing first.
+    from vueda.core.patch_django import get_permission_names_mapping
+
+    mapping = get_permission_names_mapping()
+    return user.has_perms([f"{app_label}.{mapping.get(action, action)}_{model}" for action in actions])
 
 
 def has_matching_state_grant(model, user, required_permissions) -> bool:
@@ -34,8 +89,10 @@ def has_matching_state_grant(model, user, required_permissions) -> bool:
     own workflow, and that rule grants rather than denies.
 
     The answer says only that an object's state can still admit the request. It does not say that
-    any particular object does. Call it only from a path that goes on to make that per-object
-    decision, and let the object decision, including a matching deny, settle the request.
+    any particular object does. A path that authorizes a request must go on to make that per-object
+    decision, and let the object decision, including a matching deny, settle the request. Model
+    metadata, such as ``model_actions`` and the model info gate, may use the answer alone, because it
+    describes what a user might do on some object of the model.
     """
     if not workflow_is_installed() or not user.is_authenticated:
         return False
@@ -343,11 +400,22 @@ class DynamicObjectPermissions(DjangoObjectPermissions):
 
     def has_permission(self, request, view) -> bool:
         """
-        Defer a model-level denial only when the view resolves a concrete object.
+        Refuse an unknown model, and defer a model-level denial only when the view resolves a concrete object.
 
-        A view says so through ``resolves_object``. Its ``get_object`` then checks that object,
-        which is where a matching state grant or deny settles the request.
+        An unknown model gets the refusal that an existing model gives a user without its permission. A user
+        who holds the permission that ``request.method`` needs on the named model gets ``404`` instead.
+
+        A view says that it resolves a concrete object through ``resolves_object``. Its ``get_object`` then
+        checks that object, which is where a matching state grant or deny settles the request.
         """
+        app_label = view.kwargs.get("app_label") or view.request.GET.get("app_label")
+        model_name = (view.kwargs.get("model") or view.request.GET.get("model") or "").replace("_", "")
+        if named_model(app_label, model_name) is None:
+            actions = self.crudl_perms_map.get(request.method, ())
+            if holds_named_model_permission(request.user, app_label, model_name, actions):
+                raise Http404("No ContentType matches the given query.")
+            return False
+
         model_permission = super().has_permission(request, view)
         if model_permission or not getattr(view, "resolves_object", lambda: False)():
             return model_permission
@@ -423,10 +491,10 @@ class BaseRowLevelPermissions:
         Use F(state_denied_annotation) / F(state_granted_annotation) in Q expressions.
 
         Returns:
-            None  - no workflow-specific opinion, preserve prior filtering
-            Q     - ANDed with the current queryset
-            True  - no additional restriction
-            False - empty queryset
+            - ``None``: no workflow-specific opinion, preserve prior filtering.
+            - ``Q``: ANDed with the current queryset.
+            - ``True``: no additional restriction.
+            - ``False``: empty queryset.
         """
         if user.is_superuser:
             return None

@@ -7,8 +7,9 @@ import { useIsActive } from "@vueda/use/useIsActive.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { allPagePaginatedListCrudAdaptor } from "@vueda/utils/listCrud.js";
+import { lookupValuesListParams } from "@vueda/utils/lookupValues.js";
 import { LookupContextSymbol } from "@vueda/utils/symbols.js";
 import ModelActionForm from "@vueda/views/ModelActionForm.vue";
 import isEmpty from "lodash-es/isEmpty.js";
@@ -36,7 +37,10 @@ const props = defineProps({
         type: String,
         required: true,
     },
-    /** Primary key or array of primary keys identifying the instances to act on. */
+    /**
+     * Lookup value or array of lookup values naming the instances to act on: the value of the model's lookup field
+     * (`lookupField` in model info).
+     */
     pk: {
         type: [String, Array],
         required: true,
@@ -47,9 +51,10 @@ const props = defineProps({
         required: true,
     },
     /**
-     * Page title override, contributed to the layout's PageTitle display. The default title is the start-cased action
-     * name followed by the model's verbose name. When `pk` lists more than one object, the default uses the verbose
-     * plural name. The default is empty until the verbose name is known, so the layout shows a skeleton.
+     * Page title override, contributed to the layout's PageTitle display. The default title is the action name split
+     * into words, with its first letter capitalized, followed by the model's verbose name as written. When `pk` lists
+     * more than one object, the default uses the verbose plural name. The default is empty until the verbose name is
+     * known, so the layout shows a skeleton.
      */
     title: {
         type: String,
@@ -74,9 +79,9 @@ const instanceListProps = reactive({
         model: toRef(props, "model"),
     },
     pkKey: computed(() => modelConfig.info?.pk ?? "id"),
-    params: {
-        id: computed(() => (Array.isArray(props.pk) ? props.pk : [props.pk])),
-    },
+    // The route's `pk` holds lookup values. For a model with a custom lookup field, the loaded rows carry the primary
+    // keys that a bulk request sends.
+    params: computed(() => lookupValuesListParams(modelConfig.info, Array.isArray(props.pk) ? props.pk : [props.pk])),
     intendToList: validAndActive,
 });
 
@@ -96,10 +101,8 @@ const titleText = computed(() => {
         return props.title;
     }
     const bulk = Array.isArray(props.pk) && props.pk.length > 1;
-    const verboseName = memoizedStartCase(
-        bulk ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName,
-    );
-    return verboseName ? `${memoizedStartCase(props.action)} ${verboseName}` : "";
+    const verboseName = bulk ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName;
+    return verboseName ? `${getSentenceTitle(props.action)} ${verboseName}` : "";
 });
 // Contribute the page title to the layout's PageTitle display.
 usePageTitle(() => ({ title: titleText.value }));

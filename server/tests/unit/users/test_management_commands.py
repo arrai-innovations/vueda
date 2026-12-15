@@ -384,3 +384,62 @@ def test_migrate_step_removal_without_the_group_does_not_raise(change_type):
     )
 
     assert not Group.objects.filter(name="GroupThatDoesNotExist").exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("change_type", ["added", "associated", "changed"])
+def test_migrate_step_grant_for_a_deleted_model_skips_the_permission_and_keeps_the_group(change_type):
+    """A recorded grant for a model that the project no longer defines creates no content type or permission. The
+    step still creates or renames its group, so later steps for that group find it."""
+    group_name_old = ""
+    if change_type == "changed":
+        group_name_old = "GroupBeforeRename"
+        Group.objects.create(name=group_name_old)
+
+    migrate_step(
+        ContentType,
+        Group,
+        Permission,
+        "GroupForDeletedModel",
+        group_name_old,
+        change_type,
+        "read_deletedmodel",
+        "deleted_app",
+        "deletedmodel",
+        "Can read deleted model",
+    )
+
+    group = Group.objects.get(name="GroupForDeletedModel")
+    assert not group.permissions.exists()
+    assert not Group.objects.filter(name="GroupBeforeRename").exists()
+    assert not ContentType.objects.filter(app_label="deleted_app").exists()
+    assert not Permission.objects.filter(codename="read_deletedmodel").exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("change_type", ["added", "associated", "changed"])
+def test_migrate_step_grant_for_a_missing_permission_creates_and_grants_it(change_type):
+    """When the model exists but its permission does not, the step creates the permission that the change recorded
+    and grants it to the group."""
+    group_name_old = ""
+    if change_type == "changed":
+        group_name_old = "GroupBeforeRename"
+        Group.objects.create(name=group_name_old)
+
+    migrate_step(
+        ContentType,
+        Group,
+        Permission,
+        "GroupForMissingPermission",
+        group_name_old,
+        change_type,
+        "audit_group",
+        "auth",
+        "group",
+        "Can audit group",
+    )
+
+    permission = Permission.objects.get(codename="audit_group", content_type__app_label="auth")
+    assert permission.name == "Can audit group"
+    assert permission.content_type == ContentType.objects.get_for_model(Group)
+    assert list(permission.group_set.values_list("name", flat=True)) == ["GroupForMissingPermission"]

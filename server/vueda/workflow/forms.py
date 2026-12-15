@@ -14,6 +14,7 @@ __all__ = (
     "TransitionModelFormSet",
     "TransitionPermissionFormSet",
     "TransitionSourceFormSet",
+    "TransitionTargetForm",
     "ValidateStateNotUsedForm",
     "ValidateTransitionNotUsedForm",
     "WorkflowAddForm",
@@ -21,6 +22,7 @@ __all__ = (
     "WorkflowModelAddFormSet",
     "WorkflowModelEditFormSet",
     "WorkflowPermissionFormSet",
+    "add_target_source_errors",
 )
 
 import operator
@@ -174,7 +176,33 @@ class ValidateStateNotUsedForm(forms.ModelForm):
         return cleaned_data
 
 
-class ValidateTransitionNotUsedForm(forms.ModelForm):
+TARGET_IS_SOURCE_ERROR = _("A transition cannot list its own target state as a source.")
+
+
+class TransitionTargetForm(forms.ModelForm):
+    """A transition form whose target select leaves out the transition's sources.
+
+    A transition whose target is one of its own sources would leave an object in the state that it started in.
+    The form removes the saved sources of its own transition from the target select. Ignored sources are removed
+    too. Validation uses the same select, so the form refuses a posted target that is one of those sources.
+    """
+
+    class Meta:
+        model = models.Transition
+        fields = [
+            "name",
+            "code",
+            "target",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk is not None:
+            target = self.fields["target"]
+            target.queryset = target.queryset.exclude(transition_sources__transition=self.instance)
+
+
+class ValidateTransitionNotUsedForm(TransitionTargetForm):
     class Meta:
         model = models.Transition
         fields = [
@@ -241,8 +269,43 @@ class FilteredWorkflowSelectsInlineFormset(FilteredInlineSelectsInlineFormsetBas
 
 
 class FilteredTransitionSelectsInlineFormset(FilteredInlineSelectsInlineFormsetBase):
+    """A transition's source formset whose source select leaves out the transition's target state.
+
+    Validation uses the same select, so the formset refuses a posted source that is the target state, whether or
+    not the source is ignored.
+    """
+
     filtered_fields = frozenset({"source"})
     filtered_by_instance_field = "workflow_id"
+
+    def get_form_kwargs(self, index):
+        form_kwargs = super().get_form_kwargs(index)
+        if self.instance.target_id is not None:
+            field = self.form.base_fields["source"]
+            field.queryset = field.queryset.exclude(pk=self.instance.target_id)
+        return form_kwargs
+
+
+def add_target_source_errors(transition_form, source_formset):
+    """Add an error to each source form whose posted source is the posted target state.
+
+    The target select and the source select each leave out what the saved transition already holds. A single
+    POST can change the target and add a matching source together, and neither select catches that. Call this
+    after both are valid. Returns True when it added no error.
+    """
+    target = transition_form.cleaned_data.get("target")
+    if target is None:
+        return True
+
+    valid = True
+    for form in source_formset.forms:
+        cleaned_data = getattr(form, "cleaned_data", None)
+        if not cleaned_data or cleaned_data.get("DELETE"):
+            continue
+        if cleaned_data.get("source") == target:
+            form.add_error("source", TARGET_IS_SOURCE_ERROR)
+            valid = False
+    return valid
 
 
 # Using a class for the model formset requires the FORM_RENDERER setting to be set.
@@ -374,6 +437,7 @@ TransitionModelFormSet = forms.modelformset_factory(
         "code",
         "target",
     ],
+    form=TransitionTargetForm,
     formset=FilteredSelectsModelFormset,
     help_texts={
         "code": _("lowercase with underscores"),
@@ -403,7 +467,10 @@ TransitionSourceFormSet = forms.inlineformset_factory(
         "ignored",
     ],
     help_texts={
-        "ignored": _("fast transition will be ignored and not throw an error if attempted from this source state"),
+        "ignored": _(
+            "fast transition will be ignored and not throw an error if attempted from this source state, "
+            "which must differ from the target state"
+        ),
     },
     fk_name="transition",
     formset=FilteredTransitionSelectsInlineFormset,

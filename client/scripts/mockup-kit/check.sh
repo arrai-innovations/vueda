@@ -17,7 +17,7 @@ node scripts/mockup-kit/build.mjs "$fresh/kit" > "$fresh/build.log" 2>&1 || {
 }
 
 status=0
-for path in assets snapshots page.html gallery.html; do
+for path in assets snapshots scripts/parts.json page.html gallery.html; do
     diff -rq "$fresh/kit/$path" "$kit/$path" || status=1
 done
 if [ "$status" -ne 0 ]; then

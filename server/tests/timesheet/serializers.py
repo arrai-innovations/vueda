@@ -74,6 +74,7 @@ class TimesheetSerializerExclude(ExcludeFieldsSerializerMixin, VuedaSerializer):
             "supervisor",
         ] + VuedaSerializer.Meta.fields
         exclude_update_fields = ["employee"]
+        exclude_partial_update_fields = ["employee"]
         exclude_create_fields = ["supervisor"]
 
 
@@ -89,7 +90,8 @@ class TimesheetLockedExpandsSerializer(ExcludeFieldsSerializerMixin, VuedaSerial
     """
     Expands each field that a write may not set, plus a reverse relation that only its plain field locks.
 
-    ``exclude_update_fields`` locks ``employee`` and ``exclude_create_fields`` locks ``supervisor``.
+    ``exclude_update_fields`` and ``exclude_partial_update_fields`` lock ``employee``, and ``exclude_create_fields``
+    locks ``supervisor``.
     ``manager`` expands ``supervisor`` under another name. ``approved_by`` and the many-to-many ``reviewers``
     are ``editable=False``. ``approver`` expands ``approved_by`` with ``read_only: False``, which unlocks it.
     ``timesheet_entries`` is in ``Meta.read_only_fields``, which locks only its list of primary keys. It is also
@@ -110,6 +112,7 @@ class TimesheetLockedExpandsSerializer(ExcludeFieldsSerializerMixin, VuedaSerial
         ] + VuedaSerializer.Meta.fields
         read_only_fields = ["timesheet_entries"]
         exclude_update_fields = ["employee"]
+        exclude_partial_update_fields = ["employee"]
         exclude_create_fields = ["supervisor", "timesheet_entries"]
         expandable_fields = {
             "employee": (EmployeeSerializer, {}),
@@ -119,6 +122,26 @@ class TimesheetLockedExpandsSerializer(ExcludeFieldsSerializerMixin, VuedaSerial
             "approver": (EmployeeSerializer, {"source": "approved_by", "read_only": False}),
             "reviewers": (EmployeeSerializer, {"many": True}),
             "timesheet_entries": (TimesheetEntryForTimesheetSerializer, {"many": True}),
+        }
+        expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
+
+
+class TimesheetSplitWriteLocksSerializer(ExcludeFieldsSerializerMixin, VuedaSerializer):
+    """
+    Locks a different field for each update action. Both locked fields expand.
+
+    ``exclude_update_fields`` locks ``employee``, so a ``PUT`` cannot set it. ``exclude_partial_update_fields``
+    locks ``supervisor``, so a ``PATCH`` cannot set it.
+    """
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.Timesheet
+        fields = ["id", "period_start", "period_end", "employee", "supervisor"] + VuedaSerializer.Meta.fields
+        exclude_update_fields = ["employee"]
+        exclude_partial_update_fields = ["supervisor"]
+        expandable_fields = {
+            "employee": (EmployeeSerializer, {}),
+            "supervisor": (EmployeeSerializer, {}),
         }
         expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
 

@@ -379,8 +379,9 @@ export const storeUser = defineStore("user", {
          * `authPendingFlow`. Before rejecting with an `UnauthorizedError`, refetches the current user, so
          * `authPendingFlow` names the flow that the server now requires.
          *
-         * Completes the `reauthenticate` flow. The server does not count a password confirmation for a user with a
-         * two-factor device; their flow is `mfa_reauthenticate`, which `twoFactorReauthenticate` completes.
+         * Completes the `reauthenticate` flow for a user who has only a password. For a user with a two-factor
+         * device, the server answers `403`. That user's flow is `mfa_reauthenticate`, which
+         * `twoFactorReauthenticate` completes.
          *
          * @param {object} payload - The credentials to send.
          * @param {string} payload.password - The user's password.

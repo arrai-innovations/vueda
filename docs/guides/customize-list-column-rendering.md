@@ -238,6 +238,7 @@ An adapter is a Vue component. `ViewList` passes it the cell's slot props, with 
 - [`formatted`]{@api vue:component:ObjectsGridBodyCell:slot:value.formatted}: in a `ViewList` cell, the same value as `value`.
 - [`obj`]{@api vue:component:ObjectsGridBodyCell:slot:value.obj}: the row object. [`relatedObj`]{@api vue:component:ObjectsGridBodyCell:slot:value.relatedObj} and [`calculatedObj`]{@api vue:component:ObjectsGridBodyCell:slot:value.calculatedObj} hold the row's related and calculated objects.
 - [`pk`]{@api vue:component:ObjectsGridBodyCell:slot:value.pk}: the row's primary key. A foreign key's target pk is in `value`.
+- [`lookupValue`]{@api vue:component:ObjectsGridBodyCell:slot:value.lookupValue}: the row's lookup value, the value that addresses the row in links and routes. A link to the row passes it as the `pk` prop of {@api vue:component:LinkModelView}. It is the primary key unless the model's viewset sets a custom `lookup_field`.
 - [`field`]{@api vue:component:ObjectsGridBodyCell:slot:value.field}: the column's field descriptor.
 - `rowIndex`, `columnIndex`, `rowCount`, `columnCount`, `isTableLayout`, and `isCardLayout`: the cell's position and the current layout.
 - `pkKey`, `modelInfo`, and `modelConfig`: the model's pk field name, its {@term Model Info}, and its {@term Model Config}.
@@ -270,7 +271,7 @@ Register it through a function in model config, or pass it in the `columnCompone
 
 **The list shows "There was an error while rendering the list columns."** A `columnComponents` entry or a type mapping's `column` does not name an adapter, or a function returned nothing. The message names the column, such as `No column component named "Nope" for column "status"`, and adds `in the type mapping` when the mapping is the cause. That column's cells render empty, and the other columns render normally. Check the name against `availableColumns`, or pass your own component through a function. The error shows even when a `field(<name>)` slot fills the column. A list you build on {@api js:function:@arrai-innovations/vueda/use/useViewList#useViewList} gets these errors in [`columnErrors`]{@api js:property:@arrai-innovations/vueda/use/useViewList#ViewListListGroup.columnErrors}.
 
-**The override has no effect.** Check that the key matches the field name exactly. A `field(<name>)` slot wins over both override maps, and a `columnComponents` prop entry wins over model config. A `setConfig` call made after the list has built its config does not reach that list, so call `setConfig` when the application starts.
+**The override has no effect.** Check that the key matches the field name exactly. A `field(<name>)` slot wins over both override maps, and a `columnComponents` prop entry wins over model config. When `setConfig` runs after the list renders, the list rebuilds its config. If that rebuild fails, the list keeps its previous columns, and the browser console shows the build error. [Model Config Lifecycle](../core-concepts/reactive-data-flow#model-config-lifecycle) describes the rebuild.
 
 **A foreign key column renders text without a link.** The value is empty or an array, or no related model resolved. Check the field's `app_label` and `model` in the [model info response]{@api rest:schema:ModelInfoField}. Or supply `app` and `model` through `columnProps`.
 

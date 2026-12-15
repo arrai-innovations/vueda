@@ -13,7 +13,6 @@
  * <script setup>
  * import FormConfirmDialog from "@vueda/form/confirm/FormConfirmDialog.vue";
  * import { useViewCreate } from "@vueda/use/useViewCreate.js";
- * import { memoizedStartCase } from "@vueda/utils/case.js";
  * import { onMounted, toRef } from "vue";
  *
  * const props = defineProps({ app: String, model: String, redirectAfter: String });
@@ -63,13 +62,18 @@
 import { useObject } from "@arrai-innovations/reactive-helpers";
 import { useFilteredActions } from "@vueda/use/useFilteredActions.js";
 import { useForm } from "@vueda/use/useForm.js";
-import { formModelExpand, pickViewFormModelProps, useFormModelProps } from "@vueda/use/useFormModelProps.js";
+import {
+    formModelExpand,
+    formModelSaveExpand,
+    pickViewFormModelProps,
+    useFormModelProps,
+} from "@vueda/use/useFormModelProps.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
-import { useObjectForm } from "@vueda/use/useObjectForm.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
-import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
+import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
+import { FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
+import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { omitUnexpandedReverseForeignKeys } from "@vueda/utils/reverseForeignKey.js";
 import { LookupContextSymbol } from "@vueda/utils/symbols.js";
 import { computed, inject, reactive, toRef, unref } from "vue";
@@ -89,7 +93,9 @@ const VIEW_NAME = "create";
  *  when non-empty.
  * @property {string[]} [fetchFields] - Field names the server returns in the create response; overrides the model
  *  config default when non-empty.
- * @property {'list'|'update'|'read'} [redirectAfter] - Named view to redirect to after a successful create.
+ * @property {import('@vueda/use/useObjectForm.js').RedirectAfter} [redirectAfter] - Where the view sends the user after
+ *  a successful create. Accepts `"update"`, `"read"`, `"list"`, a route location object, or a function. The function
+ *  returns `"update"`, `"read"`, `"list"`, a route location object, or `null`. `null` keeps the user on the page.
  * @property {object} [formProps] - Extra props for the FormModel component. They win over the model config's
  *  `formProps` and lose to the form props below. The `app`, `model`, and `view` keys are ignored, because the view sets
  *  them.
@@ -111,8 +117,8 @@ const VIEW_NAME = "create";
  * @property {boolean} pageLoading - True while model configuration is loading.
  * @property {string} formId - Stable HTML `id` for the `<form>` element; use as `:id` on the form and `:form` on submit
  *  buttons.
- * @property {Error|null} combinedError - The first active error across model config, instance, and form submission;
- *  null when none.
+ * @property {Error|null} combinedError - The first active error from model config or form submission. It is null
+ *  when neither has an error.
  * @property {boolean} combinedErrored - True when `combinedError` is non-null.
  * @property {string} combinedWhileText - Human-readable description of the operation that produced `combinedError`;
  *  empty string when no error.
@@ -135,7 +141,8 @@ const VIEW_NAME = "create";
  *  submit trigger.
  * @property {import('@vueda/use/useModelConfig.js').ModelConfigState} modelConfig - Model metadata and view config.
  * @property {import('@arrai-innovations/reactive-helpers').ObjectInstance} instanceObject - The submit-side object
- *  instance.
+ *  instance. `combinedError` does not read this instance's error. `useObjectForm` moves an error that no hook handles
+ *  onto `objectForm.state.error`.
  * @property {import('vue').UnwrapNestedRefs<ViewCreateInstanceGroup>} instance - Computed display state.
  * @property {import('vue').UnwrapNestedRefs<ViewCreateActionsGroup>} actions - Available action lists.
  */
@@ -162,7 +169,7 @@ export function useViewCreate(options) {
     // Empty until the model's verbose name is known, so PageTitle shows a skeleton instead of a
     // guessed label. A skeleton that never resolves points at the missing model config.
     const titleStr = computed(() => {
-        const verboseName = memoizedStartCase(modelConfig.config?.verboseName);
+        const verboseName = modelConfig.config?.verboseName;
         return verboseName ? `Create ${verboseName}` : "";
     });
 
@@ -206,25 +213,28 @@ export function useViewCreate(options) {
             model: toRef(options, "model"),
         },
         pk: null,
-        pkKey: computed(() => modelConfig.info?.pk ?? "id"),
+        // A redirect after the save names the created object by its lookup value.
+        pkKey: computed(() => lookupFieldOf(modelConfig.info)),
         params: {
             [FIELDS_PARAM]: computed(() => {
                 const fields = [...(fetchFields.value ?? [])];
-                const pkKey = modelConfig.info?.pk ?? "id";
-                if (!fields.includes(pkKey)) {
-                    fields.push(pkKey);
+                for (const keyField of [modelConfig.info?.pk ?? "id", lookupFieldOf(modelConfig.info)]) {
+                    if (!fields.includes(keyField)) {
+                        fields.push(keyField);
+                    }
                 }
                 return fields;
             }),
-            [EXPAND_PARAM]: computed(() => {
-                return expand.value.filter(
-                    (e) => formContext.state?.values[e] !== undefined && formContext.state.values[e] !== null,
-                );
-            }),
+            [NESTED_WRITE_PARAM]: computed(() =>
+                formModelSaveExpand(expand.value, objectFormSubmitValues(formContext, submitFields.value)),
+            ),
         },
         intendToRetrieve: false,
     });
 
+    // The view does not read this instance's error. The instance holds each failed attempt's error until
+    // useObjectForm routes it, including a 409 that useObjectForm turns into a confirmation prompt. useObjectForm
+    // moves an error that no hook handles onto objectForm.state.error, which combinedError reads.
     const instanceObject = useObject({ props: instanceObjectProps });
 
     const arrayFields = computed(() => {
@@ -252,16 +262,10 @@ export function useViewCreate(options) {
 
     const objectForm = useObjectForm({ props: objectFormProps, formContext, instanceObject });
 
-    const combinedError = computed(() => modelConfig.error || instanceObject.state.error || objectForm.state.error);
+    const combinedError = computed(() => modelConfig.error || objectForm.state.error);
     const combinedErrored = computed(() => !!combinedError.value);
     const combinedWhileText = computed(() =>
-        modelConfig.error
-            ? "getting model information"
-            : instanceObject.state.error
-              ? "fetching object data"
-              : objectForm.state.error
-                ? "submitting form"
-                : "",
+        modelConfig.error ? "getting model information" : objectForm.state.error ? "submitting form" : "",
     );
     const pageLoading = computed(() => modelConfig.loading);
     const formId = computed(() => `form-${options.app}-${options.model}-${VIEW_NAME}`);

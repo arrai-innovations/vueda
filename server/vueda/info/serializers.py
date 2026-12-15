@@ -10,7 +10,7 @@ __all__ = (
 )
 
 import datetime
-import inspect
+import re
 from collections.abc import Iterable
 
 import django_filters
@@ -25,13 +25,19 @@ from django.core.exceptions import FieldDoesNotExist
 from django.core.validators import EMPTY_VALUES
 from django.core.validators import StepValueValidator
 from django.db import connection
+from django.db.models import Field as ModelField
+from django.db.models import Model
+from django.db.models import QuerySet
 from django.db.models.constants import LOOKUP_SEP
+from django.db.models.options import Options
 from django.forms.utils import pretty_name
+from django.forms.widgets import Widget
 from django.utils.functional import cached_property
 from django.utils.translation import gettext
 from django_filters.fields import ChoiceIterator
 from django_filters.filters import AllValuesFilter
 from django_filters.filters import AllValuesMultipleFilter
+from django_filters.filters import Filter
 from rest_flex_fields2.serializers import FlexFieldsSerializerMixin
 from rest_framework import serializers
 from rest_framework import viewsets  # noqa F401
@@ -45,21 +51,27 @@ from vueda.core.ordering import ordering_fields_entry_name
 from vueda.core.ordering import ordering_path_field
 from vueda.core.ordering import ordering_term_field_names
 from vueda.core.ordering import ordering_term_is_ascending
+from vueda.core.patch_django import get_permission_codename
 from vueda.core.paths import PUBLIC_PATH_SEP
 from vueda.core.paths import annotation_path_output_field
 from vueda.core.paths import has_public_ordering_name
 from vueda.core.paths import orm_ordering_path_to_public
 from vueda.core.paths import query_path_field
 from vueda.core.permissions import check_action_permission
+from vueda.core.permissions import has_matching_state_grant
 from vueda.core.permissions import permitted_extra_action_methods
+from vueda.core.serializers import WRITE_ACTIONS
 from vueda.core.serializers import CompositePrimaryKeyField
 from vueda.core.serializers import VuedaExpandableFieldsSerializerMixin
 from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.utils import implemented_builtin_actions
 from vueda.info.field_resolution import resolve_serializer_field_model_field
+from vueda.info.field_resolution import serializer_primary_key_field_name
+from vueda.info.registration import get_lookup_field
 from vueda.info.registration import get_registration
 from vueda.info.registration import get_serializer_for_model
+from vueda.info.registration import viewset_lookup_url_kwarg
 from vueda.info.schema import ModelInfoActionSerializer
 from vueda.info.schema import ModelInfoColumnTotalsSerializer
 from vueda.info.schema import ModelInfoExpandSerializer
@@ -67,6 +79,158 @@ from vueda.info.schema import ModelInfoFieldSerializer
 from vueda.info.schema import ModelInfoFilterSerializer
 from vueda.info.schema import ModelInfoOrderingSerializer
 from vueda.info.schema import ModelInfoPermissionSerializer
+
+
+def routed_viewset_instance(viewset_class, request):
+    """
+    Return an instance of ``viewset_class`` that carries the attributes that the router gives every routed view.
+
+    The instance gets ``request``, empty ``args`` and ``kwargs``, and no ``format_kwarg``. A permission class
+    that reads ``view.request`` or ``view.kwargs`` then runs on it as it runs on a route that has no URL kwargs.
+    """
+    return viewset_class(request=request, args=(), kwargs={}, format_kwarg=None)
+
+
+def iter_model_actions(called_viewset, request):
+    """
+    Yield the ``model_actions`` entries of the model that ``called_viewset`` serves, for the user of ``request``.
+
+    ``called_viewset`` is an instance of the model's canonical viewset, which runs the permission checks. Its
+    permission cache keeps each answer for the rest of the request. A caller that passes the same instance twice
+    therefore pays for each check once.
+
+    Each item is a pair. Its first value is ``True`` for an extra action and ``False`` for a built-in action.
+    Its second value is the entry. Built-in actions come first, in the order that ``implemented_builtin_actions``
+    returns. The entries are not sorted.
+
+    A built-in action is yielded when ``check_action_permission`` passes it at model scope. An extra action is
+    yielded when the viewset's ``get_allowed_extra_actions`` allows it. A viewset without that hook does not
+    filter its extra actions, so an extra action of such a viewset is yielded only when the user passes at least
+    one of its HTTP methods. With no request, every action is yielded.
+    The generator checks each built-in action only when the caller asks for the next entry, so a caller that stops
+    at the first entry skips the later built-in checks. ``get_allowed_extra_actions`` decides every extra action
+    in one call, so a caller that reaches the extra actions pays for all of their checks.
+    """
+    viewset = type(called_viewset)
+    user = request.user if request is not None else None
+    lookup_url_kwarg = viewset_lookup_url_kwarg(viewset)
+
+    # The class's queryset names the model without building a queryset, which can be costly.
+    queryset = viewset.queryset if getattr(viewset, "queryset", None) is not None else called_viewset.get_queryset()
+    meta = queryset.model._meta
+    app_label = meta.app_label
+    model_name = meta.model_name
+
+    for action in implemented_builtin_actions(viewset):
+        if user is not None and not check_action_permission(called_viewset, request, None, action):
+            continue
+
+        action_item_data = {
+            "name": action,
+            "description": f"{action} {app_label}.{model_name}",
+            "detail": False,
+            "bulk": False,
+            "method_names": [METHOD_MAPPING[action]],
+        }
+        if action in ("destroy",):
+            action_item_data["bulk"] = True
+
+        if action not in ("list", "create"):
+            action_item_data["detail"] = True
+            action_item_data["parameters"] = [lookup_url_kwarg]
+        yield False, action_item_data
+
+    if hasattr(called_viewset, "get_allowed_extra_actions"):
+        allowed_extra_actions = called_viewset.get_allowed_extra_actions(request)
+    else:
+        allowed_extra_actions = None
+    for extra_action in called_viewset.get_extra_actions():
+        # Remove actions you are not allowed to do.
+        if allowed_extra_actions is not None and extra_action.url_name not in allowed_extra_actions:
+            continue
+
+        method_names = permitted_extra_action_methods(called_viewset, request, None, extra_action)
+        # A viewset with get_allowed_extra_actions has decided which extra actions to offer. One without it
+        # offers every extra action, so drop one that the user passes no method of here.
+        if allowed_extra_actions is None and not method_names:
+            continue
+
+        extra_action_data = {
+            "name": extra_action.url_name,
+            "description": f"{extra_action.url_name} {app_label}.{model_name}",
+            "detail": extra_action.detail,
+            "bulk": extra_action.bulk,
+            "method_names": method_names,
+            "url_path": extra_action.url_path,
+        }
+        if extra_action.detail:
+            # The URL keyword names the object. The router passes the action every other argument
+            # that a named group of its `url_path` pattern captures.
+            extra_action_data["parameters"] = [lookup_url_kwarg] + [
+                name for name in re.compile(extra_action.url_path).groupindex if name != lookup_url_kwarg
+            ]
+        yield True, extra_action_data
+
+
+# The CRUD actions, as Django names them. get_permission_codename renames each through PERMISSION_NAMES_MAPPING.
+MODEL_INFO_CODENAME_ACTIONS = ("add", "view", "change", "delete", "list")
+# The actions that a VuedaReadonlySerializer offers.
+MODEL_INFO_READONLY_CODENAME_ACTIONS = ("view", "list")
+
+
+def model_info_codenames(model, serializer):
+    """
+    Return the codenames of the CRUD permissions that ``serializer`` offers on ``model``, without the app label.
+
+    A ``VuedaReadonlySerializer`` offers only the ``read`` and ``list`` codenames. Every other serializer offers all
+    five. ``PERMISSION_NAMES_MAPPING`` renames each codename, as for every other permission check.
+    """
+    if serializer is not None and issubclass(serializer, VuedaReadonlySerializer):
+        actions = MODEL_INFO_READONLY_CODENAME_ACTIONS
+    else:
+        actions = MODEL_INFO_CODENAME_ACTIONS
+    return tuple(get_permission_codename(action, model._meta) for action in actions)
+
+
+def model_info_is_permitted(content_type, request, view=None):
+    """
+    Return whether the user of ``request`` may read the model info of the model that ``content_type`` names.
+
+    A model registered with a viewset passes when ``iter_model_actions`` yields at least one action, which is
+    when its ``model_actions`` list is not empty. A model registered with ``register_serializer`` has no
+    actions. It passes when the user holds one of the model's CRUD codenames, or a workflow state grants one
+    of them. ``model_info_codenames`` names those codenames, which ``model_permissions`` also lists.
+
+    With no request, every model passes, as ``iter_model_actions`` yields every action then.
+
+    ``view`` is the ``ModelInfoViewSet`` that serves the request. Its ``called_viewset`` gives the instance of the
+    model's viewset that the response's ``model_actions`` also checks, so neither repeats the other's checks.
+
+    A workflow state that denies a codename does not count here. A deny depends on the state of one object, and
+    model info describes the model rather than any one object.
+
+    ``content_type`` must name a registered model.
+    """
+    if request is None:
+        return True
+
+    registration = get_registration(content_type)
+    viewset = registration["viewset"]
+    if viewset is not None:
+        if hasattr(view, "called_viewset"):
+            called_viewset = view.called_viewset(viewset)
+        else:
+            called_viewset = routed_viewset_instance(viewset, request)
+        return next(iter_model_actions(called_viewset, request), None) is not None
+
+    model = content_type.model_class()
+    permissions = tuple(
+        f"{model._meta.app_label}.{codename}" for codename in model_info_codenames(model, registration["serializer"])
+    )
+    user = request.user
+    return any(user.has_perm(permission) for permission in permissions) or has_matching_state_grant(
+        model, user, permissions
+    )
 
 
 class UnnameableOrderingTermError(Exception):
@@ -133,7 +297,9 @@ FIELD_TYPE_MAPPING = {
 }
 
 
-def _get_queryset_only_relation(field, model_field):
+def _get_queryset_only_relation(
+    field: serializers.Field, model_field: ModelField | None
+) -> serializers.RelatedField | None:
     """
     Return the relation whose related model only its ``get_queryset()`` can give.
 
@@ -142,11 +308,9 @@ def _get_queryset_only_relation(field, model_field):
 
     Returns ``None`` for any other field. ``queryset`` or ``model_field.related_model`` gives its related model.
 
-    :param field: A serializer field.
-    :type field: rest_framework.fields.Field
-    :param model_field: The model field behind ``field``. It is ``None`` when no model field is behind ``field``.
-    :type model_field: Optional[django.db.models.Field]
-    :rtype: Optional[rest_framework.relations.RelatedField]
+    Args:
+        field: A serializer field.
+        model_field: The model field behind ``field``. It is ``None`` when no model field is behind ``field``.
     """
     relation = field.child_relation if isinstance(field, serializers.ManyRelatedField) else field
     if (
@@ -170,10 +334,17 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
     verbose_name = serializers.SerializerMethodField()
     verbose_name_plural = serializers.SerializerMethodField()
     workflow_enabled = serializers.SerializerMethodField()
+    lookup_field = serializers.SerializerMethodField(
+        help_text=(
+            "Name of the field whose value addresses an object in the model's detail URLs and client routes: "
+            "the `lookup_field` of the registered viewset. It is null when that field is the primary key, so the "
+            "client addresses objects by the field that carries the primary key marker."
+        )
+    )
 
     class Meta:
         model = ContentType
-        fields = ["id", "app_label", "model", "verbose_name", "verbose_name_plural", "workflow_enabled"]
+        fields = ["id", "app_label", "model", "verbose_name", "verbose_name_plural", "workflow_enabled", "lookup_field"]
         expandable_fields = {
             "model_permissions": serializers.SerializerMethodField,
             "model_fields": serializers.SerializerMethodField,
@@ -186,7 +357,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
     @cached_property
     def canonical(self):
-        return get_registration(self.instance.pk)
+        return get_registration(self.instance)
 
     def get_verbose_name(self, instance: object) -> str:
         return instance.model_class()._meta.verbose_name
@@ -201,6 +372,18 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         which transitions a user may see and take.
         """
         return workflow_enabled(instance.model_class())
+
+    def get_lookup_field(self, instance: object) -> str | None:
+        """
+        Name the field whose value addresses an object in the model's detail URLs and client routes.
+
+        The name is the ``lookup_field`` of the model's registered viewset. It is ``None`` when that field is the
+        primary key, which is DRF's default. The client then addresses objects by the field that carries the
+        primary key marker in ``model_fields``.
+        """
+        model = instance.model_class()
+        lookup_field = get_lookup_field(model)
+        return None if lookup_field == model._meta.pk.name else lookup_field
 
     @property
     def data(self):
@@ -229,20 +412,8 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         serializer = get_serializer_for_model(model) if model is not None else None
 
         if serializer is not None and issubclass(serializer, VuedaReadonlySerializer):
-            permission_read_name = "read"
-            if "read" in settings.PERMISSION_NAMES_MAPPING:
-                permission_read_name = settings.PERMISSION_NAMES_MAPPING["read"]
-
-            permission_list_name = "list"
-            if "list" in settings.PERMISSION_NAMES_MAPPING:
-                permission_list_name = settings.PERMISSION_NAMES_MAPPING["list"]
-
-            permissions = permissions.filter(
-                codename__in=(
-                    f"{permission_read_name}_{instance.model}",
-                    f"{permission_list_name}_{instance.model}",
-                )
-            )
+            # The same codenames that let a user read a serializer-only model's info.
+            permissions = permissions.filter(codename__in=model_info_codenames(model, serializer))
 
         return list(permissions.values("codename", "name"))
 
@@ -415,11 +586,12 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         ]
 
     def get_model_fields_data(self, serializer, *, excluded_fields=frozenset(), context=None):
-        pk_field = serializer.Meta.model._meta.pk.name
         fields = {}
 
         serializer_instance = serializer(context=context) if context else serializer()
-        for field_name, field in serializer_instance.get_fields().items():
+        serializer_fields = serializer_instance.get_fields()
+        pk_field = serializer_primary_key_field_name(serializer.Meta.model, serializer_fields)
+        for field_name, field in serializer_fields.items():
             if field_name in excluded_fields:
                 continue
 
@@ -509,11 +681,48 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         if field_name == pk_field:
             field_data["pk"] = True
 
+    @cached_property
+    def write_exclusions(self):
+        """
+        The field names that each write action excludes, keyed by action.
+
+        ``model_fields`` and ``model_expands`` both read this mapping. The property builds it once per
+        serializer instance, so one model info response builds the canonical viewset and serializer once
+        per action.
+
+        The canonical serializer's ``excluded_fields_for_action`` decides, as it does on a real write. Each call
+        gets a context whose view is the canonical viewset, with ``action`` set to one of ``WRITE_ACTIONS``. An
+        action that excludes no field has no key.
+
+        The mapping is empty for a serializer registered without a viewset. Such a serializer never receives a
+        ``create`` or ``update`` request. It is also empty for a serializer without ``excluded_fields_for_action``.
+        """
+        viewset = self.canonical["viewset"]
+        if viewset is None:
+            return {}
+        serializer = self.canonical["serializer"]
+        request = self.context.get("request")
+        exclusions = {}
+        for action in WRITE_ACTIONS:
+            view = viewset(request=request, args=(), kwargs={}, format_kwarg=None, action=action)
+            excluded_fields_for_action = getattr(
+                serializer(context={**self.context, "view": view}), "excluded_fields_for_action", None
+            )
+            if excluded_fields_for_action is None:
+                return {}
+            excluded = excluded_fields_for_action()
+            if excluded:
+                exclusions[action] = frozenset(excluded)
+        return exclusions
+
     # re: naming, we don't want to conflict with super's get_fields, we are unrelated to that method
     @conditional_extend_schema_field_decorator(serializers.DictField(child=ModelInfoFieldSerializer()))
     def get_model_fields(self, instance):
         """
         Get the fields for a model and their own metadata.
+
+        A field whose ``read_only`` is ``False`` gets ``read_only_actions`` when ``write_exclusions`` excludes it
+        for one or more actions. That key lists those actions in ``WRITE_ACTIONS`` order.
         """
         # the front-end doesn't care about model fields, but serializer fields.
         # we need to get a canonical serializer for the model to determine what fields are available
@@ -522,6 +731,17 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # self.context carries this request's view, for a canonical serializer that reads the view
         # while building its fields.
         fields = self.get_model_fields_data(serializer, context=self.context)
+
+        # Added before get_field_model_info, so an override can correct the locks.
+        write_exclusions = self.write_exclusions
+        for field_name, field_data in fields.items():
+            if field_data["read_only"]:
+                continue
+            read_only_actions = [
+                action for action in WRITE_ACTIONS if field_name in write_exclusions.get(action, frozenset())
+            ]
+            if read_only_actions:
+                field_data["read_only_actions"] = read_only_actions
 
         # Registration doesn't require the canonical serializer to inherit VuedaExpandableFieldsSerializerMixin,
         # so get_field_model_info may not exist.
@@ -556,78 +776,32 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         router gives every routed view: this request, empty ``args`` and ``kwargs``, and no
         ``format_kwarg``. A permission class that reads ``view.request`` or ``view.kwargs``
         therefore runs here as it runs on a route that has no URL kwargs.
-        """
-        # To do this, we'll need to have a canonical viewset for each model
-        from vueda.core.viewsets import VuedaViewSet  # noqa F401
 
-        viewset = self.canonical["viewset"]  # type: VuedaViewSet
+        ``iter_model_actions`` builds each entry. For a model registered with a viewset, the model info gate on
+        ``ModelInfoViewSet`` reads the same entries, so a user gets model info exactly when this list is not empty.
+        A model registered with ``register_serializer`` always has an empty list. ``model_info_is_permitted``
+        admits a user to its model info by the model's CRUD codenames instead.
+        """
+        viewset = self.canonical["viewset"]
         if viewset is None:
             return []
 
-        request = self.context.get("request", None)
-        called_viewset = viewset(request=request, args=(), kwargs={}, format_kwarg=None)
-        user = request.user if request is not None else None
-
-        queryset = viewset().get_queryset()
-        meta = queryset.model._meta
-        app_label = meta.app_label
-        model_name = meta.model_name
-
-        action_data = []
-        for action in implemented_builtin_actions(viewset):
-            if user is not None and not check_action_permission(called_viewset, request, None, action):
-                continue
-
-            action_item_data = {
-                "name": action,
-                "description": f"{action} {app_label}.{model_name}",
-                "detail": False,
-                "bulk": False,
-                "method_names": [METHOD_MAPPING[action]],
-            }
-            if action in ("destroy",):
-                action_item_data["bulk"] = True
-
-            if action not in ("list", "create"):
-                action_item_data["detail"] = True
-                parameters = viewset.detail_args
-                if parameters:
-                    action_item_data["parameters"] = parameters
-            action_data.append(action_item_data)
-
-        action_data.sort(key=lambda x: x["name"])
-
-        all_extra_actions = []
-        if hasattr(called_viewset, "get_allowed_extra_actions"):
-            allowed_extra_actions = called_viewset.get_allowed_extra_actions(request)
+        # The ModelInfoViewSet shares one instance of the model's viewset with its permission check, so the checks
+        # that decided access are not run again here.
+        view = self.context.get("view")
+        if hasattr(view, "called_viewset"):
+            called_viewset = view.called_viewset(viewset)
         else:
-            allowed_extra_actions = None
-        for extra_action in called_viewset.get_extra_actions():
-            # Remove actions you are not allowed to do.
-            if allowed_extra_actions is not None and extra_action.url_name not in allowed_extra_actions:
-                continue
+            called_viewset = routed_viewset_instance(viewset, self.context.get("request"))
 
-            signature = inspect.signature(extra_action)
-            parameters = signature.parameters if extra_action.detail else ()
-            extra_action_data = {
-                "name": extra_action.url_name,
-                "description": f"{extra_action.url_name} {app_label}.{model_name}",
-                "detail": extra_action.detail,
-                "bulk": extra_action.bulk,
-                "method_names": permitted_extra_action_methods(called_viewset, request, None, extra_action),
-                "url_path": extra_action.url_path,
-            }
-            parameters = [parameter for parameter in parameters if parameter not in ("self", "request")]
-            if parameters:
-                extra_action_data["parameters"] = parameters
+        builtin_actions = []
+        extra_actions = []
+        for is_extra_action, action_data in iter_model_actions(called_viewset, self.context.get("request")):
+            (extra_actions if is_extra_action else builtin_actions).append(action_data)
 
-            all_extra_actions.append(extra_action_data)
-
-        all_extra_actions.sort(key=lambda x: x["name"])
-
-        action_data.extend(all_extra_actions)
-
-        return action_data
+        builtin_actions.sort(key=lambda x: x["name"])
+        extra_actions.sort(key=lambda x: x["name"])
+        return builtin_actions + extra_actions
 
     @conditional_extend_schema_field_decorator(ModelInfoExpandSerializer(many=True))
     def get_model_expands(self, instance):
@@ -645,7 +819,11 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # so neither hook may exist. A serializer with no concept of expandable fields simply has no expands to
         # report.
         generate_expand_model_info = getattr(serializer_instance, "generate_expand_model_info", None)
-        expands = generate_expand_model_info() if generate_expand_model_info is not None else []
+        expands = (
+            generate_expand_model_info(write_exclusions=self.write_exclusions)
+            if generate_expand_model_info is not None
+            else []
+        )
 
         get_expand_model_info = getattr(serializer_instance, "get_expand_model_info", None)
         if get_expand_model_info is not None:
@@ -1084,7 +1262,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
         return ordering_data
 
-    def get_default_ordering_field_names(self, model, ordering, queryset=None):
+    def get_default_ordering_field_names(
+        self, model: type[Model], ordering: str | Iterable, queryset: QuerySet | None = None
+    ) -> dict[str, str]:
         """
         Every field a default ordering references, mapped to that field's semantic type, in the order
         the terms name them. An annotation that ``queryset`` carries counts as a field here, typed the
@@ -1101,15 +1281,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         an annotation is skipped, for the same reason it is elsewhere: DRF would raise on it, so there is nothing to
         offer. The ``vueda_info.E006`` system check reports the declaration.
 
-        :param model: The model the ordering is declared against.
-        :type model: Type[django.db.models.Model]
-        :param ordering: The default ordering declaration.
-        :type ordering: Union[str, Iterable]
-        :param queryset: The viewset's own queryset, whose annotations the ordering may name. None
-            for a model's ``Meta.ordering`` with no viewset to read.
-        :type queryset: Optional[django.db.models.QuerySet]
-        :return: Field path -> semantic type, in declaration order.
-        :rtype: Dict[str, str]
+        Args:
+            model: The model the ordering is declared against.
+            ordering: The default ordering declaration.
+            queryset: The viewset's own queryset, whose annotations the ordering may name. None
+                for a model's ``Meta.ordering`` with no viewset to read.
+
+        Returns:
+            Field path -> semantic type, in declaration order.
         """
         if not ordering:
             return {}
@@ -1172,7 +1351,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         ]
 
     @staticmethod
-    def get_model_filtering_fallback_label(filter_obj, filter_name):
+    def get_model_filtering_fallback_label(filter_obj: Filter, filter_name: str) -> str:
         """
         A title cased label built from ``filter_name``, for a filter whose path django-filter can't name.
 
@@ -1184,12 +1363,12 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         ``customer_formatted_name_icontains`` reads ``Customer Formatted Name Contains`` rather than
         repeating the lookup. A dot in a public filter name reads as a space.
 
-        :param filter_obj: The filter to label.
-        :type filter_obj: django_filters.filters.Filter
-        :param filter_name: The filter's name, as ``model_filtering`` reports it.
-        :type filter_name: str
-        :return: The label.
-        :rtype: str
+        Args:
+            filter_obj: The filter to label.
+            filter_name: The filter's name, as ``model_filtering`` reports it.
+
+        Returns:
+            The label.
         """
         name = filter_name.replace(PUBLIC_PATH_SEP, "_")
         lookup_expr = filter_obj.lookup_expr
@@ -1240,21 +1419,25 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         return label
 
     @staticmethod
-    def get_choices_data(field, widget, filter_obj=None):
+    def get_choices_data(
+        field: serializers.Field, widget: Widget, filter_obj: Filter | None = None
+    ) -> list | tuple | bool:
         """
         Get the choices data for a field, widget, or filter object.
 
         We are careful to avoid evaluating querysets, as this can be expensive. Accessing .choices will evaluate the
          queryset for certain fields and filter objects.
 
-        :param field: A rest_framework field.
-        :type field: rest_framework.fields.Field
-        :param widget: A django.forms widget.
-        :type widget: django.forms.widgets.Widget
-        :param filter_obj: A django_filters filter object.
-        :type filter_obj: django_filters.filters.Filter
-        :return: The literal choices, or True if the choices are queryset-based, or False if there are no choices.
-        :rtype: Union[List, Tuple, bool]
+        A ``ListField`` whose child is a ``ChoiceField`` reports the child's choices, because the field's value is a
+        list of those choices.
+
+        Args:
+            field: A rest_framework field.
+            widget: A django.forms widget.
+            filter_obj: A django_filters filter object.
+
+        Returns:
+            The literal choices, or True if the choices are queryset-based, or False if there are no choices.
         """
         if filter_obj:
             if (
@@ -1269,12 +1452,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
             return True
         elif hasattr(field, "choices"):
             return field.choices
+        elif isinstance(field, serializers.ListField) and isinstance(field.child, serializers.ChoiceField):
+            return field.child.choices
         elif hasattr(widget, "choices"):
             return widget.choices
         return False
 
     @staticmethod
-    def _get_readonly_relation_meta(model_field):
+    def _get_readonly_relation_meta(model_field) -> Options | None:
         """
         Resolve the related-model ``_meta`` for a read-only relation field.
 
@@ -1285,9 +1470,11 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
         Returns ``None`` when the field is not backed by a model relation.
 
-        :param model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
-        :return: The ``Options`` (_meta) of the related model, or ``None``.
-        :rtype: Optional[django.db.models.options.Options]
+        Args:
+            model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
+
+        Returns:
+            The ``Options`` (_meta) of the related model, or ``None``.
         """
         related_model = getattr(model_field, "related_model", None)
         if related_model is None:
@@ -1295,7 +1482,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         return related_model._meta
 
     @staticmethod
-    def get_choices_meta(field, choices, *, model_field=None):
+    def get_choices_meta(
+        field: Filter | serializers.Field, choices: list | tuple | bool, *, model_field: ModelField | None = None
+    ) -> Options | None:
         """
         Get the metadata for queryset-backed choices.
 
@@ -1323,15 +1512,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
            may read ``self.context["request"]``, so the caller must bind the field to a serializer that holds
            the request.
 
-        :param field: The field that the choices are attached to.
-        :type field: Union[django_filters.filters.Filter, rest_framework.fields.Field]
-        :param choices: The choices data or True if the choices are queryset-based or False if there are no choices.
-        :type choices: Union[List, Tuple, bool]
-        :param model_field: The model field behind ``field``, from ``resolve_serializer_field_model_field``.
-            It is ``None`` when no model field is behind ``field``.
-        :type model_field: Optional[django.db.models.Field]
-        :return: The metadata for the queryset-backed choices, or None if the choices are not queryset-backed.
-        :rtype: Optional[django.db.models.options.Options]
+        Args:
+            field: The field that the choices are attached to.
+            choices: The choices data or True if the choices are queryset-based or False if there are no choices.
+            model_field: The model field behind ``field``, from ``resolve_serializer_field_model_field``.
+                It is ``None`` when no model field is behind ``field``.
+
+        Returns:
+            The metadata for the queryset-backed choices, or None if the choices are not queryset-backed.
         """
         meta = None
         if choices is True:
@@ -1346,22 +1534,27 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 meta = relation.queryset.model._meta
         return meta
 
-    def get_model_field_choices(self, field, widget, serializer, *, model_field=None):
+    def get_model_field_choices(
+        self,
+        field: serializers.Field,
+        widget: Widget,
+        serializer: serializers.Serializer,
+        *,
+        model_field: ModelField | None = None,
+    ) -> tuple[list | tuple | bool, Options | None]:
         """
         Get the choices for a model field.
 
-        :param field: A rest_framework field.
-        :type field: rest_framework.fields.Field
-        :param widget: A django.forms widget.
-        :type widget: django.forms.widgets.Widget
-        :param serializer: A rest_framework serializer.
-        :type serializer: rest_framework.serializers.Serializer
-        :param model_field: The model field behind ``field``. ``get_choices_meta`` reads the related model
-            from it for a relation that passes no ``queryset``.
-        :type model_field: Optional[django.db.models.Field]
-        :return: Returns a tuple, with the first value being the choices list or True if the choices are model-based,
-          or False if there are no choices. The second value is the metadata for the model-based choices.
-        :rtype: Tuple[Union[List, Tuple, bool], Optional[django.db.models.options.Options]]
+        Args:
+            field: A rest_framework field.
+            widget: A django.forms widget.
+            serializer: A rest_framework serializer.
+            model_field: The model field behind ``field``. ``get_choices_meta`` reads the related model
+                from it for a relation that passes no ``queryset``.
+
+        Returns:
+            Returns a tuple, with the first value being the choices list or True if the choices are model-based,
+            or False if there are no choices. The second value is the metadata for the model-based choices.
         """
         choices = self.get_choices_data(field, widget)
         meta = self.get_choices_meta(field, choices, model_field=model_field)

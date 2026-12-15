@@ -27,7 +27,7 @@ For a more complete example, try [Widget Warehouse](https://www.widgetwarehouse.
 
 ### Optional
 
-- [just](https://just.systems/man/en/introduction.html): for common developer CLI tooling (included in the DX template)
+- [just](https://just.systems/man/en/introduction.html): for common developer CLI tooling (included in the DX template). On Windows, `just` also needs Git's `sh` on `PATH`; see [Run `just` on Windows](#run-just-on-windows).
 
 ::: tip
 Run the server under an ASGI server instead of Django's `runserver`. VUEDA's planned websocket support will also need ASGI. The DX template's `just serve` runs uvicorn, which restarts the server when a Python file changes. With the minimal template, run this from `server/`: `uv run uvicorn config.asgi:application --reload --host localhost --port 8000`. Both templates also depend on `gunicorn` for production, where it runs uvicorn workers. Do not use gunicorn's `--reload` with uvicorn workers during development: after the first change, the worker keeps serving the old code.
@@ -37,11 +37,28 @@ Run the server under an ASGI server instead of Django's `runserver`. VUEDA's pla
 
 This guide assumes access to a [bash](https://www.gnu.org/software/bash/)-like shell (Linux, macOS, WSL2, etc.) for running commands. Adjust accordingly for other environments (PowerShell, cmd.exe, etc.).
 
+### Run `just` on Windows
+
+The DX template's `just` recipes are shell commands. On Windows, `just` runs them with `sh`, which [Git for Windows](https://gitforwindows.org/) installs in `C:\Program Files\Git\bin`. The Git installer adds only `C:\Program Files\Git\cmd` to `PATH` by default, so `just` cannot find `sh` until you add the `bin` folder.
+
+1. Install Git for Windows, if you have not already.
+2. Install `just`, for example with `winget install Casey.Just`.
+3. Add Git's `bin` folder to your user `PATH` from PowerShell:
+
+    ```powershell
+    $p = [Environment]::GetEnvironmentVariable('Path', 'User')
+    [Environment]::SetEnvironmentVariable('Path', "$p;C:\Program Files\Git\bin", 'User')
+    ```
+
+4. Open a new terminal, so that it reads the new `PATH`, and run `(Get-Command sh).Source`. It prints `C:\Program Files\Git\bin\sh.exe`.
+
+The `just` commands in this guide then work from PowerShell and cmd.exe. If you installed Git somewhere else, use that installation's `bin` folder.
+
 ### Package Registry Access
 
 VUEDA is available from [public PyPI](https://pypi.org/project/vueda/) and [public npm](https://www.npmjs.com/package/@arrai-innovations/vueda). No registry credentials are needed.
 
-The v3 series is a prerelease, and the templates select it with version ranges. To add VUEDA to an existing project, use the same ranges. For the server, run `uv add "vueda[redis]>=3.0.0b2,<4" "psycopg[binary]"`. VUEDA requires psycopg 3, the PostgreSQL driver, and your project chooses its build. `psycopg[binary]` bundles the PostgreSQL client library, and `psycopg[c]` compiles against the one installed on the system. For the client, run `pnpm add "@arrai-innovations/vueda@^3.0.0-beta.2"`. A range names the release series directly, so it does not depend on which version a registry tag such as `latest` points to.
+The v3 series is a prerelease, and the templates select it with version ranges. To add VUEDA to an existing project, use the same ranges. For the server, run `uv add "vueda[redis]>=3.0.0b4,<4" "psycopg[binary]"`. VUEDA requires psycopg 3, the PostgreSQL driver, and your project chooses its build. `psycopg[binary]` bundles the PostgreSQL client library, and `psycopg[c]` compiles against the one installed on the system. For the client, run `pnpm add "@arrai-innovations/vueda@^3.0.0-beta.4"`. A range names the release series directly, so it does not depend on which version a registry tag such as `latest` points to.
 
 ## Scaffold a New Project
 
@@ -50,19 +67,15 @@ VUEDA provides two [Copier](https://copier.readthedocs.io/) templates for scaffo
 - **`integrator-monorepo`**: minimal setup with direct `uv`/`pnpm` workflows.
 - **`integrator-monorepo-dx`**: DX-focused setup with repository automation via `just` (includes linting, formatting, git hooks, and `just serve` for running both servers concurrently).
 
-Clone the VUEDA repository, then copy one template from the clone:
+Generate the project from the VUEDA repository URL:
 
 ```console
-git clone https://github.com/arrai-innovations/vueda.git
-
-# DX template (recommended)
-uvx copier copy vueda/templates/integrator-monorepo-dx ./your-project
-
-# or: minimal template
-uvx copier copy vueda/templates/integrator-monorepo ./your-project
+uvx copier copy --prereleases gh:arrai-innovations/vueda ./your-project
 ```
 
-Copier will prompt you for a project name, slug, ports, and other options. The defaults are sensible for most setups.
+Copier asks which template to use. Choose `integrator-monorepo-dx` unless you want the minimal setup. It then asks for a project name, slug, ports, and other options. The defaults suit most setups.
+
+Every v3 release so far is a prerelease, and Copier skips prereleases without `--prereleases`. Pass the flag until VUEDA 3.0.0.
 
 The template generates:
 
@@ -72,6 +85,15 @@ The template generates:
 - A Vue client under `client/` with VUEDA's router and action system bootstrapped
 - A `uv` workspace root and `pnpm` workspace definition
 - (DX template only) A `Justfile`, `lefthook` config, `ruff`, `eslint`, and `prettier` setup
+- A `.copier-answers.yml` file that records the template version and your answers
+
+Commit `.copier-answers.yml` with the rest of the project. When a later VUEDA release changes the templates, commit your work and run this command from the project root:
+
+```console
+uvx copier update --prereleases
+```
+
+Copier applies the template changes since your project's version. It does not overwrite an existing `server/config.local.toml`. See [Versions](https://github.com/arrai-innovations/vueda/blob/main/templates/README.md#versions) in the templates README for how VUEDA versions its templates.
 
 ## Initialize the Repository
 
@@ -486,9 +508,9 @@ VUEDA enforces {@term CRUDL} permissions by default. Each model gets five permis
 
 The `inventory` app has more permissions than these 15. VUEDA records each model's history in an event model (`productevent`, `optiontypeevent`, and `productoptionevent`), and each event model gets its own five permissions. Reading a product's history needs only `inventory.read_product`, so the group below leaves the event model permissions out.
 
-The group also needs `contenttypes.read_contenttype` and `contenttypes.list_contenttype`. The client reads each model's metadata ({@term Model Info}) before it opens the model, and those two permissions gate that metadata. [Model Info Access](../core-concepts/permission-model.md#model-info-access) explains this gate.
+The client reads each model's metadata ({@term Model Info}) before it opens the model. The server answers a user who may act on the model, so the group needs no other permission. [Model Info Access](../core-concepts/permission-model.md#model-info-access) explains this check.
 
-The script below creates a group with the 15 model permissions and the two model info permissions, `contenttypes.read_contenttype` and `contenttypes.list_contenttype`. It then creates a user in that group:
+The script below creates a group with the 15 model permissions. It then creates a user in that group:
 
 ```console
 uv run python manage.py shell -c '
@@ -499,12 +521,8 @@ model_permissions = Permission.objects.filter(
     content_type__app_label="inventory",
     content_type__model__in=["product", "optiontype", "productoption"],
 )
-model_info_permissions = Permission.objects.filter(
-    content_type__app_label="contenttypes",
-    codename__in=["read_contenttype", "list_contenttype"],
-)
 group, _ = Group.objects.get_or_create(name="Inventory Editors")
-group.permissions.set([*model_permissions, *model_info_permissions])
+group.permissions.set(model_permissions)
 user = get_user_model().objects.create_user(email="you@example.com", password="your-password", name="You")
 user.groups.add(group)
 '
@@ -599,7 +617,7 @@ The scaffolded `client/src/router/index.js` already routes `sign-in` to {@api vu
 
 The scaffolded router passes an empty `crudComponents` object to {@api js:function:@arrai-innovations/vueda/router/routerComponent#setCrudComponents}, so every {@term CRUDL} route uses VUEDA's default view loaders. {@api vue:component:ViewActionRouter} renders a built-in view for each action: {@api vue:component:ViewList}, {@api vue:component:ViewCreate}, {@api vue:component:ViewRead}, {@api vue:component:ViewUpdate}, and {@api vue:component:ViewDestroy}. These views read fields, filters, and permissions from {@term Model Info}, so a working baseline needs no per-model client code. Keep the router as it is.
 
-To replace a built-in view, add a file with that view's name to `client/src/views`. On the `inventory` app's `product` list page, the router renders `ViewListInventoryProduct.vue` when that file exists. On every list page without a model-specific file, it renders `ViewList.vue` when that file exists, and VUEDA's `ViewList` otherwise. The other built-in views follow the same pattern. A loader that you register with `setCrudComponents` replaces this lookup for its action. [Routing and View Resolution Model](/core-concepts/routing-and-view-resolution-model#view-component-resolution-order) lists every file name that the router looks for.
+To replace a built-in view, add a file with that view's name to `client/src/views/vueda`. Keep ordinary pages, such as `ViewWelcome.vue`, in `client/src/views`. In a development build, the router shows an error page for a file in `client/src/views/vueda` whose name it will never look up. On the `inventory` app's `product` list page, the router renders `ViewListInventoryProduct.vue` when that file exists. On every list page without a model-specific file, it renders `ViewList.vue` when that file exists, and VUEDA's `ViewList` otherwise. The other built-in views follow the same pattern. A loader that you register with `setCrudComponents` replaces this lookup for its action. [Routing and View Resolution Model](/core-concepts/routing-and-view-resolution-model#view-component-resolution-order) lists every file name that the router looks for.
 
 ### Verify in the Browser
 

@@ -1,13 +1,10 @@
 from http import HTTPStatus
-from typing import ClassVar
 
 import pytest
 from django.urls import reverse
 from rest_framework import serializers
 from rest_framework.fields import SkipField
 
-from tests.conftest import BaseTestGroupMixin
-from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.erring.models import NonVuedaFormattedName
 from tests.product.models import ProductModelOrderingLookupFormattedName
@@ -245,55 +242,38 @@ def test_plain_model_with_get_formatted_name_serializes_the_method_value(monkeyp
     assert field.get_attribute(NonVuedaFormattedName(some_field="Widget")) == "Plain Widget"
 
 
-class CartFormattedNameTestData(BaseTestUserMixin, BaseTestGroupMixin):
-    groups_to_create: ClassVar[dict] = {}
-
-    users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
-            "password": "testpass",
-            "is_superuser": True,
-            "groups": [],
-        },
-    }
-
-
-@pytest.fixture
-def cart_formatted_name_data():
-    return CartFormattedNameTestData()
-
-
 @pytest.mark.django_db
 class TestCartFormattedNameResponses:
     """CartSerializer declares no formatted_name field, and Cart computes it with get_formatted_name().
 
-    The superuser owns the cart, because CartViewSet only lets the cart's owner or a staff user
+    The requesting user owns the cart, because CartViewSet only lets the cart's owner or a staff user
     retrieve it.
     """
 
-    @pytest.fixture(autouse=True)
-    def authenticated_client(self, api_client, cart_formatted_name_data):
-        user = cart_formatted_name_data.users["test_super_user@domain.invalid"]
-        api_client.force_authenticate(user=user)
-        return api_client
+    @staticmethod
+    def owned_cart_client(api_client, owner):
+        customer = store_models.Customer.objects.create(user=owner)
+        cart = store_models.Cart.objects.create(customer=customer)
+        api_client.force_authenticate(user=owner)
+        return api_client, cart
 
-    @pytest.fixture
-    def cart(self, cart_formatted_name_data):
-        user = cart_formatted_name_data.users["test_super_user@domain.invalid"]
-        customer = store_models.Customer.objects.create(user=user)
-        return store_models.Cart.objects.create(customer=customer)
+    def test_list_returns_the_method_value(self, api_client, user_with_permissions):
+        owner = user_with_permissions("store.list_cart")
+        client, _ = self.owned_cart_client(api_client, owner)
 
-    def test_list_returns_the_method_value(self, authenticated_client, cart):
-        response = authenticated_client.get(reverse("store.cart-list"), format="json")
+        response = client.get(reverse("store.cart-list"), format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
-        assert [row["formatted_name"] for row in response.data["results"]] == ["test_super_user@domain.invalid"]
+        assert [row["formatted_name"] for row in response.data["results"]] == [owner.email]
 
-    def test_detail_returns_the_method_value(self, authenticated_client, cart):
-        response = authenticated_client.get(reverse("store.cart-detail", kwargs={"pk": cart.pk}), format="json")
+    def test_detail_returns_the_method_value(self, api_client, user_with_permissions):
+        owner = user_with_permissions("store.read_cart")
+        client, cart = self.owned_cart_client(api_client, owner)
+
+        response = client.get(reverse("store.cart-detail", kwargs={"pk": cart.pk}), format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
-        assert response.data["formatted_name"] == "test_super_user@domain.invalid"
+        assert response.data["formatted_name"] == owner.email
 
 
 @pytest.mark.django_db
@@ -305,11 +285,9 @@ class TestUntrackedLookupExpressionUpdateResponse:
     """
 
     @pytest.fixture(autouse=True)
-    def authenticated_client(self, api_client, cart_formatted_name_data, settings):
+    def authenticated_client(self, client_with_permissions, settings):
         settings.ROOT_URLCONF = "tests.unit.core.urls_product_lookup_formatted_name_label"
-        user = cart_formatted_name_data.users["test_super_user@domain.invalid"]
-        api_client.force_authenticate(user=user)
-        return api_client
+        return client_with_permissions("product.update_productmodelorderinglookupformattedname")
 
     def test_an_update_response_serves_the_updated_label(self, authenticated_client):
         row = ProductModelOrderingLookupFormattedName.objects.create(label="Small box")

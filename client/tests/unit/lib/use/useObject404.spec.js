@@ -3,14 +3,6 @@ import { useObject404 } from "@vueda/use/useObject404.js";
 import { LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
 import { nextTick, reactive, ref } from "vue";
 
-vi.mock("@vueda/utils/case.js", async () => {
-    const actual = await vi.importActual("@vueda/utils/case.js");
-    return {
-        ...actual,
-        memoizedStartCase: vi.fn(() => "Model Title"),
-    };
-});
-
 describe("lib/use/useObject404.js", () => {
     let props, instance, modelConfig, errorRef;
 
@@ -26,7 +18,7 @@ describe("lib/use/useObject404.js", () => {
 
         modelConfig = {
             info: reactive({
-                verboseName: "some_model",
+                verboseName: "some model",
             }),
         };
 
@@ -59,11 +51,11 @@ describe("lib/use/useObject404.js", () => {
 
         expect(instance.clearError).toHaveBeenCalledTimes(1);
         expect(errorRef.value).toBeInstanceOf(Error);
-        expect(errorRef.value.message).toBe("No Model Title found with id: 42");
+        expect(errorRef.value.message).toBe("No some model found with id: 42");
         expect(errorRef.value.name).toBe("");
         expect(errorRef.value.stack).toBeUndefined();
         expect(errorRef.value.redirectParams).toEqual({ name: LIST_VIEW_CRUD_NAME });
-        expect(errorRef.value.redirectTitle).toBe("Return to the Model Title list view.");
+        expect(errorRef.value.redirectTitle).toBe("Return to the some model list view.");
     });
 
     scopedIt("does not set an error when status is not 404", async () => {

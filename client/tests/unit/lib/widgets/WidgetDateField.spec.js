@@ -1,3 +1,4 @@
+import { CalendarDate, CalendarDateTime, resetLocalTimeZone, setLocalTimeZone } from "@internationalized/date";
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
@@ -79,11 +80,6 @@ vi.mock("@vueda/shell/popover/PopoverTrigger.vue", () => ({ default: ShellPopove
 
 vi.mock("@vueda/controls/calendar/Calendar.vue", () => ({ default: ControlCalendarStub }));
 
-vi.mock("@internationalized/date", () => ({
-    parseDate: vi.fn((str) => ({ toString: () => str, _raw: str })),
-    parseDateTime: vi.fn((str) => ({ toString: () => str, _raw: str })),
-}));
-
 let widgetContext;
 const mockedUseWidget = vi.fn(() => {
     widgetContext = {
@@ -113,9 +109,11 @@ describe("lib/widgets/WidgetDateField.vue", () => {
     beforeEach(async () => {
         WidgetDateField = (await importComponent()).default;
         mockedUseWidget.mockClear();
+        setLocalTimeZone("America/Edmonton");
     });
 
     afterEach(() => {
+        resetLocalTimeZone();
         vi.clearAllMocks();
     });
 
@@ -212,38 +210,80 @@ describe("lib/widgets/WidgetDateField.vue", () => {
     });
 
     describe("Value conversion", () => {
-        scopedIt("converts ISO date string to dateValue on the control", async () => {
-            const { parseDate } = await import("@internationalized/date");
-            mount(WidgetDateField);
-            widgetContext.state.combinedValue = "2025-03-30";
+        const controlValue = (wrapper) => wrapper.getComponent(ControlDateFieldStub).props("modelValue");
+
+        const setCombinedValue = async (raw) => {
+            widgetContext.state.combinedValue = raw;
             const { nextTick } = await vi.importActual("vue");
             await nextTick();
-            expect(parseDate).toHaveBeenCalledWith("2025-03-30");
-        });
+        };
 
-        scopedIt("converts null combinedValue to undefined dateValue", async () => {
+        scopedIt("passes a date-only value to the control as a CalendarDate", async () => {
             const wrapper = mount(WidgetDateField);
-            widgetContext.state.combinedValue = null;
-            const { nextTick } = await vi.importActual("vue");
-            await nextTick();
-            expect(wrapper.get(QA_SEL).attributes("modelvalue")).toBeUndefined();
+            await setCombinedValue("2025-03-30");
+            expect(controlValue(wrapper)).toBeInstanceOf(CalendarDate);
+            expect(controlValue(wrapper).toString()).toBe("2025-03-30");
         });
 
-        scopedIt("converts empty string combinedValue to undefined dateValue", async () => {
+        scopedIt("passes undefined to the control for a null value", async () => {
             const wrapper = mount(WidgetDateField);
-            widgetContext.state.combinedValue = "";
-            const { nextTick } = await vi.importActual("vue");
-            await nextTick();
-            expect(wrapper.get(QA_SEL).attributes("modelvalue")).toBeUndefined();
+            await setCombinedValue(null);
+            expect(controlValue(wrapper)).toBeUndefined();
         });
 
-        scopedIt("converts ISO datetime string with parseDateTime", async () => {
-            const { parseDateTime } = await import("@internationalized/date");
-            mount(WidgetDateField);
-            widgetContext.state.combinedValue = "2025-03-30T14:30";
+        scopedIt("passes undefined to the control for an empty string", async () => {
+            const wrapper = mount(WidgetDateField);
+            await setCombinedValue("");
+            expect(controlValue(wrapper)).toBeUndefined();
+        });
+
+        scopedIt("passes a datetime without an offset to the control at the same wall-clock time", async () => {
+            const wrapper = mount(WidgetDateField, { props: { granularity: "minute" } });
+            await setCombinedValue("2025-03-30T14:30");
+            expect(controlValue(wrapper)).toBeInstanceOf(CalendarDateTime);
+            expect(controlValue(wrapper).toString()).toBe("2025-03-30T14:30:00");
+        });
+
+        scopedIt("shows a datetime with Z in the local time zone", async () => {
+            const wrapper = mount(WidgetDateField, { props: { granularity: "minute" } });
+            await setCombinedValue("2026-01-15T14:00:00Z");
+            expect(controlValue(wrapper).toString()).toBe("2026-01-15T07:00:00");
+        });
+
+        scopedIt("shows a datetime with a numeric offset in the local time zone", async () => {
+            const wrapper = mount(WidgetDateField, { props: { granularity: "minute" } });
+            await setCombinedValue("2026-01-15T14:00:00-04:00");
+            expect(controlValue(wrapper).toString()).toBe("2026-01-15T11:00:00");
+        });
+
+        for (const raw of ["2026-01-15T14:00:00Z", "2026-01-15T14:00:00-07:00"]) {
+            scopedIt(`writes the loaded value ${raw} back as the same instant`, async () => {
+                const wrapper = mount(WidgetDateField, { props: { granularity: "minute" } });
+                await setCombinedValue(raw);
+                const ctrl = wrapper.getComponent(ControlDateFieldStub);
+                ctrl.vm.$emit("update:modelValue", controlValue(wrapper));
+                const { nextTick } = await vi.importActual("vue");
+                await nextTick();
+                expect(new Date(widgetContext.state.combinedValue).getTime()).toBe(new Date(raw).getTime());
+            });
+        }
+
+        scopedIt("writes an edited datetime as the UTC instant for the local time zone", async () => {
+            const wrapper = mount(WidgetDateField, { props: { granularity: "minute" } });
+            const ctrl = wrapper.getComponent(ControlDateFieldStub);
+            ctrl.vm.$emit("update:modelValue", new CalendarDateTime(2026, 1, 15, 9, 30));
             const { nextTick } = await vi.importActual("vue");
             await nextTick();
-            expect(parseDateTime).toHaveBeenCalledWith("2025-03-30T14:30");
+            expect(widgetContext.state.combinedValue).toBe("2026-01-15T16:30:00.000Z");
+        });
+
+        scopedIt("writes an edited date as YYYY-MM-DD", async () => {
+            const wrapper = mount(WidgetDateField);
+            const ctrl = wrapper.getComponent(ControlDateFieldStub);
+            ctrl.vm.$emit("update:modelValue", new CalendarDate(2025, 6, 1));
+            const { nextTick } = await vi.importActual("vue");
+            await nextTick();
+            expect(widgetContext.state.combinedValue).toBe("2025-06-01");
         });
     });
 

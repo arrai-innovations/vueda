@@ -1,4 +1,5 @@
 <script setup>
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import Button from "@vueda/controls/button/Button.vue";
 import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import LoadingSpinnerInline from "@vueda/display/loading/LoadingSpinnerInline.vue";
@@ -13,7 +14,8 @@ import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useViewCreate } from "@vueda/use/useViewCreate.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { groupEmphasis } from "@vueda/utils/actionVariant.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import omit from "lodash-es/omit.js";
 import { onMounted, toRef } from "vue";
 
@@ -65,11 +67,22 @@ const props = defineProps({
         type: Array,
         default: undefined,
     },
-    /** Named view to redirect to after a successful create submission. */
+    /**
+     * Where the view sends the user after a successful create. `"update"` opens the new record's update view. `"read"`
+     * opens the new record's read view. `"list"` opens the model's list view. A route location object, such as
+     * `{ name: "notice" }` or `{ path: "/notices" }`, opens that location. A function receives the saved object and
+     * `{ isUpdate: false }`. It returns `"update"`, `"read"`, `"list"`, or a route location object, which the view
+     * handles as it would the same prop value. When the function returns `null`, the user stays on the page. When it
+     * returns a promise, the view awaits it. A string always names one of the views above, so pass a path as
+     * `{ path }`.
+     */
     redirectAfter: {
-        type: String,
+        type: [String, Object, Function],
         default: "update",
-        validator: (value) => ["list", "update", "read"].includes(value),
+        validator: (value) =>
+            typeof value === "function" ||
+            (typeof value === "object" && value !== null && !Array.isArray(value)) ||
+            ["list", "update", "read"].includes(value),
     },
     // Attributes that are not declared props land on the <form> element, not on FormModel.
 });
@@ -94,24 +107,26 @@ onMounted(() => {
     <div :class="[theme('root'), props.class]" data-qa="create-form-root">
         <!-- Page-level actions teleport into the layout's PageTitle action zone. -->
         <page-actions>
-            <template v-for="actionName in actions.nonDetailActions" :key="actionName">
-                <slot
-                    :app="app"
-                    :label="memoizedStartCase(actionName)"
-                    :model="model"
-                    name="targetless-action-button"
-                    :view="actionName"
-                >
-                    <link-model-view
+            <action-set :has-primary="false">
+                <template v-for="actionName in actions.nonDetailActions" :key="actionName">
+                    <slot
                         :app="app"
-                        button
-                        :label="memoizedStartCase(actionName)"
+                        :label="getSentenceTitle(actionName)"
                         :model="model"
+                        name="targetless-action-button"
                         :view="actionName"
-                        emphasis="outline"
-                    />
-                </slot>
-            </template>
+                        :emphasis="groupEmphasis(false)"
+                    >
+                        <link-model-view
+                            :app="app"
+                            button
+                            :label="getSentenceTitle(actionName)"
+                            :model="model"
+                            :view="actionName"
+                        />
+                    </slot>
+                </template>
+            </action-set>
         </page-actions>
         <sticky-bar zone="top" reveal="scroll-up-or-idle">
             <template #primary>

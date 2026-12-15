@@ -19,10 +19,11 @@ class ModelOrderingUnresolvableDefaultTestData(BaseTestUserMixin, BaseTestGroupM
     groups_to_create: ClassVar[dict] = {}
 
     users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
+        # Reading a model's info needs one permission that gives the user an action on the model.
+        "product_lister@domain.invalid": {
+            "name": "Product Lister",
             "password": "testpass",
-            "is_superuser": True,
+            "permissions": ["product.list_product"],
             "groups": [],
         },
     }
@@ -31,7 +32,7 @@ class ModelOrderingUnresolvableDefaultTestData(BaseTestUserMixin, BaseTestGroupM
 def get_product_ordering_response(api_client, settings):
     """The model-info response for the registered Product viewset, expanded onto `model_ordering`."""
     test_data = ModelOrderingUnresolvableDefaultTestData()
-    user = test_data.users["test_super_user@domain.invalid"]
+    user = test_data.users["product_lister@domain.invalid"]
     api_client.force_authenticate(user=user)
 
     return api_client.get(

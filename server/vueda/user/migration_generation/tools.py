@@ -120,6 +120,13 @@ class MigrationTool:
         """
         return False
 
+    def validate(self):
+        """Raise ``CommandError`` when the current rows hold something that no migration may record.
+
+        The command calls this before it looks for pending changes, so a refusal writes no migration. The default
+        refuses nothing.
+        """
+
     def dependency_app_labels(self):
         """Return the apps whose latest migration every migration of this tool depends on.
 

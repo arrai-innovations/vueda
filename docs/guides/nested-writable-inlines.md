@@ -43,7 +43,7 @@ class OrderSerializer(VuedaSerializer):
 2. Set `"many": True` for a collection, such as a reverse foreign key or a many-to-many relation. Leave it out for a single object.
 3. Leave the parent's foreign key out of the child's `fields`, or make it optional. The parent supplies it when it saves each child.
 
-A relation in `expandable_fields` reads as a primary key until a request names it in `e`. To accept nested objects on every request, declare the child serializer as a field instead:
+A relation in `expandable_fields` reads as a primary key until a request names it in `nw`. To accept nested objects on every request, declare the child serializer as a field instead:
 
 ```python
 class OrderSerializer(VuedaSerializer):
@@ -52,12 +52,12 @@ class OrderSerializer(VuedaSerializer):
 
 The rest of this guide uses `expandable_fields`.
 
-## Name Each Nested Relation in `e`
+## Name Each Nested Relation in `nw`
 
-Add every relation that the body sends as an object to the `e` query parameter. A relation named in {@term Expand} accepts an object. With `"many": True`, it accepts a list of objects. A relation left out of `e` accepts a primary key:
+Add every relation that the body sends as an object to the `nw` query parameter. A relation that `nw` names accepts an object. With `"many": True`, it accepts a list of objects. A relation left out of `nw` accepts a primary key, and an object for it returns a `400`:
 
 ```text
-POST /routes/shop/order/?e=items
+POST /routes/shop/order/?nw=items
 Content-Type: application/json
 
 {
@@ -70,11 +70,13 @@ Content-Type: application/json
 }
 ```
 
-Repeat the parameter (`?e=items&e=customer`) or separate names with commas (`?e=items,customer`).
+Repeat the parameter (`?nw=items&nw=customer`) or separate names with commas (`?nw=items,customer`). `nw` takes top-level relation names only. A wildcard or a dotted name returns a `400`.
 
-The viewset may set an {@term Action-Scoped Expand} list for the write action: `permit_create_expands`, `permit_update_expands`, or `permit_partial_update_expands`. If it does, include the relation in that list. The server checks `e` before it validates the body. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) describes that check and how `f` and `om` affect a write.
+`nw` changes only how the server reads the body. The response expands only the relations that the {@term Expand} parameter, `e`, names. A write that sends `nw=items` and no `e` returns `items` as primary keys.
 
-The default create and update views send each name in the model config's [`expand`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand} as `e` when the form holds a value for it.
+The viewset may set an {@term Action-Scoped Expand} list for the write action: `permit_create_expands`, `permit_update_expands`, or `permit_partial_update_expands`. If it does, the list must hold the relation, or a dotted path that starts with it. Each action reads only its own list, so a `PATCH` does not read `permit_update_expands`. [Per-Action Settings](../core-concepts/field-and-expand-semantics.md#per-action-settings) lists the default for each action. The server checks `nw` before it validates the body. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) describes that check and how `f`, `om`, and `e` affect a write.
+
+The default create and update views send each name in the model config's [`expand`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand} as `nw` when the form holds a value for it. They send no `e` on a save. The update view retrieves the object again after the save.
 
 ## Set Up Permissions for Related Rows {#permissions-for-related-rows}
 
@@ -86,7 +88,7 @@ A nested write can create or update a row through a direct relation, such as `cu
 To link an existing row without changing it, send only its primary key in the nested object:
 
 ```text
-POST /routes/shop/order/?e=customer,items
+POST /routes/shop/order/?nw=customer,items
 Content-Type: application/json
 
 {
@@ -108,11 +110,33 @@ On an update, the server matches each child object to one of the parent's existi
 
 A many-to-many child can match any row of the related model. A many-to-many primary key that matches no row returns a `400`.
 
-Removal depends on the relation. The server deletes a reverse foreign key row and unlinks a many-to-many row. It sets a `SET_NULL` or `SET_DEFAULT` foreign key to null or its default. A `PROTECT` foreign key fails the request with a `400`.
+Removal depends on the relation. The server deletes a reverse foreign key row and unlinks a many-to-many row. It sets a `SET_NULL` or `SET_DEFAULT` foreign key to null or its default. When another row holds a removed row with `PROTECT` or `RESTRICT`, the request fails with a `400`.
 
-To keep a child, send it with its primary key. To leave every child unchanged, leave the relation's key out of the body. A create never removes rows. [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md#write-order) describes the order of these steps.
+To keep a child, send it with its primary key. To leave every child unchanged, leave the relation's key out of the body. A create never removes rows.
 
-A reverse one-to-one relation holds one child instead of a list. To remove that child, send `null`. [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md#write-order) describes this case.
+A single-object relation, such as a reverse one-to-one, holds one child instead of a list. To remove that child, send `null` in place of an empty list. [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md#write-order) describes the order of these steps, which relations accept `null`, and what `null` removes.
+
+## Start a Singular Inline With or Without an Object
+
+{@api vue:component:FieldSetSingularStackedInline} edits a single-object relation. When the relation holds no object, the inline starts in one of two ways. This applies to a create form, and to an update form for a parent without a related object.
+
+- **Optional relation:** the inline starts empty. It shows its empty state and a Create button. Clicking Create adds an object that holds the related fields' initial values. When the user saves without clicking Create, the form sends the relation as `null`, and the parent saves without a related object.
+- **Required relation:** the inline starts with an object that holds the related fields' initial values, because the relation must hold one. The form saves that object even when the user leaves it unchanged.
+
+The relation's `required` value in model info decides between the two. Model info reports the `required` value of the parent serializer's plain field for the relation, not of its expand. DRF's default plain field for a reverse one-to-one is required, so its inline starts with an object. To make the relation optional, set `"required": False` and `"allow_null": True` for it in `Meta.extra_kwargs`:
+
+```python
+class OwnerSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = Owner
+        fields = ["id", "name", "profile"] + VuedaSerializer.Meta.fields
+        extra_kwargs = {"profile": {"required": False, "allow_null": True}}
+        expandable_fields = {"profile": (ProfileSerializer, {})}
+```
+
+On the client, a `required` or `shouldRequireFn` entry in the relation's [`fieldProps`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#OverridingModelConfig.fieldProps} replaces the model info value. A read-only inline never counts as required, so it starts empty.
+
+To start an optional inline with an object, set `autoCreateWhenEmpty: true` in its `fieldProps`, such as `fieldProps: { profile: { autoCreateWhenEmpty: true } }`. The form then saves that object even when the user leaves it unchanged. The user can still click the row's Delete button to remove it before saving.
 
 ## Keep a Relation Read-Only
 
@@ -151,6 +175,8 @@ When the field is not required, the row offers removal in one of two ways:
 
 - **Unsaved row:** a Delete button clears the field at once. The inline then shows its Create button.
 - **Saved row:** a "Delete on save" toggle button marks the row. The row stays visible, and the form submits the field as `null` (see [Ignored Fields and Submitting Values](../core-concepts/form-state-and-validation-lifecycle.md#ignored-fields-and-submitting-values)). Press the toggle again to submit the row's values instead. Saving the parent removes the related object.
+
+A singular inline can also hold no object, after the user deletes its unsaved row or before the user adds one. The form then submits the field as `null` and names the relation in `nw`. On create, the parent saves without a related object. On update, the parent had no related object, because a saved one shows its row with the toggle, so the parent keeps none. The nested serializer reads the `null`, and the relation's plain field does not. The save works with DRF's default field, with a field that `Meta.extra_kwargs` makes optional and nullable, and with a read-only field.
 
 A singular inline has no "Delete?" checkbox. To replace its toggle, fill the [`destroy-toggle`]{@api vue:component:FieldSetStackedInlineRow:slot:destroy-toggle} slot. The slot props include `action`, `pressed`, and an `onUpdate:pressed` handler that marks or clears the row.
 
@@ -216,11 +242,11 @@ To clear a sibling field's server error when the user leaves a row field, follow
 
 ## Verify
 
-- A create with nested children and a matching `e` saves the parent and every child.
+- A create with nested children and a matching `nw` saves the parent and every child.
 - An update with changed, new, and missing children applies all three.
 - An update without the relation's key leaves every child unchanged.
-- An object sent for a relation missing from `e` returns an `incorrect_type` error.
-- A relation missing from the action's `permit_<action>_expands` returns an `Invalid expands.` error.
+- An object sent for a relation missing from `nw` returns a `400` whose message names `nw`.
+- A relation missing from the action's `permit_<action>_expands` returns an `Invalid nested write.` error.
 - A nested create or update of a related row fails for a user without the related viewset's permission, and no row changes.
 - A link that sends only the related row's primary key succeeds for a user without the related update permission.
 - The server discards data sent for a read-only relation and returns no error.
@@ -228,17 +254,17 @@ To clear a sibling field's server error when the user leaves a row field, follow
 
 ## Troubleshooting
 
-**`incorrect_type` on a relation field.** The body sends an object for a relation that `e` does not name, so the server reads it as a primary key. Add the relation to `e`.
+**`400` that names `nw` on a relation field.** The body sends an object for a relation that `nw` does not name. Add the relation to `nw`. A client written for an earlier release may name the relation in `e`. On a write, `e` shapes only the response.
 
-**`400` with `Invalid expands.` on a write.** The relation is not in `expandable_fields`, or the write action's permit list leaves it out. Add it. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#action-scoped-expands) describes the permit lists.
+**`400` with `Invalid nested write.` on a write.** The name in `nw` is a wildcard or a dotted name, the relation is not in `expandable_fields`, or the write action's permit list leaves it out. Name the top-level relation, and add it to `expandable_fields` and the permit list. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#action-scoped-expands) describes the permit lists.
 
 **`{"items": [{"order": ["This field is required."]}]}`.** The child serializer lists the parent's foreign key. Remove it from the child's `fields`, or make it optional. [Nested Write Compatibility](../core-concepts/nested-write-compatibility.md#save-time-child-validation) describes how the server validates each child when it saves.
 
-**Nested children are not created or updated.** The relation uses `VuedaReadonlySerializer` or `VuedaReadonlyListSerializer`, so the server discards its data. Use a writable serializer. The server also discards the data when the write may not set the relation: `exclude_create_fields` or `exclude_update_fields` lists it, or its model field has `editable=False`. For inline children, the relation is a reverse one. It is locked when the child model's foreign key to the parent has `editable=False`. [Read-Only Relations](../core-concepts/nested-write-compatibility.md#read-only-relations) lists these cases.
+**Nested children are not created or updated.** The relation uses `VuedaReadonlySerializer` or `VuedaReadonlyListSerializer`, so the server discards its data. Use a writable serializer. The server also discards the data when the write may not set the relation: the `exclude_<action>_fields` list for the write's action names it, or its model field has `editable=False`. For inline children, the relation is a reverse one. It is locked when the child model's foreign key to the parent has `editable=False`. [Read-Only Relations](../core-concepts/nested-write-compatibility.md#read-only-relations) lists these cases.
 
 **Children disappear after an update.** The body sent the relation's key without them. Send every child that you keep, with its primary key, or leave the key out.
 
-**`Cannot delete ... because protected relation exists`.** A `PROTECT` foreign key points at a child missing from the list. Send that child, or remove the protecting rows first.
+**`Cannot delete ... because protected relation exists`.** A `PROTECT` or `RESTRICT` foreign key points at a child missing from the list. Send that child, or remove the protecting rows first.
 
 **`TypeError: Cannot encode multipart value at ...` on save.** The save holds a file, so the client sends multipart, and the value at the named path has no JSON form. Examples are `undefined`, a `Date`, and a class instance. Convert the value before the save. [CRUD Adapter Layer](../core-concepts/crud-adapter-layer.md#multipart-saves) lists the values that a multipart save accepts.
 

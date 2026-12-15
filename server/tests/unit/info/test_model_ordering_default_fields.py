@@ -17,10 +17,11 @@ class ModelOrderingDefaultFieldsTestData(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {}
 
     users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
+        # Reading a model's info needs one permission that gives the user an action on the model.
+        "product_lister@domain.invalid": {
+            "name": "Product Lister",
             "password": "testpass",
-            "is_superuser": True,
+            "permissions": ["product.list_product"],
             "groups": [],
         },
     }
@@ -43,7 +44,7 @@ class TestModelOrderingDefaultFieldsValue:
 
     def test_fields_resolves_by_source_not_serializer_name(self, api_client, settings):
         test_data = ModelOrderingDefaultFieldsTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(

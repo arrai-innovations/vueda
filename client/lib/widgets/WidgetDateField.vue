@@ -1,5 +1,5 @@
 <script setup>
-import { parseDate, parseDateTime, toCalendarDateTime } from "@internationalized/date";
+import { toCalendarDateTime } from "@internationalized/date";
 import Calendar from "@vueda/controls/calendar/Calendar.vue";
 import DateField from "@vueda/controls/date-field/DateField.vue";
 import DateFieldInput from "@vueda/controls/date-field/DateFieldInput.vue";
@@ -10,6 +10,7 @@ import "@vueda/theme/vueda-tailwind/widgets/WidgetDateField.theme.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { WIDGET_EMITS, WIDGET_PROPS, useWidget } from "@vueda/use/useWidget.js";
+import { parseISODateValue, serializeISODateValue } from "@vueda/utils/isoDateValue.js";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
 import { computed, inject, ref } from "vue";
 
@@ -49,25 +50,10 @@ const widgetContext = useWidget(props, emit);
 
 const popoverOpen = ref(false);
 
-/**
- * @param {string|null|undefined} raw
- * @returns {import('@internationalized/date').CalendarDate|import('@internationalized/date').CalendarDateTime|undefined}
- */
-function parseISOValue(raw) {
-    if (!raw) {
-        return undefined;
-    }
-    try {
-        return raw.includes("T") ? parseDateTime(raw) : parseDate(raw);
-    } catch {
-        return undefined;
-    }
-}
-
 const dateValue = computed({
-    get: () => parseISOValue(widgetContext.state.combinedValue),
+    get: () => parseISODateValue(widgetContext.state.combinedValue),
     set: (v) => {
-        widgetContext.state.combinedValue = v?.toString() ?? null;
+        widgetContext.state.combinedValue = serializeISODateValue(v);
     },
 });
 

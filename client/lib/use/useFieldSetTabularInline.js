@@ -5,8 +5,10 @@
  */
 import { FIELD_EMITS, useField } from "@vueda/use/useField.js";
 import { FIELD_SET_INLINE_PROPS, useFieldSetInline } from "@vueda/use/useFieldSetInline.js";
+import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useTheme } from "@vueda/use/useTheme.js";
 import { breakpointsVueda } from "@vueda/utils/breakpoints.js";
+import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { useBreakpoints } from "@vueuse/core";
 import merge from "lodash-es/merge.js";
 import { computed, reactive, readonly, toRefs } from "vue";
@@ -66,6 +68,8 @@ const handleIsTableUpdate = (state, newValue) => {
  *  actions. Includes an 'item-action-bar' field first when actions exist or editable unsaved rows can be removed.
  * @property {import('vue').ComputedRef<object>} computedFieldProps - The computed field props, including the form
  *  model's field props.
+ * @property {import('vue').ComputedRef<string>} lookupKey - The name of the field that holds each row's lookup value.
+ *  The rows are objects of the related model that the field set expands, and that model's info names the field.
  * @property {{ widgetContext: import('@vueda/use/useWidget.js').WidgetContext, props: import('vue').UnwrapNestedRefs<object> }[]} widgetContextItems -
  *  The widget contexts registered from within the fieldset.
  */
@@ -113,6 +117,13 @@ export function useFieldSetTabularInline({ props, emit, slotNames }) {
     const breakpoints = useBreakpoints(breakpointsVueda);
     const fieldSetInline = useFieldSetInline({ props, emit, slotNames, fieldSetContext, addDestroyAction: true });
     const baseState = toRefs(fieldSetInline.state);
+    const rowModelExpand = computed(
+        () => fieldSetInline.formModel?.expandDetails?.[fieldSetContext.state.formModelName],
+    );
+    const rowModelConfig = useModelConfig(
+        computed(() => rowModelExpand.value?.appLabel),
+        computed(() => rowModelExpand.value?.model),
+    );
     /** @type {FieldSetTabularInlineState} */
     const state = reactive({
         ...baseState,
@@ -136,6 +147,7 @@ export function useFieldSetTabularInline({ props, emit, slotNames }) {
         computedFieldProps: computed(() =>
             merge({}, fieldSetInline.formModel.fieldProps[fieldSetContext.state.formModelName], props.fieldProps),
         ),
+        lookupKey: computed(() => lookupFieldOf(rowModelConfig.info)),
     });
 
     return {

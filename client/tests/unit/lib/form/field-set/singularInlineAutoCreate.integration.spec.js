@@ -32,14 +32,16 @@ const saved = { id: 1, note: "Saved" };
  * Mounts a real form around a singular inline. The inline starts without field objects, as it does before model
  * info loads; each test sets `inlineProps.fieldObjects` to load them.
  */
-function renderInline({ required, autoCreateWhenEmpty = true, initialValues }) {
+function renderInline({ required, autoCreateWhenEmpty, initialValues, ...extraProps }) {
     let form;
     const formProps = reactive({ initialValues });
     const inlineProps = reactive({
         name: "contact",
         label: "Contact",
         required,
+        // `undefined` leaves the prop to its default.
         autoCreateWhenEmpty,
+        ...extraProps,
         hiddenByDefault: "never",
         fieldObjects: [],
     });
@@ -111,35 +113,76 @@ describe("lib/form/field-set/FieldSetSingularStackedInline.vue auto-create", () 
         });
     });
 
-    describe("on a create form", () => {
-        for (const [description, options] of [
-            ["a required inline", { required: true, autoCreateWhenEmpty: false }],
-            ["an optional inline with autoCreateWhenEmpty", { required: false, autoCreateWhenEmpty: true }],
-        ]) {
-            scopedIt(`auto-creates an empty object for ${description}`, async () => {
-                const { wrapper, form, inlineProps } = renderInline({ ...options, initialValues: { contact: null } });
-                await flushPromises();
-                inlineProps.fieldObjects = [noteField];
-                await flushPromises();
+    const loadFieldObjects = async ({ inlineProps }) => {
+        await flushPromises();
+        inlineProps.fieldObjects = [noteField];
+        await flushPromises();
+    };
+    const expectAutoCreated = ({ wrapper, form }) => {
+        expect(form.state.values.contact).toEqual({});
+        expect(form.state.anyModified).toBe(false);
+        expect(wrapper.find("input").exists()).toBe(true);
+    };
+    const expectStartsEmpty = ({ wrapper, form }) => {
+        expect(form.state.values.contact).toBeNull();
+        expect(form.state.anyModified).toBe(false);
+        expect(wrapper.find("input").exists()).toBe(false);
+        expect(wrapper.find('[data-qa="field-set-singular-stacked-inline-empty-state"]').exists()).toBe(true);
+        expect(wrapper.findAll("button").some((button) => button.text() === "Create")).toBe(true);
+    };
 
-                expect(form.state.values.contact).toEqual({});
-                expect(form.state.anyModified).toBe(false);
-                expect(wrapper.find("input").exists()).toBe(true);
+    for (const [formDescription, initialValues] of [
+        ["a create form", () => ({ contact: null })],
+        ["an update form for a parent without a related object", () => ({ id: 1, contact: null })],
+    ]) {
+        describe(`on ${formDescription}`, () => {
+            for (const [description, options] of [
+                ["a required inline", { required: true }],
+                ["a required inline with autoCreateWhenEmpty false", { required: true, autoCreateWhenEmpty: false }],
+                ["an inline that shouldRequireFn requires", { required: false, shouldRequireFn: () => true }],
+                ["an optional inline with autoCreateWhenEmpty", { required: false, autoCreateWhenEmpty: true }],
+            ]) {
+                scopedIt(`auto-creates an empty object for ${description}`, async () => {
+                    const rendered = renderInline({ ...options, initialValues: initialValues() });
+                    await loadFieldObjects(rendered);
+
+                    expectAutoCreated(rendered);
+                });
+            }
+
+            for (const [description, options] of [
+                ["an optional inline", { required: false }],
+                ["an optional inline with autoCreateWhenEmpty false", { required: false, autoCreateWhenEmpty: false }],
+            ]) {
+                scopedIt(`starts ${description} empty, with its Create button`, async () => {
+                    const rendered = renderInline({ ...options, initialValues: initialValues() });
+                    await loadFieldObjects(rendered);
+
+                    expectStartsEmpty(rendered);
+                });
+            }
+
+            scopedIt("does not auto-create an object for a read-only inline whose field is required", async () => {
+                const rendered = renderInline({ required: true, readOnly: true, initialValues: initialValues() });
+                await loadFieldObjects(rendered);
+
+                expect(rendered.form.state.values.contact).toBeNull();
+                expect(rendered.wrapper.find("input").exists()).toBe(false);
             });
-        }
 
-        scopedIt("leaves an optional inline without autoCreateWhenEmpty empty", async () => {
-            const { wrapper, form, inlineProps } = renderInline({
-                required: false,
-                autoCreateWhenEmpty: false,
-                initialValues: { contact: null },
+            scopedIt("adds the object when the user clicks Create on an optional inline", async () => {
+                const rendered = renderInline({ required: false, initialValues: initialValues() });
+                await loadFieldObjects(rendered);
+                await rendered.wrapper
+                    .findAll("button")
+                    .find((button) => button.text() === "Create")
+                    .trigger("click");
+                await flushPromises();
+
+                expect(rendered.form.state.values.contact).toEqual({});
+                expect(rendered.form.state.anyModified).toBe(true);
+                expect(rendered.wrapper.find("input").exists()).toBe(true);
             });
-            await flushPromises();
-            inlineProps.fieldObjects = [noteField];
-            await flushPromises();
-
-            expect(form.state.values.contact).toBeNull();
-            expect(wrapper.find("input").exists()).toBe(false);
         });
-    });
+    }
 });

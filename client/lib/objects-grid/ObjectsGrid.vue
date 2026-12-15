@@ -112,6 +112,14 @@ const props = defineProps({
         type: String,
         default: "id",
     },
+    /**
+     * Name of the field that holds each row's lookup value, the value that addresses the row in links and routes. A
+     * `field(fieldName)` slot receives it as `lookupValue`. Without it, the row's primary key addresses the row.
+     */
+    lookupKey: {
+        type: String,
+        default: undefined,
+    },
     /** Function that returns a CSS class for alternating (even) columns, or null to disable. */
     evenColumn: {
         type: Function,
@@ -338,6 +346,7 @@ watch(
                                     :obj="obj"
                                     :pk="obj?.[pkKey]"
                                     :pk-key="pkKey"
+                                    :lookup-key="lookupKey"
                                     :related-object="relatedObjects[obj?.[pkKey]] ?? {}"
                                     role="cell"
                                     :row-index="rowIndex"
@@ -366,6 +375,7 @@ watch(
                                     :obj="obj"
                                     :pk="obj?.[pkKey]"
                                     :pk-key="pkKey"
+                                    :lookup-key="lookupKey"
                                     :related-object="relatedObjects[obj?.[pkKey]] ?? {}"
                                     role="cell"
                                     :row-index="rowIndex"

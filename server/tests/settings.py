@@ -52,6 +52,7 @@ LOCAL_APPS = [
     "tests.employee.apps.EmployeeConfig",
     "tests.erring.apps.ErringConfig",
     "tests.features.apps.FeaturesConfig",
+    "tests.inline.apps.InlineConfig",
     "tests.logging.apps.LoggingConfig",
     "tests.product.apps.ProductConfig",
     "tests.store.apps.StoreConfig",
@@ -62,6 +63,13 @@ LOCAL_APPS = [
 MIGRATION_MODULES = {
     "no_migrations": None,
 }
+
+# These vueda_vdq workflow migrations run before vueda_workflow migration 0008, whose event tables the current
+# workflow functions read, so updatevuedamigrations must leave their functions as they are.
+VUEDA_MIGRATIONS_NOT_UPDATED = [
+    "vueda_vdq.0002_workflow_migrations_2025_09_22",
+    "vueda_vdq.0005_workflow_migrations_2025_11_21",
+]
 
 # noinspection PyUnresolvedReferences
 INSTALLED_APPS = DJANGO_APPS + VUEDA_APPS + THIRD_PARTY_APPS + LOCAL_APPS  # noqa: F821

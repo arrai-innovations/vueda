@@ -11,6 +11,7 @@ __all__ = (
     "FlexFieldsMixin",
     "ListRowLevelViewSetMixin",
     "NoExtraFieldsForViewSetMixin",
+    "ObjectLookupViewSetMixin",
     "PerActionSerializerMixin",
     "VuedaReadOnlyViewSet",
     "VuedaViewSet",
@@ -34,7 +35,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import CompositePrimaryKey
 from django.db.models import F
+from django.db.models import Model
 from django.db.models import Prefetch
+from django.db.models import QuerySet
 from django.db.models import Sum
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from django.db.models.fields.reverse_related import ManyToOneRel
@@ -68,6 +71,10 @@ from vueda.core.permissions import permitted_extra_action_methods
 from vueda.core.serializers import GenericForeignKeySerializer
 from vueda.core.serializers import PrimaryKeyListSerializer
 from vueda.core.serializers import ensure_flex_fields_applied
+from vueda.core.utils import PERMIT_EXPANDS_SETTING
+from vueda.core.utils import SERIALIZER_CLASS_SETTING
+from vueda.core.utils import action_setting_name
+from vueda.core.utils import serialized_pk
 from vueda.core.utils import sort_by_dot_count_alphabetically
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.actions import build_action_groups
@@ -77,6 +84,8 @@ from vueda.history.revision import annotate_object_revision
 from vueda.history.revision import is_tracked
 from vueda.history.serializers.actions import HistoryActionGroupSerializer
 from vueda.history.sources import state_events_for
+from vueda.info.registration import resolve_lookup_field
+from vueda.info.registration import viewset_lookup_url_kwarg
 
 
 # The zero a column total falls back to when its filtered set is empty, by column type. Django hands
@@ -200,14 +209,15 @@ class WarningConfirmationMixin:
         ``action`` is the action name string (``"destroy"``, ``"activate"``, or ``"deactivate"``)
         and ``objs`` is a queryset of the affected instances for a bulk request. Return the
         per-object ``{object_id: {field: [messages]}}`` shape, one entry per warned object keyed
-        by ``str(pk)``, so the client can attribute each warning back to its object.
+        by :func:`~vueda.core.utils.serialized_pk`, so the client can attribute each warning back to
+        its object.
 
         The default calls ``get_warnings_for_object(action, obj)`` once per instance in ``objs``
-        and keys each non-empty result by ``str(obj.pk)``. Override ``get_warnings_for_object``
+        and keys each non-empty result by ``serialized_pk(obj)``. Override ``get_warnings_for_object``
         instead unless bulk needs its own logic (for example a single bulk-optimized query rather
         than one check per instance).
         """
-        return {str(obj.pk): warnings for obj in objs if (warnings := self.get_warnings_for_object(action, obj))}
+        return {serialized_pk(obj): warnings for obj in objs if (warnings := self.get_warnings_for_object(action, obj))}
 
     def _gate_warnings(self, serializer):
         get_warnings = getattr(serializer, "get_warnings", None)
@@ -696,8 +706,11 @@ def permitted_expand_depths(serializer):
     too lets an error message list a dotted permit, such as ``customer.user``, when the request
     names only ``customer``.
 
-    :param serializer: The action's serializer, whose context may hold ``permitted_expands``.
-    :returns: One dot count per permitted path.
+    Args:
+        serializer: The action's serializer, whose context may hold ``permitted_expands``.
+
+    Returns:
+        One dot count per permitted path.
     """
     return [path.count(".") for path in serializer.context.get("permitted_expands") or ()]
 
@@ -709,9 +722,12 @@ def flex_param_max_depth(serializer, *submitted_names):
     The walk goes one level below the deepest submitted name. It also goes at least as deep as the
     action's permit list, so an error message can list a dotted permit (see ``permitted_expand_depths``).
 
-    :param serializer: The action's serializer, whose context may hold ``permitted_expands``.
-    :param submitted_names: Each collection of submitted names, such as the ``f`` values and the ``e`` values.
-    :returns: The depth to pass to ``get_recursive_expands_and_fields``.
+    Args:
+        serializer: The action's serializer, whose context may hold ``permitted_expands``.
+        submitted_names: Each collection of submitted names, such as the ``f`` values and the ``e`` values.
+
+    Returns:
+        The depth to pass to ``get_recursive_expands_and_fields``.
     """
     dot_counts = [name.count(".") for names in submitted_names for name in names]
     return max(dot_counts + permitted_expand_depths(serializer)) + 1
@@ -728,9 +744,12 @@ def invalid_expand_errors(serializer, submitted_expand_fields):
     ``NoExtraFieldsSerializerMixin.to_internal_value`` calls this, so a write whose view runs no check of
     its own still gets the messages that ``validate_flex_expand_and_field_param`` gives.
 
-    :param serializer: The serializer whose expands and permit list decide validity.
-    :param submitted_expand_fields: The ``e`` values from the request.
-    :returns: A dict of invalid expand to message. It is empty when every value is valid.
+    Args:
+        serializer: The serializer whose expands and permit list decide validity.
+        submitted_expand_fields: The ``e`` values from the request.
+
+    Returns:
+        A dict of invalid expand to message. It is empty when every value is valid.
     """
     if not submitted_expand_fields:
         return {}
@@ -745,10 +764,13 @@ def invalid_expand_messages(submitted_expand_fields, valid_expands, valid_wildca
     """
     Map each submitted expand that is neither a valid expand nor a valid wildcard to its message.
 
-    :param submitted_expand_fields: The ``e`` values from the request.
-    :param valid_expands: The expand paths the action permits.
-    :param valid_wildcard_expands: The wildcard values the action permits.
-    :returns: A dict of invalid expand to message; empty when every value is valid.
+    Args:
+        submitted_expand_fields: The ``e`` values from the request.
+        valid_expands: The expand paths the action permits.
+        valid_wildcard_expands: The wildcard values the action permits.
+
+    Returns:
+        A dict of invalid expand to message; empty when every value is valid.
     """
     extra_keys = set(submitted_expand_fields) - (set(valid_expands) | set(valid_wildcard_expands))
     if not extra_keys:
@@ -1165,7 +1187,9 @@ def _split_join_at_prefetches(path, prefetched_paths):
     return pieces
 
 
-def apply_prefetch_plan(queryset, select_related, prefetch_related):
+def apply_prefetch_plan(
+    queryset: QuerySet, select_related: list[str], prefetch_related: list[str | Prefetch]
+) -> QuerySet:
     """
     Apply the ``select_related`` and ``prefetch_related`` paths of a plan from
     :func:`build_prefetch_plan` to ``queryset``, so that a prefetch alone loads each relation that it
@@ -1242,20 +1266,19 @@ def apply_prefetch_plan(queryset, select_related, prefetch_related):
     Reads ``queryset.query.select_related``, a private Django attribute: ``False``, ``True`` for a
     bare ``select_related()``, or a nested dict of relation names.
 
-    :param queryset: The queryset to apply the plan to.
-    :type queryset: django.db.models.QuerySet
-    :param select_related: The plan's ``select_related`` paths.
-    :type select_related: List[str]
-    :param prefetch_related: The plan's ``prefetch_related`` lookups.
-    :type prefetch_related: List[Union[str, django.db.models.Prefetch]]
-    :return: ``queryset`` with the plan applied.
-    :rtype: django.db.models.QuerySet
+    Args:
+        queryset: The queryset to apply the plan to.
+        select_related: The plan's ``select_related`` paths.
+        prefetch_related: The plan's ``prefetch_related`` lookups.
+
+    Returns:
+        ``queryset`` with the plan applied.
     """
     queryset, _ = _place_prefetch_plan(queryset, select_related, prefetch_related, frozenset())
     return queryset
 
 
-def _prefetch_back_reference(model, path):
+def _prefetch_back_reference(model: type[Model], path: str) -> str | None:
     """
     Return the attribute that points from the rows that a prefetch loads back to the rows that it
     loads them for.
@@ -1273,13 +1296,13 @@ def _prefetch_back_reference(model, path):
     relation already cached and does not run. A forward foreign key, a many-to-many relation, and a
     generic relation cache no back reference.
 
-    :param model: The model that the path starts from.
-    :type model: Type[django.db.models.Model]
-    :param path: The prefetch lookup's ``__``-joined path of relation attribute names.
-    :type path: str
-    :return: The back reference's attribute name on the prefetched rows. The result is ``None`` when
+    Args:
+        model: The model that the path starts from.
+        path: The prefetch lookup's ``__``-joined path of relation attribute names.
+
+    Returns:
+        The back reference's attribute name on the prefetched rows. The result is ``None`` when
         the path's last relation caches no back reference, or when the path does not resolve.
-    :rtype: Optional[str]
     """
     field = None
     for segment in path.split("__"):
@@ -1551,11 +1574,14 @@ class NoExtraFieldsForViewSetMixin:
         Every invalid name in both parameters goes into one error, keyed by the name. A name invalid
         in both parameters carries both messages.
 
-        :param request: The request whose ``f`` and ``e`` query values are checked.
-        :param serializer: The action's serializer, built with the action's serializer context. It
-            is the serializer that renders the response.
-        :raises VuedaValidationError: When an ``f`` value is not a valid field or wildcard, or an ``e``
-            value is not a permitted expand or wildcard.
+        Args:
+            request: The request whose ``f`` and ``e`` query values are checked.
+            serializer: The action's serializer, built with the action's serializer context. It
+                is the serializer that renders the response.
+
+        Raises:
+            VuedaValidationError: When an ``f`` value is not a valid field or wildcard, or an ``e``
+                value is not a permitted expand or wildcard.
         """
         submitted_fields = submitted_expand_fields = valid_expands = valid_fields = frozenset()
         errors = {}
@@ -1643,6 +1669,9 @@ class FlexFieldsMixin(DefaultFlexFieldsMixin):
     allows every expandable field, except ``list``: ``permit_list_expands`` defaults to an empty list,
     so a list request expands nothing until the viewset names fields.
 
+    Each action reads only its own setting. A ``PATCH`` runs ``partial_update`` and reads
+    ``permit_partial_update_expands``. It does not read ``permit_update_expands``, which applies only to a ``PUT``.
+
     This replaces `rest_flex_fields2.views.FlexFieldsMixin` and `rest_flex_fields2.views.FlexFieldsModelViewSet` usage.
     """
 
@@ -1650,7 +1679,7 @@ class FlexFieldsMixin(DefaultFlexFieldsMixin):
         default_context = super().get_serializer_context()
         if hasattr(self, "action") and self.action != "list":
             # super deals with permitted list action expands
-            permit_expands_key = f"permit_{self.action}_expands"
+            permit_expands_key = action_setting_name(PERMIT_EXPANDS_SETTING, self.action)
             if hasattr(self, permit_expands_key):
                 default_context["permitted_expands"] = getattr(self, permit_expands_key)
         return default_context
@@ -1663,12 +1692,18 @@ class PerActionSerializerMixin:
     Set ``<action>_serializer_class`` on the viewset, such as ``update_serializer_class`` or
     ``partial_update_serializer_class``, to serialize that action with its own class. An action
     without one uses ``serializer_class``.
+
+    Each action reads only its own setting. A ``PATCH`` runs ``partial_update`` and reads
+    ``partial_update_serializer_class``. It does not read ``update_serializer_class``, which applies only to a
+    ``PUT``.
     """
 
     def get_serializer_class(self):
-        serializer_class_key = f"{self.action}_serializer_class"
-        if hasattr(self, "action") and hasattr(self, serializer_class_key):
-            return getattr(self, serializer_class_key)
+        action = getattr(self, "action", None)
+        if action is not None:
+            serializer_class_key = action_setting_name(SERIALIZER_CLASS_SETTING, action)
+            if hasattr(self, serializer_class_key):
+                return getattr(self, serializer_class_key)
         return super().get_serializer_class()
 
 
@@ -1713,9 +1748,27 @@ class AllowedExtraActionsMixin:
         }
 
 
+class ObjectLookupViewSetMixin:
+    """
+    Reads the lookup value from a detail URL, whatever the viewset's ``lookup_field`` is.
+
+    DRF routes detail URLs by ``lookup_field`` and names the URL keyword ``lookup_url_kwarg``,
+    which defaults to ``lookup_field``. A detail action therefore receives the lookup value under
+    that keyword, and a bulk request on the list route receives no keyword at all.
+    """
+
+    def get_lookup_value(self):
+        """Return the lookup value in the request URL. The value is ``None`` on a route without one."""
+        return self.kwargs.get(viewset_lookup_url_kwarg(self))
+
+
 class DeactivateActionViewSetMixin:
     """
     A ViewSet mixin that allows you to deactivate a model inheriting from `ActivatableBaseModel`.
+
+    A single-object request names its row by the lookup value in the URL. A validation error for it
+    is keyed by :func:`~vueda.core.utils.serialized_pk`, the primary key text that a bulk request
+    sends for the same row.
 
     A bulk request names its rows in a ``pks`` body. ``VuedaViewSet.get_bulk_queryset`` converts
     the keys and applies the row-level and object permission checks for ``update``, the checks that
@@ -1728,8 +1781,8 @@ class DeactivateActionViewSetMixin:
     """
 
     @action(detail=True, bulk=True, methods=["patch"])
-    def deactivate(self, request, pk=None):
-        if pk:
+    def deactivate(self, request, **kwargs):
+        if self.get_lookup_value() is not None:
             instance = self.get_object()
             if not isinstance(instance, ActivatableBaseModel):
                 return Response(
@@ -1737,7 +1790,9 @@ class DeactivateActionViewSetMixin:
                     status=status.HTTP_405_METHOD_NOT_ALLOWED,
                 )
             if not instance.is_active:
-                raise VuedaValidationError({pk: [f"This {instance.__class__.__name__} is already deactivated"]})
+                raise VuedaValidationError(
+                    {serialized_pk(instance): [f"This {instance.__class__.__name__} is already deactivated"]}
+                )
             gate_warnings(request, self.get_warnings_for_object("deactivate", instance))
             instance.is_active = False
             instance.save()
@@ -1771,8 +1826,8 @@ class DeactivateActionViewSetMixin:
         return Response({"detail": f"Successfully deactivated {updated} objects."}, status=status.HTTP_200_OK)
 
     @action(detail=True, bulk=True, methods=["patch"])
-    def activate(self, request, pk=None):
-        if pk:
+    def activate(self, request, **kwargs):
+        if self.get_lookup_value() is not None:
             instance = self.get_object()
             if not isinstance(instance, ActivatableBaseModel):
                 return Response(
@@ -1781,7 +1836,9 @@ class DeactivateActionViewSetMixin:
                 )
 
             if instance.is_active:
-                raise VuedaValidationError({pk: [f"This {instance.__class__.__name__} is already activated"]})
+                raise VuedaValidationError(
+                    {serialized_pk(instance): [f"This {instance.__class__.__name__} is already activated"]}
+                )
 
             gate_warnings(request, self.get_warnings_for_object("activate", instance))
             instance.is_active = True
@@ -1816,6 +1873,7 @@ class DeactivateActionViewSetMixin:
 
 
 class VuedaViewSet(
+    ObjectLookupViewSetMixin,
     AllowedExtraActionsMixin,
     NestedMultipartMixin,
     WarningConfirmationMixin,
@@ -1839,8 +1897,6 @@ class VuedaViewSet(
       ``DeactivateActionViewSetMixin`` is mixed in) behind a 409 confirmation with the same rule
       for both; override ``get_warnings`` instead if bulk needs its own logic.
     """
-
-    detail_args = ["pk"]
 
     nulls_ordering: dict[str, str] | None = None
     """Nulls placement per field name, ``"first"`` or ``"last"``, applied wherever that field is sorted.
@@ -1886,7 +1942,7 @@ class VuedaViewSet(
         return extra_actions
 
     @action(detail=True, methods=["get"])
-    def history_list(self, request, pk=None):
+    def history_list(self, request, **kwargs):
         """Return this object's history as the user actions behind it.
 
         A page is a page of actions. One action that wrote several rows stays whole, because the
@@ -1993,9 +2049,8 @@ class VuedaViewSet(
 
     def destroy(self, request, **kwargs):
         """Delete one or more objects."""
-        pk = kwargs.get("pk")
         dry_run = request.headers.get(DRY_RUN_HEADER, "false").lower() == "true"
-        if pk:
+        if self.get_lookup_value() is not None:
             instance = self.get_object()
             self.destroy_validation((instance,))
             gate_warnings(request, self.get_warnings_for_object("destroy", instance))
@@ -2016,24 +2071,26 @@ class VuedaViewSet(
 
     def get_object(self):
         """
-        Override this function to convert the pk kwarg to a list if the model has a composite primary key.
-        """
-        if hasattr(self, "kwargs") and "pk" in self.kwargs:
-            has_composite_primary_key = False
-            cpk_field = None
-            model = getattr(self.queryset, "model", None) or self.get_queryset().model
-            for field in model._meta.fields:
-                if isinstance(field, CompositePrimaryKey):
-                    has_composite_primary_key = True
-                    cpk_field = field
+        Return the object whose lookup value the request URL carries.
 
-            if has_composite_primary_key:
-                # 'CompositePrimaryKey' must be named 'pk'. A key that does not convert names no
-                # object, so answer 404 the way DRF's get_object_or_404 does for a malformed pk.
-                try:
-                    self.kwargs["pk"] = cpk_field.to_python(self.kwargs["pk"])
-                except (TypeError, ValueError, ValidationError) as exc:
-                    raise Http404 from exc
+        DRF reads the value from the ``lookup_url_kwarg`` URL keyword and filters by ``lookup_field``.
+        When the lookup field is a composite primary key, the URL carries the key as its JSON array
+        string. This method converts that string to the tuple of column values that the filter
+        expects. A key that does not convert names no object, so it answers 404, as DRF does for a
+        malformed key.
+        """
+        lookup_value = self.get_lookup_value()
+        model = getattr(self.queryset, "model", None) or self.get_queryset().model
+        pk_field = model._meta.pk
+        if (
+            lookup_value is not None
+            and isinstance(pk_field, CompositePrimaryKey)
+            and resolve_lookup_field(model, self.lookup_field) == pk_field.name
+        ):
+            try:
+                self.kwargs[viewset_lookup_url_kwarg(self)] = pk_field.to_python(lookup_value)
+            except (TypeError, ValueError, ValidationError) as exc:
+                raise Http404 from exc
 
         return super().get_object()
 
@@ -2080,6 +2137,7 @@ class VuedaViewSet(
 
 
 class VuedaReadOnlyViewSet(
+    ObjectLookupViewSetMixin,
     AllowedExtraActionsMixin,
     NestedMultipartMixin,
     FlexFieldsMixin,
@@ -2092,8 +2150,6 @@ class VuedaReadOnlyViewSet(
     with the same flex-fields, query-parameter validation, row-level filtering, and extra-action
     permission checks as ``VuedaViewSet``.
     """
-
-    detail_args = ["pk"]
 
     nulls_ordering: dict[str, str] | None = None
     """Nulls placement per field name, ``"first"`` or ``"last"``, applied wherever that field is sorted.

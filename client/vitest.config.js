@@ -1,5 +1,5 @@
 import viteConfig from "./vite.config.js";
-import { defineConfig, mergeConfig } from "vitest/config";
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 
 export default defineConfig((configEnv) => {
     const testViteConfig = viteConfig(configEnv);
@@ -14,6 +14,8 @@ export default defineConfig((configEnv) => {
                 watch: false,
                 globals: true,
                 environment: "jsdom",
+                // vitest.browser.config.js runs these in a real browser.
+                exclude: [...configDefaults.exclude, "tests/browser/**"],
                 // vmThreads builds the jsdom environment once per worker and
                 // still runs each spec file in its own VM context. The default
                 // pool builds jsdom again for every file, which took about half
@@ -21,6 +23,12 @@ export default defineConfig((configEnv) => {
                 // window or document, because a VM context makes them
                 // read-only. Spy on their methods instead.
                 pool: "vmThreads",
+                // A VM context leaks memory, so Vitest restarts a worker
+                // whose memory use passes this limit. The default limit is
+                // total memory divided by the worker count, so the workers
+                // can fill all of a CI container's memory before any of them
+                // restarts.
+                vmMemoryLimit: "512MiB",
                 coverage: {
                     reportOnFailure: true,
                     provider: "istanbul",

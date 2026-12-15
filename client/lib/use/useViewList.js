@@ -111,7 +111,13 @@
  * </Select>
  * ```
  */
-import { assignReactiveObject, keyDiff, loadingCombine, union, useList } from "@arrai-innovations/reactive-helpers";
+import {
+    assignReactiveObject,
+    keyDiff,
+    union,
+    useList,
+    useProxyLoadingError,
+} from "@arrai-innovations/reactive-helpers";
 import { getCRUDForTo } from "@vueda/router/getCrud.js";
 import { storeListPreference } from "@vueda/stores/storeListPreference.js";
 import { getMissingFilterInputSupport } from "@vueda/use/useFilter.js";
@@ -128,7 +134,7 @@ import { useLookupContext } from "@vueda/use/useLookupContext.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useWorkflowTransitions } from "@vueda/use/useWorkflowTransitions.js";
 import { breakpointsVueda } from "@vueda/utils/breakpoints.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle, getTransitionLabel } from "@vueda/utils/case.js";
 import {
     ALL_PAGES,
     COLUMN_TOTALS_PARAM,
@@ -147,6 +153,7 @@ import {
     singlePagePaginatedListCrudAdaptor,
     subscriptionFilters,
 } from "@vueda/utils/listCrud.js";
+import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { objectStreamsEnabled, subscribeToListChanges } from "@vueda/utils/objectStreams.js";
 import { resolveColumns } from "@vueda/utils/resolveColumnComponents.js";
 import { formatSortQuery, parseSortQuery, sanitizeSortFields } from "@vueda/utils/sortedFields.js";
@@ -270,9 +277,13 @@ const VIEW_NAME = "list";
  *  request that returns the rows, and each response replaces this map rather than merging into it, so a total is always
  *  as fresh as the rows beside it and can never describe data that has since changed.
  * @property {boolean} loading - Combined loading state (model config + instance list).
- * @property {boolean} errored - True when either model config or instance list has a non-filter error.
- * @property {Error|null} error - The active error, or null.
- * @property {() => void} dismissError - Clears all active errors.
+ * @property {boolean} errored - True when the model config has an error, or when the instance list has an error that is
+ *  not a `ListFilterError`. FilterGroup shows a `ListFilterError` in the filter form instead.
+ * @property {Error|null} error - The model config error when there is one. Otherwise, the instance list error that
+ *  `errored` counts. Null when there is no such error.
+ * @property {string} whileText - Describes the operation that produced `error`, for ErrorDisplay's `whileText` prop.
+ *  The value is an empty string when there is no error.
+ * @property {() => void} dismissError - Clears the model config error and the instance list error.
  * @property {string} titleStr - Formatted page title derived from the model's verbose plural name (e.g. "List
  *  Widgets"). Empty until the verbose plural name is known.
  */
@@ -285,9 +296,11 @@ const VIEW_NAME = "list";
  * @property {Set<string>} primaryActions - Targetless action names promoted to the filled hero CTA.
  * @property {{[actionName: string]: object}} buttonSlotProps - Ready-to-spread slot props for each action button; keyed
  *  by action name. Does not include a `class` property — shells supply their own.
- * @property {import('vue').Ref<(string|number)[]>} selectedObjects - Array of selected primary keys (auto-unwrapped in
- *  templates).
- * @property {(pk: string|number) => void} toggleSelectedObject - Adds or removes a primary key from the selection.
+ * @property {import('vue').Ref<(string|number)[]>} selectedObjects - Array of the selected rows' lookup values
+ *  (auto-unwrapped in templates). A lookup value is the value of the model's lookup field (`lookupField` in model
+ *  info). A bulk action's route carries these values.
+ * @property {(lookupValue: string|number) => void} toggleSelectedObject - Adds or removes a row's lookup value from the
+ *  selection.
  */
 
 /**
@@ -517,9 +530,12 @@ export function useViewList(options) {
         } else if (modelConfig.config.fetchFields?.length) {
             fields = [...modelConfig.config.fetchFields];
         }
-        const unrefPKKey = unref(pkKey);
-        if (!fields.includes(unrefPKKey)) {
-            fields.unshift(unrefPKKey);
+        // Each row needs its primary key, which identifies it, and its lookup value, which the row's detail link and
+        // the selection's routes carry.
+        for (const keyField of [lookupFieldOf(modelConfig.info), unref(pkKey)]) {
+            if (!fields.includes(keyField)) {
+                fields.unshift(keyField);
+            }
         }
         if (modelConfig.config.detailLinkField && !fields.includes("available_actions")) {
             fields.push("available_actions");
@@ -1149,36 +1165,37 @@ export function useViewList(options) {
         { immediate: true },
     );
 
-    const loading = computed(() => loadingCombine(instanceList.state.loading, modelConfig.loading));
+    // FilterGroup shows a ListFilterError beside the filter that caused it, so the list source hides
+    // it from the main error display. The model config comes first: the list fetch depends on it,
+    // so its error explains a list failure that happens alongside it.
+    const listFetchError = computed(() =>
+        instanceList.state.error instanceof ListFilterError ? null : instanceList.state.error,
+    );
+    const listLoadingError = {
+        loading: toRef(() => instanceList.state.loading),
+        error: listFetchError,
+        errored: computed(() => !(instanceList.state.error instanceof ListFilterError) && instanceList.state.errored),
+        clearError: () => instanceList.clearError(),
+    };
+    const { loading, error, errored, clearError: dismissError } = useProxyLoadingError([modelConfig, listLoadingError]);
+    const whileText = computed(() =>
+        modelConfig.errored ? "getting model information" : listLoadingError.errored.value ? "fetching list data" : "",
+    );
     // Empty until the model's plural verbose name is known, so PageTitle shows a skeleton instead
     // of a guessed label.
     const titleStr = computed(() => {
-        const verboseNamePlural = memoizedStartCase(modelConfig.config?.verboseNamePlural);
+        const verboseNamePlural = modelConfig.config?.verboseNamePlural;
         return verboseNamePlural ? `List ${verboseNamePlural}` : "";
     });
-    const errored = computed(() =>
-        modelConfig.errored || (instanceList.state.errored && !(instanceList.state.error instanceof ListFilterError))
-            ? instanceList.state.errored
-            : false,
-    );
-    const error = computed(() =>
-        modelConfig.error || (instanceList.state.error && !(instanceList.state.error instanceof ListFilterError))
-            ? instanceList.state.error
-            : null,
-    );
-    const dismissError = () => {
-        modelConfig.clearError();
-        instanceList.clearError();
-    };
 
     const filterList = () => {
         listState.search = listSearch.value;
     };
 
-    const toggleSelectedObject = (pk) => {
-        const idx = selectedObjects.value.indexOf(pk);
+    const toggleSelectedObject = (lookupValue) => {
+        const idx = selectedObjects.value.indexOf(lookupValue);
         if (idx === -1) {
-            selectedObjects.value.push(pk);
+            selectedObjects.value.push(lookupValue);
         } else {
             selectedObjects.value.splice(idx, 1);
         }
@@ -1200,6 +1217,9 @@ export function useViewList(options) {
     const availableTransitions = computed(() => {
         return new Set(workflow.transitions.map((transition) => transition.code));
     });
+    const transitionLabels = computed(() =>
+        Object.fromEntries(workflow.transitions.map((transition) => [transition.code, getTransitionLabel(transition)])),
+    );
 
     const columns = ref([]);
     // The columns a reader sees before anyone has chosen any: every display field, minus the ones
@@ -1421,7 +1441,9 @@ export function useViewList(options) {
                     app: appRef,
                     model: modelRef,
                     view: addedKey,
-                    label: memoizedStartCase(addedKey),
+                    label: availableTransitionsSet.has(addedKey)
+                        ? transitionLabels.value[addedKey]
+                        : getSentenceTitle(addedKey),
                     click: isBulk ? detailActionOnClick(addedKey) : undefined,
                     selectedObjects: isBulk ? selectedObjects : undefined,
                 };
@@ -1595,7 +1617,7 @@ export function useViewList(options) {
     );
     const columnOptions = computed(() => {
         return calculatedDisplayFields.value.map((field) => ({
-            label: field.label || memoizedStartCase(field.name),
+            label: field.label || getSentenceTitle(field.name),
             value: field.name,
         }));
     });
@@ -1651,6 +1673,7 @@ export function useViewList(options) {
             errored,
             error,
             dismissError,
+            whileText,
             titleStr,
         }),
         actions: reactive({

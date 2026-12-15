@@ -48,14 +48,14 @@ storeModelConfig().setConfig({ app: "shop", model: "order" }, null, {
 });
 ```
 
-An `expand` in the generic layer (the second argument) also applies to the list view. The list then sends `e=items,customer`, and the server answers with a `400` unless the viewset names both relations in `permit_list_expands`. [Action-Scoped Expands](../core-concepts/field-and-expand-semantics.md#action-scoped-expands) describes each action's permit list. When the viewset sets `permit_retrieve_expands`, `permit_create_expands`, or `permit_update_expands`, add both relations to each list that it sets.
+An `expand` in the generic layer (the second argument) also applies to the list view. The list then sends `e=items,customer`, and the server answers with a `400` unless the viewset names both relations in `permit_list_expands`. [Action-Scoped Expands](../core-concepts/field-and-expand-semantics.md#action-scoped-expands) describes each action's permit list. When the viewset sets `permit_retrieve_expands`, `permit_create_expands`, `permit_update_expands`, or `permit_partial_update_expands`, add both relations to each list that it sets. [Per-Action Settings](../core-concepts/field-and-expand-semantics.md#per-action-settings) lists the default for each action.
 
 The update and read forms now show:
 
 - `items` as a {@api vue:component:FieldSetStackedInline}: a card for each related row, with a Create button for a new row.
 - `customer` as a {@api vue:component:FieldSetSingularStackedInline}: one card for the related object.
 
-The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card shows every field of the related serializer, and the primary key is read-only. On the create form, `items` starts empty and shows its Create button.
+The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card leaves out the primary key and any field that model info marks hidden. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
 
 ## Show the Rows as a Table
 
@@ -83,7 +83,18 @@ const formConfig = {
 };
 ```
 
-When `displayFields` holds a dotted entry for one relation, list dotted entries for every relation in `expand`. A relation without dotted entries then shows a render failure for each of its fields. For `customer`, a message starts with `There was an error while rendering the "customer.id" field`. When `displayFields` holds no dotted entries at all, every inline shows all of its fields.
+When `displayFields` holds a dotted entry for one relation, list dotted entries for every relation in `expand`. A relation without dotted entries then shows a render failure for each of its fields. For `customer`, a message starts with `There was an error while rendering the "customer.name" field`. When `displayFields` holds no dotted entries at all, every inline shows its default fields.
+
+The default fields leave out the primary key and the fields that model info marks hidden. A dotted entry shows either kind. Add `items.id` to show the primary key of each row as a read-only column:
+
+```js
+const formConfig = {
+    expand: ["items", "customer"],
+    displayFields: ["customer", "customer.name", "status", "items", "items.id", "items.product", "items.quantity"],
+};
+```
+
+The form sends the primary key of each saved row whether or not the row shows it. [Send the Full Set of Children on Update](./nested-writable-inlines.md#send-the-full-set-of-children-on-update) describes how the server uses that key.
 
 ## Hide Fields and Change Labels
 
@@ -118,7 +129,7 @@ The read form shows every inline as read-only, including an inline for a writabl
 
 ## Check What Each Save Sends
 
-The create and update views name each relation from `expand` in `e` when the form holds a value for that relation. An empty list of rows counts as a value. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#expands-on-the-client) describes what each view sends. [Name Each Nested Relation in `e`](./nested-writable-inlines.md#name-each-nested-relation-in-e) shows the resulting request body.
+The create and update views name each relation from `expand` in `nw` when the form holds a value for that relation. An empty list of rows counts as a value. [Field and Expand Semantics](../core-concepts/field-and-expand-semantics.md#expands-on-the-client) describes what each view sends. [Name Each Nested Relation in `nw`](./nested-writable-inlines.md#name-each-nested-relation-in-nw) shows the resulting request body.
 
 ## Troubleshooting
 
@@ -132,4 +143,4 @@ The create and update views name each relation from `expand` in `e` when the for
 
 **The create or update form shows `items` read-only, and a save leaves the order's items unchanged.** The view's `expand` does not name the relation. A form edits a reverse foreign key only as an inline. Without the expand, the form shows the linked rows read-only and leaves the field out of the request body. Add the relation to the view's `expand`.
 
-**`There was an error while rendering the "customer.id" field.`** `displayFields` lists dotted entries for another relation but none for `customer`. Add dotted entries for `customer`, as [Choose the Fields in Each Row](#choose-the-fields-in-each-row) describes.
+**`There was an error while rendering the "customer.name" field.`** `displayFields` lists dotted entries for another relation but none for `customer`. Add dotted entries for `customer`, as [Choose the Fields in Each Row](#choose-the-fields-in-each-row) describes.

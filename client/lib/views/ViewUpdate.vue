@@ -1,4 +1,5 @@
 <script setup>
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import Button from "@vueda/controls/button/Button.vue";
 import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import LoadingSpinnerInline from "@vueda/display/loading/LoadingSpinnerInline.vue";
@@ -18,7 +19,8 @@ import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useViewUpdate } from "@vueda/use/useViewUpdate.js";
-import { memoizedStartCase } from "@vueda/utils/case.js";
+import { groupEmphasis } from "@vueda/utils/actionVariant.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import omit from "lodash-es/omit.js";
 import { computed, onMounted, provide, readonly, toRef, useSlots } from "vue";
@@ -43,7 +45,10 @@ const props = defineProps({
         type: String,
         required: true,
     },
-    /** Primary key of the object instance to fetch and edit. */
+    /**
+     * Lookup value of the object instance to fetch and edit: the value of the model's lookup field (`lookupField` in
+     * model info).
+     */
     pk: {
         type: String,
         required: true,
@@ -56,11 +61,22 @@ const props = defineProps({
         type: Array,
         default: undefined,
     },
-    /** Named view to redirect to after a successful update; `null` stays on the current page. */
+    /**
+     * Where the view sends the user after a successful update. `null` keeps the user on the page. `"read"` opens the
+     * record's read view. `"list"` opens the model's list view. A route location object, such as `{ name: "notice" }`
+     * or `{ path: "/notices" }`, opens that location. A function receives the saved object and `{ isUpdate: true }`.
+     * It returns `"read"`, `"list"`, or a route location object, which the view handles as it would the same prop
+     * value. When the function returns `null`, the user stays on the page. When it returns a promise, the view awaits
+     * it. A string always names one of the views above, so pass a path as `{ path }`.
+     */
     redirectAfter: {
-        type: String,
+        type: [String, Object, Function],
         default: null,
-        validator: (value) => ["list", "read", null].includes(value),
+        validator: (value) =>
+            value === null ||
+            typeof value === "function" ||
+            (typeof value === "object" && !Array.isArray(value)) ||
+            ["list", "read"].includes(value),
     },
     /** CSS class(es) applied to the outermost root element. */
     class: {
@@ -93,7 +109,8 @@ const emit = defineEmits(["object", "loading", "related-object", "calculated-obj
 
 const slots = useSlots();
 
-const { formContext, objectForm, instanceObject, instance, actions, modelConfig, changeNotice } = useViewUpdate(props);
+const { formContext, objectForm, instanceObject, instance, actions, modelConfig, changeNotice, currentPk } =
+    useViewUpdate(props);
 
 // Contribute the page title and loading state to the layout's PageTitle display.
 usePageTitle(() => ({ title: instance.titleStr, loading: instance.pageLoading }));
@@ -121,32 +138,38 @@ onMounted(() => {
     );
     emit("form-context", formContext);
 });
+
+// Whether the sticky bar holds a primary action, and the emphasis it gives the bar's other actions.
+const stickyHasPrimary = computed(() => instance.currentActionAvailable);
+const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
 </script>
 <template>
     <!-- TODO: theme.hideStyle requires a single themed root -->
     <div :class="[theme('root'), props.class]" data-qa="update-form-root">
         <!-- Page-level actions teleport into the layout's PageTitle action zone. -->
         <page-actions>
-            <template v-for="actionName in actions.nonDetailActions" :key="actionName">
-                <slot
-                    :app="app"
-                    :label="memoizedStartCase(actionName)"
-                    :model="model"
-                    name="targetless-action-button"
-                    :view="actionName"
-                >
-                    <link-model-view
+            <action-set :has-primary="false">
+                <template v-for="actionName in actions.nonDetailActions" :key="actionName">
+                    <slot
                         :app="app"
-                        button
-                        :label="memoizedStartCase(actionName)"
+                        :label="getSentenceTitle(actionName)"
                         :model="model"
+                        name="targetless-action-button"
                         :view="actionName"
-                        emphasis="outline"
-                    />
-                </slot>
-            </template>
-            <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. -->
-            <slot name="extra-buttons" />
+                        :emphasis="groupEmphasis(false)"
+                    >
+                        <link-model-view
+                            :app="app"
+                            button
+                            :label="getSentenceTitle(actionName)"
+                            :model="model"
+                            :view="actionName"
+                        />
+                    </slot>
+                </template>
+                <!-- @slot [extra-buttons] Additional action buttons appended in the page title action area. The area is an `ActionSet` with no primary action, so a `Button` or `LinkModelView` here without an `emphasis` prop renders as an outline. Give a `tone="primary"` button `emphasis="fill"` to render it solid. -->
+                <slot name="extra-buttons" />
+            </action-set>
         </page-actions>
         <sticky-bar zone="top" reveal="scroll-up-or-idle">
             <template #primary>
@@ -154,68 +177,71 @@ onMounted(() => {
                     class="flex flex-wrap gap-1 2xl:gap-2 w-full sm:w-fit sm:max-w-max"
                     data-qa="update-action-buttons"
                 >
-                    <!-- @slot [submit-button] Override the submit button shown in the sticky action bar. -->
-                    <slot
-                        v-if="instance.currentActionAvailable"
-                        :form="instance.formId"
-                        label="Update"
-                        :loading="objectForm.state.loading"
-                        :modified="formContext.state.anyModified"
-                        name="submit-button"
-                        type="submit"
-                    >
-                        <Button
+                    <action-set :has-primary="stickyHasPrimary">
+                        <!-- @slot [submit-button] Override the submit button shown in the sticky action bar. -->
+                        <slot
+                            v-if="instance.currentActionAvailable"
                             :form="instance.formId"
-                            :disabled="objectForm.state.loading"
+                            label="Update"
+                            :loading="objectForm.state.loading"
+                            :modified="formContext.state.anyModified"
+                            name="submit-button"
                             type="submit"
-                            tone="primary"
                         >
-                            <LoadingSpinnerInline v-if="objectForm.state.loading" />
-                            Update
-                        </Button>
-                    </slot>
-                    <template v-for="actionName in actions.detailActions" :key="actionName">
-                        <!-- @slot [action-button] Override an individual action link button in the sticky bar. -->
-                        <slot
-                            :app="app"
-                            :label="memoizedStartCase(actionName)"
-                            :model="model"
-                            name="action-button"
-                            :pk="pk"
-                            :view="actionName"
-                        >
-                            <link-model-view
+                            <Button
+                                :form="instance.formId"
+                                :disabled="objectForm.state.loading"
+                                type="submit"
+                                tone="primary"
+                                emphasis="fill"
+                            >
+                                <LoadingSpinnerInline v-if="objectForm.state.loading" />
+                                Update
+                            </Button>
+                        </slot>
+                        <template v-for="actionName in actions.detailActions" :key="actionName">
+                            <!-- @slot [action-button] Override an individual action link button in the sticky bar. -->
+                            <slot
                                 :app="app"
-                                button
-                                :label="memoizedStartCase(actionName)"
+                                :label="getSentenceTitle(actionName)"
                                 :model="model"
-                                :pk="pk"
+                                name="action-button"
+                                :pk="currentPk"
                                 :view="actionName"
-                                emphasis="outline"
-                            />
-                        </slot>
-                    </template>
-                    <template v-for="transition in actions.availableTransitions" :key="transition">
-                        <!-- @slot [transition-button] Override an individual workflow transition button in the sticky bar. -->
-                        <slot
-                            :app="app"
-                            :label="memoizedStartCase(transition)"
-                            :model="model"
-                            name="transition-button"
-                            :pk="pk"
-                            :view="transition"
-                        >
-                            <link-model-view
+                                :emphasis="stickyEmphasis"
+                            >
+                                <link-model-view
+                                    :app="app"
+                                    button
+                                    :label="getSentenceTitle(actionName)"
+                                    :model="model"
+                                    :pk="currentPk"
+                                    :view="actionName"
+                                />
+                            </slot>
+                        </template>
+                        <template v-for="transition in actions.availableTransitions" :key="transition">
+                            <!-- @slot [transition-button] Override an individual workflow transition button in the sticky bar. -->
+                            <slot
                                 :app="app"
-                                button
-                                :label="memoizedStartCase(transition)"
+                                :label="actions.transitionLabels[transition]"
                                 :model="model"
-                                :pk="pk"
+                                name="transition-button"
+                                :pk="currentPk"
                                 :view="transition"
-                                emphasis="outline"
-                            />
-                        </slot>
-                    </template>
+                                :emphasis="stickyEmphasis"
+                            >
+                                <link-model-view
+                                    :app="app"
+                                    button
+                                    :label="actions.transitionLabels[transition]"
+                                    :model="model"
+                                    :pk="currentPk"
+                                    :view="transition"
+                                />
+                            </slot>
+                        </template>
+                    </action-set>
                 </div>
             </template>
             <template #secondary>
@@ -286,7 +312,7 @@ onMounted(() => {
                 :app="app"
                 :model="model"
                 name="update-unavailable"
-                :pk="pk"
+                :pk="currentPk"
                 :verbose-name="modelConfig.config?.verboseName"
             >
                 <Alert data-qa="update-unavailable-notice" variant="warning">

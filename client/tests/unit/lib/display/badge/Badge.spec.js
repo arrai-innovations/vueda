@@ -15,9 +15,10 @@ describe("lib/display/badge/Badge.vue", () => {
             expect(wrapper.classes()).toContain("text-primary-foreground");
         });
 
-        scopedIt("applies secondary variant classes", () => {
+        scopedIt("paints the secondary variant with the muted surface", () => {
             const wrapper = mount(Badge, { props: { variant: "secondary" } });
-            expect(wrapper.classes()).toContain("bg-secondary");
+            expect(wrapper.classes()).toContain("bg-muted");
+            expect(wrapper.classes()).not.toContain("bg-secondary");
         });
 
         scopedIt("applies destructive variant classes", () => {

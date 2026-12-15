@@ -33,11 +33,6 @@ vi.mock("@vueda/use/useTheme.js", () => ({
     THEME_OVERRIDE_PROPS: {},
 }));
 
-vi.mock("@vueda/utils/case.js", async () => {
-    const { default: startCase } = await import("lodash-es/startCase.js");
-    return { memoizedStartCase: startCase };
-});
-
 const routerBack = vi.fn();
 vi.mock("vue-router", () => ({
     useRouter: () => ({ back: routerBack }),
@@ -189,11 +184,11 @@ describe("lib/views/ViewAction.vue", () => {
         // The view contributes its title through `usePageTitle(source)`; read the registered getter.
         const pageTitle = () => mockedUsePageTitle.mock.calls[0][0]().title;
 
-        scopedIt("defaults to the start-cased action followed by the model's verbose name", () => {
+        scopedIt("defaults to the action name in sentence case followed by the model's verbose name", () => {
             mockedInject.mockReturnValueOnce({});
             modelConfig.config.verboseName = "purchase order";
             mount(ViewAction, { props: { app: "catalog", model: "purchaseorder", action: "partial_update", pk: "4" } });
-            expect(pageTitle()).toBe("Partial Update Purchase Order");
+            expect(pageTitle()).toBe("Partial update purchase order");
         });
 
         scopedIt("uses the verbose plural name when pk lists more than one object", () => {
@@ -203,7 +198,7 @@ describe("lib/views/ViewAction.vue", () => {
             mount(ViewAction, {
                 props: { app: "catalog", model: "purchaseorder", action: "archive", pk: ["4", "5"] },
             });
-            expect(pageTitle()).toBe("Archive Purchase Orders");
+            expect(pageTitle()).toBe("Archive purchase orders");
         });
 
         scopedIt("is empty until the verbose name is known, then resolves", () => {
@@ -211,7 +206,7 @@ describe("lib/views/ViewAction.vue", () => {
             mount(ViewAction, { props: { app: "catalog", model: "purchaseorder", action: "partial_update", pk: "4" } });
             expect(pageTitle()).toBe("");
             modelConfig.config.verboseName = "purchase order";
-            expect(pageTitle()).toBe("Partial Update Purchase Order");
+            expect(pageTitle()).toBe("Partial update purchase order");
         });
 
         scopedIt("uses the title prop when given, even before the verbose name is known", () => {

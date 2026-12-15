@@ -179,6 +179,20 @@ describe("lib/utils/objectCrud.js", () => {
             expect(result).toEqual({ id: 1 });
         });
 
+        it("writes a query string for a nested-write param alone", async () => {
+            getListUrl.mockReturnValue("list-url");
+            getJsonOrText.mockResolvedValue({ id: 1 });
+            global.fetch = vi.fn(() => Promise.resolve(new Response("{}", { status: 201 })));
+
+            await objectCrud.defaultObjectCreate({
+                target: { app: "blog", model: "article" },
+                object: { title: "t", tags: [{ name: "news" }] },
+                params: { [constants.NESTED_WRITE_PARAM]: ["tags"] },
+            });
+
+            expect(getListUrl).toHaveBeenCalledWith(expect.objectContaining({ query: "?nw=tags" }));
+        });
+
         it("throws FormValidationError on 400", async () => {
             getListUrl.mockReturnValue("list-url");
             const response = new Response(JSON.stringify({ field: "error" }), { status: 400 });
@@ -404,6 +418,25 @@ describe("lib/utils/objectCrud.js", () => {
                 action: undefined,
                 query: "?f=id&e=owner",
             });
+        });
+
+        it("builds the url from pk over the body's lookup field value", async () => {
+            getDetailUrl.mockReturnValue("detail-url");
+            const object = { invoice_sage_id: "SAGE-2", title: "hi" };
+            getJsonOrText.mockResolvedValue({ ok: true });
+            cancellableFetch.mockImplementation((url, opts, transform) => {
+                expect(opts.body).toBe(JSON.stringify(object));
+                return transform(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+            });
+
+            await objectCrud.defaultObjectUpdate({
+                target: { app: "billing", model: "invoice" },
+                object,
+                pk: "SAGE-1",
+                pkKey: "invoice_sage_id",
+            });
+
+            expect(getDetailUrl).toHaveBeenCalledWith(expect.objectContaining({ pk: "SAGE-1" }));
         });
 
         it("uses FormData when object has a File", async () => {

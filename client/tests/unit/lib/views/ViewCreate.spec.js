@@ -1,5 +1,6 @@
 import { mockProvideInject, scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import { defineComponent, h } from "vue";
 
 var provideStore, mockedProvide, mockedInject;
@@ -34,10 +35,6 @@ vi.mock("@vueda/use/useModelInitialValues.js", () => ({
 vi.mock("@vueda/use/useObjectForm.js", () => ({
     useObjectForm: mockedUseObjectForm,
 }));
-vi.mock("@vueda/utils/case.js", () => ({
-    memoizedStartCase: (s) => s,
-}));
-
 const PageActionsStub = defineComponent({
     name: "PageActionsStub",
     setup(_, { slots, attrs }) {
@@ -193,6 +190,52 @@ describe("lib/views/ViewCreate.vue", () => {
         });
     });
 
+    describe("redirectAfter prop", () => {
+        const mountWithRedirect = (redirectAfter) => {
+            mockedInject.mockReturnValueOnce({});
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            mount(ViewCreate, { props: { app: "app", model: "model", redirectAfter } });
+            // Vue warns on a failed type check and on a failed validator. Both name the prop.
+            const invalid = warn.mock.calls.some(
+                (c) => String(c[0]).startsWith("[Vue warn]: Invalid prop:") && String(c[0]).includes('"redirectAfter"'),
+            );
+            warn.mockRestore();
+            return { invalid, objectFormProps: mockedUseObjectForm.mock.calls.at(-1)[0].props };
+        };
+
+        scopedIt("defaults to the update view", () => {
+            mockedInject.mockReturnValueOnce({});
+            mount(ViewCreate, { props: { app: "app", model: "model" } });
+            expect(mockedUseObjectForm.mock.calls.at(-1)[0].props.redirectAfter).toBe("update");
+        });
+
+        for (const value of ["list", "read", "update"]) {
+            scopedIt(`accepts the named view ${value}`, () => {
+                const { invalid, objectFormProps } = mountWithRedirect(value);
+                expect(invalid).toBe(false);
+                expect(objectFormProps.redirectAfter).toBe(value);
+            });
+        }
+
+        scopedIt("passes a route location object to the object form", () => {
+            const location = { name: "notice-page" };
+            const { invalid, objectFormProps } = mountWithRedirect(location);
+            expect(invalid).toBe(false);
+            expect(objectFormProps.redirectAfter).toEqual(location);
+        });
+
+        scopedIt("passes a function to the object form", () => {
+            const redirectAfter = async () => ({ path: "/notices" });
+            const { invalid, objectFormProps } = mountWithRedirect(redirectAfter);
+            expect(invalid).toBe(false);
+            expect(objectFormProps.redirectAfter).toBe(redirectAfter);
+        });
+
+        scopedIt("rejects a path string", () => {
+            expect(mountWithRedirect("/notices").invalid).toBe(true);
+        });
+    });
+
     describe("Component overrides", () => {
         scopedIt("forwards fieldComponents and widgetComponents to FormModel", () => {
             mockedInject.mockReturnValueOnce({});
@@ -247,6 +290,26 @@ describe("lib/views/ViewCreate.vue", () => {
                 ["update", "true"],
                 ["list", "true"],
             ]);
+        });
+
+        scopedIt("renders page-title actions as neutral outlines", async () => {
+            mockedInject.mockReturnValueOnce({});
+            mockedUseFilteredActions.mockReturnValueOnce(vue.reactive({ actions: ["create", "list"] }));
+            modelConfig.config.actionDetails = { create: {}, list: {} };
+            const wrapper = mount(ViewCreate, {
+                props: { app: "myapp", model: "mymodel" },
+                slots: {
+                    "targetless-action-button": `<template #targetless-action-button="{ view, emphasis }">
+                        <span data-qa="slot-button" :data-view="view" :data-emphasis="emphasis" />
+                    </template>`,
+                },
+            });
+            await wrapper.vm.$nextTick();
+            expect(wrapper.getComponent(ActionSet).props("hasPrimary")).toBe(false);
+            const emphasis = wrapper
+                .findAll('[data-qa="page-actions"] [data-qa="slot-button"]')
+                .map((n) => n.attributes("data-emphasis"));
+            expect(emphasis).toEqual(["outline"]);
         });
 
         scopedIt("renders FormConfirmDialog bound to the objectForm confirmation controller", () => {

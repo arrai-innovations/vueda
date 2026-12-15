@@ -1,0 +1,184 @@
+{
+    "app_label": "timesheet",
+    "model": "timesheet",
+    "model_fields": {
+        "id": {
+            "label": "ID",
+            "type_serializer": "IntegerField",
+            "type_model": "AutoField",
+            "many": false,
+            "read_only": true,
+            "required": false,
+            "hidden": false,
+            "choices": false,
+            "pk": true
+        },
+        "period_start": {
+            "label": "Period Start",
+            "type_serializer": "DateField",
+            "type_model": "DateField",
+            "many": false,
+            "read_only": false,
+            "required": true,
+            "hidden": false,
+            "choices": false
+        },
+        "period_end": {
+            "label": "Period End",
+            "type_serializer": "DateField",
+            "type_model": "DateField",
+            "many": false,
+            "read_only": false,
+            "required": true,
+            "hidden": false,
+            "choices": false
+        },
+        "employee": {
+            "label": "Employee",
+            "type_serializer": "PrimaryKeyRelatedField",
+            "type_model": "ForeignKey",
+            "many": false,
+            "read_only": false,
+            "read_only_actions": ["update", "partial_update"],
+            "required": true,
+            "hidden": false,
+            "choices": true,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        "supervisor": {
+            "label": "Supervisor",
+            "type_serializer": "PrimaryKeyRelatedField",
+            "type_model": "ForeignKey",
+            "many": false,
+            "read_only": false,
+            "read_only_actions": ["create"],
+            "required": false,
+            "hidden": false,
+            "choices": true,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        "approved_by": {
+            "label": "Approved By",
+            "type_serializer": "PrimaryKeyRelatedField",
+            "type_model": "ForeignKey",
+            "many": false,
+            "read_only": true,
+            "required": false,
+            "hidden": false,
+            "choices": false,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        "reviewers": {
+            "label": "Reviewers",
+            "type_serializer": "ManyRelatedField",
+            "type_model": "ManyToManyField",
+            "many": true,
+            "read_only": true,
+            "required": false,
+            "hidden": false,
+            "choices": false,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        "timesheet_entries": {
+            "label": "Timesheet Entries",
+            "type_serializer": "ManyRelatedField",
+            "type_model": "ForeignKey",
+            "many": true,
+            "read_only": true,
+            "required": false,
+            "hidden": false,
+            "choices": false,
+            "app_label": "timesheet",
+            "model": "timesheetentry"
+        },
+        "formatted_name": {
+            "label": "Formatted Name",
+            "type_serializer": "CharField",
+            "type_model": "CharField",
+            "many": false,
+            "read_only": true,
+            "required": false,
+            "hidden": true,
+            "choices": false
+        },
+        "available_actions": {
+            "label": "Available Actions",
+            "type_serializer": "CharField",
+            "type_model": null,
+            "many": true,
+            "read_only": true,
+            "required": false,
+            "hidden": true,
+            "choices": false
+        },
+        "object_revision": {
+            "label": "Object Revision",
+            "type_serializer": "ObjectRevisionField",
+            "type_model": null,
+            "many": false,
+            "read_only": true,
+            "required": false,
+            "hidden": true,
+            "choices": false
+        }
+    },
+    "model_expands": [
+        {
+            "name": "employee",
+            "read_only": false,
+            "read_only_actions": ["update", "partial_update"],
+            "many": false,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        {
+            "name": "supervisor",
+            "read_only": false,
+            "read_only_actions": ["create"],
+            "many": false,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        {
+            "name": "manager",
+            "read_only": false,
+            "read_only_actions": ["create"],
+            "many": false,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        {
+            "name": "approved_by",
+            "read_only": true,
+            "many": false,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        {
+            "name": "approver",
+            "read_only": false,
+            "many": false,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        {
+            "name": "reviewers",
+            "read_only": true,
+            "many": true,
+            "app_label": "employee",
+            "model": "employee"
+        },
+        {
+            "name": "timesheet_entries",
+            "read_only": false,
+            "read_only_actions": ["create"],
+            "many": true,
+            "app_label": "timesheet",
+            "model": "timesheetentry"
+        }
+    ]
+}

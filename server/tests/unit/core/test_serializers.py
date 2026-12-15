@@ -522,7 +522,13 @@ class TestNoExtraFieldsSerializerMixinDirectly(BaseTestUserMixin, BaseTestGroupM
 
         context = {
             "request": FakeRequest(
-                {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["employee", "foo"]}, put_data, "PUT", user=employee.user
+                {
+                    settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["employee", "foo"],
+                    settings.NESTED_WRITE_PARAM: ["employee"],
+                },
+                put_data,
+                "PUT",
+                user=employee.user,
             )
         }
 
@@ -836,7 +842,7 @@ class TestFlexFieldsWriteableNestedSerializerInitialData(BaseTestUserMixin, Base
             "period_end": "2024-02-28",
         }
 
-        context = {"request": FakeRequest({settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["employee"]}, data, "PUT")}
+        context = {"request": FakeRequest({settings.NESTED_WRITE_PARAM: ["employee"]}, data, "PUT")}
         context["view"] = FakeView(
             context["request"], TimesheetSerializer, queryset=Timesheet.objects.filter(pk=timesheet.pk)
         )
@@ -1272,6 +1278,25 @@ class TestVuedaReadonlySerializer:
         distributor_item = next(item for item in expand_items if item["name"] == "distributor")
 
         assert set(distributor_item[settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]]) == {"id", "name"}
+
+    def test_expandable_field_metadata_keeps_the_root_primary_key_of_a_multi_table_child(self):
+        """A multi-table inheritance child returns its primary key under the root model's ``id``."""
+        from tests.bulk_actions import serializers as bulk_serializers
+
+        class _ParentSerializer(bulk_serializers.IntegerKeyGadgetSerializer):
+            class Meta(bulk_serializers.IntegerKeyGadgetSerializer.Meta):
+                expandable_fields = {
+                    "inheritedkeygadget": (
+                        bulk_serializers.InheritedKeyGadgetSerializer,
+                        {settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: ["colour"]},
+                    )
+                }
+
+        expand_items = _ParentSerializer().generate_expand_model_info()
+        child_item = next(item for item in expand_items if item["name"] == "inheritedkeygadget")
+
+        assert set(child_item[settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]]) == {"id", "colour"}
+        assert child_item[settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]]["id"]["pk"] is True
 
 
 @pytest.mark.django_db

@@ -83,13 +83,19 @@ describe("lib/use/useViewDestroy.js", () => {
 
         const listArgs = useList.mock.calls[0][0];
         expect(listArgs.props.intendToList).toBe(result.validAndActive.value);
-        const params = listArgs.props.params;
-        expect(params.id).toEqual(["123"]);
-        expect(Array.isArray(params.id)).toBe(true);
+        // The model's lookup field is its primary key field, so the rows load through the `id` filter.
+        expect(listArgs.props.params).toEqual({ id: ["123"] });
 
         expect(result.modelConfig).toBe(mockModelConfig);
         expect(result.instanceList).toBe(mockInstanceList);
         expect(result.validAndActive.value).toBe(true);
+    });
+
+    scopedIt("loads the rows of a model with a custom lookup field through the lookup filter", async () => {
+        mockModelConfig.info.lookupField = "sage_id";
+        await withSetup(() => useViewDestroy(props));
+
+        expect(useList.mock.calls[0][0].props.params).toEqual({ lookup: ["123"] });
     });
 
     scopedIt("handleDelete calls bulkDelete and throws if errored", async () => {
@@ -194,21 +200,21 @@ describe("lib/use/useViewDestroy.js", () => {
         scopedIt("names the operation and the model's verbose name", async () => {
             mockModelConfig.config = { verboseName: "widget", verboseNamePlural: "widgets" };
             const result = await withSetup(() => useViewDestroy(props));
-            expect(result.titleStr.value).toBe("Delete Widget");
+            expect(result.titleStr.value).toBe("Delete widget");
         });
 
         scopedIt("counts and pluralizes a bulk destroy", async () => {
             mockModelConfig.config = { verboseName: "widget", verboseNamePlural: "widgets" };
             props.pk = ["1", "2", "3"];
             const result = await withSetup(() => useViewDestroy(props));
-            expect(result.titleStr.value).toBe("Delete 3 Widgets");
+            expect(result.titleStr.value).toBe("Delete 3 widgets");
         });
 
         scopedIt("still names one record when a bulk route carries a single pk", async () => {
             mockModelConfig.config = { verboseName: "widget", verboseNamePlural: "widgets" };
             props.pk = ["1"];
             const result = await withSetup(() => useViewDestroy(props));
-            expect(result.titleStr.value).toBe("Delete Widget");
+            expect(result.titleStr.value).toBe("Delete widget");
         });
 
         scopedIt("is empty until the model verbose name is known", async () => {
@@ -218,7 +224,7 @@ describe("lib/use/useViewDestroy.js", () => {
 
             mockModelConfig.config.verboseName = "widget";
             await nextTick();
-            expect(result.titleStr.value).toBe("Delete Widget");
+            expect(result.titleStr.value).toBe("Delete widget");
         });
 
         scopedIt("is empty for a bulk destroy until the model plural verbose name is known", async () => {
@@ -229,7 +235,7 @@ describe("lib/use/useViewDestroy.js", () => {
 
             mockModelConfig.config.verboseNamePlural = "widgets";
             await nextTick();
-            expect(result.titleStr.value).toBe("Delete 3 Widgets");
+            expect(result.titleStr.value).toBe("Delete 3 widgets");
         });
 
         scopedIt("reports loading while either the config or the records are in flight", async () => {

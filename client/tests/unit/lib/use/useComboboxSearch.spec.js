@@ -18,7 +18,7 @@ vi.mock("lodash-es/debounce.js", () => ({
 
 describe("lib/use/useComboboxSearch.js", () => {
     let useComboboxSearch;
-    let props, widgetContext, modelConfig, lookup, clearList;
+    let props, widgetContext, modelConfig, lookup, lookups, clearList;
 
     beforeEach(async () => {
         vi.clearAllMocks();
@@ -37,11 +37,19 @@ describe("lib/use/useComboboxSearch.js", () => {
             loading: false,
         });
 
+        lookups = reactive({
+            objects: {},
+            loading: false,
+        });
+
         vi.doMock("@vueda/use/useModelConfig.js", () => ({
             useModelConfig: vi.fn(() => modelConfig),
         }));
         vi.doMock("@vueda/use/useResolvedLookupObject.js", () => ({
             useResolvedLookupObject: vi.fn(() => lookup),
+        }));
+        vi.doMock("@vueda/use/useResolvedLookupObjects.js", () => ({
+            useResolvedLookupObjects: vi.fn(() => lookups),
         }));
         vi.doMock("@arrai-innovations/reactive-helpers", async () => {
             const actual = await vi.importActual("@arrai-innovations/reactive-helpers");
@@ -99,6 +107,18 @@ describe("lib/use/useComboboxSearch.js", () => {
             props.placeholder = "Pick a thing";
             const search = useComboboxSearch(props, widgetContext);
             expect(search.placeholder).toBe("Pick a thing");
+        });
+
+        scopedIt("uses formatted_name as optionLabel when no optionLabel is given", async () => {
+            props.optionLabel = undefined;
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.optionLabel).toBe("formatted_name");
+        });
+
+        scopedIt("uses the given optionLabel", async () => {
+            props.optionLabel = "name";
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.optionLabel).toBe("name");
         });
 
         scopedIt("returns pkKey from model config as optionValue", async () => {
@@ -304,6 +324,75 @@ describe("lib/use/useComboboxSearch.js", () => {
         });
     });
 
+    describe("selectedLookupValue", () => {
+        scopedIt("is the stored primary key when the lookup field is the primary key field", async () => {
+            widgetContext.state.combinedValue = 1;
+            lookup.object = {};
+            lookup.loading = true;
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.selectedLookupValue).toBe(1);
+        });
+
+        scopedIt("is the loaded object's lookup value when the model has a custom lookup field", async () => {
+            modelConfig.info = { pk: "id", lookupField: "sage_id" };
+            widgetContext.state.combinedValue = 1;
+            lookup.object = { id: 1, sage_id: "SAGE-1", formatted_name: "Object One" };
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.selectedLookupValue).toBe("SAGE-1");
+        });
+
+        scopedIt("is undefined while the object loads on a model with a custom lookup field", async () => {
+            modelConfig.info = { pk: "id", lookupField: "sage_id" };
+            widgetContext.state.combinedValue = 1;
+            lookup.object = {};
+            lookup.loading = true;
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.selectedLookupValue).toBeUndefined();
+        });
+
+        scopedIt("ignores a loaded object whose primary key is not the selected value", async () => {
+            modelConfig.info = { pk: "id", lookupField: "sage_id" };
+            widgetContext.state.combinedValue = 2;
+            lookup.object = { id: 1, sage_id: "SAGE-1" };
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.selectedLookupValue).toBeUndefined();
+        });
+
+        scopedIt(
+            "uses the selected value over an earlier object when the lookup field is the primary key",
+            async () => {
+                widgetContext.state.combinedValue = 2;
+                lookup.object = { id: 1 };
+                const search = useComboboxSearch(props, widgetContext);
+                expect(search.selectedLookupValue).toBe(2);
+            },
+        );
+
+        scopedIt(
+            "is the stored primary keys of an array value when the lookup field is the primary key field",
+            async () => {
+                widgetContext.state.combinedValue = [1, 2];
+                const search = useComboboxSearch(props, widgetContext);
+                expect(search.selectedLookupValue).toEqual([1, 2]);
+            },
+        );
+
+        scopedIt("is undefined for an array value on a model with a custom lookup field", async () => {
+            modelConfig.info = { pk: "id", lookupField: "sage_id" };
+            widgetContext.state.combinedValue = [1, 2];
+            const search = useComboboxSearch(props, widgetContext);
+            expect(search.selectedLookupValue).toBeUndefined();
+        });
+
+        scopedIt("requests the lookup field with the selected object", async () => {
+            const { useResolvedLookupObject } = await import("@vueda/use/useResolvedLookupObject.js");
+            modelConfig.info = { pk: "id", lookupField: "sage_id" };
+            useComboboxSearch(props, widgetContext);
+            const fields = useResolvedLookupObject.mock.calls.at(-1)[3];
+            expect(fields.value).toEqual(expect.arrayContaining(["id", "sage_id"]));
+        });
+    });
+
     describe("Grouping", () => {
         scopedIt("isGrouped is false when grouped prop is false", async () => {
             const search = useComboboxSearch(props, widgetContext);
@@ -350,12 +439,64 @@ describe("lib/use/useComboboxSearch.js", () => {
 
         scopedIt("treats a non-empty array as having a value", async () => {
             widgetContext.state.combinedValue = [1, 2];
-            lookup.loading = false;
-            // With a value and no search term, options come from selectedLookup
+            lookups.objects = { 1: { id: 1 }, 2: { id: 2 } };
+            // With a value and no search term, options come from the resolved selected objects
             const search = useComboboxSearch(props, widgetContext);
             await flushPromises();
-            // Not opened; selectedLookup drives options
-            expect(search.options).toHaveLength(1);
+            expect(search.options).toHaveLength(2);
+        });
+
+        scopedIt("resolves each selected pk on its own instead of the whole array as one pk", async () => {
+            widgetContext.state.combinedValue = [13, 1];
+            useComboboxSearch(props, widgetContext);
+            await flushPromises();
+
+            const { useResolvedLookupObject } = await import("@vueda/use/useResolvedLookupObject.js");
+            const { useResolvedLookupObjects } = await import("@vueda/use/useResolvedLookupObjects.js");
+            expect(useResolvedLookupObject.mock.calls.at(-1)[2].value).toBeNull();
+            expect(useResolvedLookupObjects.mock.calls.at(-1)[2].value).toEqual([13, 1]);
+        });
+
+        scopedIt("shows each selected object in the order of the value", async () => {
+            widgetContext.state.combinedValue = [13, 1];
+            lookups.objects = {
+                1: { id: 1, formatted_name: "Object One" },
+                13: { id: 13, formatted_name: "Object Thirteen" },
+            };
+            const search = useComboboxSearch(props, widgetContext);
+            await flushPromises();
+
+            expect(search.options.map((option) => option.id)).toEqual([13, 1]);
+        });
+
+        scopedIt("leaves out a selected pk that did not resolve", async () => {
+            widgetContext.state.combinedValue = [13, 1];
+            lookups.objects = { 1: { id: 1 }, 13: undefined };
+            const search = useComboboxSearch(props, widgetContext);
+            await flushPromises();
+
+            expect(search.options.map((option) => option.id)).toEqual([1]);
+        });
+
+        scopedIt("shows no selected objects while they load", async () => {
+            widgetContext.state.combinedValue = [13, 1];
+            lookups.loading = true;
+            const search = useComboboxSearch(props, widgetContext);
+            await flushPromises();
+
+            expect(search.options).toEqual([]);
+            expect(search.loading).toBe(true);
+        });
+
+        scopedIt("passes a single value to the single-object lookup", async () => {
+            widgetContext.state.combinedValue = 13;
+            useComboboxSearch(props, widgetContext);
+            await flushPromises();
+
+            const { useResolvedLookupObject } = await import("@vueda/use/useResolvedLookupObject.js");
+            const { useResolvedLookupObjects } = await import("@vueda/use/useResolvedLookupObjects.js");
+            expect(useResolvedLookupObject.mock.calls.at(-1)[2].value).toBe(13);
+            expect(useResolvedLookupObjects.mock.calls.at(-1)[2].value).toEqual([]);
         });
     });
 
@@ -384,6 +525,9 @@ describe("lib/use/useComboboxSearch.js", () => {
                 }));
                 vi.doMock("@vueda/use/useResolvedLookupObject.js", () => ({
                     useResolvedLookupObject: vi.fn(() => lookup),
+                }));
+                vi.doMock("@vueda/use/useResolvedLookupObjects.js", () => ({
+                    useResolvedLookupObjects: vi.fn(() => lookups),
                 }));
                 vi.doMock("@arrai-innovations/reactive-helpers", async () => {
                     const actual = await vi.importActual("@arrai-innovations/reactive-helpers");

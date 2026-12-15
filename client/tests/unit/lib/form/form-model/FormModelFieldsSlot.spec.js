@@ -104,6 +104,36 @@ describe("lib/form/form-model/FormModel.vue #fields slot", () => {
         expect(items.find('[data-qa="custom-errors"]').exists()).toBe(true);
     });
 
+    scopedIt("puts a class on FormModelField on the field root inside a FormGrid", async () => {
+        const FormGrid = (await import("@vueda/form/layout/FormGrid.vue")).default;
+        // The field component's root takes the class that FieldRenderer passes, as FormField's root does.
+        const ClassFieldStub = defineComponent({
+            name: "ClassFieldStub",
+            props: ["name"],
+            setup(props) {
+                return () => h("div", { "data-qa": `field-${props.name}` });
+            },
+        });
+        const state = formModelState();
+        state.fieldComponents = { sku: ClassFieldStub, items: ClassFieldStub };
+        mockedUseFormModel.mockReturnValue(state);
+        const wrapper = mount(FormModel, {
+            props,
+            slots: {
+                fields: ({ formModel }) =>
+                    h(FormGrid, null, () => [
+                        h(FormModelField, { formModel, formModelName: "sku", class: "form-col-6" }),
+                        h(FormModelField, { formModel, formModelName: "items" }),
+                    ]),
+            },
+        });
+        const cells = wrapper.get('[data-slot="form-grid"]').element.children;
+        expect(cells).toHaveLength(2);
+        expect(cells[0].dataset.qa).toBe("field-sku");
+        expect(cells[0].classList).toContain("form-col-6");
+        expect(cells[1].classList).not.toContain("form-col-6");
+    });
+
     scopedIt("does not forward the fields slot itself into the fields", () => {
         const wrapper = mount(FormModel, { props, slots: { fields: wrappedLayout(FormModelField) } });
         expect(wrapper.get('[data-qa="field-sku"]').attributes("data-slots")).toBe("default");

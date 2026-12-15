@@ -47,11 +47,18 @@ On a workflow-enabled model, `ObjectPermissions` can defer its own model-scope d
 
 ## Model Info Access
 
-{@term Model Info} has its own permission gate. The gate is separate from the permissions of the model that the metadata describes. Each model info entry is a {@term Content Type}, so `ObjectPermissions` checks content type codenames on [`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet}.
+[`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet} answers a signed-in user who may act on the model that the {@term Model Info} describes. The user must pass at least one action of the model's viewset, so that its `model_actions` is not empty. An action counts when it is one of these:
 
-Getting model info for one model requires `contenttypes.read_contenttype`. The list of registered models requires `contenttypes.list_contenttype`. A user without them gets `403` from model info, even when the user holds every permission on the model itself. The client loads model info before it opens a model's route, so that user cannot open any model in the client. Grant both permissions to every group whose users work in the client.
+- each built-in action that the user passes through the permission classes of the model's own viewset, including a workflow state grant;
+- each extra action that the viewset allows the user.
 
-These two permissions grant access to metadata only. Each request to the model's own endpoints still needs the model's own codename.
+A model registered with `register_serializer` has no viewset and no actions. Its model info answers a user who holds one of the model's CRUD codenames, or whom a workflow state grants one. When the canonical serializer is a `VuedaReadonlySerializer`, only the `read` and `list` codenames count. `PERMISSION_NAMES_MAPPING` renames each codename.
+
+Any other user gets `403`. A model that VUEDA does not register, or that does not exist, answers with the same `403`. A user who holds one of its CRUD codenames gets `404` for it instead. A superuser holds every codename. The list of registered models holds only the models whose model info the user may read. It is empty for a user who may act on no model. Model info needs no `contenttypes` permission.
+
+A state rule that denies an action does not count against the user here. A deny applies to an object in that state, and model info describes the model rather than any one object.
+
+The client loads model info before it opens a model's route, so a user whom model info refuses can open no route of the model. Model info gives access to metadata only. Each request to the model's own endpoints still runs the model's own permission checks.
 
 ## Server Authority and UI Visibility
 
@@ -64,6 +71,8 @@ The layer that refuses a request decides how the refusal looks. The [Permissions
 **A model-scope denial stops the request before VUEDA fetches any object.** The response reveals nothing about any row.
 
 **An object-scope denial hides an object the user cannot read.** VUEDA keeps the behavior of DRF's [`DjangoObjectPermissions`]{@api ext:drf:rest_framework.permissions.DjangoObjectPermissions}. A refused read answers as if the object did not exist. A refused write answers the same way when the user also lacks `read` on the object, and as a denial when the user can read it. On retrieve, the refusal comes from layers 2 to 4: a state deny, `check_instance`, or `check_instance_workflow`.
+
+**An unknown model answers like a refused one.** Model info, the choices endpoints, the workflow endpoints, and workflow state history name their model in the URL. When that model does not exist, each endpoint answers with the status and body that it gives a user who may not use an existing model. A user who holds the permission that the endpoint checks on the named model gets `404` instead. A superuser holds every permission. The workflow detail route checks no permission on the model, and it answers an unknown model with the `404` that a model without a workflow gets. The choices endpoints check `read` on the model before they look up the field or filter, so only a user with `read` sees the model's field and filter names.
 
 **A list never fails because of row rules.** Filtering removes rows before pagination, so a user with `list` permission receives the rows they may see, possibly none.
 

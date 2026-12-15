@@ -1,4 +1,5 @@
 <script setup>
+import ActionSet from "@vueda/controls/action-set/ActionSet.vue";
 import Checkbox from "@vueda/controls/checkbox/Checkbox.vue";
 import InputGroup from "@vueda/controls/input-group/InputGroup.vue";
 import InputGroupButton from "@vueda/controls/input-group/InputGroupButton.vue";
@@ -27,9 +28,11 @@ import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { useSlotNameResolver } from "@vueda/use/useSlotNameResolver.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useViewList } from "@vueda/use/useViewList.js";
+import { groupEmphasis } from "@vueda/utils/actionVariant.js";
 import { getCRUDName } from "@vueda/utils/case.js";
 import { availableColumns } from "@vueda/utils/columnLookups.js";
 import { DEFAULT_PAGE_SIZE, DEFAULT_PAGE_SIZE_OPTIONS } from "@vueda/utils/constants.js";
+import { lookupFieldOf, lookupValueOf } from "@vueda/utils/lookupValues.js";
 import omit from "lodash-es/omit.js";
 import { computed, onMounted, reactive, readonly, ref, toRef, toRefs, useSlots } from "vue";
 import { useRoute } from "vue-router";
@@ -202,11 +205,15 @@ const detailLinkAdapters = new Set([
 /**
  * @param {string} name
  * @param {import('@vueda/utils/resolveColumnComponents.js').ResolvedColumn} resolved
- * @param {{pk: string|number, obj?: {available_actions?: string[]}}} cell
+ * @param {{obj?: {available_actions?: string[]}}} cell
  * @returns {'update'|'read'|null}
  */
 const detailLinkView = (name, resolved, cell) => {
-    if (name !== modelConfig.config.detailLinkField || !detailLinkAdapters.has(resolved.component) || cell.pk == null) {
+    if (
+        name !== modelConfig.config.detailLinkField ||
+        !detailLinkAdapters.has(resolved.component) ||
+        lookupValueOf(modelConfig.info, cell.obj) == null
+    ) {
         return null;
     }
     const available = cell.obj?.available_actions;
@@ -250,14 +257,27 @@ const theme = useTheme(
     }),
 );
 
-// Share placement sizing and theme classes with both default buttons and slot replacements.
+// Whether the page-title group holds a primary action. The bulk-selection bar never does.
+const targetlessHasPrimary = computed(() => actions.primaryActions.size > 0);
+
+// Share placement sizing, emphasis, and theme classes with both default buttons and slot replacements.
 const themedButtonSlotProps = computed(() => {
     const result = {};
     for (const [key, value] of Object.entries(actions.buttonSlotProps)) {
         const isBulk = actions.bulkActions.has(key) || actions.availableTransitions.has(key);
+        let emphasis;
+        if (isBulk) {
+            emphasis = groupEmphasis(false);
+        } else if (actions.primaryActions.has(key)) {
+            emphasis = "fill";
+        } else {
+            emphasis = groupEmphasis(targetlessHasPrimary.value);
+        }
         result[key] = {
             ...value,
             ...(isBulk ? { size: "sm" } : {}),
+            primary: actions.primaryActions.has(key),
+            emphasis,
             class: isBulk ? theme("bulkActionButton") : theme("targetlessActionButton"),
         };
     }
@@ -270,7 +290,7 @@ const themedSearchSlotProps = computed(() => ({
 }));
 
 const emit = defineEmits([
-    /** Emitted once on mount with a live ref to the selected primary keys (`actions.selectedObjects`). */
+    /** Emitted once on mount with a live ref to the selected rows' lookup values (`actions.selectedObjects`). */
     "selected",
     /** Emitted once on mount with a live ref to the active sort order (`sort.sorting.state.sorted`). */
     "sorted",
@@ -346,22 +366,19 @@ onMounted(() => {
     <div :style="theme.hideStyle?.value">
         <!-- Targetless (list-level) actions teleport into the layout's PageTitle action zone. -->
         <page-actions>
-            <slot name="targetless-action-buttons" :targetless-actions="actions.targetlessActions">
-                <template
-                    v-for="actionName in actions.targetlessActions"
-                    :key="getCRUDName({ app: app, model: model, view: actionName })"
-                >
-                    <!-- @slot [targetless-action-button, button] Replaces an individual targetless action button. -->
-                    <slot :name="targetlessActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
-                        <link-model-view
-                            button
-                            v-bind="themedButtonSlotProps[actionName]"
-                            emphasis="outline"
-                            :primary="actions.primaryActions.has(actionName)"
-                        />
-                    </slot>
-                </template>
-            </slot>
+            <action-set :has-primary="targetlessHasPrimary">
+                <slot name="targetless-action-buttons" :targetless-actions="actions.targetlessActions">
+                    <template
+                        v-for="actionName in actions.targetlessActions"
+                        :key="getCRUDName({ app: app, model: model, view: actionName })"
+                    >
+                        <!-- @slot [targetless-action-button, button] Replaces an individual targetless action button. The slot props include the resolved `emphasis`, and `primary` for a promoted action such as Create. `primary` is a `LinkModelView` prop: binding the slot props onto `LinkModelView` renders the same button as the default. -->
+                        <slot :name="targetlessActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
+                            <link-model-view button v-bind="themedButtonSlotProps[actionName]" />
+                        </slot>
+                    </template>
+                </slot>
+            </action-set>
         </page-actions>
         <!-- Under-actions toolbar: teleports into the sticky-stack top zone (reveals on scroll up)
              when a StickyStackProvider is present, otherwise renders inline here. -->
@@ -479,16 +496,18 @@ onMounted(() => {
         </sticky-chrome>
 
         <slot name="additional-errors" />
-        <error-display :error="list.error" :errored="list.errored" @dismiss-error="list.dismissError" />
+        <error-display
+            :error="list.error"
+            :errored="list.errored"
+            :while-text="list.whileText"
+            @dismiss-error="list.dismissError"
+        />
         <error-display
             :error="list.columnErrors"
             :errored="list.columnErrors.length > 0"
             data-qa="view-list-column-error"
             while-text="rendering the list columns"
         />
-        <!-- todo: filters/search -->
-        <!-- todo: hide/show columns -->
-        <!-- todo: filters return here? @submit=filterList -->
         <slot name="before-list">
             <!-- FormMessage renders only a comment when it has nothing to show; empty:hidden keeps the
                  padding from leaving an 8px strip between the constraints band and the grid. -->
@@ -522,6 +541,7 @@ onMounted(() => {
             :loading="list.loading"
             :objects-in-order="list.instanceList.state.objectsInOrder"
             :pk-key="list.pkKey"
+            :lookup-key="lookupFieldOf(modelConfig.info)"
             :related-objects="list.instanceList.state.relatedObjects"
             :table-breakpoint="tableBreakpoint"
             :theme-override="themeOverride"
@@ -548,7 +568,7 @@ onMounted(() => {
                         v-if="detailLinkView(name, resolved, slotProps)"
                         :app="app"
                         :model="model"
-                        :pk="String(slotProps.pk)"
+                        :pk="String(lookupValueOf(modelConfig.info, slotProps.obj))"
                         :view="detailLinkView(name, resolved, slotProps)"
                     >
                         <component :is="resolved.component" v-bind="{ ...slotProps, ...resolved.props }" />
@@ -572,9 +592,11 @@ onMounted(() => {
                     <Checkbox
                         v-if="actions.bulkActions.size || actions.availableTransitions.size"
                         :id="`selected-row-${slotProps.pk}`"
-                        :model-value="actions.selectedObjects.includes(slotProps.pk)"
+                        :model-value="actions.selectedObjects.includes(lookupValueOf(modelConfig.info, slotProps.obj))"
                         name="selected"
-                        @update:model-value="actions.toggleSelectedObject(slotProps.pk)"
+                        @update:model-value="
+                            actions.toggleSelectedObject(lookupValueOf(modelConfig.info, slotProps.obj))
+                        "
                     />
                 </slot>
             </template>
@@ -630,28 +652,28 @@ onMounted(() => {
                     selected
                 </span>
                 <div :class="theme('actionButtonGroupBar')" data-qa="view-list-action-buttons">
-                    <template v-for="actionName in actions.bulkActions" :key="actionName">
-                        <!-- @slot [bulk-action-button, button] Replaces an individual bulk action button. -->
-                        <slot :name="bulkActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
-                            <link-model-view
-                                button
-                                emphasis="ghost"
-                                :pk="themedButtonSlotProps[actionName].selectedObjects"
-                                v-bind="omit(themedButtonSlotProps[actionName], ['selectedObjects'])"
-                            />
-                        </slot>
-                    </template>
-                    <template v-for="actionName in actions.availableTransitions" :key="actionName">
-                        <!-- @slot [workflow-action-button, button] Replaces an individual workflow/transition action button. -->
-                        <slot :name="workflowActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
-                            <link-model-view
-                                button
-                                emphasis="ghost"
-                                :pk="themedButtonSlotProps[actionName].selectedObjects"
-                                v-bind="omit(themedButtonSlotProps[actionName], ['selectedObjects'])"
-                            />
-                        </slot>
-                    </template>
+                    <action-set :has-primary="false">
+                        <template v-for="actionName in actions.bulkActions" :key="actionName">
+                            <!-- @slot [bulk-action-button, button] Replaces an individual bulk action button. -->
+                            <slot :name="bulkActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
+                                <link-model-view
+                                    button
+                                    :pk="themedButtonSlotProps[actionName].selectedObjects"
+                                    v-bind="omit(themedButtonSlotProps[actionName], ['selectedObjects'])"
+                                />
+                            </slot>
+                        </template>
+                        <template v-for="actionName in actions.availableTransitions" :key="actionName">
+                            <!-- @slot [workflow-action-button, button] Replaces an individual workflow/transition action button. -->
+                            <slot :name="workflowActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
+                                <link-model-view
+                                    button
+                                    :pk="themedButtonSlotProps[actionName].selectedObjects"
+                                    v-bind="omit(themedButtonSlotProps[actionName], ['selectedObjects'])"
+                                />
+                            </slot>
+                        </template>
+                    </action-set>
                 </div>
             </div>
         </sticky-chrome>

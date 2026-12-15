@@ -2,14 +2,15 @@
 import { toast } from "@arrai-innovations/vue-sonner";
 import Button from "@vueda/controls/button/Button.vue";
 import PageActions from "@vueda/shell/page-title/PageActions.vue";
-import { storeWorkflow } from "@vueda/stores/storeWorkflow.js";
+import { PartialTransitionError, storeWorkflow } from "@vueda/stores/storeWorkflow.js";
 import "@vueda/theme/vueda-tailwind/views/ViewExecuteTransition.theme.js";
 import { useLookupContext } from "@vueda/use/useLookupContext.js";
+import { actionTargetLookupValues } from "@vueda/use/useModelAction.js";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { useWorkflowTransitions } from "@vueda/use/useWorkflowTransitions.js";
-import { getLowerTitle, memoizedStartCase } from "@vueda/utils/case.js";
+import { getSentenceTitle, sentenceCase } from "@vueda/utils/case.js";
 import { getModelVerboseName, normalizePks } from "@vueda/utils/modelAction.js";
 import { LookupContextSymbol } from "@vueda/utils/symbols.js";
 import ModelActionForm from "@vueda/views/ModelActionForm.vue";
@@ -34,9 +35,14 @@ import { useRouter } from "vue-router";
  * an error. The confirm button is disabled when no selected object can move. A project can replace
  * the banner text with the `banner-description` attribute.
  *
- * A bulk confirm runs all or nothing. When the server refuses an object that the dry run accepted, such
- * as an object that another request moved after the page opened, nothing is saved. The page then shows
- * a warning toast that says nothing was saved and names those objects, and it skips them from then on.
+ * The server refuses some objects only when the confirm runs, such as an object that another request moved after the
+ * page opened, or one whose row another request holds. When no object moves, nothing is saved. The page then shows a
+ * warning toast that says nothing was saved and names the refused objects. When some objects move and others do not,
+ * the objects that moved are saved, and the page stays open instead of redirecting. A warning toast names the objects
+ * that moved and the objects that did not. Each object that moved shows a notice that names its new state. Each
+ * refused object shows the server's message. The page skips the moved objects and the refused objects from then on,
+ * so the next confirm sends only the objects that did not move. The exception is an object whose row another request
+ * held: it stays in the next confirm, because the same request can succeed once that lock is released.
  *
  * A transition confirmation submits no form values: `run-action` forwards only the dry-run and
  * warning-acknowledgement arguments to `storeWorkflow.executeTransition`. A project supplying
@@ -57,7 +63,10 @@ const props = defineProps({
         type: String,
         required: true,
     },
-    /** Primary key(s) of the object(s) to transition; pass an array for a bulk transition. */
+    /**
+     * Lookup value(s) of the object(s) to transition: the value of the model's lookup field (`lookupField` in model
+     * info). Pass an array for a bulk transition.
+     */
     pk: {
         type: [String, Number, Array],
         default: undefined,
@@ -68,10 +77,20 @@ const props = defineProps({
         required: true,
     },
     /**
-     * Page title override. The default title is the transition's display name as written, followed by the model's
-     * verbose name. Until the workflow metadata supplies the display name, the default uses the start-cased transition
-     * code. When `pk` lists more than one object, the default uses the verbose plural name. The default is empty until
-     * the verbose name is known, so the layout shows a skeleton.
+     * Reactive fetch state of the rows that the transition targets, keyed by primary key. The view passes it to
+     * `ModelActionForm`. Without `pk`, its rows are the objects that the transition runs on.
+     */
+    fetchState: {
+        type: Object,
+        default: undefined,
+    },
+    /**
+     * Page title override. The default title is the transition's display name, followed by the model's verbose name.
+     * Both keep their casing and punctuation, except that the title's first letter is capitalized. Until the workflow
+     * metadata supplies the display name, the default uses the transition code split into words. When the transition
+     * targets more than one object, the default uses the verbose plural name. The objects are the ones that `pk` names.
+     * Without `pk`, they are the rows of `fetchState`. The default is empty until the verbose name is known, so the
+     * layout shows a skeleton.
      */
     title: {
         type: String,
@@ -89,33 +108,34 @@ const workflowTransitions = useWorkflowTransitions(toRef(props, "app"), toRef(pr
 const modelConfig = useModelConfig(toRef(props, "app"), toRef(props, "model"));
 
 const transition = computed(() => workflowTransitions.transitions?.find((t) => t.code === props.action));
-// Falls back to a start-cased version of the code so copy stays readable while transitions are
+// Falls back to the code split into words, in sentence case, so copy stays readable while transitions are
 // still loading, or for a code the model-level fetch does not (yet) report.
-const transitionDisplayName = computed(() => transition.value?.name || memoizedStartCase(props.action));
+const transitionDisplayName = computed(() => transition.value?.name || getSentenceTitle(props.action));
 
-// The selected primary keys as strings, read as `useModelAction` reads `pk`.
-const selectedPks = computed(() => normalizePks(props.pk).map(String));
-// More than one selected object.
-const bulk = computed(() => selectedPks.value.length > 1);
+// The lookup values of the objects that the transition targets, as strings. They are the values that `pk` holds.
+// Without `pk`, they are the lookup values of the `fetchState` rows.
+const targetLookupValues = computed(() =>
+    actionTargetLookupValues(modelConfig.info, props.pk, props.fetchState).map(String),
+);
+// More than one targeted object.
+const bulk = computed(() => targetLookupValues.value.length > 1);
+// Whether `pk` is one value rather than a list, as on a detail page. Only such a confirm uses the single-object route.
+const singlePk = computed(() => !Array.isArray(props.pk) && normalizePks(props.pk).length === 1);
+// The primary keys of the targeted objects, as strings. The workflow endpoint and its responses name each object by
+// its primary key. `ModelActionForm` passes these keys to `runAction`, and each run records them here. The list is
+// empty until the first run.
+const selectedPks = ref([]);
 
-// The display name is text that a person wrote, so the title shows it as written: start-casing it would
-// drop punctuation ("Re-open" would read "Re Open"). Only the fallback above, built from the code, is
-// start-cased. Empty until the model's verbose name is known, so PageTitle shows a skeleton instead of a
-// guessed label.
+// The display name is text that a person wrote, so the title keeps its casing and punctuation after the
+// first letter: "Re-open" stays "Re-open". The verbose name also keeps its own casing. Empty until the
+// model's verbose name is known, so PageTitle shows a skeleton instead of a guessed label.
 const actionTitleText = computed(() => {
     if (props.title?.length > 0) {
         return props.title;
     }
-    const verboseName = memoizedStartCase(
-        bulk.value ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName,
-    );
-    return verboseName ? `${transitionDisplayName.value} ${verboseName}` : "";
+    const verboseName = bulk.value ? modelConfig.config?.verboseNamePlural : modelConfig.config?.verboseName;
+    return verboseName ? sentenceCase(`${transitionDisplayName.value} ${verboseName}`) : "";
 });
-// `useModelAction` consumes `action-verbose-name` as `actionVerboseNameLowerCase` and interpolates it
-// mid-sentence in the confirm prompt ("Are you sure you want to {verb} the selected {model}?"),
-// exactly as it does the default `getLowerTitle(props.action)` value this replaces. The page title
-// above uses `transitionDisplayName` as written; only the confirm-prompt copy needs the lower case.
-const transitionVerboseName = computed(() => getLowerTitle(transitionDisplayName.value));
 // Contribute the page title to the layout's PageTitle display.
 usePageTitle(() => ({ title: actionTitleText.value }));
 
@@ -126,22 +146,29 @@ const handleReturnClick = () => {
 // The objects that the server refused, keyed by primary key. Each entry holds the server's messages and whether the
 // object is already in the target state.
 const refusedObjects = ref(Object.create(null));
+// The objects that a confirm with a mixed result moved, keyed by primary key. Each entry holds the state that the
+// object moved to.
+const movedObjects = ref(Object.create(null));
 // The transition's target state, and each selected object's state keyed by primary key. A run that reports objects
 // fills it. Null until one answers.
 const stateContext = ref(null);
 // Bumped whenever the target changes, so a run that answers for an earlier target records nothing.
 let outcomeGeneration = 0;
-// Keyed by the same normalized primary keys that `useModelAction` reads from `pk` when no `fetchState` is passed, so
-// this state resets when a new dry run starts, and not when a parent passes an equal selection again.
+// Keyed by the targets' lookup values, so this state resets when the targets change, and not when a parent passes an
+// equal selection again.
 watch(
-    () => JSON.stringify([props.app, props.model, props.action, selectedPks.value]),
+    () => JSON.stringify([props.app, props.model, props.action, targetLookupValues.value]),
     () => {
         outcomeGeneration += 1;
         refusedObjects.value = Object.create(null);
+        movedObjects.value = Object.create(null);
         stateContext.value = null;
     },
 );
-const skippedPks = computed(() => Object.keys(refusedObjects.value));
+const refusedPks = computed(() => Object.keys(refusedObjects.value));
+const movedPks = computed(() => Object.keys(movedObjects.value));
+// A moved object is skipped too, so the next confirm does not move it again.
+const skippedPks = computed(() => [...movedPks.value, ...refusedPks.value]);
 // The selected objects that a confirm sends. A Set, not `in`, so a key such as "constructor" is never mistaken for a
 // refused one.
 const movingPks = computed(() => {
@@ -150,6 +177,9 @@ const movingPks = computed(() => {
 });
 const pkNotices = computed(() => {
     const notices = Object.create(null);
+    for (const [pk, moved] of Object.entries(movedObjects.value)) {
+        notices[pk] = moved.newState?.name ? `Moved to ${moved.newState.name}.` : "Moved.";
+    }
     for (const [pk, refusal] of Object.entries(refusedObjects.value)) {
         if (refusal.alreadyInTargetState) {
             notices[pk] = refusal.errors[0];
@@ -176,6 +206,14 @@ const bannerDescription = computed(() => {
     const target = context.targetState.name;
     // The skipped list decides which objects move, as it does for the confirm button's count.
     const moving = movingPks.value;
+    const movedCount = movedPks.value.length;
+    if (movedCount > 0) {
+        const done = `${movedCount} of the selected ${name} moved to ${target}.`;
+        if (moving.length === 0) {
+            return `${done} The others cannot move.`;
+        }
+        return `${done} Confirm again to move ${moving.length} more.`;
+    }
     if (moving.length === 0) {
         const refusals = Object.values(refusedObjects.value);
         const allAlreadyThere = refusals.length > 0 && refusals.every((refusal) => refusal.alreadyInTargetState);
@@ -233,6 +271,44 @@ const recordOutcome = (body, dryRun) => {
 };
 
 /**
+ * Returns the name of each object, as the form shows it. An object that the form has not fetched shows its primary
+ * key.
+ *
+ * @param {string[]} objectPks - The primary keys of the objects.
+ * @returns {string[]} The names.
+ * @private
+ */
+const objectNames = (objectPks) => {
+    const objectsMap = transitionForm.value?.objectsMap;
+    return objectPks.map((pk) => objectsMap?.get(pk)?.formatted_name || pk);
+};
+
+/**
+ * Records the objects that a confirm with a mixed result moved, and warns that only those were saved.
+ *
+ * The toast names the objects that moved and the objects that did not. Without it, a user could take the page that
+ * stays open for a failure that saved nothing.
+ *
+ * @param {PartialTransitionError} error - The store's rejection, whose `responseData` holds the body.
+ * @private
+ */
+const recordPartlySaved = (error) => {
+    const objects = error.responseData?.objects ?? {};
+    const moved = Object.assign(Object.create(null), movedObjects.value);
+    for (const pk of error.movedPks) {
+        moved[pk] = { newState: objects[pk]?.new_state };
+    }
+    movedObjects.value = moved;
+    const notMovedPks = Object.keys(objects).filter((pk) => !error.movedPks.includes(pk));
+    toast.warning("Partly Saved", {
+        description:
+            `${nameListFormat.format(objectNames(error.movedPks))} moved. ` +
+            `${nameListFormat.format(objectNames(notMovedPks))} did not move.`,
+        duration: 15000,
+    });
+};
+
+/**
  * Warns that a refused confirm saved nothing, and names the objects that it newly refused.
  *
  * A confirm sends only objects that no earlier run refused, so each refusal is for an object that changed after the
@@ -246,8 +322,7 @@ const warnNothingSaved = (newlyRefusedPks) => {
     if (newlyRefusedPks.length === 0) {
         return;
     }
-    const objectsMap = transitionForm.value?.objectsMap;
-    const names = newlyRefusedPks.map((pk) => objectsMap?.get(pk)?.formatted_name || pk);
+    const names = objectNames(newlyRefusedPks);
     const one = names.length === 1;
     toast.warning("Nothing Saved", {
         description:
@@ -264,24 +339,32 @@ const warnNothingSaved = (newlyRefusedPks) => {
  * that `ActionForm` passes to every other model action. A transition code is not a model action,
  * so model info gives it no request method; `run-action` also tells the form not to require one.
  *
- * A dry run sends a list of primary keys, even for one object, because only the bulk response names
- * the target state and each object's state. The single-object route runs the same eligibility checks.
- * When `pk` is an array, a confirm sends a list of the objects that no run has refused. When `pk` is a
- * single primary key, a confirm sends it alone, so the response keeps the single-object shape. With no
- * primary key selected, the dry run passes none, so the store rejects it.
+ * The workflow endpoint and its responses name each object by its primary key. `ModelActionForm` passes the primary
+ * keys of the objects that the form shows as `pks`. For a model with a custom lookup field, it reads them from the rows
+ * that it loads by the route's lookup values. For any other model, they are the route's values. Without a `pk`, they
+ * are the primary keys of the `fetchState` rows that a host passes.
  *
- * @param {{dryRun?: boolean, acknowledgeWarnings?: string}} [options] - Run options from `ActionForm`. `formValues`
- *  is not in this signature: this view submits no form values (see the component doc block above).
+ * A dry run sends a list of primary keys, even for one object, because only the bulk response names the target state
+ * and each object's state. The single-object route runs the same eligibility checks. When `pk` is one value, a confirm
+ * sends its object's primary key alone, so the response keeps the single-object shape. When `pk` is a list, even a list
+ * of one, or when the targets are the `fetchState` rows, a confirm sends a list of the objects that no run has
+ * refused. Its refusal then names each refused object, so the page can skip it. With no primary key, the dry run
+ * passes none, so the store rejects it.
+ *
+ * @param {{dryRun?: boolean, acknowledgeWarnings?: string, pks?: unknown[]}} [options] - Run options from
+ *  `ModelActionForm`. `formValues` is not in this signature: this view submits no form values (see the component doc
+ *  block above).
  * @returns {Promise<any>} The transition execution result.
  */
-const runAction = ({ dryRun = false, acknowledgeWarnings } = {}) => {
+const runAction = ({ dryRun = false, acknowledgeWarnings, pks = [] } = {}) => {
+    selectedPks.value = pks.map(String);
     let objectPk;
     if (dryRun) {
         objectPk = selectedPks.value.length > 0 ? selectedPks.value : undefined;
-    } else if (Array.isArray(props.pk)) {
-        objectPk = movingPks.value;
-    } else {
+    } else if (singlePk.value) {
         objectPk = selectedPks.value[0];
+    } else {
+        objectPk = movingPks.value;
     }
     const generation = outcomeGeneration;
     const request = workflow.executeTransition(
@@ -306,7 +389,12 @@ const runAction = ({ dryRun = false, acknowledgeWarnings } = {}) => {
             if (generation === outcomeGeneration) {
                 const earlier = new Set(skippedPks.value);
                 recordOutcome(error?.responseData, dryRun);
-                if (!dryRun) {
+                if (dryRun) {
+                    return;
+                }
+                if (error instanceof PartialTransitionError) {
+                    recordPartlySaved(error);
+                } else {
                     warnNothingSaved(skippedPks.value.filter((pk) => !earlier.has(pk)));
                 }
             }
@@ -329,10 +417,11 @@ const theme = useTheme("ViewExecuteTransition", props);
         <model-action-form
             ref="transitionForm"
             :action="action"
-            :action-verbose-name="transitionVerboseName"
+            :action-verbose-name="transitionDisplayName"
             :app="app"
             :model="model"
             :pk="pk"
+            :fetch-state="fetchState"
             :run-action="runAction"
             :skipped-pks="skippedPks"
             :pk-notices="pkNotices"

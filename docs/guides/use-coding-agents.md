@@ -127,3 +127,19 @@ and documentation pages do not require a skill update.
 
 The [skill source](https://github.com/arrai-innovations/vueda/blob/main/skills/using-vueda/SKILL.md)
 contains the instructions that both agents use.
+
+## Make Mockups of VUEDA Screens
+
+The `vueda-mockups` skill makes static HTML mockups that look like VUEDA's
+default theme, without running VUEDA. It holds snapshots of the generated
+views, the theme stylesheet, and Python helpers that build pages from them.
+Install and update it with the same commands, with `--skill vueda-mockups`:
+
+```bash
+npx skills add arrai-innovations/vueda --skill vueda-mockups --agent claude-code
+npx skills update vueda-mockups --project
+```
+
+The kit build renders the skill's snapshots and stylesheet from one VUEDA
+version. Update the skill when you update your VUEDA packages, so that mockups
+match the version that your application uses.

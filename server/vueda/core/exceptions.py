@@ -178,7 +178,7 @@ def gate_warnings(request, warnings, extra=None):
     ``warnings`` must be one of two shapes, chosen by the request path: the aggregate
     ``{field: [messages]}`` mapping for a single-object (detail) request, or no natural object to
     attribute a warning to at all, or the per-object ``{object_id: {field: [messages]}}`` mapping,
-    one entry per warned object keyed by ``str(pk)``, for a bulk request. Use
+    one entry per warned object keyed by :func:`~vueda.core.utils.serialized_pk`, for a bulk request. Use
     ``"non_field_errors"`` for a warning not tied to a field.
 
     This gate only checks ``warnings`` for truthiness and digests it as opaque JSON — it does not

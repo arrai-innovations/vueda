@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
         fallbackList: null,
         instanceObject: null,
         useListInstanceCalls: vi.fn(),
+        useObjectInstanceCalls: vi.fn(),
     };
 });
 
@@ -35,7 +36,10 @@ vi.mock("@arrai-innovations/reactive-helpers", async () => {
             mocks.useListInstanceCalls(...args);
             return mocks.fallbackList;
         },
-        useObjectInstance: () => mocks.instanceObject,
+        useObjectInstance: (...args) => {
+            mocks.useObjectInstanceCalls(...args);
+            return mocks.instanceObject;
+        },
     };
 });
 
@@ -86,6 +90,7 @@ describe("lib/use/useModelAction.js", () => {
         mocks.fallbackList = createInstanceStub();
         mocks.instanceObject = createInstanceStub();
         mocks.useListInstanceCalls.mockClear();
+        mocks.useObjectInstanceCalls.mockClear();
         routerPush.mockClear();
         mocks.routeQuery = {};
     });
@@ -97,12 +102,12 @@ describe("lib/use/useModelAction.js", () => {
                     app: "app",
                     model: "person",
                     action: "archive",
-                    pk: ["fallback"],
+                    pk: ["4", "7"],
                     fetchState: createFetchState([{ id: 4 }, { id: 7 }]),
                 }),
             ),
         );
-        expect(fromFetchState.state.pks.value).toEqual([4, 7]);
+        expect(fromFetchState.state.pks.value).toEqual(["4", "7"]);
         expect(fromFetchState.state.pksAsString.value).toEqual(["4", "7"]);
         expect(fromFetchState.state.bulk.value).toBe(true);
         expect(fromFetchState.state.pkCount.value).toBe(2);
@@ -115,25 +120,320 @@ describe("lib/use/useModelAction.js", () => {
         expect(fromPk.state.bulk.value).toBe(false);
     });
 
-    describe("Model naming", () => {
-        scopedIt("names the model by its verbose name when the slug differs", async () => {
-            modelConfig.info = { verboseName: "purchase order", verboseNamePlural: "purchase orders" };
+    describe("Model with a custom lookup field", () => {
+        beforeEach(() => {
+            // A primary key field that is not named `id` shows that the keys come from the model info.
+            modelConfig.info = { ...modelConfig.info, pk: "uuid", lookupField: "sage_id" };
+        });
 
-            const single = await withSetup(() =>
-                useModelAction(reactive({ app: "catalog", model: "purchaseorder", action: "destroy", pk: "9" })),
+        /**
+         * @param {object[]} rows - The loaded rows.
+         * @param {boolean} [loading] - Whether the rows are still loading.
+         * @returns {object} A loaded fetch-state stand-in.
+         */
+        const loadedRows = (rows, loading = false) =>
+            reactive({
+                loading,
+                errored: false,
+                objectsInOrder: rows,
+                objectsMap: new Map(rows.map((row) => [String(row.uuid), row])),
+            });
+
+        scopedIt("targets one object through its lookup value", async () => {
+            await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: "SAGE-1",
+                        fetchState: loadedRows([{ uuid: "u-4", sage_id: "SAGE-1" }]),
+                    }),
+                ),
             );
+
+            const objectProps = mocks.useObjectInstanceCalls.mock.calls[0][0].props;
+            expect(objectProps.pk).toBe("SAGE-1");
+            expect(objectProps.pkKey).toBe("sage_id");
+        });
+
+        scopedIt("sends the loaded rows' primary keys in a bulk request", async () => {
+            const instanceList = createInstanceStub();
+            const modelAction = await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: ["SAGE-1", "SAGE,2"],
+                        instanceList,
+                        fetchState: loadedRows([
+                            { uuid: "u-4", sage_id: "SAGE-1" },
+                            { uuid: "u-7", sage_id: "SAGE,2" },
+                        ]),
+                    }),
+                ),
+            );
+
+            expect(modelAction.state.pks.value).toEqual(["u-4", "u-7"]);
+            await modelAction.runAction({});
+            expect(instanceList.executeAction).toHaveBeenCalledWith(expect.objectContaining({ pks: ["u-4", "u-7"] }));
+        });
+
+        scopedIt("names a route value that no loaded row holds and refuses to run", async () => {
+            const instanceList = createInstanceStub();
+            const modelAction = await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: ["SAGE-1", "SAGE-9"],
+                        instanceList,
+                        fetchState: loadedRows([{ uuid: "u-4", sage_id: "SAGE-1" }]),
+                    }),
+                ),
+            );
+
+            expect(modelAction.state.missingLookupValues.value).toEqual(["SAGE-9"]);
+            expect(modelAction.state.missingMessage.value).toBe(
+                "SAGE-9 was not found. It may have been deleted or renamed, or you may not have access to it.",
+            );
+            expect(modelAction.state.readyToDryRun.value).toBe(false);
+            await expect(modelAction.runAction({})).rejects.toThrow("SAGE-9 was not found.");
+            expect(instanceList.executeAction).not.toHaveBeenCalled();
+        });
+
+        scopedIt("waits for the rows before it can run a bulk action", async () => {
+            const instanceList = createInstanceStub();
+            const modelAction = await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: ["SAGE-1", "SAGE-2"],
+                        instanceList,
+                        fetchState: loadedRows([], true),
+                    }),
+                ),
+            );
+
+            expect(modelAction.state.pks.value).toEqual([]);
+            expect(modelAction.state.missingLookupValues.value).toEqual([]);
+            await expect(modelAction.runAction({})).rejects.toThrow("The selected objects have not loaded.");
+            expect(instanceList.executeAction).not.toHaveBeenCalled();
+        });
+
+        scopedIt("sends only the rows that the route names", async () => {
+            const instanceList = createInstanceStub();
+            const modelAction = await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: ["SAGE-1", "SAGE-2"],
+                        instanceList,
+                        fetchState: loadedRows([
+                            { uuid: "u-4", sage_id: "SAGE-1" },
+                            { uuid: "u-7", sage_id: "SAGE-2" },
+                            { uuid: "u-9", sage_id: "SAGE-3" },
+                        ]),
+                    }),
+                ),
+            );
+
+            await modelAction.runAction({});
+            expect(instanceList.executeAction).toHaveBeenCalledWith(expect.objectContaining({ pks: ["u-4", "u-7"] }));
+        });
+
+        scopedIt("reports a route value whose spelling no loaded row holds", async () => {
+            modelConfig.info = { ...modelConfig.info, lookupField: "order_number" };
+            const modelAction = await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: ["1001.0", "1002"],
+                        instanceList: createInstanceStub(),
+                        fetchState: loadedRows([
+                            { uuid: "u-1", order_number: "1001" },
+                            { uuid: "u-2", order_number: "1002" },
+                        ]),
+                    }),
+                ),
+            );
+
+            expect(modelAction.state.missingLookupValues.value).toEqual(["1001.0"]);
+            expect(modelAction.state.pks.value).toEqual(["u-2"]);
+        });
+
+        scopedIt("stops reporting missing rows once a real run removes them", async () => {
+            const instanceList = createInstanceStub();
+            const fetchState = loadedRows([
+                { uuid: "u-4", sage_id: "SAGE-1" },
+                { uuid: "u-7", sage_id: "SAGE-2" },
+            ]);
+            const modelAction = await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: ["SAGE-1", "SAGE-2"],
+                        instanceList,
+                        fetchState,
+                    }),
+                ),
+            );
+
+            await modelAction.runAction({});
+            // A successful bulk delete removes the rows from the list.
+            fetchState.objectsInOrder = [];
+            fetchState.objectsMap = new Map();
+
+            expect(modelAction.state.missingLookupValues.value).toEqual([]);
+            expect(modelAction.state.missingMessage.value).toBe("");
+        });
+
+        scopedIt("redirects to the detail route by the lookup value", async () => {
+            const modelAction = await withSetup(() =>
+                useModelAction(
+                    reactive({
+                        app: "billing",
+                        model: "invoice",
+                        action: "archive",
+                        pk: "SAGE-1",
+                        fetchState: loadedRows([{ uuid: "u-4", sage_id: "SAGE-1" }]),
+                    }),
+                ),
+            );
+
+            await modelAction.redirectTo("success");
+
+            expect(routerPush).toHaveBeenCalledWith(
+                expect.objectContaining({ params: expect.objectContaining({ pk: "SAGE-1" }) }),
+            );
+        });
+    });
+
+    scopedIt("matches a composite key route that spells the key differently from the row", async () => {
+        // Model info reports no lookup field when the lookup field is the primary key.
+        modelConfig.info = { ...modelConfig.info, pk: "pk", lookupField: null };
+        const modelAction = await withSetup(() =>
+            useModelAction(
+                reactive({
+                    app: "app",
+                    model: "orderline",
+                    action: "archive",
+                    pk: "[1, 42]",
+                    fetchState: reactive({
+                        loading: false,
+                        errored: false,
+                        objectsInOrder: [{ pk: ["1", "42"] }],
+                        objectsMap: new Map([["1,42", { pk: ["1", "42"] }]]),
+                    }),
+                }),
+            ),
+        );
+
+        expect(modelAction.state.missingLookupValues.value).toEqual([]);
+        expect(modelAction.state.pks.value).toEqual(["[1, 42]"]);
+    });
+
+    scopedIt("runs on a route value that the rows leave out for a model with the default lookup", async () => {
+        // A list queryset can be narrower than the detail queryset, so the rows can leave out a value that the
+        // detail route serves. The request sends the route value, so the action still has its target.
+        const modelAction = await withSetup(() =>
+            useModelAction(
+                reactive({
+                    app: "app",
+                    model: "person",
+                    action: "archive",
+                    pk: "5",
+                    fetchState: reactive({ loading: false, errored: false, ...createFetchState([]) }),
+                }),
+            ),
+        );
+
+        expect(modelAction.state.missingLookupValues.value).toEqual([]);
+        expect(modelAction.state.missingMessage.value).toBe("");
+        expect(modelAction.state.readyToDryRun.value).toBe(true);
+        await modelAction.runAction({});
+        expect(mocks.instanceObject.executeAction).toHaveBeenCalledTimes(1);
+    });
+
+    describe("Default copy", () => {
+        const setUp = (props) =>
+            withSetup(() => useModelAction(reactive({ app: "catalog", model: "purchaseorder", ...props })));
+
+        beforeEach(() => {
+            modelConfig.info = { verboseName: "purchase order", verboseNamePlural: "purchase orders", actions: [] };
+        });
+
+        scopedIt("starts the prompt and toasts with a verb-phrase action name, for one record", async () => {
+            const { state } = await setUp({ action: "send_reminder_email", pk: "9" });
+            expect(state.confirmMessage.value).toBe("Send reminder email?");
+            expect(state.actionSuccessSummary.value).toBe("Send reminder email succeeded");
+            expect(state.actionErrorSummary.value).toBe("Send reminder email failed");
+        });
+
+        scopedIt("uses the same prompt and toasts for several records", async () => {
+            const { state } = await setUp({ action: "send_reminder_email", pk: ["4", "7"] });
+            expect(state.confirmMessage.value).toBe("Send reminder email?");
+            expect(state.actionSuccessSummary.value).toBe("Send reminder email succeeded");
+            expect(state.actionErrorSummary.value).toBe("Send reminder email failed");
+        });
+
+        scopedIt("leaves the route's model segment and the raw action name out of the error toast", async () => {
+            const { state } = await setUp({ action: "partial_update", pk: "9" });
+            expect(state.actionErrorSummary.value).toBe("Partial update failed");
+            expect(state.actionErrorSummary.value).not.toContain("purchaseorder");
+            expect(state.actionErrorSummary.value).not.toContain("partial_update");
+        });
+
+        scopedIt("keeps the casing and punctuation of an action verbose name", async () => {
+            const { state } = await setUp({ action: "reopen", actionVerboseName: "Re-open", pk: "9" });
+            expect(state.confirmMessage.value).toBe("Re-open?");
+            expect(state.actionSuccessSummary.value).toBe("Re-open succeeded");
+            expect(state.bannerTitle.value).toBe("Re-open purchase order");
+            expect(state.viewOnlyMessage.value).toBe("Only viewing is permitted. You cannot re-open this record.");
+        });
+
+        scopedIt("names the model by its verbose name in the banner title", async () => {
+            const single = await setUp({ action: "destroy", actionVerboseName: "delete", pk: "9" });
             expect(single.state.modelVerboseName.value).toBe("purchase order");
-            expect(single.state.confirmMessage.value).toBe(
-                "Are you sure you want to destroy the selected purchase order?",
-            );
+            expect(single.state.bannerTitle.value).toBe("Delete purchase order");
+            expect(single.state.confirmMessage.value).toBe("Delete?");
 
-            const bulk = await withSetup(() =>
-                useModelAction(reactive({ app: "catalog", model: "purchaseorder", action: "destroy", pk: ["4", "7"] })),
-            );
+            const bulk = await setUp({ action: "destroy", actionVerboseName: "delete", pk: ["4", "7"] });
             expect(bulk.state.modelVerboseName.value).toBe("purchase orders");
-            expect(bulk.state.confirmMessage.value).toBe(
-                "Are you sure you want to destroy the selected purchase orders?",
-            );
+            expect(bulk.state.bannerTitle.value).toBe("Delete purchase orders");
+        });
+
+        scopedIt("leaves the model out of the banner title until model info gives its verbose name", async () => {
+            modelConfig.loading = true;
+            modelConfig.info = undefined;
+            const { state } = await setUp({ action: "submit_for_approval", pk: "9" });
+            expect(state.bannerTitle.value).toBe("Submit for approval");
+            expect(state.confirmMessage.value).toBe("Submit for approval?");
+        });
+
+        scopedIt("uses the text that the caller passes in place of each default", async () => {
+            const { state } = await setUp({
+                action: "send_reminder_email",
+                pk: "9",
+                confirmMessage: "Email the buyer again?",
+                actionSuccessSummary: "Reminder sent",
+                actionErrorSummary: "Reminder not sent",
+                bannerTitle: "Remind the buyer",
+            });
+            expect(state.confirmMessage.value).toBe("Email the buyer again?");
+            expect(state.actionSuccessSummary.value).toBe("Reminder sent");
+            expect(state.actionErrorSummary.value).toBe("Reminder not sent");
+            expect(state.bannerTitle.value).toBe("Remind the buyer");
         });
     });
 
@@ -534,6 +834,7 @@ describe("lib/use/useModelAction.js", () => {
 
             expect(modelAction.state.dryRunTarget.value).toBe(JSON.stringify(["app", "person", "archive", ["4", "7"]]));
             fetchState.objectsInOrder = [{ id: 5 }];
+            fetchState.objectsMap = new Map([["5", { id: 5 }]]);
             expect(modelAction.state.dryRunTarget.value).toBe(JSON.stringify(["app", "person", "archive", ["5"]]));
         });
     });
@@ -653,7 +954,10 @@ describe("lib/use/useModelAction.js", () => {
             expect(await modelAction.redirectTo("success")).toBe(false);
         });
 
-        scopedIt("still redirects to the list after a bulk destroy emptied it", async () => {
+        scopedIt("passes the run's targets to the redirect after a bulk destroy emptied the rows", async () => {
+            modelConfig.config = {
+                actionRedirects: { default: "detail", destroy: ({ bulk }) => (bulk ? "list" : "read") },
+            };
             const instanceList = createInstanceStub();
             const fetchState = createFetchState([{ id: 4 }, { id: 7 }]);
             // A real bulk delete removes the deleted rows, so `pks` is empty by the time the redirect runs.
@@ -672,6 +976,53 @@ describe("lib/use/useModelAction.js", () => {
             expect(routerPush).toHaveBeenLastCalledWith({
                 name: LIST_VIEW_CRUD_NAME,
                 params: { app: "app", model: "person", action: "list" },
+            });
+        });
+
+        scopedIt("names the run's target in the redirect after a single run emptied the rows", async () => {
+            modelConfig.config = { actionRedirects: { default: "detail", archive: "archived" } };
+            const fetchState = createFetchState([{ id: 4 }]);
+            // The host stops showing the row once the run succeeds.
+            mocks.instanceObject.executeAction.mockImplementation(() => {
+                fetchState.objectsInOrder = [];
+                fetchState.objectsMap = new Map();
+                return Promise.resolve({ ok: true });
+            });
+            const modelAction = await withSetup(() =>
+                useModelAction(reactive({ app: "app", model: "person", action: "archive", fetchState })),
+            );
+
+            await modelAction.runAction({});
+            await modelAction.redirectTo("success");
+
+            expect(routerPush).toHaveBeenLastCalledWith({
+                name: DETAIL_VIEW_CRUD_NAME,
+                params: { app: "app", model: "person", action: "archived", pk: 4 },
+            });
+        });
+
+        scopedIt("names the current target in the redirect after a real run failed", async () => {
+            modelConfig.config = { actionRedirects: { default: "read" } };
+            const fetchState = createFetchState([{ id: 4 }]);
+            const failure = new FetchError("nope", new Response(null, { status: 500 }), {});
+            mocks.instanceObject.executeAction.mockImplementation(() => {
+                mocks.instanceObject.state.errored = true;
+                mocks.instanceObject.state.error = failure;
+                return Promise.resolve(null);
+            });
+            const modelAction = await withSetup(() =>
+                useModelAction(reactive({ app: "app", model: "person", action: "archive", fetchState })),
+            );
+
+            await expect(modelAction.runAction({})).rejects.toBe(failure);
+            // The failed run leaves its row in place, and the host then shows another row.
+            fetchState.objectsInOrder = [{ id: 7 }];
+            fetchState.objectsMap = new Map([["7", { id: 7 }]]);
+            await modelAction.redirectTo("cancel");
+
+            expect(routerPush).toHaveBeenLastCalledWith({
+                name: DETAIL_VIEW_CRUD_NAME,
+                params: { app: "app", model: "person", action: "read", pk: 7 },
             });
         });
     });

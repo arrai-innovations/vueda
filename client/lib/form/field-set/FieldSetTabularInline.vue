@@ -19,6 +19,7 @@ import {
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import WidgetCheckbox from "@vueda/widgets/WidgetCheckbox.vue";
 import omit from "lodash-es/omit.js";
+import uniqueId from "lodash-es/uniqueId.js";
 import { computed, watch } from "vue";
 
 const logger = useDevLogger();
@@ -35,6 +36,9 @@ defineOptions({
 });
 const props = defineProps({ ...FIELD_SET_TABULAR_INLINE_PROPS, ...ICON_OVERRIDE_PROPS });
 const emit = defineEmits([...FIELD_SET_TABULAR_INLINE_EMITS]);
+// Destroy checkbox ids have to be unique on the whole page. useId() restarts in each Vue app, and a page can run
+// several.
+const destroyCheckboxIdPrefix = uniqueId("vueda-inline-destroy-");
 const fieldSetTabularInline = useFieldSetTabularInline({
     props,
     emit,
@@ -45,8 +49,6 @@ const fieldSetTabularInline = useFieldSetTabularInline({
         "create-button-inline",
         "destroy-button",
         "destroy-checkbox",
-        // todo: implement action-button for non item actions
-        // "action-button",
         "item-action-button",
         "field-set-level-chores",
         "empty-state",
@@ -201,6 +203,7 @@ watch(
                     }"
                     :fields="fieldSetTabularInline.state.computedFieldObjects"
                     :objects-in-order="fieldSetTabularInline.fieldSetContext.state.value"
+                    :lookup-key="fieldSetTabularInline.state.lookupKey"
                     :row-attrs="rowAttrsFn"
                     :table-breakpoint="$attrs.tableBreakpoint || 'lg'"
                     v-bind="omit($attrs, ['class', 'hidden'])"
@@ -298,9 +301,9 @@ watch(
                                         >
                                             <label :key="action.fieldName">
                                                 <widget-checkbox
+                                                    :id="`${destroyCheckboxIdPrefix}-${objectGridFieldSlotProps.rowIndex}`"
                                                     :aria-label="`Delete row ${objectGridFieldSlotProps.rowIndex + 1} on save`"
                                                     :contextless="true"
-                                                    :input-id="`selected-row-${objectGridFieldSlotProps.rowIndex}`"
                                                     label="Destroy?"
                                                     :model-value="
                                                         fieldSetTabularInline.state.selected.includes(

@@ -217,8 +217,15 @@ function createFetchState(overrides = {}) {
 }
 
 function mountModelActionForm(options = {}) {
+    const state = vue.reactive({ submittingValues: { foo: "bar" }, errors: {} });
     const formContext = {
-        state: vue.reactive({ submittingValues: { foo: "bar" } }),
+        state,
+        updateError: vi.fn((name, code, message) => {
+            state.errors[name] = { ...state.errors[name], [code]: message };
+        }),
+        deleteError: vi.fn((name) => {
+            delete state.errors[name];
+        }),
     };
     const wrapper = mount(ModelActionForm, {
         props: {
@@ -293,7 +300,7 @@ describe("lib/views/ModelActionForm.vue", () => {
             const items = wrapper.findAll('[data-qa="action-form-list-item"]');
             expect(items).toHaveLength(2);
             const message = wrapper.get('[data-qa="action-form-message"]').text();
-            expect(message).toContain("Are you sure you want to activate the selected People?");
+            expect(message).toBe("Activate?");
             expect(mockedUseTheme).toHaveBeenCalledWith("ModelActionForm", expect.any(Object), expect.any(Object));
         });
 
@@ -340,8 +347,8 @@ describe("lib/views/ModelActionForm.vue", () => {
         scopedIt("provides default summaries to ActionForm", () => {
             const { wrapper } = mountModelActionForm();
             const stub = wrapper.getComponent(ActionFormStub);
-            expect(stub.props("actionSuccessSummary")).toBe("Activate People Successful");
-            expect(stub.props("actionErrorSummary")).toBe("Failed to activate person ");
+            expect(stub.props("actionSuccessSummary")).toBe("Activate succeeded");
+            expect(stub.props("actionErrorSummary")).toBe("Activate failed");
         });
 
         scopedIt("uses prop summaries when provided", () => {
@@ -354,9 +361,17 @@ describe("lib/views/ModelActionForm.vue", () => {
             expect(stub.props("actionErrorSummary")).toBe("Uh oh");
         });
 
-        scopedIt("actionVerboseName influences confirm copy", () => {
-            const { wrapper } = mountModelActionForm({ actionVerboseName: "Deactivate" });
-            expect(wrapper.text()).toContain("Deactivate the selected People");
+        scopedIt("starts the default copy with a verb-phrase actionVerboseName", () => {
+            const { wrapper } = mountModelActionForm({ actionVerboseName: "send reminder email" });
+            const stub = wrapper.getComponent(ActionFormStub);
+            expect(wrapper.get('[data-qa="action-form-message"]').text()).toBe("Send reminder email?");
+            expect(stub.props("actionSuccessSummary")).toBe("Send reminder email succeeded");
+            expect(stub.props("actionErrorSummary")).toBe("Send reminder email failed");
+        });
+
+        scopedIt("uses the confirmMessage prop in place of the default prompt", () => {
+            const { wrapper } = mountModelActionForm({ props: { confirmMessage: "Email the buyer again?" } });
+            expect(wrapper.get('[data-qa="action-form-message"]').text()).toBe("Email the buyer again?");
         });
     });
 
@@ -599,7 +614,8 @@ describe("lib/views/ModelActionForm.vue", () => {
             expect(actionForm.props("readyToDryRun")).toBe(true);
             expect(wrapper.find('[data-qa="action-form-view-only-message"]').exists()).toBe(false);
             await actionForm.props("runAction")({ dryRun: true });
-            expect(runAction).toHaveBeenCalledWith({ dryRun: true });
+            // The host also receives the loaded rows' primary keys.
+            expect(runAction).toHaveBeenCalledWith({ dryRun: true, pks: [1, 2] });
             expect(instanceStubs.instanceObject.executeAction).not.toHaveBeenCalled();
             expect(instanceStubs.fallbackList.executeAction).not.toHaveBeenCalled();
         });

@@ -12,6 +12,10 @@ Guides are task-focused how-tos for integrators. They assume you know your domai
 
 - [Upgrade from VUEDA v2](upgrade-from-v2.md): Move a project from server v2.3.3 and client v2.0.4 to the v3 beta, and assess the v2 security defects that v3 fixes.
 
+## Deployment
+
+- [Update a Deployment](update-a-deployment.md): Run `vueda update` to pull, install the locked packages, back up the database, collect static files, and migrate, and choose production or development packages.
+
 ## Environment & Networking
 
 - [Configure the Cache and Sessions](configure-cache-and-sessions.md): Choose a cache backend through `CACHE_URL`, keep sessions readable across worker processes, and verify the result.
@@ -65,6 +69,7 @@ Guides are task-focused how-tos for integrators. They assume you know your domai
 - [Manage Workflows and Generate Workflow Migrations](manage-workflows.md): Create, edit, and delete workflows through the UI, then capture those changes as a replayable migration.
 - [Manage Groups and Generate Group Migrations](manage-groups.md): Add, rename, and remove groups through the permission overview UI, then capture those changes as a replayable migration.
 - [Use the Permissions and Workflow Overview](permissions-workflow-overview.md): Audit group and permission assignments across all registered models, and inspect what a specific user can access.
+- [Serve the OpenAPI Schema](serve-the-openapi-schema.md): Fetch the schema in debug mode with `auth.list_permission`, write it at build time with `manage.py spectacular`, and choose who may read a schema view that you mount yourself.
 
 ## Model History
 

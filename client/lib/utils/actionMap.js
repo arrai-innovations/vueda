@@ -21,7 +21,9 @@ export const getActionName = (action) => {
 const actionToViewNameMap = Object.fromEntries(Object.entries(viewToActionNameMap).map(([view, name]) => [name, view]));
 
 /**
- * The DRF action names that have no client route. The `update` route serves `partial_update`.
+ * The DRF action names that have no client route. The `update` route serves `partial_update`. The detail action bar
+ * leaves these actions out, and `makeCRUDRoutes` redirects a detail URL that names one of them to the `update` URL
+ * for the same record.
  *
  * @type {Set<string>}
  */

@@ -3,10 +3,12 @@ title: Forms
 status: brainstorming
 audience: designer
 type: reference
+aside: false
 ---
 
 <script setup>
 import FieldSetMany from "@vueda/form/field-set/FieldSetMany.vue";
+import InlineFieldSetDemo from "../../.vitepress/theme/components/InlineFieldSetDemo.vue";
 import FormField from "@vueda/form/form-model/FormField.vue";
 import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 import Field from "@vueda/shell/field/Field.vue";
@@ -15,6 +17,9 @@ import FieldDescription from "@vueda/shell/field/FieldDescription.vue";
 import FieldGroup from "@vueda/shell/field/FieldGroup.vue";
 import FieldLabel from "@vueda/shell/field/FieldLabel.vue";
 import FieldMessage from "@vueda/shell/field/FieldMessage.vue";
+import FormGrid from "@vueda/form/layout/FormGrid.vue";
+import FormSection from "@vueda/form/layout/FormSection.vue";
+import FormSectionTitle from "@vueda/form/layout/FormSectionTitle.vue";
 import Alert from "@vueda/feedback/alert/Alert.vue";
 import AlertDescription from "@vueda/feedback/alert/AlertDescription.vue";
 import AlertTitle from "@vueda/feedback/alert/AlertTitle.vue";
@@ -41,11 +46,18 @@ import { ref } from "vue";
 
 const remember = ref(false);
 const notificationEmails = ref(["orders@example.com", "accounts@example.com"]);
+const stackedContacts = [
+  { id: 1, name: "Mara Tani", email: "mara@example.com" },
+  { id: 2, name: "Jordan Reyes", email: "jordan@example.com" },
+  { name: "Sam Okafor", email: "sam@example.com" },
+];
+const savedAddress = { id: 1, street: "120 Harbour Road", city: "Port Alder" };
+const unsavedAddress = { street: "", city: "" };
 </script>
 
 # Forms
 
-This page shows the field shell, field and form feedback, and form layouts in the default theme. [Components](./index.md) describes the rules every component page shares.
+This page shows the field shell, field and form feedback, form layouts, and inline fieldsets in the default theme. [Components](./index.md) describes the rules every component page shares.
 
 ## Field shell
 
@@ -169,7 +181,7 @@ The [`messages`]{@api vue:component:FieldMessage:prop:messages} prop takes strin
 Two `FormField` props remove parts of the shell:
 
 - [`hideLabel`]{@api vue:component:FormField:prop:hideLabel} drops the label. Help text, errors, and warnings still render below the control. {@api vue:component:FieldSetTabularInline} sets it, because its column headers (or card headers on narrow screens) name each field.
-- [`hidden`]{@api vue:component:FormField:prop:hidden} renders the widget alone, with no label, help text, or messages. {@api vue:component:ActionForm} lists that field's errors in its validation summary.
+- [`hidden`]{@api vue:component:FormField:prop:hidden} renders the widget alone, with no label, help text, or messages. The validation summary of {@api vue:component:ActionForm}, {@api vue:component:ViewCreate}, or {@api vue:component:ViewUpdate} lists that field's errors.
 
 VUEDA ships no compact feedback indicator for tight layouts. The theme registry has a {@api theme-key:FormHiddenFeedback} key, but no component reads it, so its values have no visible effect.
 
@@ -359,9 +371,15 @@ Theme keys: {@api theme-key:FormMessage}, {@api theme-key:Alert}.
   </DemoCard>
 </VuedaDemo>
 
+{@api vue:component:FormValidationSummary} lists the field errors that no rendered field shows, such as an error on a `hidden` field or on a key that the form does not render. It reads them from the {@term Form Context} and renders nothing when every error shows beside its field. It renders as one destructive alert with a title that counts the fields and one row for each field: the field's label beside its messages. {@api vue:component:FormModel} renders it between the non-field errors and the non-field warnings. The [default slot]{@api vue:component:FormValidationSummary:slot:default} replaces the alert.
+
+Theme keys: {@api theme-key:FormValidationSummary}.
+
 ## Long-form layout
 
-This demo builds a multi-section form from plain section markup, grids, and the field shell. Each section has a titled header and a divider, and its fields sit in a grid that collapses to one column on narrow screens. VUEDA's layout components for the same structure are {@api vue:component:FormSection}, {@api vue:component:FormSectionTitle}, and {@api vue:component:FormGrid}; the demo does not use them.
+This demo builds a multi-section form from {@api vue:component:FormSection}, {@api vue:component:FormSectionTitle}, and {@api vue:component:FormGrid}. The field shell sits inside the grid. Each section has a title, an aside, and a hairline under its head. A `data-col` attribute on each field sets how many of the grid's twelve columns it takes: 6 for a half row and 4 for a third. A field with no attribute takes the full width. The grid keeps one column until the grid itself is wide enough for the spans, so a narrow window shows the fields stacked.
+
+Theme keys: {@api theme-key:FormSection}, {@api theme-key:FormSectionTitle}, {@api theme-key:FormGrid}.
 
 <VuedaDemo>
   <div class="rounded-vueda-card hairline hairline-border bg-card p-6">
@@ -372,127 +390,123 @@ This demo builds a multi-section form from plain section markup, grids, and the 
       </div>
       <span class="rounded-vueda-control hairline hairline-border bg-muted/50 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unsaved</span>
     </header>
-    <!-- Identity section -->
-    <section class="mb-6">
-      <div class="mb-4 flex items-baseline gap-3 border-b-hairline pb-2">
-        <h4 class="text-sm font-semibold text-foreground">Identity</h4>
-        <span class="text-xs text-muted-foreground">How this customer appears in lists and on documents.</span>
-      </div>
-      <FieldGroup>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel for="nc-name">Display name <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
-            <FieldContent>
-              <Input id="nc-name" placeholder="Granger Holdings" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-code">Customer code</FieldLabel>
-            <FieldContent>
-              <Input id="nc-code" placeholder="auto-generated" />
-              <FieldDescription>Leave blank to use <code>GRG-####</code>.</FieldDescription>
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-tax">Tax ID</FieldLabel>
-            <FieldContent>
-              <Input id="nc-tax" placeholder="12-3456789" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-ccy">Default currency <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
-            <FieldContent>
-              <NativeSelect id="nc-ccy">
-                <NativeSelectOption value="cad">CAD: Canadian Dollar</NativeSelectOption>
-                <NativeSelectOption value="usd">USD: US Dollar</NativeSelectOption>
-                <NativeSelectOption value="eur">EUR: Euro</NativeSelectOption>
-              </NativeSelect>
-            </FieldContent>
-          </Field>
-        </div>
-      </FieldGroup>
-    </section>
-    <!-- Billing address section -->
-    <section class="mb-6">
-      <div class="mb-4 flex items-baseline gap-3 border-b-hairline pb-2">
-        <h4 class="text-sm font-semibold text-foreground">Billing address</h4>
-        <span class="text-xs text-muted-foreground">Used on invoices and statements.</span>
-      </div>
-      <FieldGroup>
-        <Field>
-          <FieldLabel for="nc-addr1">Street address</FieldLabel>
-          <FieldContent>
-            <Input id="nc-addr1" placeholder="100 King Street West" />
-          </FieldContent>
-        </Field>
-        <Field>
-          <FieldLabel for="nc-addr2">Suite / Unit</FieldLabel>
-          <FieldContent>
-            <Input id="nc-addr2" placeholder="Suite 4200" />
-          </FieldContent>
-        </Field>
-        <div class="grid gap-4 sm:grid-cols-3">
-          <Field>
-            <FieldLabel for="nc-city">City</FieldLabel>
-            <FieldContent>
-              <Input id="nc-city" placeholder="Toronto" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-prov">Province</FieldLabel>
-            <FieldContent>
-              <NativeSelect id="nc-prov">
-                <NativeSelectOption value="on">Ontario</NativeSelectOption>
-                <NativeSelectOption value="qc">Quebec</NativeSelectOption>
-                <NativeSelectOption value="bc">British Columbia</NativeSelectOption>
-                <NativeSelectOption value="ab">Alberta</NativeSelectOption>
-              </NativeSelect>
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-pc">Postal code</FieldLabel>
-            <FieldContent>
-              <Input id="nc-pc" placeholder="M5X 1A4" />
-            </FieldContent>
-          </Field>
-        </div>
-      </FieldGroup>
-    </section>
-    <!-- Primary contact section -->
-    <section class="mb-6">
-      <div class="mb-4 flex items-baseline gap-3 border-b-hairline pb-2">
-        <h4 class="text-sm font-semibold text-foreground">Primary contact</h4>
-        <span class="text-xs text-muted-foreground">The person who receives invoices and statements.</span>
-      </div>
-      <FieldGroup>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel for="nc-cname">Name</FieldLabel>
-            <FieldContent>
-              <Input id="nc-cname" placeholder="A/R contact" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-role">Role</FieldLabel>
-            <FieldContent>
-              <Input id="nc-role" placeholder="Accounts Payable" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-email">Email</FieldLabel>
-            <FieldContent>
-              <Input id="nc-email" type="email" placeholder="ar@granger.example" />
-            </FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel for="nc-phone">Phone</FieldLabel>
-            <FieldContent>
-              <Input id="nc-phone" type="tel" placeholder="+1 (416) 555-0142" />
-            </FieldContent>
-          </Field>
-        </div>
-      </FieldGroup>
-    </section>
+    <div class="mb-6 flex flex-col gap-6">
+      <!-- Identity section -->
+      <FormSection>
+        <template #title><FormSectionTitle>Identity</FormSectionTitle></template>
+        <template #aside>How this customer appears in lists and on documents.</template>
+        <FieldGroup>
+          <FormGrid>
+            <Field data-col="6">
+              <FieldLabel for="nc-name">Display name <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
+              <FieldContent>
+                <Input id="nc-name" placeholder="Granger Holdings" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-code">Customer code</FieldLabel>
+              <FieldContent>
+                <Input id="nc-code" placeholder="auto-generated" />
+                <FieldDescription>Leave blank to use <code>GRG-####</code>.</FieldDescription>
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-tax">Tax ID</FieldLabel>
+              <FieldContent>
+                <Input id="nc-tax" placeholder="12-3456789" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-ccy">Default currency <span aria-hidden="true" class="text-destructive">*</span></FieldLabel>
+              <FieldContent>
+                <NativeSelect id="nc-ccy">
+                  <NativeSelectOption value="cad">CAD: Canadian Dollar</NativeSelectOption>
+                  <NativeSelectOption value="usd">USD: US Dollar</NativeSelectOption>
+                  <NativeSelectOption value="eur">EUR: Euro</NativeSelectOption>
+                </NativeSelect>
+              </FieldContent>
+            </Field>
+          </FormGrid>
+        </FieldGroup>
+      </FormSection>
+      <!-- Billing address section -->
+      <FormSection>
+        <template #title><FormSectionTitle>Billing address</FormSectionTitle></template>
+        <template #aside>Used on invoices and statements.</template>
+        <FieldGroup>
+          <FormGrid>
+            <Field>
+              <FieldLabel for="nc-addr1">Street address</FieldLabel>
+              <FieldContent>
+                <Input id="nc-addr1" placeholder="100 King Street West" />
+              </FieldContent>
+            </Field>
+            <Field>
+              <FieldLabel for="nc-addr2">Suite / Unit</FieldLabel>
+              <FieldContent>
+                <Input id="nc-addr2" placeholder="Suite 4200" />
+              </FieldContent>
+            </Field>
+            <Field data-col="4">
+              <FieldLabel for="nc-city">City</FieldLabel>
+              <FieldContent>
+                <Input id="nc-city" placeholder="Toronto" />
+              </FieldContent>
+            </Field>
+            <Field data-col="4">
+              <FieldLabel for="nc-prov">Province</FieldLabel>
+              <FieldContent>
+                <NativeSelect id="nc-prov">
+                  <NativeSelectOption value="on">Ontario</NativeSelectOption>
+                  <NativeSelectOption value="qc">Quebec</NativeSelectOption>
+                  <NativeSelectOption value="bc">British Columbia</NativeSelectOption>
+                  <NativeSelectOption value="ab">Alberta</NativeSelectOption>
+                </NativeSelect>
+              </FieldContent>
+            </Field>
+            <Field data-col="4">
+              <FieldLabel for="nc-pc">Postal code</FieldLabel>
+              <FieldContent>
+                <Input id="nc-pc" placeholder="M5X 1A4" />
+              </FieldContent>
+            </Field>
+          </FormGrid>
+        </FieldGroup>
+      </FormSection>
+      <!-- Primary contact section -->
+      <FormSection>
+        <template #title><FormSectionTitle>Primary contact</FormSectionTitle></template>
+        <template #aside>The person who receives invoices and statements.</template>
+        <FieldGroup>
+          <FormGrid>
+            <Field data-col="6">
+              <FieldLabel for="nc-cname">Name</FieldLabel>
+              <FieldContent>
+                <Input id="nc-cname" placeholder="A/R contact" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-role">Role</FieldLabel>
+              <FieldContent>
+                <Input id="nc-role" placeholder="Accounts Payable" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-email">Email</FieldLabel>
+              <FieldContent>
+                <Input id="nc-email" type="email" placeholder="ar@granger.example" />
+              </FieldContent>
+            </Field>
+            <Field data-col="6">
+              <FieldLabel for="nc-phone">Phone</FieldLabel>
+              <FieldContent>
+                <Input id="nc-phone" type="tel" placeholder="+1 (416) 555-0142" />
+              </FieldContent>
+            </Field>
+          </FormGrid>
+        </FieldGroup>
+      </FormSection>
+    </div>
     <!-- Form actions -->
     <div class="flex flex-wrap items-center gap-2 pt-2 border-t-hairline">
       <Button type="submit" tone="primary">Create customer</Button>
@@ -759,5 +773,88 @@ method of the form context that
       <WidgetTextInput type="email" />
     </FieldSetMany>
     <template #footer>remove all entries to return to an empty list; Add creates an entry that requires a value</template>
+  </DemoCard>
+</VuedaDemo>
+
+## Inline fieldsets
+
+An {@term Inline} edits related objects inside the parent object's form. By the [default component rule](../../core-concepts/contract-first-dynamic-ui.md#field-and-widget-resolution), a form renders an expanded relation that holds a list as {@api vue:component:FieldSetStackedInline}. It renders a relation that holds one object as {@api vue:component:FieldSetSingularStackedInline}. To show a list relation as a table, set {@api vue:component:FieldSetTabularInline} as its field component. [Render a Relation as an Inline](../../guides/render-relations-as-inlines.md) describes the setup. [Remove Saved Inline Rows](../../guides/nested-writable-inlines.md#remove-saved-inline-rows) describes what each removal control sends when the parent saves.
+
+The three layouts share one frame:
+
+- **Title bar:** shows the fieldset label. The label and a chevron beside it form a disclosure control, and selecting it collapses or expands the rows. Collapsed rows stay mounted, so their values stay in the form. The `hiddenByDefault` prop sets when the fieldset starts collapsed. Its default, `lg`, starts the fieldset collapsed below the `lg` breakpoint. When `hidable` is `false`, the bar has no chevron, and the rows stay open unless the `visible` prop closes them.
+- **Create:** an outline button at the end of the title bar adds an unsaved row. Selecting it does not collapse or expand the rows. A read-only fieldset has no Create button.
+- **Empty state:** a fieldset with no rows shows a dashed block that reads "No _label_ yet". When the Create button shows, a second line reads "Click Create to add one."
+- **Help and messages:** a panel below the rows holds the fieldset's help text, errors, and warnings. A separator line divides it from the rows.
+
+The demos on this page keep their edits in a local form and never save. Each demo fieldset sets `hiddenByDefault` to `never`, so it starts open at every width.
+
+### Stacked rows
+
+`FieldSetStackedInline` shows each related object as a bordered card, with the object's fields in a column. Each card has an action bar for its row controls on its leading edge, the same edge as the tabular inline's action column. When the row list is narrower than the `md` container size, the action bar is the card's top line, with a separator line below it. From `md` up, the action bar is a column to the left of the fields. The bar comes before the fields in the DOM, so keyboard focus reaches a row's controls before its fields.
+
+- **Unsaved row:** a primary-colored left border marks the card. A Delete button removes the row from the form at once.
+- **Saved row:** a "Delete?" checkbox marks the row for removal. A marked card keeps its place and gets a destructive tint.
+
+Theme keys: {@api theme-key:FieldSetStackedInline}, {@api theme-key:FieldSetStackedInlineRow}.
+
+<VuedaDemo class="grid gap-6">
+  <DemoCard title="saved and unsaved rows">
+    <ClientOnly>
+      <InlineFieldSetDemo field="contacts" :value="stackedContacts" :field-props="{ help: 'Keep contact details current.' }" />
+    </ClientOnly>
+    <template #footer>
+      <span>the third row is unsaved: it has the left border and a Delete button</span>
+      <span>check Delete? on a saved row to see the marked tint</span>
+    </template>
+  </DemoCard>
+  <DemoCard title="empty list">
+    <ClientOnly>
+      <InlineFieldSetDemo field="contacts" :value="[]" />
+    </ClientOnly>
+    <template #footer>Create adds an unsaved row and replaces the empty state</template>
+  </DemoCard>
+</VuedaDemo>
+
+### Singular stacked row
+
+`FieldSetSingularStackedInline` shows one card for the related object, inside the same frame. The Create button shows only while the relation is empty.
+
+When the relation's field is not required, the card offers removal:
+
+- **Unsaved object:** a primary-colored left border marks the card. A Delete button clears the relation at once, and the fieldset then shows its empty state.
+- **Saved object:** a "Delete on save" toggle button marks the object for removal. While the toggle is pressed, the card keeps its place and gets a destructive tint.
+
+When the relation's field is required, the card has no Delete button and no toggle.
+
+Theme keys: {@api theme-key:FieldSetStackedInline}, {@api theme-key:FieldSetStackedInlineRow}.
+
+<VuedaDemo class="grid gap-6 lg:grid-cols-2">
+  <DemoCard title="saved object">
+    <ClientOnly>
+      <InlineFieldSetDemo field="address" :value="savedAddress" />
+    </ClientOnly>
+    <template #footer>press Delete on save to see the marked tint; press it again to clear the mark</template>
+  </DemoCard>
+  <DemoCard title="unsaved object">
+    <ClientOnly>
+      <InlineFieldSetDemo field="address" :value="unsavedAddress" />
+    </ClientOnly>
+    <template #footer>Delete clears the relation; Create adds a new object</template>
+  </DemoCard>
+</VuedaDemo>
+
+### Tabular rows
+
+`FieldSetTabularInline` shows the related objects as rows of an {@api vue:component:ObjectsGrid} inside the same frame. Below the grid's table breakpoint (`lg` by default), the rows switch to cards. Each row has the same removal controls as a stacked row: Delete for an unsaved row, and a "Delete?" checkbox for a saved row. A marked row gets a destructive tint, and a "Will destroy" badge appears beside its checkbox. In card layout, the Create button moves from the title bar to its own card after the other cards. When the list is empty, that card takes the place of the empty state. The fieldset draws the only frame around the grid, including the separator above the help panel. [ObjectsGrid](./objectsgrid.md) shows the grid's row states.
+
+Theme keys: {@api theme-key:FieldSetTabularInline}.
+
+<VuedaDemo>
+  <DemoCard title="saved and unsaved rows">
+    <ClientOnly>
+      <InlineFieldSetDemo field="contacts" field-component="FieldSetTabularInline" :value="stackedContacts" />
+    </ClientOnly>
+    <template #footer>narrow the window below lg to see the rows as cards</template>
   </DemoCard>
 </VuedaDemo>

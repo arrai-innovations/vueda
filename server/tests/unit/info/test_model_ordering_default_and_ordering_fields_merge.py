@@ -16,10 +16,11 @@ class ModelOrderingDefaultAndOrderingFieldsMergeTestData(BaseTestUserMixin, Base
     groups_to_create: ClassVar[dict] = {}
 
     users_to_create: ClassVar[dict] = {
-        "test_super_user@domain.invalid": {
-            "name": "Test Super User",
+        # Reading a model's info needs one permission that gives the user an action on the model.
+        "product_lister@domain.invalid": {
+            "name": "Product Lister",
             "password": "testpass",
-            "is_superuser": True,
+            "permissions": ["product.list_product"],
             "groups": [],
         },
     }
@@ -42,7 +43,7 @@ class TestModelOrderingDefaultAndOrderingFieldsMergeValue:
 
     def test_default_lists_only_the_default_field(self, api_client, settings):
         test_data = ModelOrderingDefaultAndOrderingFieldsMergeTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(
@@ -56,7 +57,7 @@ class TestModelOrderingDefaultAndOrderingFieldsMergeValue:
 
     def test_whitelisted_field_has_no_ascending_key(self, api_client, settings):
         test_data = ModelOrderingDefaultAndOrderingFieldsMergeTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(
@@ -77,7 +78,7 @@ class TestModelOrderingDefaultAndOrderingFieldsMergeValue:
 
     def test_default_field_is_appended_with_ascending(self, api_client, settings):
         test_data = ModelOrderingDefaultAndOrderingFieldsMergeTestData()
-        user = test_data.users["test_super_user@domain.invalid"]
+        user = test_data.users["product_lister@domain.invalid"]
         api_client.force_authenticate(user=user)
 
         response = api_client.get(

@@ -11,6 +11,7 @@ from django.db.models import F
 from django.db.models import Max
 from django.db.models.functions import Cast
 
+from vueda.core.installed_apps import vdq_is_installed
 from vueda.core.models import Lookup
 from vueda.core.models import VuedaModel
 
@@ -152,7 +153,7 @@ class OrderState(Lookup):
 
 
 class CustomerOrder(VuedaModel):
-    order_number = models.DecimalField(max_digits=7, decimal_places=0)
+    order_number = models.DecimalField(max_digits=7, decimal_places=0, unique=True)
     when = models.DateTimeField(auto_now_add=True, verbose_name="Date / Time", db_index=True)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT)
     order_state = models.ForeignKey(OrderState, on_delete=models.PROTECT)
@@ -190,9 +191,9 @@ class CustomerOrder(VuedaModel):
     @classmethod
     def get_next_order_number(cls):
         # Reads the highest order number and adds one. Do not copy this into a real application:
-        # two concurrent requests can read the same maximum and save duplicate numbers, because
-        # order_number has no unique constraint. It also fails on an empty table (Max returns None)
-        # and reuses the number of a deleted latest order. Production code should use a database
+        # two concurrent requests can read the same maximum, and the second save then fails on
+        # order_number's unique constraint. It also fails on an empty table (Max returns None) and
+        # reuses the number of a deleted latest order. Production code should use a database
         # sequence or a locked counter row. The tests run one request at a time against fixtures
         # that already contain orders, so this simple version is enough here.
         customer_order_data = CustomerOrder.objects.aggregate(last_order_number=Max("order_number"))
@@ -458,3 +459,14 @@ class Note(VuedaModel):
 
     formatted_name = None
     formatted_name_lookup_expression = "subject"
+
+
+# Django must still start without ``vueda.vdq`` (see ``test_django_starts_without_vdq``), so the origin model that
+# imports it exists only when VDQ is installed.
+if vdq_is_installed():
+    from vueda.vdq.models import QueueItemOrigin
+
+    class OrderConfirmation(QueueItemOrigin):
+        """A record that VDQ emails name as their origin, reached from its queue items through ``queue_item``."""
+
+        subject = models.CharField(max_length=255)

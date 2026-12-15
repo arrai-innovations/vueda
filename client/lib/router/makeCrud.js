@@ -4,7 +4,10 @@
  */
 import { requireAuth, requireGroups, requireModelInfo } from "@vueda/router/guards.js";
 import { storeUser } from "@vueda/stores/storeUser.js";
+import { unroutedActionNames } from "@vueda/utils/actionMap.js";
 import { watch } from "vue";
+
+const detailRouteName = "actionrouter.detailview";
 
 /**
  * Run the configured checks against a target route, in order, and return the first result that is
@@ -36,21 +39,28 @@ async function runAccessChecks(to, beforeEnter) {
  * well, so they also rerun for the one case `beforeEnter` misses: a navigation that changes the app,
  * model, or action but stays inside the *same* record, for example from an allowed model to a denied
  * one without leaving the list record. A navigation that stays in the same record and leaves the app,
- * model, and action unchanged, for example a query-only change or a primary key change on an
+ * model, and action unchanged, for example a query-only change or a lookup value change on an
  * otherwise identical action, skips the checks, since nothing about the checked metadata depends on
  * either.
+ *
+ * A detail route whose action has no client route, such as `partial_update`, redirects to the `update`
+ * detail route for the same record before any check runs. The redirect keeps the query string and hash,
+ * and the checks then run on the `update` route.
  *
  * @param {import('vue-router').RouteLocationNormalized} to - The target route.
  * @param {import('vue-router').RouteLocationNormalized} from - The route being left.
  * @param {((to: import('vue-router').RouteLocationNormalized) => any)[]} beforeEnter - The checks to run, in order.
  * @param {Set<string>} generatedRouteNames - The names of the two generated route records.
- * @returns {true|Promise<true|import('vue-router').RouteLocationNormalizedLoaded|false>} `true` when
- *  the target is not a generated route, or the checks do not need to rerun; otherwise the checks'
- *  result.
+ * @returns {true|import('vue-router').RouteLocationRaw|Promise<true|import('vue-router').RouteLocationNormalizedLoaded|false>}
+ *  `true` when the target is not a generated route, or the checks do not need to rerun. The `update` route
+ *  when the target is a detail route for an action without a client route. Otherwise, the checks' result.
  */
 function recheckOnNavigation(to, from, beforeEnter, generatedRouteNames) {
     if (!generatedRouteNames.has(to.name)) {
         return true;
+    }
+    if (to.name === detailRouteName && unroutedActionNames.has(to.params.action)) {
+        return { name: detailRouteName, params: { ...to.params, action: "update" }, query: to.query, hash: to.hash };
     }
     if (
         to.name === from.name &&
@@ -134,15 +144,20 @@ function selectedKeysFromQuery(value) {
  * watching for a change of authenticated user. When one happens while the application sits on one of
  * these routes, it reruns the same checks against that route and redirects if the new user may not
  * use it. Neither of those reruns the checks for a navigation that only changes the query string or
- * the primary key, since nothing about the checked metadata depends on either.
+ * the lookup value, since nothing about the checked metadata depends on either.
  *
  * The two records are `actionrouter.detailview` at `/:app/:model/:action/:pk`, for one object, and
  * `actionrouter.listview` at `/:app/:model/:action/`, for a model or several objects. The list route
- * reads `pk` from the query string instead, as one repeated value per primary key (`?pk=4&pk=7`),
- * which a bulk action targets. Each value is one whole key and is never split, so `?pk=4,7` names the
+ * reads `pk` from the query string instead, as one repeated value per object (`?pk=4&pk=7`), which a
+ * bulk action targets. Each `pk` value is a lookup value, the value of the model's lookup field
+ * (`lookupField` in model info). Each value is one whole key and is never split, so `?pk=4,7` names the
  * single key `4,7`. Both routes pass `app`, `model`, `action`, and `pk` to the component as props. Either
  * route may carry a `returnPath` query value, where an action view goes after it succeeds or is
  * cancelled.
+ *
+ * A detail URL whose action has no client route, such as `/shop/order/partial_update/4`, redirects to
+ * the `update` URL for the same record, here `/shop/order/update/4`. The `beforeEach` guard makes this
+ * redirect, so it applies to a navigation by name as well as by path.
  *
  * @param {object} params - The parameters.
  * @param {object} params.component - The component to use for the routes.
@@ -224,7 +239,7 @@ export function makeCRUDRoutes({
     }
 
     const routeDetail = {
-        name: "actionrouter.detailview",
+        name: detailRouteName,
         path: `/:app/:model/:action/:pk`,
         component,
         /** @type {{[key: string]: any}} */

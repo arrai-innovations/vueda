@@ -30,7 +30,7 @@ const controlValue = computed({
 </script>
 <template>
     <Checkbox
-        :id="fieldContext?.state.fieldId"
+        :id="props.contextless ? undefined : fieldContext?.state.fieldId"
         v-model="controlValue"
         :disabled="widgetContext.state.disabled"
         :aria-invalid="widgetContext.state.validationState.invalid || undefined"
