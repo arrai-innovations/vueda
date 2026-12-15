@@ -27,7 +27,7 @@ For a more complete example, try [Widget Warehouse](https://www.widgetwarehouse.
 
 ### Optional
 
-- [just](https://just.systems/man/en/introduction.html): for common developer CLI tooling (included in the DX template)
+- [just](https://just.systems/man/en/introduction.html): for common developer CLI tooling (included in the DX template). On Windows, `just` also needs Git's `sh` on `PATH`; see [Run `just` on Windows](#run-just-on-windows).
 
 ::: tip
 Run the server under an ASGI server instead of Django's `runserver`. VUEDA's planned websocket support will also need ASGI. The DX template's `just serve` runs uvicorn, which restarts the server when a Python file changes. With the minimal template, run this from `server/`: `uv run uvicorn config.asgi:application --reload --host localhost --port 8000`. Both templates also depend on `gunicorn` for production, where it runs uvicorn workers. Do not use gunicorn's `--reload` with uvicorn workers during development: after the first change, the worker keeps serving the old code.
@@ -36,6 +36,23 @@ Run the server under an ASGI server instead of Django's `runserver`. VUEDA's pla
 ## Environment Setup
 
 This guide assumes access to a [bash](https://www.gnu.org/software/bash/)-like shell (Linux, macOS, WSL2, etc.) for running commands. Adjust accordingly for other environments (PowerShell, cmd.exe, etc.).
+
+### Run `just` on Windows
+
+The DX template's `just` recipes are shell commands. On Windows, `just` runs them with `sh`, which [Git for Windows](https://gitforwindows.org/) installs in `C:\Program Files\Git\bin`. The Git installer adds only `C:\Program Files\Git\cmd` to `PATH` by default, so `just` cannot find `sh` until you add the `bin` folder.
+
+1. Install Git for Windows, if you have not already.
+2. Install `just`, for example with `winget install Casey.Just`.
+3. Add Git's `bin` folder to your user `PATH` from PowerShell:
+
+    ```powershell
+    $p = [Environment]::GetEnvironmentVariable('Path', 'User')
+    [Environment]::SetEnvironmentVariable('Path', "$p;C:\Program Files\Git\bin", 'User')
+    ```
+
+4. Open a new terminal, so that it reads the new `PATH`, and run `(Get-Command sh).Source`. It prints `C:\Program Files\Git\bin\sh.exe`.
+
+The `just` commands in this guide then work from PowerShell and cmd.exe. If you installed Git somewhere else, use that installation's `bin` folder.
 
 ### Package Registry Access
 
