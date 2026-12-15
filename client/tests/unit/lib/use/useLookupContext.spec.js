@@ -318,7 +318,8 @@ describe("lib/use/useLookupContext.js", () => {
             const p2 = lookup.requestObject("app", "model", "1", [], []);
             await vi.advanceTimersByTimeAsync(300);
             await flushPromises();
-            expect(listSpy).toHaveBeenCalledTimes(1);
+            expect(retrieveSpy).toHaveBeenCalledTimes(1);
+            expect(useListMock).not.toHaveBeenCalled();
             retrieveDeferred.resolve(true);
             await flushPromises();
             await expect(p1).resolves.toEqual({ id: "1", val: "ok" });
@@ -428,6 +429,40 @@ describe("lib/use/useLookupContext.js", () => {
             await flushPromises();
             expect(listSpy).toHaveBeenCalledTimes(1);
             await Promise.all(promises);
+        });
+    });
+
+    describe("cancelling inside the batching window", () => {
+        scopedIt("leaves a cancelled pk out of the batch when its consumer requests another pk", async () => {
+            const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const lookup = await withSetup(() => useLookupContext());
+            const p13 = lookup.requestObject("app", "model", "13", [], []);
+            await p13.cancel();
+            const p1 = lookup.requestObject("app", "model", "1", [], []);
+            await vi.advanceTimersByTimeAsync(250);
+            await flushPromises();
+
+            await expect(p1).resolves.toEqual({ id: "1", val: "ok" });
+            expect(retrieveSpy).toHaveBeenCalledTimes(1);
+            expect(useListMock).not.toHaveBeenCalled();
+            warnSpy.mockRestore();
+        });
+
+        scopedIt("resolves the other consumers in the batch after one consumer cancels its pk", async () => {
+            const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const lookup = await withSetup(() => useLookupContext());
+            const p13 = lookup.requestObject("app", "model", "13", [], []);
+            const p2 = lookup.requestObject("app", "model", "2", [], []);
+            await p13.cancel();
+            const p1 = lookup.requestObject("app", "model", "1", [], []);
+            await vi.advanceTimersByTimeAsync(250);
+            await flushPromises();
+
+            await expect(p2).resolves.toEqual({ id: "2", val: "ok" });
+            await expect(p1).resolves.toEqual({ id: "1", val: "ok" });
+            expect(listSpy).toHaveBeenCalledTimes(1);
+            expect(listState.params.id).toEqual(["2", "1"]);
+            warnSpy.mockRestore();
         });
     });
 

@@ -172,16 +172,17 @@ describe("lib/use/useResolvedLookupObject.js with the lookup context", () => {
     });
 
     scopedIt("resolves a consumer when another consumer of the same pk moves to a different pk", async () => {
+        pendingRetrievePks.add("13");
         const {
             pkRefs: [firstPk],
             results: [first, second],
         } = mountUnderLookupContext([13, 13]);
         await settle();
-        expect(releaseLists).toHaveLength(1);
+        expect(releaseRetrieves).toHaveLength(1);
 
         firstPk.value = 1;
         await settle();
-        releaseLists[0]();
+        releaseRetrieves[0]();
         await flushPromises();
 
         expect(first.object).toMatchObject({ id: 1, formatted_name: "Object 1" });

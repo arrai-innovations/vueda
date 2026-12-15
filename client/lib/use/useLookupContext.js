@@ -181,12 +181,16 @@ export function useLookupContext() {
             const localRequests = cloneDeep([...requestsMap.entries()]);
             requestsMap.clear();
             for (const [key, /** @type{Request[]} */ requests] of localRequests) {
-                const pks = Array.from(new Set(requests.map((r) => r.pk)));
+                // A consumer that cancels inside the debounce window leaves its request here, so drop each pk that
+                // no consumer waits on any longer.
+                const pks = Array.from(new Set(requests.map((r) => r.pk))).filter(
+                    (pk) => consumerPromises[key]?.[pk]?.length,
+                );
                 /** @type {Request} */
                 const args = requests[0];
-                const isList = requests.length > 1;
+                const isList = pks.length > 1;
 
-                if (!pks.some((pk) => consumerPromises[key]?.[pk]?.length)) {
+                if (!pks.length) {
                     console.warn(
                         "[useLookupContext.scheduledRequest] skipped request, no consumers",
                         key,
