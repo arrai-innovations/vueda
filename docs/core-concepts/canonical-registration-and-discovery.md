@@ -44,7 +44,7 @@ The viewset decides which model info sections have content. [Server-Client Metad
 
 With no actions, the client's route guard blocks every route for a serializer-only model. [Server-Client Metadata Contract](./server-client-metadata-contract.md#failure-modes-and-recovery) describes the toast that each user sees. [Model Info Access](./permission-model.md#model-info-access) describes which users get model info for a serializer-only model.
 
-Serializer-only registration suits a child model that is edited inline with its parent and loaded through the parent's [expand]{@term Expand}. The inline form's field metadata comes from the parent's expand descriptor, built from the serializer in the parent's `Meta.expandable_fields`. The child's own registration provides the [choices endpoints](./server-client-metadata-contract.md#choices-endpoints) for its relation fields. Those endpoints return `404` for an unregistered model, so without the registration the inline relation fields load no options.
+Serializer-only registration suits a child model that is edited inline with its parent and loaded through the parent's [expand]{@term Expand}. The inline form's field metadata comes from the parent's expand descriptor, built from the serializer in the parent's `Meta.expandable_fields`. The child's own registration provides the [choices endpoints](./server-client-metadata-contract.md#choices-endpoints) for its relation fields. Those endpoints refuse an unregistered model, so without the registration the inline relation fields load no options.
 
 A model that needs its own routes, actions, filters, or column totals needs a viewset.
 
@@ -89,7 +89,7 @@ To read the registry from your own code, {@api py:function:vueda.info.registrati
 
 ## Client Discovery
 
-The client learns about a model only by requesting its model info, which the route guard does for each route's model. A `403` response produces a "Permission Denied" toast and a redirect. Every other model info failure produces a "Model Not Found" toast and a redirect: an unregistered model, a nonexistent model, a server error, or a network failure. [Server-Client Metadata Contract](./server-client-metadata-contract.md#failure-modes-and-recovery) describes both cases.
+The client learns about a model only by requesting its model info, which the route guard does for each route's model. A `403` response produces a "Permission Denied" toast and a redirect. Model info answers `403` for a model that is not registered or does not exist, unless the user holds a CRUD permission on it. Every other model info failure produces a "Model Not Found" toast and a redirect: a `404` for such a model, a server error, or a network failure. [Server-Client Metadata Contract](./server-client-metadata-contract.md#failure-modes-and-recovery) describes both cases.
 
 The client caches the failure per model and sends no further request for it. A model registered after the client cached its failure stays blocked until the cache clears. [Reactive Data Flow](./reactive-data-flow.md#when-caches-clear) describes when that happens.
 

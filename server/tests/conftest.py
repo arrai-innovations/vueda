@@ -209,6 +209,18 @@ def api_client():
     return APIClient()
 
 
+@pytest.fixture
+def production_error_bodies(settings):
+    """
+    Turn off ``DEBUG`` and ``IN_TESTS``, so an error body's ``serverStack`` holds only the exception line.
+
+    With either setting on, ``serverStack`` holds the full traceback, which differs between two code
+    paths that raise the same exception. A test that compares two error bodies uses this fixture.
+    """
+    settings.DEBUG = False
+    settings.IN_TESTS = False
+
+
 def resolve_permissions(names):
     """
     Return the ``Permission`` row for each name in ``names``, in the order of ``names``.
