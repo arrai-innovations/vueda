@@ -21,6 +21,7 @@ from colors import color
 
 
 if sys.platform == "win32":
+    import ctypes
     import msvcrt
 else:
     import termios
@@ -34,13 +35,30 @@ reset_prompt = "\x1b[0m"  # after user input
 error_color = partial(color, fg="#ff0000", style="bold")  # error red
 
 
+def _stdin_is_console():
+    """
+    Return whether stdin is a Windows console.
+    ``sys.stdin.isatty()`` cannot answer this, because it also returns ``True`` for ``NUL``.
+    """
+    try:
+        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+    except (OSError, ValueError):
+        return False
+    return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_ulong())))
+
+
 def getch():
     """
     Read one character from the terminal without waiting for Enter.
     Raise ``KeyboardInterrupt`` on Ctrl-C or Escape and ``EOFError`` on Ctrl-D.
+    When stdin is not a terminal, such as a pipe or a file, raise an error instead of waiting.
+    That error is ``OSError`` on Windows and ``termios.error`` on other platforms.
     On Windows, Enter reads as ``"\\r"``. Arrow and function keys are skipped there.
     """
     if sys.platform == "win32":
+        # msvcrt reads the console directly and ignores stdin, so it would wait for a key that never comes.
+        if not _stdin_is_console():
+            raise OSError("stdin is not a console")
         ch = msvcrt.getwch()
         # An arrow or function key arrives as a "\x00" or "\xe0" prefix followed by its key code.
         while ch in ("\x00", "\xe0"):

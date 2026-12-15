@@ -1,3 +1,4 @@
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -18,7 +19,12 @@ def fake_msvcrt(keys):
 
 @pytest.fixture
 def windows(monkeypatch):
+    """
+    Replace ``msvcrt`` and treat stdin as a console.
+    The returned function sets the keys that ``getwch`` returns.
+    """
     monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(cli, "_stdin_is_console", lambda: True)
 
     def use_keys(keys):
         monkeypatch.setattr(cli, "msvcrt", fake_msvcrt(keys), raising=False)
@@ -68,6 +74,30 @@ def test_getch_on_windows_raises_for_ctrl_c_escape_and_ctrl_d(windows, key, erro
 
     with pytest.raises(error):
         cli.getch()
+
+
+def test_getch_on_windows_raises_without_reading_when_stdin_is_not_a_console(windows, monkeypatch):
+    windows([])
+    monkeypatch.setattr(cli, "_stdin_is_console", lambda: False)
+
+    # The fake getwch has no keys, so a read would raise IndexError instead.
+    with pytest.raises(OSError, match="stdin is not a console"):
+        cli.getch()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="checks the Windows console API")
+@pytest.mark.parametrize("stdin", [subprocess.PIPE, subprocess.DEVNULL], ids=["pipe", "nul"])
+def test_stdin_is_console_is_false_for_a_pipe_and_for_nul(stdin):
+    result = subprocess.run(
+        [sys.executable, "-c", "from vueda import cli; print(cli._stdin_is_console())"],
+        stdin=stdin,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+
+    assert result.stdout.strip() == "False"
 
 
 def test_getch_on_unix_reads_in_raw_mode_and_restores_the_terminal(unix):
