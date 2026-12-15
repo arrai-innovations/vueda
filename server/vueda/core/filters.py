@@ -24,6 +24,7 @@ import operator
 import re
 from collections.abc import Iterable
 from functools import reduce
+from typing import TYPE_CHECKING
 
 from django import forms
 from django.contrib.admin.utils import NotRelationField
@@ -38,6 +39,7 @@ from django.db.models import F
 from django.db.models import OuterRef
 from django.db.models import Subquery
 from django.db.models.constants import LOOKUP_SEP
+from django.db.models.expressions import BaseExpression
 from django.db.models.functions import Greatest
 from django.utils.translation import gettext_lazy as _
 from django_filters import ModelChoiceFilter
@@ -67,6 +69,12 @@ from vueda.core.paths import split_ordering_direction
 from vueda.core.widgets import RepeatedHiddenInput
 from vueda.info.registration import get_lookup_field
 from vueda.info.registration import viewset_lookup_field
+
+
+if TYPE_CHECKING:
+    from rest_framework.generics import GenericAPIView
+    from rest_framework.request import Request
+    from rest_framework.views import APIView
 
 
 class BaseArrayFilter(rest_framework.Filter):
@@ -426,7 +434,9 @@ class VuedaOrderingFilter(OrderingFilter):
         return queryset.order_by(*ordering)
 
     @classmethod
-    def apply_nulls_ordering(cls, ordering, view, model):
+    def apply_nulls_ordering(
+        cls, ordering: Iterable[str | BaseExpression], view: "APIView | type[APIView]", model: type[models.Model]
+    ) -> list[str | BaseExpression]:
         """
         The ordering terms with the view's declared nulls placements applied.
 
@@ -435,15 +445,14 @@ class VuedaOrderingFilter(OrderingFilter):
         check applies it to a viewset's declared ``ordering`` too, so the check compares the order that
         a list request actually gets.
 
-        :param ordering: The ordering terms, ``__``-joined.
-        :type ordering: Iterable[Union[str, django.db.models.expressions.BaseExpression]]
-        :param view: The view whose ``nulls_ordering`` and ``nulls_ordering_flip`` apply.
-        :type view: Union[rest_framework.views.APIView, Type[rest_framework.views.APIView]]
-        :param model: The model that the ordering is declared against.
-        :type model: Type[django.db.models.Model]
-        :return: The terms, with each plain field name that has a placement turned into an ``F``
+        Args:
+            ordering: The ordering terms, ``__``-joined.
+            view: The view whose ``nulls_ordering`` and ``nulls_ordering_flip`` apply.
+            model: The model that the ordering is declared against.
+
+        Returns:
+            The terms, with each plain field name that has a placement turned into an ``F``
             expression that carries it.
-        :rtype: List[Union[str, django.db.models.expressions.BaseExpression]]
         """
         # A declaration that isn't a mapping has no field-to-placement pairs to read, so it is dropped
         # rather than allowed to raise `AttributeError` from `.get()` and fail the request.
@@ -464,7 +473,9 @@ class VuedaOrderingFilter(OrderingFilter):
 
         return [cls._apply_nulls_ordering(term, nulls_ordering, nulls_ordering_flip, model) for term in ordering]
 
-    def remove_invalid_fields(self, queryset, fields, view, request):
+    def remove_invalid_fields(
+        self, queryset: models.QuerySet, fields: list[str], view: "GenericAPIView", request: "Request"
+    ) -> list[str]:
         """
         The `?o=` terms translated to `__`-joined `order_by()` terms, or a raised 400 naming every
         term that isn't one of the dotted names `get_valid_fields` accepts.
@@ -475,17 +486,17 @@ class VuedaOrderingFilter(OrderingFilter):
         is validated atomically instead: every term is checked before any of them is translated, and a
         request naming even one invalid term is rejected in full, with none of it applied.
 
-        :param queryset: The queryset the ordering will apply to.
-        :type queryset: django.db.models.QuerySet
-        :param fields: The raw, comma-split `?o=` terms, e.g. `["-employee.name", "created"]`.
-        :type fields: List[str]
-        :param view: The view being ordered.
-        :type view: rest_framework.generics.GenericAPIView
-        :param request: The current request.
-        :type request: rest_framework.request.Request
-        :return: The terms translated to `__`-joined `order_by()` terms.
-        :rtype: List[str]
-        :raises rest_framework.exceptions.ValidationError: If any term is invalid.
+        Args:
+            queryset: The queryset the ordering will apply to.
+            fields: The raw, comma-split `?o=` terms, e.g. `["-employee.name", "created"]`.
+            view: The view being ordered.
+            request: The current request.
+
+        Returns:
+            The terms translated to `__`-joined `order_by()` terms.
+
+        Raises:
+            rest_framework.exceptions.ValidationError: If any term is invalid.
         """
         valid_orm_fields = {
             field_name
@@ -949,16 +960,14 @@ class VuedaSearchFilterBackend(SearchFilter):
         return queryset.annotate(combined_rank=Subquery(best_rank)).order_by("-combined_rank", "pk")
 
     @staticmethod
-    def _orders_by_pk(model, term):
+    def _orders_by_pk(model: type[models.Model], term: str | F | BaseExpression) -> bool:
         """
         Whether an ordering term sorts by the model's own primary key, named either by the ``"pk"``
         alias or by the primary key field's name.
 
-        :param model: The model the ordering applies to.
-        :type model: Type[django.db.models.Model]
-        :param term: The ordering term to inspect.
-        :type term: Union[str, django.db.models.F, django.db.models.expressions.BaseExpression]
-        :rtype: bool
+        Args:
+            model: The model the ordering applies to.
+            term: The ordering term to inspect.
         """
         return ordering_term_field_names(term) in ([PK_ALIAS], [model._meta.pk.name])
 

@@ -253,8 +253,11 @@ def nested_write_names(serializer):
     Only a serializer without a parent reads the request. A nested serializer, and a serializer without a request
     in its context, gets an empty tuple.
 
-    :param serializer: The serializer whose context holds the request.
-    :returns: The names in the order that the request gives them.
+    Args:
+        serializer: The serializer whose context holds the request.
+
+    Returns:
+        The names in the order that the request gives them.
     """
     request = serializer.context.get("request")
     if serializer.parent is not None or request is None:
@@ -276,9 +279,12 @@ def invalid_nested_write_errors(serializer, names):
     A wildcard, such as ``*``, and a dotted name, such as ``customer.user``, are invalid. Only the first level of a
     relation changes how the server reads the body, so a deeper name would accept input that the server ignores.
 
-    :param serializer: The serializer whose expandable fields and permit list decide validity.
-    :param names: The names from the nested-write parameter, from ``nested_write_names``.
-    :returns: A dict of invalid name to message. It is empty when every name is valid.
+    Args:
+        serializer: The serializer whose expandable fields and permit list decide validity.
+        names: The names from the nested-write parameter, from ``nested_write_names``.
+
+    Returns:
+        A dict of invalid name to message. It is empty when every name is valid.
     """
     valid = list(getattr(serializer, "_expandable_fields", {}))
     if "permitted_expands" in serializer.context:
@@ -1028,7 +1034,8 @@ class ExcludeFieldsSerializerMixin:
         returns ``Meta.exclude_partial_update_fields``. The set is empty when the list is not set, when the
         action is not one of these, or when the context has no view.
 
-        :raises ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
+        Raises:
+            ImproperlyConfigured: The view in the context has no ``action``, so it is not a ViewSet.
         """
         view = self.context.get("view")
         if view is not None and not hasattr(view, "action"):
