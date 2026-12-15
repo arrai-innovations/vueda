@@ -14,12 +14,17 @@ __all__ = (
 
 import argparse
 import sys
-import termios
-import tty
 from functools import partial
 from shlex import quote as shell_quote
 
 from colors import color
+
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import termios
+    import tty
 
 
 blue_color = partial(color, fg="#0077f7", style="bold")  # arrai blue
@@ -31,20 +36,28 @@ error_color = partial(color, fg="#ff0000", style="bold")  # error red
 
 def getch():
     """
-    Read one character from stdin in raw terminal mode.
+    Read one character from the terminal without waiting for Enter.
     Raise ``KeyboardInterrupt`` on Ctrl-C or Escape and ``EOFError`` on Ctrl-D.
+    On Windows, Enter reads as ``"\\r"``. Arrow and function keys are skipped there.
     """
-    fd = sys.stdin.fileno()
-    old_settings = termios.tcgetattr(fd)
-    try:
-        tty.setraw(fd)
-        ch = sys.stdin.read(1)
-        if ch in ("\x03", "\x1b"):
-            raise KeyboardInterrupt
-        if ch == "\x04":
-            raise EOFError
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+    if sys.platform == "win32":
+        ch = msvcrt.getwch()
+        # An arrow or function key arrives as a "\x00" or "\xe0" prefix followed by its key code.
+        while ch in ("\x00", "\xe0"):
+            msvcrt.getwch()
+            ch = msvcrt.getwch()
+    else:
+        fd = sys.stdin.fileno()
+        old_settings = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            ch = sys.stdin.read(1)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+    if ch in ("\x03", "\x1b"):
+        raise KeyboardInterrupt
+    if ch == "\x04":
+        raise EOFError
     return ch
 
 
