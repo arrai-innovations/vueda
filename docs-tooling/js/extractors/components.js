@@ -35,14 +35,14 @@ export class ComponentsExtractor extends Extractor {
 
         const files = await listVueFiles(resolvedSourceDir);
         const payload = {
-            sourceDir: path.relative(repoRoot, resolvedSourceDir),
+            sourceDir: path.relative(repoRoot, resolvedSourceDir).split(path.sep).join("/"),
             files: [],
         };
 
         for (const filePath of files) {
             const components = await parseMulti(filePath);
             payload.files.push({
-                filePath: path.relative(repoRoot, filePath),
+                filePath: path.relative(repoRoot, filePath).split(path.sep).join("/"),
                 components,
             });
         }

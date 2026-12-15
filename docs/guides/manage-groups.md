@@ -178,7 +178,7 @@ Add `--dry-run` to list the files that the command would update without writing 
 python manage.py updatevuedamigrations --dry-run
 ```
 
-The command finds group migrations in every app by their marker comment, including the marker that `makegroupmigrations` wrote. It never rewrites an app installed as a package. In each group migration it:
+The command finds group migrations in every app by their marker comment, including the marker that `makegroupmigrations` wrote. It never rewrites an app installed as a package, or a migration that the [`VUEDA_MIGRATIONS_NOT_UPDATED`](../reference/configuration#setting-vueda-migrations-not-updated) setting names. In each group migration it:
 
 - Replaces each copied function, and `GroupChangeTypes`, with the current version, matched by name. It adds any that the file lacks.
 - Updates the import lines that it recognizes, and leaves other imports in place.
