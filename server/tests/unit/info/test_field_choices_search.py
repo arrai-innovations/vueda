@@ -669,6 +669,26 @@ def test_relation_search_check_reports_unresolved_path(serializer_class, unresol
 
 
 @pytest.mark.parametrize(
+    ("serializer_class", "relation_path"),
+    [
+        pytest.param(special_care_search_serializer(["product"]), "product", id="many"),
+        pytest.param(cart_search_serializer(["customer"]), "customer", id="single"),
+        pytest.param(cart_search_serializer(["customer__user"]), "customer__user", id="later_name"),
+        pytest.param(special_care_search_serializer(["^product"]), "product", id="prefixed"),
+    ],
+)
+def test_relation_search_check_reports_path_that_ends_on_relation(serializer_class, relation_path):
+    info.register_serializer(serializer_class)
+
+    messages = check_relation_search_configuration(None)
+
+    assert [message.id for message in messages] == ["vueda_info.E021"]
+    assert messages[0].obj is serializer_class
+    assert f"search_fields names '{relation_path}', which ends on a relation" in messages[0].msg
+    assert f"'{relation_path}__name'" in messages[0].hint
+
+
+@pytest.mark.parametrize(
     "serializer_class",
     [
         pytest.param(special_care_search_serializer(["code", "^field_that_contains_the_name"]), id="single_valued"),
