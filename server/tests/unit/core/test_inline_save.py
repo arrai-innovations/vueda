@@ -229,7 +229,7 @@ def test_a_row_key_that_the_model_cannot_hold_returns_400(client_with_inline_per
 
     client = client_with_inline_permissions(permission, "inline.create_inlineline")
     response = getattr(client, method)(
-        f"{url}?e=lines", data={"name": "Changed", "lines": [{"id": "abc", "name": "Line"}]}, format="json"
+        f"{url}?nw=lines", data={"name": "Changed", "lines": [{"id": "abc", "name": "Line"}]}, format="json"
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
