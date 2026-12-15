@@ -4,9 +4,10 @@ import "@vueda/theme/vueda-tailwind/shell/DialogContent.theme.js";
 import { useForwardPropsEmits } from "@vueda/use/useForwardPropsEmits.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { reactiveOmit } from "@vueuse/core";
 import { DialogClose, DialogContent, DialogPortal } from "reka-ui";
-import { reactive, toRef } from "vue";
+import { provide, reactive, toRef } from "vue";
 
 /**
  * The content panel of a Dialog, rendered in a portal with an overlay and optional close button.
@@ -52,6 +53,10 @@ const delegatedProps = reactiveOmit(props, "iconOverride", "class", "fullScreen"
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 const theme = useTheme("DialogContent", props, reactive({ fullScreen: toRef(props, "fullScreen") }));
 const icon = useIcons("DialogContent", props);
+
+// An overlay starts its own button context: buttons inside it do not take the default emphasis of an
+// ActionSet that encloses the trigger.
+provide(ActionSetSymbol, null);
 </script>
 
 <template>

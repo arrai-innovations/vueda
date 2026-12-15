@@ -103,14 +103,14 @@ Upgrade VUEDA before running `makevuedamigrations` on the upgraded database. Old
 :::
 
 ::: warning
-Do not reverse a workflow migration that v2 generated. Its reverse code deletes the object states of every workflow, including workflows that the migration did not create. `updatevuedamigrations` does not rewrite these files.
+Do not reverse a workflow migration that v2 generated. Its reverse code deletes the object states of every workflow, including workflows that the migration did not create. `updatevuedamigrations` does not rewrite these files when the `VUEDA_MIGRATIONS_NOT_UPDATED` setting names them.
 
 Test a full replay of your migrations on an empty database before you deploy. A v2-generated workflow migration looks up the `Historical*` workflow models, which `vueda_workflow` `0009` deletes. When your dependency graph lets `0009` run first, the replay fails. [#510](https://github.com/arrai-innovations/vueda/issues/510) tracks a supported path for these files.
 :::
 
-1. Run `python manage.py updatevuedamigrations` before you apply v2-generated group migrations in another environment. The v2 replay code deleted a group, with its memberships, when the group lost its last permission. The command rewrites that code. [Updating Existing Group Migrations](manage-groups.md#updating-existing-group-migrations) describes it.
+1. Name each v2-generated workflow migration in the `VUEDA_MIGRATIONS_NOT_UPDATED` setting, so that `updatevuedamigrations` keeps the functions that it was written with. [Migrations the Command Must Not Rewrite](manage-workflows.md#migrations-the-command-must-not-rewrite) describes the setting. Then run `python manage.py updatevuedamigrations` before you apply v2-generated group migrations in another environment. The v2 replay code deleted a group, with its memberships, when the group lost its last permission. The command rewrites that code. [Updating Existing Group Migrations](manage-groups.md#updating-existing-group-migrations) describes it.
 2. Run `makemigrations` and review the result. Expect event models and triggers for each tracked model, and `DeleteModel` operations for each `Historical*` table.
-3. Review the migration plan with `python manage.py migrate --plan`. On an empty database, check that every workflow migration that v2 generated runs before `vueda_workflow` `0009`. On the database that you upgrade, check that any v3-generated workflow migration has the current functions described above. `updatevuedamigrations` skips v2-generated workflow files and reports each one as skipped. Review its output for each file.
+3. Review the migration plan with `python manage.py migrate --plan`. On an empty database, check that every workflow migration that v2 generated runs before `vueda_workflow` `0009`. On the database that you upgrade, check that any v3-generated workflow migration has the current functions described above. `updatevuedamigrations` reports each v2-generated workflow file that the setting names as skipped. Review its output for each file.
 4. Apply the migrations.
 5. Run `python manage.py check --database default`. If `vueda_workflow.W002` reports models with rows that have no workflow state, run `python manage.py backfillworkflowstates`. [Enabling Workflow on a Model with Existing Rows](manage-workflows.md#enabling-workflow-on-a-model-with-existing-rows) explains the check.
 6. Run `python manage.py remove_stale_contenttypes`. The deleted `Historical*` models leave content types behind, and the permission pickers keep offering their permissions until you remove those content types.
@@ -150,6 +150,7 @@ The VUEDA client handles these changes. Update any other client or integration t
 - `f` and `om` shape only the response on writes. A `POST` or `PUT` must include every required field. [Sparse Fields and Expand on Writes](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) states the rule.
 - `POST`, `PUT`, and `PATCH` check the names in `f` and `e` the same way that `retrieve` does. An unknown `f` name, or an unknown or unpermitted `e` name, answers `400`, and the write saves nothing. Server v2 saved the write and left the unknown `f` name out of the response.
 - An `e` path deeper than 4 levels answers `400`.
+- A write reads a relation's body value as nested objects only when the `nw` query parameter names the relation. Server v2 read nested objects for each relation that `e` named. On a write, `e` shapes only the response, and an object for a relation that `nw` does not name answers `400`. [Sparse Fields and Expand on Writes](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) describes `nw`.
 - Bulk activate and deactivate answer `400` for a key in `pks` that names no row, as bulk delete does. A row that the user may not change counts as missing. Server v2 skipped such keys and counted them in its success message.
 - Object responses include `available_actions` only when `f` names it.
 - `model_ordering` is an object with `default` and `fields`. `model_filtering` reports dotted names. Filter choices have no empty option, and their values are strings.
@@ -180,7 +181,7 @@ pnpm add @arrai-innovations/vueda@beta
 - Raise `@arrai-innovations/reactive-helpers` to 25 and `@vueuse/core` to 14. Both have breaking changes of their own.
 - Use Node 22 or later. The package does not declare this requirement, so a package manager does not warn about an older Node.
 - Install Tailwind CSS 4 and `@tailwindcss/vite`.
-- Spread `vuedaViteConfig()` into your Vite config. It sets the `@` alias to your `src` directory, and VUEDA finds convention-named views in `@/views`. If your source lives in another directory, pass that directory as `extraAliases["@"]`. [View Component Resolution Order](../core-concepts/routing-and-view-resolution-model.md#view-component-resolution-order) describes the lookup.
+- Spread `vuedaViteConfig()` into your Vite config. It sets the `@` alias to your `src` directory, and VUEDA finds convention-named views in `@/views/vueda`. If your source lives in another directory, pass that directory as `extraAliases["@"]`. VUEDA then reads `views/vueda` under that directory. Client 3.0.0-beta.2 read these views from `@/views`. If your project already uses that release, move each file that replaces a VUEDA view into `@/views/vueda` and keep its name. Leave ordinary pages in `@/views`. [View Component Resolution Order](../core-concepts/routing-and-view-resolution-model.md#view-component-resolution-order) describes the lookup.
 
 [Client Plugin Prerequisites](client-plugin-prerequisites.md) lists the setup that each package needs.
 

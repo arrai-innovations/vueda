@@ -169,6 +169,50 @@ describe("lib/widgets/WidgetDuration.vue", () => {
         });
     });
 
+    describe("Focus", () => {
+        /**
+         * Mount the widget in the document, so that `document.activeElement` follows focus.
+         *
+         * @param {object} props
+         */
+        const mountAttached = (props) => {
+            fieldContext.state.value = "1 02:03:04";
+            return mount(WidgetDuration, {
+                props: { modelValue: "1 02:03:04", ...props },
+                attachTo: document.body,
+                ...mountOptions,
+            });
+        };
+
+        scopedIt("focuses the largest shown unit's input on a click in the empty area", async () => {
+            const wrapper = mountAttached({ showHours: true, showSeconds: true });
+            await wrapper.get("[data-qa='widget-duration-inner']").trigger("click");
+            expect(document.activeElement).toBe(wrapper.get("[data-qa='duration-hours']").element);
+            wrapper.unmount();
+        });
+
+        scopedIt("focuses the days input when days are shown", async () => {
+            const wrapper = mountAttached({ showDays: true, showHours: true });
+            await wrapper.get("[data-qa='widget-duration-inner']").trigger("click");
+            expect(document.activeElement).toBe(wrapper.get("[data-qa='duration-days']").element);
+            wrapper.unmount();
+        });
+
+        scopedIt("focuses the seconds input when only seconds are shown", async () => {
+            const wrapper = mountAttached({ showMinutes: false, showSeconds: true });
+            await wrapper.get("[data-qa='widget-duration-inner']").trigger("click");
+            expect(document.activeElement).toBe(wrapper.get("[data-qa='duration-seconds']").element);
+            wrapper.unmount();
+        });
+
+        scopedIt("leaves focus alone on a click inside a unit", async () => {
+            const wrapper = mountAttached({ showHours: true });
+            await wrapper.get("[data-stub='number-field-content']").trigger("click");
+            expect(document.activeElement).toBe(document.body);
+            wrapper.unmount();
+        });
+    });
+
     describe("Updating the value", () => {
         scopedIt("writes a duration string when a unit value changes", () => {
             const wrapper = mountWithValue("1 02:03:00", { showDays: true, showHours: true });

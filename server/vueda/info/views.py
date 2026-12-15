@@ -2,10 +2,12 @@
 
 __all__ = (
     "InfoOverviewView",
+    "route_names_view",
     "server_info_view",
 )
 
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import PermissionRequiredMixin
 from django.contrib.auth.models import Group
@@ -19,18 +21,21 @@ from django.db.models import Value
 from django.db.models import When
 from django.db.models.functions import StrIndex
 from django.db.models.functions import Substr
+from django.http import Http404
 from django.http import JsonResponse
 from django.views.generic import TemplateView
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.decorators import permission_classes
 from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAuthenticated
 
 from vueda import __version__ as server_version
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.installed_apps import workflow_is_installed
 from vueda.core.open_api import conditional_extend_schema_decorator
 from vueda.core.open_api import conditional_inline_serializer
+from vueda.core.utils import implemented_builtin_actions
 from vueda.info.registration import get_all_registrations
 from vueda.user.mixins import LogoutMixin
 
@@ -209,6 +214,64 @@ def server_info_view(request):
 
 
 server_info_view.cls._ignore_model_permissions = True
+
+
+def _transition_codes(model):
+    """
+    Return the code of every transition in the workflow of ``model``, sorted.
+
+    The list ignores transition permissions, so it includes a transition that has no permission rows. A model that
+    does not enable workflow has no codes. A workflow model whose workflow has no row also has no codes.
+    """
+    if not workflow_enabled(model):
+        return []
+    from vueda.workflow.exceptions import WorkflowNotConfiguredError
+    from vueda.workflow.models import get_workflow_for_model
+
+    try:
+        workflow = get_workflow_for_model(model)
+    except WorkflowNotConfiguredError:
+        return []
+    return sorted(set(workflow.transitions.values_list("code", flat=True)))
+
+
+@conditional_extend_schema_decorator(exclude=True)
+@api_view(["GET"])
+@permission_classes((IsAuthenticated,))
+def route_names_view(request):
+    """
+    Return the route names of every registered model, for the client's development check of project view names.
+
+    The response is a list with one entry for each registered model. Each entry gives the model's ``app`` label,
+    its ``model`` name, the name of every ``action`` of its registered viewset, and the code of every
+    ``transition`` of its workflow. A model registered without a viewset has no actions.
+
+    The list describes which routes exist, not who may use them. It ignores the current user's permissions, so it
+    names actions and transitions that model info and the permitted transitions endpoint hide from the user. The
+    endpoint answers ``404`` when ``DEBUG`` is off, so a production server reveals no names through it.
+    """
+    if not settings.DEBUG:
+        raise Http404
+    entries = []
+    for key, registration in sorted(get_all_registrations().items()):
+        app_label, model_name = key.split(".")
+        viewset = registration["viewset"]
+        actions = []
+        if viewset is not None:
+            extra_actions = [action.url_name for action in viewset.get_extra_actions()]
+            actions = [*implemented_builtin_actions(viewset), *extra_actions]
+        entries.append(
+            {
+                "app": app_label,
+                "model": model_name,
+                "actions": actions,
+                "transitions": _transition_codes(registration["serializer"].Meta.model),
+            }
+        )
+    return JsonResponse(entries, safe=False)
+
+
+route_names_view.cls._ignore_model_permissions = True
 
 
 class InfoOverviewView(LogoutMixin, PermissionRequiredMixin, TemplateView):

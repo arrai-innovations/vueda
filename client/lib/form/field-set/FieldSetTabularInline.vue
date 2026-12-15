@@ -49,8 +49,6 @@ const fieldSetTabularInline = useFieldSetTabularInline({
         "create-button-inline",
         "destroy-button",
         "destroy-checkbox",
-        // todo: implement action-button for non item actions
-        // "action-button",
         "item-action-button",
         "field-set-level-chores",
         "empty-state",

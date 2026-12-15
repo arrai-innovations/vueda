@@ -907,9 +907,8 @@ describe("lib/use/useField.js", () => {
                     expect(field.state.required).toBe(false);
                     expect(field.state.valueRequiredViolation).toBe(false);
                 });
-                // todo: check this test, name seems off.
                 scopedIt(
-                    "should computed as if shouldRequireFn was defaultValidateRequired when props.required and props.shouldRequireFn is null",
+                    "should default to required when props.required and props.shouldRequireFn are null",
                     async () => {
                         const { field, props } = mountFieldNoContext({
                             required: null,

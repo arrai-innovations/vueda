@@ -1,4 +1,4 @@
-import { actionTone, resolveActionVariant } from "@vueda/utils/actionVariant.js";
+import { actionTone, groupEmphasis, resolveActionVariant } from "@vueda/utils/actionVariant.js";
 
 describe("lib/utils/actionVariant.js", () => {
     describe("actionTone", () => {
@@ -60,6 +60,16 @@ describe("lib/utils/actionVariant.js", () => {
                 tone: "neutral",
                 emphasis: "fill",
             });
+        });
+    });
+
+    describe("groupEmphasis", () => {
+        it("is a neutral fill for actions that share a group with a primary action", () => {
+            expect(groupEmphasis(true)).toBe("fill");
+        });
+
+        it("is an outline for actions in a group with no primary action", () => {
+            expect(groupEmphasis(false)).toBe("outline");
         });
     });
 });

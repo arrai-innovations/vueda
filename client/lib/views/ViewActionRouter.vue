@@ -4,7 +4,13 @@ import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { useWorkflowTransitions } from "@vueda/use/useWorkflowTransitions.js";
 import { getActionName } from "@vueda/utils/actionMap.js";
 import { getPascalCaseName } from "@vueda/utils/case.js";
-import { projectViews, warnUnmatchedProjectViews } from "@vueda/utils/projectViewOverrides.js";
+import {
+    checkProjectViewNames,
+    loadRouteNames,
+    projectViews,
+    reportProjectViewNameFailures,
+    warnUnmatchedProjectViews,
+} from "@vueda/utils/projectViewOverrides.js";
 import ViewAction from "@vueda/views/ViewAction.vue";
 import ViewActionNotFound from "@vueda/views/ViewActionNotFound.vue";
 import ViewExecuteTransition from "@vueda/views/ViewExecuteTransition.vue";
@@ -12,10 +18,13 @@ import ViewLoading from "@vueda/views/ViewLoading.vue";
 import { shallowRef, toRef, watch } from "vue";
 
 /**
- * Renders the view for the route's action from the project's `src/views` files, preferring a file named for the
+ * Renders the view for the route's action from the project's `src/views/vueda` files, preferring a file named for the
  * route's model over a project-wide file. When no project file exists, it renders the VUEDA view. A loader that a
  * project registers with {@api js:function:@arrai-innovations/vueda/router/routerComponent#setCrudComponents}
  * replaces this lookup for a built-in action.
+ *
+ * In a development build, it first checks the names of the files in `src/views/vueda`. While any name fails, it
+ * renders {@api vue:component:ViewProjectViewNameError} on every route in place of the resolved view.
  */
 defineOptions({});
 
@@ -111,16 +120,35 @@ watch(
         }
 
         const target = snapshotProps();
-        if (import.meta.env.DEV && modelConfig.info?.actions) {
-            // A file name is the only link between a project view and its route, so report one that matches
-            // nothing.
-            warnUnmatchedProjectViews(Object.keys(projectViews), {
-                app: target.app,
-                model: target.model,
-                actionNames: modelConfig.info.actions.map((action) => action.name),
-                transitionCodes: (workflow.transitions || []).map((transition) => transition.code),
-                registryKeys: Object.keys(crudComponents),
-            });
+        if (import.meta.env.DEV) {
+            // A file name is the only link between a project view and its route, so fail one that the router will
+            // never look up.
+            const fileNames = Object.keys(projectViews);
+            const registryKeys = Object.keys(crudComponents);
+            const routeNames = await loadRouteNames();
+            if (!current) {
+                return;
+            }
+            const failures = checkProjectViewNames(fileNames, { routeNames, registryKeys });
+            if (failures.length) {
+                reportProjectViewNameFailures(failures);
+                const { default: ViewProjectViewNameError } = await import("@vueda/views/ViewProjectViewNameError.vue");
+                if (current) {
+                    resolvedView.value = { component: ViewProjectViewNameError, props: { failures } };
+                }
+                return;
+            }
+            if (!routeNames && modelConfig.info?.actions) {
+                // Without the full list, only the current model's permitted routes are known, so a correct name can
+                // look wrong here. Warn instead of failing.
+                warnUnmatchedProjectViews(fileNames, {
+                    app: target.app,
+                    model: target.model,
+                    actionNames: modelConfig.info.actions.map((action) => action.name),
+                    transitionCodes: (workflow.transitions || []).map((transition) => transition.code),
+                    registryKeys,
+                });
+            }
         }
         const actionName = getActionName(target.action);
         const action = modelConfig.info?.actions?.find((action) => action.name === actionName);

@@ -17,5 +17,5 @@ export function normalizeSourceFile(filePath, repoRoot = getRepoRoot()) {
         return undefined;
     }
 
-    return relative;
+    return relative.split(path.sep).join("/");
 }

@@ -1,8 +1,10 @@
 <script setup>
 import "@vueda/theme/vueda-tailwind/shell/HoverCardContent.theme.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { reactiveOmit } from "@vueuse/core";
 import { HoverCardContent, HoverCardPortal, useForwardProps } from "reka-ui";
+import { provide } from "vue";
 
 /**
  * The content panel of a HoverCard, rendered in a portal.
@@ -47,6 +49,10 @@ const props = defineProps({
 const delegatedProps = reactiveOmit(props, "class", "themeOverride");
 const forwardedProps = useForwardProps(delegatedProps);
 const theme = useTheme("HoverCardContent", props);
+
+// An overlay starts its own button context: buttons inside it do not take the default emphasis of an
+// ActionSet that encloses the trigger.
+provide(ActionSetSymbol, null);
 </script>
 
 <template>

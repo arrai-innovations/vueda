@@ -4,9 +4,8 @@
  * layers. Layer 1 is the action's intrinsic, placement-independent tone (the
  * color axis): a delete/destroy action is destructive, everything else neutral.
  * Layer 2 is contextual (the structure axis): the view's hero action is promoted
- * to a filled CTA, and every other action uses the placement emphasis chosen by
- * where it is rendered (outline in a page-title or action bar, ghost in a dense
- * bulk strip). Shared by `LinkModelView`, the single chokepoint every action
+ * to a filled CTA, and every other action takes its group's emphasis (see
+ * {@link groupEmphasis}). Shared by `LinkModelView`, the single chokepoint every action
  * button renders through, so the two layers resolve in exactly one place.
  */
 import { getActionName } from "@vueda/utils/actionMap.js";
@@ -63,4 +62,18 @@ export function resolveActionVariant({ actionName, actionDetail, primary = false
     const resolvedEmphasis = primary ? "fill" : emphasis;
     const resolvedTone = tone || (primary && intrinsic === "neutral" ? "primary" : intrinsic);
     return { tone: resolvedTone, emphasis: resolvedEmphasis };
+}
+
+/**
+ * The default emphasis for the non-primary actions in a group. An action that
+ * shares a group with a primary action is a neutral fill, one step below the
+ * primary fill. In a group with no primary action, the actions are the
+ * strongest in their group, so they render as outlines. `ActionSet` provides
+ * this value to the buttons inside it.
+ *
+ * @param {boolean} hasPrimary - Whether the group holds a primary action.
+ * @returns {'fill' | 'outline'} The emphasis for the group's other actions.
+ */
+export function groupEmphasis(hasPrimary) {
+    return hasPrimary ? "fill" : "outline";
 }

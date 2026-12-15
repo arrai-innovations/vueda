@@ -69,18 +69,25 @@ describe("lib/vite.js", () => {
         ["registry-style path", ".pnpm/@arrai-innovations+vueda@3.0.0/node_modules/@arrai-innovations/vueda"],
         ["file-style path", ".pnpm/@arrai-innovations+vueda@file+client/node_modules/@arrai-innovations/vueda"],
         ["direct checkout source", null],
-    ])("lists the project's src/views files from a %s through the default @ alias", async (_, packagePath) => {
+    ])("lists the project's src/views/vueda files from a %s through the default @ alias", async (_, packagePath) => {
+        fixtureRoot = fs.mkdtempSync(path.join(clientRoot, ".project-views-vite-"));
+        writeProjectView(path.join(fixtureRoot, "src/views/vueda"));
+        const code = await transformProjectViewList(fixtureRoot, packagePath);
+        expect(code).toContain('import("/src/views/vueda/ViewActionCatalogInventoryrecordReplenish.vue")');
+    });
+
+    it("does not list an ordinary page directly in src/views", async () => {
         fixtureRoot = fs.mkdtempSync(path.join(clientRoot, ".project-views-vite-"));
         writeProjectView(path.join(fixtureRoot, "src/views"));
-        const code = await transformProjectViewList(fixtureRoot, packagePath);
-        expect(code).toContain('import("/src/views/ViewActionCatalogInventoryrecordReplenish.vue")');
+        const code = await transformProjectViewList(fixtureRoot, null);
+        expect(code).not.toContain("ViewActionCatalogInventoryrecordReplenish.vue");
     });
 
     it("lists the project's view files from the directory that the project's @ alias names", async () => {
         fixtureRoot = fs.mkdtempSync(path.join(clientRoot, ".project-views-vite-"));
-        writeProjectView(path.join(fixtureRoot, "main/views"));
+        writeProjectView(path.join(fixtureRoot, "main/views/vueda"));
         const code = await transformProjectViewList(fixtureRoot, null, { "@": path.join(fixtureRoot, "main") });
-        expect(code).toContain('import("/main/views/ViewActionCatalogInventoryrecordReplenish.vue")');
+        expect(code).toContain('import("/main/views/vueda/ViewActionCatalogInventoryrecordReplenish.vue")');
     });
 
     it("lists no files for a project without a views directory", async () => {

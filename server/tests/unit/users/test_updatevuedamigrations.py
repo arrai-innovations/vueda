@@ -17,8 +17,8 @@ from pathlib import Path
 import pytest
 from django.apps import apps as django_apps
 from django.contrib.auth.models import Group
+from django.core.management import CommandError
 from django.core.management import call_command
-from django.db.migrations.exceptions import NodeNotFoundError
 
 import vueda
 from tests.utils import BaseTestMigrations
@@ -811,7 +811,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
             assert "Would update 1 workflow migration(s)." in out
             assert path.read_text() == before
 
-    def test_a_workflow_migration_that_runs_before_the_workflow_events_is_skipped(self, settings):
+    def test_a_migration_that_the_setting_names_is_skipped(self, settings):
         """The migration has to keep the functions that it was written with, so the run does not count it as a
         failure."""
         with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
@@ -819,25 +819,110 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 erring_dir,
                 "0003_workflow_migrations_2026_06_29",
                 "workflow_copied_2026_06.py.txt",
-                (
-                    ("erring", "0001_initial"),
-                    ("vueda_workflow", "0006_rename_fail_with_silent_historicaltransitionsource_ignored_and_more"),
-                ),
+                (("erring", "0001_initial"), WORKFLOW_SCHEMA_BEFORE_EVENTS),
+            )
+            settings.VUEDA_MIGRATIONS_NOT_UPDATED = ["erring.0003_workflow_migrations_2026_06_29"]
+            before = path.read_bytes()
+
+            out, err, status = run_update()
+
+            assert (status, err) == (0, "")
+            assert (
+                f"Skipping: {path}\n"
+                "  VUEDA_MIGRATIONS_NOT_UPDATED names it, so it keeps the functions that it was written with.\n"
+            ) in out
+            assert "Skipped 1 migration(s) that VUEDA_MIGRATIONS_NOT_UPDATED names." in out
+            assert "names no generated" not in out
+            assert path.read_bytes() == before
+
+    def test_a_migration_that_the_setting_does_not_name_is_refreshed_whatever_its_dependencies(self, settings):
+        """VUEDA does not check which vueda_workflow migrations come first. The project names what to leave alone."""
+        with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
+            path = write_old_migration(
+                erring_dir,
+                "0003_workflow_migrations_2026_06_29",
+                "workflow_copied_2026_06.py.txt",
+                (("erring", "0001_initial"), WORKFLOW_SCHEMA_BEFORE_EVENTS),
             )
             before = path.read_text()
 
             out, err, status = run_update()
 
             assert (status, err) == (0, "")
-            assert f"Skipping: {path}" in out
-            assert "\n  Its dependencies do not include vueda_workflow.0008_" in out
-            assert "Keep its existing functions; review the migration graph before changing dependencies." in out
-            assert "Skipped 1 migration(s) that must keep their functions." in out
-            assert path.read_text() == before
+            assert f"Updating: {path}" in out
+            assert "Skipping" not in out
+            assert path.read_text() != before
+
+    def test_an_app_label_in_the_setting_names_every_migration_of_that_app(self, settings):
+        """A whole app is named by its label alone, for group migrations as well as workflow migrations."""
+        with (
+            self.temporary_migration_module(settings, app_label="employee") as employee_dir,
+            self.temporary_migration_module(settings, app_label="erring") as erring_dir,
+        ):
+            group_path = write_old_migration(
+                employee_dir,
+                "0002_group_permission_migrations_2026_06_29",
+                "group_copied_2026_06.py.txt",
+                (("employee", "0001_initial"), USER_SCHEMA),
+            )
+            workflow_path = write_old_migration(
+                erring_dir,
+                "0003_workflow_migrations_2026_06_29",
+                "workflow_copied_2026_06.py.txt",
+                (("erring", "0002_workflow_migrations_2026_03_24"), WORKFLOW_SCHEMA),
+            )
+            settings.VUEDA_MIGRATIONS_NOT_UPDATED = ("employee",)
+            group_before = group_path.read_bytes()
+
+            out, err, status = run_update()
+
+            assert (status, err) == (0, "")
+            assert f"Skipping: {group_path}" in out
+            assert group_path.read_bytes() == group_before
+            assert f"Updating: {workflow_path}" in out
+            assert "Updated 1 workflow migration(s)." in out
+            assert "Skipped 1 migration(s) that VUEDA_MIGRATIONS_NOT_UPDATED names." in out
+
+    def test_an_entry_in_the_setting_that_names_no_generated_migration_is_a_warning(self, settings):
+        """A misspelled entry, or one that names a migration that a squash has since replaced, protects nothing."""
+        with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
+            path = write_old_migration(
+                erring_dir,
+                "0003_workflow_migrations_2026_06_29",
+                "workflow_copied_2026_06.py.txt",
+                (("erring", "0002_workflow_migrations_2026_03_24"), WORKFLOW_SCHEMA),
+            )
+            settings.VUEDA_MIGRATIONS_NOT_UPDATED = ["erring.0003_workflow_migrations_2026_06_30", "no_such_app"]
+
+            out, err, status = run_update()
+
+            assert (status, err) == (0, "")
+            assert (
+                "VUEDA_MIGRATIONS_NOT_UPDATED entry 'erring.0003_workflow_migrations_2026_06_30' names no generated "
+                "group or workflow migration."
+            ) in out
+            assert "VUEDA_MIGRATIONS_NOT_UPDATED entry 'no_such_app' names no generated" in out
+            assert f"Updating: {path}" in out
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param("erring", id="a-string"),
+            pytest.param(["erring.0003.extra"], id="two-dots"),
+            pytest.param(["erring."], id="empty-migration-name"),
+            pytest.param([("erring", "0003")], id="a-tuple-entry"),
+        ],
+    )
+    def test_a_setting_that_is_not_a_list_of_names_stops_the_run(self, settings, value):
+        settings.VUEDA_MIGRATIONS_NOT_UPDATED = value
+
+        with pytest.raises(CommandError, match="VUEDA_MIGRATIONS_NOT_UPDATED"):
+            call_command("updatevuedamigrations", stdout=io.StringIO(), stderr=io.StringIO())
 
     def test_a_skipped_migration_is_skipped_even_when_its_refresh_would_fail(self, settings):
         """A migration that keeps its functions is never refreshed, so nothing that a refresh rejects can fail it."""
         with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
+            settings.VUEDA_MIGRATIONS_NOT_UPDATED = ["erring"]
             path = write_old_migration(
                 erring_dir,
                 "0003_workflow_migrations_2026_06_29",
@@ -1071,7 +1156,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
             assert f"Already up to date: {path}" in out
 
     def test_a_migration_that_must_keep_its_functions_but_imports_gone_vueda_code_fails(self, settings):
-        """The migration runs before vueda_workflow 0008, so the command keeps its functions and copies nothing in.
+        """The setting names the migration, so the command keeps its functions and copies nothing in.
         Its wrappers still call a name that only the gone import supplies, so migrate would fail on it, and the
         file needs a hand fix."""
         with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
@@ -1081,6 +1166,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 "workflow_copied_2026_06.py.txt",
                 (("erring", "0001_initial"), WORKFLOW_SCHEMA_BEFORE_EVENTS),
             )
+            settings.VUEDA_MIGRATIONS_NOT_UPDATED = ["erring.0003_workflow_migrations_2026_06_29"]
             source = refresh_migration(path.read_text(), WORKFLOW_MIGRATION_KIND).source
             forwards = next(
                 node
@@ -1104,7 +1190,8 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
             # The command cannot refresh it, and migrate would fail on its import, so it needs a hand fix.
             assert status == 1
             assert (
-                f"Cannot update {path}: It needs a change by hand: it imports "
+                f"Cannot update {path}: VUEDA_MIGRATIONS_NOT_UPDATED names it, so it keeps the functions that it was "
+                "written with, but it needs a change by hand: it imports "
                 "vueda.workflow.management.commands.makeworkflowmigrations.forwards_migrate_workflow instead of "
                 "holding copies"
             ) in err
@@ -1123,6 +1210,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 "workflow_copied_2026_06.py.txt",
                 (("erring", "0001_initial"), WORKFLOW_SCHEMA_BEFORE_EVENTS),
             )
+            settings.VUEDA_MIGRATIONS_NOT_UPDATED = ["erring.0003_workflow_migrations_2026_06_29"]
             stale = "from vueda.workflow.management.commands.makeworkflowmigrations import retired_helper\n"
             path.write_text(path.read_text().replace("import copy\n", f"import copy\n{stale}", 1))
             before = path.read_text()
@@ -1131,15 +1219,16 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
 
             assert status == 1
             assert (
-                f"Cannot update {path}: It needs a change by hand: it imports "
+                f"Cannot update {path}: VUEDA_MIGRATIONS_NOT_UPDATED names it, so it keeps the functions that it was "
+                "written with, but it needs a change by hand: it imports "
                 "vueda.workflow.management.commands.makeworkflowmigrations.retired_helper, which VUEDA no longer has"
             ) in err
             assert "Remove each such import that nothing in the migration uses." in err
             assert path.read_text() == before
 
     def test_a_kept_migration_that_imports_todays_functions_needs_copies(self, settings):
-        """The module still exists, but the migration would run today's functions, which need the tables that it
-        runs before."""
+        """The module still exists, but the migration would run today's functions instead of the ones that it was
+        written with."""
         with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
             path = write_old_migration(
                 erring_dir,
@@ -1147,6 +1236,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 "workflow_copied_2026_06.py.txt",
                 (("erring", "0001_initial"), WORKFLOW_SCHEMA_BEFORE_EVENTS),
             )
+            settings.VUEDA_MIGRATIONS_NOT_UPDATED = ["erring.0003_workflow_migrations_2026_06_29"]
             source = path.read_text()
             forwards = next(
                 node
@@ -1167,7 +1257,8 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
 
             assert status == 1
             assert (
-                f"Cannot update {path}: It needs a change by hand: it imports "
+                f"Cannot update {path}: VUEDA_MIGRATIONS_NOT_UPDATED names it, so it keeps the functions that it was "
+                "written with, but it needs a change by hand: it imports "
                 "vueda.workflow.migration_generation.operations.forwards_migrate_workflow instead of holding copies"
             ) in err
             assert path.read_text() == before
@@ -1542,7 +1633,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
             assert f"Updating: {path}" in out
             assert stat.S_IMODE(path.stat().st_mode) == readable_by_everyone
 
-    def test_a_migration_that_the_graph_does_not_include_fails_only_that_file(self, settings, monkeypatch):
+    def test_a_migration_that_the_graph_does_not_include_fails_only_that_file(self, settings):
         """While a squash is unfinished, a migration that it replaces is on disk but not in the graph."""
         with self.temporary_migration_module(settings, app_label="erring") as erring_dir:
             path = write_old_migration(
@@ -1551,12 +1642,14 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 "workflow_copied_2026_06.py.txt",
                 (("erring", "0002_workflow_migrations_2026_03_24"), WORKFLOW_SCHEMA),
             )
+            (Path(erring_dir) / "0003_squashed_0003.py").write_text(
+                "from django.db import migrations\n\n\n"
+                "class Migration(migrations.Migration):\n"
+                '    replaces = [("erring", "0003_workflow_migrations_2026_06_29")]\n'
+                f'    dependencies = [("erring", "0002_workflow_migrations_2026_03_24"), {WORKFLOW_SCHEMA!r}]\n'
+                "    operations = []\n"
+            )
             before = path.read_text()
-
-            def replaced_by_a_squash(loader, migration_key):
-                raise NodeNotFoundError("replaced", migration_key)
-
-            monkeypatch.setattr(workflow_refresh, "requires_workflow_events", replaced_by_a_squash)
 
             _out, err, status = run_update()
 
