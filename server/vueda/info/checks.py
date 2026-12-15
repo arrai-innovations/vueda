@@ -2752,7 +2752,8 @@ def check_lookup_field_configuration(app_configs, **kwargs):
 def _relation_search_path_errors(serializer_class, label, relation, search_fields):
     """
     Report each ``search_fields`` path of a relation field that the field's options queryset cannot
-    resolve. The field choices endpoint searches that queryset, so a search request fails on such a
+    search. Such a path either names nothing on that queryset, or ends on a relation instead of a
+    column. The field choices endpoint searches that queryset, so a search request fails on such a
     path.
 
     A field whose ``get_queryset()`` cannot run outside a request is skipped, because its annotations
@@ -2768,26 +2769,34 @@ def _relation_search_path_errors(serializer_class, label, relation, search_field
         return []
 
     backend = VuedaSearchFilterBackend()
+    model_name = search_queryset.model.__name__
     errors = []
     for search_field in search_fields:
         path = backend.search_field_path(search_field)
         try:
-            queryset_path_field(search_queryset, path)
+            field = queryset_path_field(search_queryset, path)
         except FieldDoesNotExist as error:
-            model_name = search_queryset.model.__name__
-            errors.append(
-                Error(
-                    f"{label}.search_fields names '{path}', which the field's {model_name} queryset cannot "
-                    f"resolve. {_as_sentence(str(error))}",
-                    hint=(
-                        "Correct the path, or annotate the column that it names on the field's queryset. "
-                        "Until then, a search of the field's options on the field choices endpoint fails "
-                        "with a FieldError."
-                    ),
-                    obj=serializer_class,
-                    id="vueda_info.E021",
-                )
+            problem = f"which the field's {model_name} queryset cannot resolve. {_as_sentence(str(error))}"
+            fix = "Correct the path, or annotate the column that it names on the field's queryset."
+        else:
+            if not field.is_relation:
+                continue
+            problem = (
+                f"which ends on a relation of the field's {model_name} queryset. A search compares text with a "
+                "column, and a relation is not a column."
             )
+            fix = f"Extend the path to a column of the related model, such as '{path}__name'."
+        errors.append(
+            Error(
+                f"{label}.search_fields names '{path}', {problem}",
+                hint=(
+                    f"{fix} Until then, a search of the field's options on the field choices endpoint fails "
+                    "with a FieldError."
+                ),
+                obj=serializer_class,
+                id="vueda_info.E021",
+            )
+        )
     return errors
 
 
@@ -2870,7 +2879,8 @@ def check_relation_search_configuration(app_configs, **kwargs):
     declares ``used_without_search=True`` while the database can search the related model's formatted
     name. ``vueda_info.E021`` reports each ``search_fields`` path that names neither a field nor an
     annotation of the field's queryset, at any depth of the path, such as ``nmae`` or ``product__nmae``.
-    A search of the field's options fails on such a path.
+    It also reports each path that ends on a relation, such as ``product``, because a search compares
+    text with a column. A search of the field's options fails on either kind of path.
 
     The check skips a field whose related model it cannot find outside a request, such as a field
     whose ``get_queryset()`` reads the request and that no model field backs. It checks the paths of a
@@ -2932,8 +2942,8 @@ def _plain_relation_field_errors(serializer_class):
 
     labeled_fields = [(f"{serializer_class.__name__}.{name}", field) for name, field in fields.items()]
 
-    # An expand replaces its plain field only when a request expands it, so get_fields() leaves it out.
-    # Each expand is built as a request builds it, which also marks read-only the expands that no write
+    # An expand replaces its plain field only when a write names it in ``nw``, so get_fields() leaves it
+    # out. Each expand is built as a write builds it, which also marks read-only the expands that no write
     # may set.
     for name in serializer._expandable_fields:
         try:
@@ -2967,8 +2977,8 @@ def check_relation_field_classes(app_configs, **kwargs):
 
     An expand that names a relation field class, such as
     ``(serializers.PrimaryKeyRelatedField, {"queryset": Customer.objects.all()})``, replaces the plain
-    field when a request expands it, and a write through that expand links rows with it. The check
-    builds each expand as a request does. An expand that no write may set is read-only, so the check
+    field when a write names it in ``nw``, and that write links rows with it. The check builds each
+    expand as a write does. An expand that no write may set is read-only, so the check
     skips it.
 
     The check skips a serializer that it cannot build outside a request. It skips an expand that it

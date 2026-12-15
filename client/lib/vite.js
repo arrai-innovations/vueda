@@ -144,8 +144,8 @@ const collectPeerDependencies = (packageJsonPaths) => {
  * @param {string[]} [options.extraDedupe] - Additional package names to add to `resolve.dedupe`.
  * @param {object} [options.extraAliases] - Additional aliases to include. An alias here replaces the fragment's
  *   alias of the same name. The fragment sets `@` to the project's `src` directory. `ViewActionRouter` finds the
- *   project's view files in `@/views`, and these files replace VUEDA's views for built-in actions, custom actions,
- *   and transitions. Pass `@` to point it at another directory.
+ *   project's view files in `@/views/vueda`, and these files replace VUEDA's views for built-in actions, custom
+ *   actions, and transitions. Pass `@` to point it at another directory.
  * @param {boolean} [options.manageLinkedOptimizeDeps] - Manage dep pre-bundling for linked packages: pre-bundle
  *   linked reactive-helpers (single instance) and keep linked VUEDA as source. Defaults to true.
  * @param {object} [options.optimizeDeps] - Vite optimizeDeps overrides (merged with the computed include/exclude).

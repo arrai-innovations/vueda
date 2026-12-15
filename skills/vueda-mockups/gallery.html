@@ -696,7 +696,12 @@ function toggleTheme() {
 								></span></div
 						></label>
 					</div>
-					<nav data-slot=&quot;pagination&quot; data-qa=&quot;pagination&quot; class=&quot;mx-auto flex justify-center shrink-0&quot;>
+					<nav
+						aria-label=&quot;pagination&quot;
+						data-slot=&quot;pagination&quot;
+						data-qa=&quot;pagination&quot;
+						class=&quot;mx-auto flex justify-center shrink-0&quot;
+					>
 						<div data-slot=&quot;pagination-content&quot; data-qa=&quot;pagination-content&quot; class=&quot;flex flex-row items-center gap-1&quot;>
 							<button
 								aria-label=&quot;First Page&quot;
@@ -1478,7 +1483,12 @@ function toggleTheme() {
 								></span></div
 						></label>
 					</div>
-					<nav data-slot=&quot;pagination&quot; data-qa=&quot;pagination&quot; class=&quot;mx-auto flex justify-center shrink-0&quot;>
+					<nav
+						aria-label=&quot;pagination&quot;
+						data-slot=&quot;pagination&quot;
+						data-qa=&quot;pagination&quot;
+						class=&quot;mx-auto flex justify-center shrink-0&quot;
+					>
 						<div data-slot=&quot;pagination-content&quot; data-qa=&quot;pagination-content&quot; class=&quot;flex flex-row items-center gap-1&quot;>
 							<button
 								aria-label=&quot;First Page&quot;
@@ -1621,12 +1631,7 @@ function toggleTheme() {
 			<div class=&quot;vk-sticky-bar-inner&quot; data-qa=&quot;sticky-bar-inner&quot;>
 				<div class=&quot;flex flex-wrap gap-1.5 mr-auto&quot; data-qa=&quot;sticky-bar-primary&quot;>
 					<div class=&quot;vk-read-action-buttons&quot; data-qa=&quot;read-action-buttons&quot;>
-						<button
-							data-slot=&quot;button&quot;
-							data-tone=&quot;destructive&quot;
-							data-emphasis=&quot;outline&quot;
-							class=&quot;vk-button-destructive-outline&quot;
-						>
+						<button data-slot=&quot;button&quot; data-tone=&quot;destructive&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-destructive-fill&quot;>
 							Destroy</button
 						><button data-slot=&quot;button&quot; data-tone=&quot;primary&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-primary-fill&quot;>
 							Update
@@ -2039,6 +2044,7 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
+											aria-label=&quot;owner&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2058,7 +2064,7 @@ function toggleTheme() {
 											&quot;
 											name=&quot;owner&quot;
 										>
-											<option value=&quot;&quot; selected=&quot;&quot;></option>
+											<option selected=&quot;&quot; value=&quot;&quot;></option>
 											<option value=&quot;mt&quot;>Mara Tani</option>
 											<option value=&quot;jr&quot;>Jordan Reyes</option>
 											<option value=&quot;ps&quot;>Priya Subramanian</option>
@@ -2110,6 +2116,7 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
+											aria-label=&quot;tier&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2129,7 +2136,7 @@ function toggleTheme() {
 											&quot;
 											name=&quot;tier&quot;
 										>
-											<option value=&quot;&quot; selected=&quot;&quot;></option>
+											<option selected=&quot;&quot; value=&quot;&quot;></option>
 											<option value=&quot;trial&quot;>Trial</option>
 											<option value=&quot;standard&quot;>Standard</option>
 											<option value=&quot;enterprise&quot;>Enterprise</option>
@@ -2207,6 +2214,8 @@ function toggleTheme() {
 												</button>
 											</div>
 											<input
+												aria-label=&quot;mrr&quot;
+												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -2274,6 +2283,7 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
+											aria-label=&quot;currency&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2293,7 +2303,7 @@ function toggleTheme() {
 											&quot;
 											name=&quot;currency&quot;
 										>
-											<option value=&quot;&quot; selected=&quot;&quot;></option>
+											<option selected=&quot;&quot; value=&quot;&quot;></option>
 											<option value=&quot;usd&quot;>USD</option>
 											<option value=&quot;eur&quot;>EUR</option>
 											<option value=&quot;gbp&quot;>GBP</option>
@@ -2316,39 +2326,40 @@ function toggleTheme() {
 									<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
 									<div data-qa=&quot;field-renderer-field-inner&quot;>
 										<button
-											data-slot=&quot;switch&quot;
-											class=&quot;vk-switch peer&quot;
-											data-qa=&quot;widget-toggle&quot;
 											role=&quot;switch&quot;
 											type=&quot;button&quot;
 											aria-checked=&quot;false&quot;
 											data-state=&quot;unchecked&quot;
+											data-slot=&quot;switch&quot;
+											class=&quot;vk-switch peer&quot;
+											data-qa=&quot;widget-toggle&quot;
 											value=&quot;on&quot;
 										>
-											<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span
-											><input
-												data-hidden=&quot;&quot;
-												tabindex=&quot;-1&quot;
-												style=&quot;
-													position: absolute;
-													border: 0px;
-													width: 1px;
-													height: 1px;
-													padding: 0px;
-													margin: -1px;
-													overflow: hidden;
-													clip: rect(0px, 0px, 0px, 0px);
-													clip-path: inset(50%);
-													white-space: nowrap;
-													word-wrap: normal;
-													top: -1px;
-													left: -1px;
-												&quot;
-												name=&quot;taxExempt&quot;
-												type=&quot;checkbox&quot;
-												value=&quot;on&quot;
-											/>
-										</button>
+											<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span></button
+										><input
+											aria-label=&quot;taxExempt&quot;
+											aria-hidden=&quot;true&quot;
+											data-hidden=&quot;&quot;
+											tabindex=&quot;-1&quot;
+											style=&quot;
+												position: absolute;
+												border: 0px;
+												width: 1px;
+												height: 1px;
+												padding: 0px;
+												margin: -1px;
+												overflow: hidden;
+												clip: rect(0px, 0px, 0px, 0px);
+												clip-path: inset(50%);
+												white-space: nowrap;
+												word-wrap: normal;
+												top: -1px;
+												left: -1px;
+											&quot;
+											name=&quot;taxExempt&quot;
+											type=&quot;checkbox&quot;
+											value=&quot;on&quot;
+										/>
 									</div>
 								</div>
 							</div>
@@ -2440,14 +2451,9 @@ function toggleTheme() {
 							type=&quot;submit&quot;
 						>
 							Update</button
-						><button
-							data-slot=&quot;button&quot;
-							data-tone=&quot;destructive&quot;
-							data-emphasis=&quot;outline&quot;
-							class=&quot;vk-button-destructive-outline&quot;
-						>
+						><button data-slot=&quot;button&quot; data-tone=&quot;destructive&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-destructive-fill&quot;>
 							Destroy</button
-						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-neutral-fill&quot;>
 							Retrieve
 						</button>
 					</div>
@@ -2576,6 +2582,7 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
+											aria-label=&quot;owner&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2646,6 +2653,7 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
+											aria-label=&quot;tier&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2744,6 +2752,8 @@ function toggleTheme() {
 												</button>
 											</div>
 											<input
+												aria-label=&quot;mrr&quot;
+												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -2811,6 +2821,7 @@ function toggleTheme() {
 												></path>
 											</svg></button
 										><select
+											aria-label=&quot;currency&quot;
 											aria-hidden=&quot;true&quot;
 											tabindex=&quot;-1&quot;
 											style=&quot;
@@ -2853,39 +2864,40 @@ function toggleTheme() {
 									<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
 									<div data-qa=&quot;field-renderer-field-inner&quot;>
 										<button
-											data-slot=&quot;switch&quot;
-											class=&quot;vk-switch peer&quot;
-											data-qa=&quot;widget-toggle&quot;
 											role=&quot;switch&quot;
 											type=&quot;button&quot;
 											aria-checked=&quot;false&quot;
 											data-state=&quot;unchecked&quot;
+											data-slot=&quot;switch&quot;
+											class=&quot;vk-switch peer&quot;
+											data-qa=&quot;widget-toggle&quot;
 											value=&quot;on&quot;
 										>
-											<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span
-											><input
-												data-hidden=&quot;&quot;
-												tabindex=&quot;-1&quot;
-												style=&quot;
-													position: absolute;
-													border: 0px;
-													width: 1px;
-													height: 1px;
-													padding: 0px;
-													margin: -1px;
-													overflow: hidden;
-													clip: rect(0px, 0px, 0px, 0px);
-													clip-path: inset(50%);
-													white-space: nowrap;
-													word-wrap: normal;
-													top: -1px;
-													left: -1px;
-												&quot;
-												name=&quot;taxExempt&quot;
-												type=&quot;checkbox&quot;
-												value=&quot;on&quot;
-											/>
-										</button>
+											<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span></button
+										><input
+											aria-label=&quot;taxExempt&quot;
+											aria-hidden=&quot;true&quot;
+											data-hidden=&quot;&quot;
+											tabindex=&quot;-1&quot;
+											style=&quot;
+												position: absolute;
+												border: 0px;
+												width: 1px;
+												height: 1px;
+												padding: 0px;
+												margin: -1px;
+												overflow: hidden;
+												clip: rect(0px, 0px, 0px, 0px);
+												clip-path: inset(50%);
+												white-space: nowrap;
+												word-wrap: normal;
+												top: -1px;
+												left: -1px;
+											&quot;
+											name=&quot;taxExempt&quot;
+											type=&quot;checkbox&quot;
+											value=&quot;on&quot;
+										/>
 									</div>
 								</div>
 							</div>
@@ -2974,14 +2986,9 @@ Renewal review each March.</textarea
 							type=&quot;submit&quot;
 						>
 							Update</button
-						><button
-							data-slot=&quot;button&quot;
-							data-tone=&quot;destructive&quot;
-							data-emphasis=&quot;outline&quot;
-							class=&quot;vk-button-destructive-outline&quot;
-						>
+						><button data-slot=&quot;button&quot; data-tone=&quot;destructive&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-destructive-fill&quot;>
 							Destroy</button
-						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-neutral-fill&quot;>
 							Retrieve
 						</button>
 					</div>
@@ -3070,6 +3077,7 @@ Renewal review each March.</textarea
 															></path>
 														</svg></button
 													><select
+														aria-label=&quot;owner&quot;
 														aria-hidden=&quot;true&quot;
 														tabindex=&quot;-1&quot;
 														style=&quot;
@@ -3206,6 +3214,7 @@ Renewal review each March.</textarea
 															></path>
 														</svg></button
 													><select
+														aria-label=&quot;tier&quot;
 														aria-hidden=&quot;true&quot;
 														tabindex=&quot;-1&quot;
 														style=&quot;
@@ -3308,6 +3317,8 @@ Renewal review each March.</textarea
 															</button>
 														</div>
 														<input
+															aria-label=&quot;mrr&quot;
+															aria-hidden=&quot;true&quot;
 															data-hidden=&quot;&quot;
 															tabindex=&quot;-1&quot;
 															style=&quot;
@@ -3377,6 +3388,7 @@ Renewal review each March.</textarea
 															></path>
 														</svg></button
 													><select
+														aria-label=&quot;currency&quot;
 														aria-hidden=&quot;true&quot;
 														tabindex=&quot;-1&quot;
 														style=&quot;
@@ -3421,39 +3433,44 @@ Renewal review each March.</textarea
 												<a name=&quot;taxExempt&quot; class=&quot;absolute&quot;></a>
 												<div data-qa=&quot;field-renderer-field-inner&quot;>
 													<button
-														data-slot=&quot;switch&quot;
-														class=&quot;vk-switch peer&quot;
-														data-qa=&quot;widget-toggle&quot;
 														role=&quot;switch&quot;
 														type=&quot;button&quot;
 														aria-checked=&quot;false&quot;
 														data-state=&quot;unchecked&quot;
+														data-slot=&quot;switch&quot;
+														class=&quot;vk-switch peer&quot;
+														data-qa=&quot;widget-toggle&quot;
 														value=&quot;on&quot;
 													>
-														<span data-state=&quot;unchecked&quot; data-slot=&quot;switch-thumb&quot; class=&quot;vk-switch-thumb&quot;></span
-														><input
-															data-hidden=&quot;&quot;
-															tabindex=&quot;-1&quot;
-															style=&quot;
-																position: absolute;
-																border: 0px;
-																width: 1px;
-																height: 1px;
-																padding: 0px;
-																margin: -1px;
-																overflow: hidden;
-																clip: rect(0px, 0px, 0px, 0px);
-																clip-path: inset(50%);
-																white-space: nowrap;
-																word-wrap: normal;
-																top: -1px;
-																left: -1px;
-															&quot;
-															name=&quot;taxExempt&quot;
-															type=&quot;checkbox&quot;
-															value=&quot;on&quot;
-														/>
-													</button>
+														<span
+															data-state=&quot;unchecked&quot;
+															data-slot=&quot;switch-thumb&quot;
+															class=&quot;vk-switch-thumb&quot;
+														></span></button
+													><input
+														aria-label=&quot;taxExempt&quot;
+														aria-hidden=&quot;true&quot;
+														data-hidden=&quot;&quot;
+														tabindex=&quot;-1&quot;
+														style=&quot;
+															position: absolute;
+															border: 0px;
+															width: 1px;
+															height: 1px;
+															padding: 0px;
+															margin: -1px;
+															overflow: hidden;
+															clip: rect(0px, 0px, 0px, 0px);
+															clip-path: inset(50%);
+															white-space: nowrap;
+															word-wrap: normal;
+															top: -1px;
+															left: -1px;
+														&quot;
+														name=&quot;taxExempt&quot;
+														type=&quot;checkbox&quot;
+														value=&quot;on&quot;
+													/>
 												</div>
 											</div>
 										</div>
@@ -3552,12 +3569,7 @@ Renewal review each March.</textarea
 			<div class=&quot;vk-sticky-bar-inner&quot; data-qa=&quot;sticky-bar-inner&quot;>
 				<div class=&quot;flex flex-wrap gap-1.5 mr-auto&quot; data-qa=&quot;sticky-bar-primary&quot;>
 					<div class=&quot;vk-read-action-buttons&quot; data-qa=&quot;read-action-buttons&quot;>
-						<button
-							data-slot=&quot;button&quot;
-							data-tone=&quot;destructive&quot;
-							data-emphasis=&quot;outline&quot;
-							class=&quot;vk-button-destructive-outline&quot;
-						>
+						<button data-slot=&quot;button&quot; data-tone=&quot;destructive&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-destructive-fill&quot;>
 							Destroy</button
 						><button data-slot=&quot;button&quot; data-tone=&quot;primary&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-primary-fill&quot;>
 							Update
@@ -3892,21 +3904,6 @@ Renewal review each March.</textarea
 		</div>
 		<div>
 			<div data-qa=&quot;action-form-root&quot;>
-				<div class=&quot;vk-sticky-bar-inner&quot; data-qa=&quot;sticky-bar-inner&quot;>
-					<div class=&quot;vk-action-form-buttons&quot; data-qa=&quot;action-form-buttons&quot;>
-						<button
-							data-slot=&quot;button&quot;
-							data-tone=&quot;destructive&quot;
-							data-emphasis=&quot;fill&quot;
-							class=&quot;vk-button-destructive-fill&quot;
-							type=&quot;submit&quot;
-							form=&quot;vueda-action-form-1&quot;
-							disabled=&quot;&quot;
-						>
-							Delete
-						</button>
-					</div>
-				</div>
 				<div class=&quot;px-5 py-5 max-w-7xl&quot; data-qa=&quot;action-form-content&quot;>
 					<div class=&quot;flex flex-col gap-1 md:gap-2 2xl:gap-4&quot; data-qa=&quot;action-form-inner&quot;>
 						<div></div>
@@ -4072,6 +4069,21 @@ Renewal review each March.</textarea
 						</form>
 					</div>
 				</div>
+				<div class=&quot;vk-sticky-bar-inner-2&quot; data-qa=&quot;sticky-bar-inner&quot;>
+					<div class=&quot;vk-action-form-buttons&quot; data-qa=&quot;action-form-buttons&quot;>
+						<button
+							data-slot=&quot;button&quot;
+							data-tone=&quot;destructive&quot;
+							data-emphasis=&quot;fill&quot;
+							class=&quot;vk-button-destructive-fill&quot;
+							type=&quot;submit&quot;
+							form=&quot;vueda-action-form-1&quot;
+							disabled=&quot;&quot;
+						>
+							Delete
+						</button>
+					</div>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -4125,7 +4137,7 @@ Renewal review each March.</textarea
 							type=&quot;submit&quot;
 						>
 							Update</button
-						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-neutral-fill&quot;>
 							Retrieve
 						</button>
 					</div>
@@ -4265,16 +4277,6 @@ Renewal review each March.</textarea
 														</div>
 														<div
 															class=&quot;vk-objects-grid-header&quot;
-															data-header=&quot;lines.id&quot;
-															data-qa=&quot;objects-grid-header&quot;
-															role=&quot;columnheader&quot;
-														>
-															<div class=&quot;vk-objects-grid-table-header-root&quot; data-qa=&quot;objects-grid-table-header-root&quot;>
-																<span data-qa=&quot;objects-grid-table-header-label&quot;>ID</span>
-															</div>
-														</div>
-														<div
-															class=&quot;vk-objects-grid-header&quot;
 															data-header=&quot;lines.description&quot;
 															data-qa=&quot;objects-grid-header&quot;
 															role=&quot;columnheader&quot;
@@ -4329,81 +4331,41 @@ Renewal review each March.</textarea
 																		type=&quot;button&quot;
 																		aria-checked=&quot;false&quot;
 																		data-state=&quot;unchecked&quot;
-																	>
-																		<input
-																			data-hidden=&quot;&quot;
-																			tabindex=&quot;-1&quot;
-																			style=&quot;
-																				position: absolute;
-																				border: 0px;
-																				width: 1px;
-																				height: 1px;
-																				padding: 0px;
-																				margin: -1px;
-																				overflow: hidden;
-																				clip: rect(0px, 0px, 0px, 0px);
-																				clip-path: inset(50%);
-																				white-space: nowrap;
-																				word-wrap: normal;
-																				top: -1px;
-																				left: -1px;
-																			&quot;
-																			name=&quot;destroy-checkbox&quot;
-																			type=&quot;checkbox&quot;
-																			value=&quot;0&quot;
-																		/>
-																	</button>
+																	></button
+																	><input
+																		aria-label=&quot;destroy-checkbox&quot;
+																		aria-hidden=&quot;true&quot;
+																		data-hidden=&quot;&quot;
+																		tabindex=&quot;-1&quot;
+																		style=&quot;
+																			position: absolute;
+																			border: 0px;
+																			width: 1px;
+																			height: 1px;
+																			padding: 0px;
+																			margin: -1px;
+																			overflow: hidden;
+																			clip: rect(0px, 0px, 0px, 0px);
+																			clip-path: inset(50%);
+																			white-space: nowrap;
+																			word-wrap: normal;
+																			top: -1px;
+																			left: -1px;
+																		&quot;
+																		name=&quot;destroy-checkbox&quot;
+																		type=&quot;checkbox&quot;
+																		value=&quot;0&quot;
+																	/>
 																	Delete?
 																</label>
 															</div>
 														</div>
-														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.id&quot; role=&quot;cell&quot;>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
 															<a
-																id=&quot;field-set-tabular-inline-anchor-lines.id-0&quot;
+																id=&quot;field-set-tabular-inline-anchor-lines.description-0&quot;
 																data-qa=&quot;field-set-tabular-inline-anchor&quot;
 																data-row-index=&quot;0&quot;
 															></a>
-															<div
-																role=&quot;group&quot;
-																data-slot=&quot;field&quot;
-																data-orientation=&quot;vertical&quot;
-																class=&quot;vk-field-2 group/field&quot;
-																data-qa=&quot;form-field&quot;
-																data-field=&quot;lines[0].id&quot;
-															>
-																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
-																	<a name=&quot;lines[0].id&quot; class=&quot;absolute&quot;></a>
-																	<div data-qa=&quot;field-renderer-field-inner&quot;>
-																		<div data-qa=&quot;widget-read-only-root&quot;>
-																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
-																				<div
-																					columnindex=&quot;1&quot;
-																					istablelayout=&quot;true&quot;
-																					iscardlayout=&quot;false&quot;
-																					pk=&quot;11&quot;
-																					pkkey=&quot;id&quot;
-																					lookupvalue=&quot;11&quot;
-																					rowindex=&quot;0&quot;
-																					rowcount=&quot;3&quot;
-																					columncount=&quot;5&quot;
-																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
-            if (!state.internalVisible) {
-                setVisibility(state, emit, true);
-            };
-            doCreate(state, fieldSetContext, _e, defaultValues);
-        }&quot;
-																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
-																					data-qa=&quot;widget-read-only-value&quot;
-																				>
-																					<span>11</span>
-																				</div>
-																			</div>
-																		</div>
-																	</div>
-																</div>
-															</div>
-														</div>
-														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
 															<div
 																role=&quot;group&quot;
 																data-slot=&quot;field&quot;
@@ -4418,7 +4380,7 @@ Renewal review each March.</textarea
 																		<input
 																			data-slot=&quot;input&quot;
 																			name=&quot;lines[0].description&quot;
-																			columnindex=&quot;2&quot;
+																			columnindex=&quot;1&quot;
 																			istablelayout=&quot;true&quot;
 																			iscardlayout=&quot;false&quot;
 																			pk=&quot;11&quot;
@@ -4426,7 +4388,7 @@ Renewal review each March.</textarea
 																			lookupvalue=&quot;11&quot;
 																			rowindex=&quot;0&quot;
 																			rowcount=&quot;3&quot;
-																			columncount=&quot;5&quot;
+																			columncount=&quot;4&quot;
 																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -4457,7 +4419,7 @@ Renewal review each March.</textarea
 																		<div
 																			data-slot=&quot;number-field&quot;
 																			class=&quot;grid gap-1.5&quot;
-																			columnindex=&quot;3&quot;
+																			columnindex=&quot;2&quot;
 																			istablelayout=&quot;true&quot;
 																			iscardlayout=&quot;false&quot;
 																			pk=&quot;11&quot;
@@ -4465,7 +4427,7 @@ Renewal review each March.</textarea
 																			lookupvalue=&quot;11&quot;
 																			rowindex=&quot;0&quot;
 																			rowcount=&quot;3&quot;
-																			columncount=&quot;5&quot;
+																			columncount=&quot;4&quot;
 																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -4533,6 +4495,8 @@ Renewal review each March.</textarea
 																				</button>
 																			</div>
 																			<input
+																				aria-label=&quot;lines[0].quantity&quot;
+																				aria-hidden=&quot;true&quot;
 																				data-hidden=&quot;&quot;
 																				tabindex=&quot;-1&quot;
 																				style=&quot;
@@ -4574,7 +4538,7 @@ Renewal review each March.</textarea
 																		<div data-qa=&quot;widget-read-only-root&quot;>
 																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
 																				<div
-																					columnindex=&quot;4&quot;
+																					columnindex=&quot;3&quot;
 																					istablelayout=&quot;true&quot;
 																					iscardlayout=&quot;false&quot;
 																					pk=&quot;11&quot;
@@ -4582,7 +4546,7 @@ Renewal review each March.</textarea
 																					lookupvalue=&quot;11&quot;
 																					rowindex=&quot;0&quot;
 																					rowcount=&quot;3&quot;
-																					columncount=&quot;5&quot;
+																					columncount=&quot;4&quot;
 																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -4620,81 +4584,41 @@ Renewal review each March.</textarea
 																		type=&quot;button&quot;
 																		aria-checked=&quot;false&quot;
 																		data-state=&quot;unchecked&quot;
-																	>
-																		<input
-																			data-hidden=&quot;&quot;
-																			tabindex=&quot;-1&quot;
-																			style=&quot;
-																				position: absolute;
-																				border: 0px;
-																				width: 1px;
-																				height: 1px;
-																				padding: 0px;
-																				margin: -1px;
-																				overflow: hidden;
-																				clip: rect(0px, 0px, 0px, 0px);
-																				clip-path: inset(50%);
-																				white-space: nowrap;
-																				word-wrap: normal;
-																				top: -1px;
-																				left: -1px;
-																			&quot;
-																			name=&quot;destroy-checkbox&quot;
-																			type=&quot;checkbox&quot;
-																			value=&quot;1&quot;
-																		/>
-																	</button>
+																	></button
+																	><input
+																		aria-label=&quot;destroy-checkbox&quot;
+																		aria-hidden=&quot;true&quot;
+																		data-hidden=&quot;&quot;
+																		tabindex=&quot;-1&quot;
+																		style=&quot;
+																			position: absolute;
+																			border: 0px;
+																			width: 1px;
+																			height: 1px;
+																			padding: 0px;
+																			margin: -1px;
+																			overflow: hidden;
+																			clip: rect(0px, 0px, 0px, 0px);
+																			clip-path: inset(50%);
+																			white-space: nowrap;
+																			word-wrap: normal;
+																			top: -1px;
+																			left: -1px;
+																		&quot;
+																		name=&quot;destroy-checkbox&quot;
+																		type=&quot;checkbox&quot;
+																		value=&quot;1&quot;
+																	/>
 																	Delete?
 																</label>
 															</div>
 														</div>
-														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.id&quot; role=&quot;cell&quot;>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
 															<a
-																id=&quot;field-set-tabular-inline-anchor-lines.id-1&quot;
+																id=&quot;field-set-tabular-inline-anchor-lines.description-1&quot;
 																data-qa=&quot;field-set-tabular-inline-anchor&quot;
 																data-row-index=&quot;1&quot;
 															></a>
-															<div
-																role=&quot;group&quot;
-																data-slot=&quot;field&quot;
-																data-orientation=&quot;vertical&quot;
-																class=&quot;vk-field-2 group/field&quot;
-																data-qa=&quot;form-field&quot;
-																data-field=&quot;lines[1].id&quot;
-															>
-																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
-																	<a name=&quot;lines[1].id&quot; class=&quot;absolute&quot;></a>
-																	<div data-qa=&quot;field-renderer-field-inner&quot;>
-																		<div data-qa=&quot;widget-read-only-root&quot;>
-																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
-																				<div
-																					columnindex=&quot;1&quot;
-																					istablelayout=&quot;true&quot;
-																					iscardlayout=&quot;false&quot;
-																					pk=&quot;12&quot;
-																					pkkey=&quot;id&quot;
-																					lookupvalue=&quot;12&quot;
-																					rowindex=&quot;1&quot;
-																					rowcount=&quot;3&quot;
-																					columncount=&quot;5&quot;
-																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
-            if (!state.internalVisible) {
-                setVisibility(state, emit, true);
-            };
-            doCreate(state, fieldSetContext, _e, defaultValues);
-        }&quot;
-																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
-																					data-qa=&quot;widget-read-only-value&quot;
-																				>
-																					<span>12</span>
-																				</div>
-																			</div>
-																		</div>
-																	</div>
-																</div>
-															</div>
-														</div>
-														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
 															<div
 																role=&quot;group&quot;
 																data-slot=&quot;field&quot;
@@ -4709,7 +4633,7 @@ Renewal review each March.</textarea
 																		<input
 																			data-slot=&quot;input&quot;
 																			name=&quot;lines[1].description&quot;
-																			columnindex=&quot;2&quot;
+																			columnindex=&quot;1&quot;
 																			istablelayout=&quot;true&quot;
 																			iscardlayout=&quot;false&quot;
 																			pk=&quot;12&quot;
@@ -4717,7 +4641,7 @@ Renewal review each March.</textarea
 																			lookupvalue=&quot;12&quot;
 																			rowindex=&quot;1&quot;
 																			rowcount=&quot;3&quot;
-																			columncount=&quot;5&quot;
+																			columncount=&quot;4&quot;
 																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -4748,7 +4672,7 @@ Renewal review each March.</textarea
 																		<div
 																			data-slot=&quot;number-field&quot;
 																			class=&quot;grid gap-1.5&quot;
-																			columnindex=&quot;3&quot;
+																			columnindex=&quot;2&quot;
 																			istablelayout=&quot;true&quot;
 																			iscardlayout=&quot;false&quot;
 																			pk=&quot;12&quot;
@@ -4756,7 +4680,7 @@ Renewal review each March.</textarea
 																			lookupvalue=&quot;12&quot;
 																			rowindex=&quot;1&quot;
 																			rowcount=&quot;3&quot;
-																			columncount=&quot;5&quot;
+																			columncount=&quot;4&quot;
 																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -4825,6 +4749,8 @@ Renewal review each March.</textarea
 																				</button>
 																			</div>
 																			<input
+																				aria-label=&quot;lines[1].quantity&quot;
+																				aria-hidden=&quot;true&quot;
 																				data-hidden=&quot;&quot;
 																				tabindex=&quot;-1&quot;
 																				style=&quot;
@@ -4874,7 +4800,7 @@ Renewal review each March.</textarea
 																		<div data-qa=&quot;widget-read-only-root&quot;>
 																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
 																				<div
-																					columnindex=&quot;4&quot;
+																					columnindex=&quot;3&quot;
 																					istablelayout=&quot;true&quot;
 																					iscardlayout=&quot;false&quot;
 																					pk=&quot;12&quot;
@@ -4882,7 +4808,7 @@ Renewal review each March.</textarea
 																					lookupvalue=&quot;12&quot;
 																					rowindex=&quot;1&quot;
 																					rowcount=&quot;3&quot;
-																					columncount=&quot;5&quot;
+																					columncount=&quot;4&quot;
 																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -4920,81 +4846,41 @@ Renewal review each March.</textarea
 																		type=&quot;button&quot;
 																		aria-checked=&quot;false&quot;
 																		data-state=&quot;unchecked&quot;
-																	>
-																		<input
-																			data-hidden=&quot;&quot;
-																			tabindex=&quot;-1&quot;
-																			style=&quot;
-																				position: absolute;
-																				border: 0px;
-																				width: 1px;
-																				height: 1px;
-																				padding: 0px;
-																				margin: -1px;
-																				overflow: hidden;
-																				clip: rect(0px, 0px, 0px, 0px);
-																				clip-path: inset(50%);
-																				white-space: nowrap;
-																				word-wrap: normal;
-																				top: -1px;
-																				left: -1px;
-																			&quot;
-																			name=&quot;destroy-checkbox&quot;
-																			type=&quot;checkbox&quot;
-																			value=&quot;2&quot;
-																		/>
-																	</button>
+																	></button
+																	><input
+																		aria-label=&quot;destroy-checkbox&quot;
+																		aria-hidden=&quot;true&quot;
+																		data-hidden=&quot;&quot;
+																		tabindex=&quot;-1&quot;
+																		style=&quot;
+																			position: absolute;
+																			border: 0px;
+																			width: 1px;
+																			height: 1px;
+																			padding: 0px;
+																			margin: -1px;
+																			overflow: hidden;
+																			clip: rect(0px, 0px, 0px, 0px);
+																			clip-path: inset(50%);
+																			white-space: nowrap;
+																			word-wrap: normal;
+																			top: -1px;
+																			left: -1px;
+																		&quot;
+																		name=&quot;destroy-checkbox&quot;
+																		type=&quot;checkbox&quot;
+																		value=&quot;2&quot;
+																	/>
 																	Delete?
 																</label>
 															</div>
 														</div>
-														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.id&quot; role=&quot;cell&quot;>
+														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
 															<a
-																id=&quot;field-set-tabular-inline-anchor-lines.id-2&quot;
+																id=&quot;field-set-tabular-inline-anchor-lines.description-2&quot;
 																data-qa=&quot;field-set-tabular-inline-anchor&quot;
 																data-row-index=&quot;2&quot;
 															></a>
-															<div
-																role=&quot;group&quot;
-																data-slot=&quot;field&quot;
-																data-orientation=&quot;vertical&quot;
-																class=&quot;vk-field-2 group/field&quot;
-																data-qa=&quot;form-field&quot;
-																data-field=&quot;lines[2].id&quot;
-															>
-																<div data-slot=&quot;field-content&quot; class=&quot;vk-field-content group/field-content&quot;>
-																	<a name=&quot;lines[2].id&quot; class=&quot;absolute&quot;></a>
-																	<div data-qa=&quot;field-renderer-field-inner&quot;>
-																		<div data-qa=&quot;widget-read-only-root&quot;>
-																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
-																				<div
-																					columnindex=&quot;1&quot;
-																					istablelayout=&quot;true&quot;
-																					iscardlayout=&quot;false&quot;
-																					pk=&quot;13&quot;
-																					pkkey=&quot;id&quot;
-																					lookupvalue=&quot;13&quot;
-																					rowindex=&quot;2&quot;
-																					rowcount=&quot;3&quot;
-																					columncount=&quot;5&quot;
-																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
-            if (!state.internalVisible) {
-                setVisibility(state, emit, true);
-            };
-            doCreate(state, fieldSetContext, _e, defaultValues);
-        }&quot;
-																					class=&quot;text-[13px]/[1.5] text-foreground&quot;
-																					data-qa=&quot;widget-read-only-value&quot;
-																				>
-																					<span>13</span>
-																				</div>
-																			</div>
-																		</div>
-																	</div>
-																</div>
-															</div>
-														</div>
-														<div class=&quot;vk-objects-grid-row-div-3&quot; data-field=&quot;lines.description&quot; role=&quot;cell&quot;>
 															<div
 																role=&quot;group&quot;
 																data-slot=&quot;field&quot;
@@ -5009,7 +4895,7 @@ Renewal review each March.</textarea
 																		<input
 																			data-slot=&quot;input&quot;
 																			name=&quot;lines[2].description&quot;
-																			columnindex=&quot;2&quot;
+																			columnindex=&quot;1&quot;
 																			istablelayout=&quot;true&quot;
 																			iscardlayout=&quot;false&quot;
 																			pk=&quot;13&quot;
@@ -5017,7 +4903,7 @@ Renewal review each March.</textarea
 																			lookupvalue=&quot;13&quot;
 																			rowindex=&quot;2&quot;
 																			rowcount=&quot;3&quot;
-																			columncount=&quot;5&quot;
+																			columncount=&quot;4&quot;
 																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -5048,7 +4934,7 @@ Renewal review each March.</textarea
 																		<div
 																			data-slot=&quot;number-field&quot;
 																			class=&quot;grid gap-1.5&quot;
-																			columnindex=&quot;3&quot;
+																			columnindex=&quot;2&quot;
 																			istablelayout=&quot;true&quot;
 																			iscardlayout=&quot;false&quot;
 																			pk=&quot;13&quot;
@@ -5056,7 +4942,7 @@ Renewal review each March.</textarea
 																			lookupvalue=&quot;13&quot;
 																			rowindex=&quot;2&quot;
 																			rowcount=&quot;3&quot;
-																			columncount=&quot;5&quot;
+																			columncount=&quot;4&quot;
 																			docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -5124,6 +5010,8 @@ Renewal review each March.</textarea
 																				</button>
 																			</div>
 																			<input
+																				aria-label=&quot;lines[2].quantity&quot;
+																				aria-hidden=&quot;true&quot;
 																				data-hidden=&quot;&quot;
 																				tabindex=&quot;-1&quot;
 																				style=&quot;
@@ -5165,7 +5053,7 @@ Renewal review each March.</textarea
 																		<div data-qa=&quot;widget-read-only-root&quot;>
 																			<div class=&quot;flex flex-col&quot; data-qa=&quot;widget-read-only-inner&quot;>
 																				<div
-																					columnindex=&quot;4&quot;
+																					columnindex=&quot;3&quot;
 																					istablelayout=&quot;true&quot;
 																					iscardlayout=&quot;false&quot;
 																					pk=&quot;13&quot;
@@ -5173,7 +5061,7 @@ Renewal review each March.</textarea
 																					lookupvalue=&quot;13&quot;
 																					rowindex=&quot;2&quot;
 																					rowcount=&quot;3&quot;
-																					columncount=&quot;5&quot;
+																					columncount=&quot;4&quot;
 																					docreate=&quot;(_e, defaultValues) =&amp;gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -5704,7 +5592,12 @@ Renewal review each March.</textarea
 								></span></div
 						></label>
 					</div>
-					<nav data-slot=&quot;pagination&quot; data-qa=&quot;pagination&quot; class=&quot;mx-auto flex justify-center shrink-0&quot;>
+					<nav
+						aria-label=&quot;pagination&quot;
+						data-slot=&quot;pagination&quot;
+						data-qa=&quot;pagination&quot;
+						class=&quot;mx-auto flex justify-center shrink-0&quot;
+					>
 						<div data-slot=&quot;pagination-content&quot; data-qa=&quot;pagination-content&quot; class=&quot;flex flex-row items-center gap-1&quot;>
 							<button
 								aria-label=&quot;First Page&quot;
@@ -6531,7 +6424,7 @@ Renewal review each March.</textarea
 							type=&quot;submit&quot;
 						>
 							Update</button
-						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;outline&quot; class=&quot;vk-button-neutral-outline&quot;>
+						><button data-slot=&quot;button&quot; data-tone=&quot;neutral&quot; data-emphasis=&quot;fill&quot; class=&quot;vk-button-neutral-fill&quot;>
 							Retrieve
 						</button>
 					</div>
@@ -6668,6 +6561,7 @@ Renewal review each March.</textarea
 													></path>
 												</svg></button
 											><input
+												aria-label=&quot;releaseDate&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -6914,6 +6808,7 @@ Renewal review each March.</textarea
 													></path>
 												</svg></button
 											><input
+												aria-label=&quot;publishedAt&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7155,6 +7050,7 @@ Renewal review each March.</textarea
 													></path>
 												</svg></button
 											><input
+												aria-label=&quot;campaignWindow&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7287,6 +7183,7 @@ Renewal review each March.</textarea
 												class=&quot;vk-time-field-input&quot;
 											></div>
 											<input
+												aria-label=&quot;opensAt&quot;
 												aria-hidden=&quot;true&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7414,6 +7311,7 @@ Renewal review each March.</textarea
 													class=&quot;vk-date-field-input&quot;
 												></div>
 												<input
+													aria-label=&quot;serviceWindow_lower&quot;
 													aria-hidden=&quot;true&quot;
 													tabindex=&quot;-1&quot;
 													style=&quot;
@@ -7524,6 +7422,7 @@ Renewal review each March.</textarea
 													class=&quot;vk-date-field-input&quot;
 												></div>
 												<input
+													aria-label=&quot;serviceWindow_upper&quot;
 													aria-hidden=&quot;true&quot;
 													tabindex=&quot;-1&quot;
 													style=&quot;
@@ -7678,6 +7577,8 @@ Renewal review each March.</textarea
 												</button>
 											</div>
 											<input
+												aria-label=&quot;regions[0]&quot;
+												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7698,6 +7599,8 @@ Renewal review each March.</textarea
 												name=&quot;regions[0]&quot;
 												value=&quot;na&quot;
 											/><input
+												aria-label=&quot;regions[1]&quot;
+												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;
@@ -7748,18 +7651,16 @@ Renewal review each March.</textarea
 										>
 											<div class=&quot;flex items-center gap-2&quot; data-qa=&quot;widget-radio-group-option&quot;>
 												<button
+													role=&quot;radio&quot;
+													type=&quot;button&quot;
+													aria-checked=&quot;true&quot;
+													data-state=&quot;checked&quot;
 													data-reka-collection-item=&quot;&quot;
 													tabindex=&quot;-1&quot;
 													data-active=&quot;&quot;
 													data-slot=&quot;radio-group-item&quot;
 													class=&quot;vk-radio-group-item&quot;
-													role=&quot;radio&quot;
-													type=&quot;button&quot;
-													aria-checked=&quot;true&quot;
-													data-state=&quot;checked&quot;
-													required=&quot;false&quot;
 													value=&quot;false&quot;
-													aria-label=&quot;false&quot;
 												>
 													<span data-state=&quot;checked&quot; data-slot=&quot;radio-group-indicator&quot; class=&quot;vk-radio-group-indicator&quot;
 														><span aria-hidden=&quot;true&quot; class=&quot;size-3 rounded-full bg-current&quot;></span
@@ -7768,21 +7669,21 @@ Renewal review each March.</textarea
 											</div>
 											<div class=&quot;flex items-center gap-2&quot; data-qa=&quot;widget-radio-group-option&quot;>
 												<button
-													data-reka-collection-item=&quot;&quot;
-													tabindex=&quot;-1&quot;
-													data-slot=&quot;radio-group-item&quot;
-													class=&quot;vk-radio-group-item&quot;
 													role=&quot;radio&quot;
 													type=&quot;button&quot;
 													aria-checked=&quot;false&quot;
 													data-state=&quot;unchecked&quot;
-													required=&quot;false&quot;
+													data-reka-collection-item=&quot;&quot;
+													tabindex=&quot;-1&quot;
+													data-slot=&quot;radio-group-item&quot;
+													class=&quot;vk-radio-group-item&quot;
 													value=&quot;true&quot;
-													aria-label=&quot;true&quot;
 												></button
 												><label data-qa=&quot;widget-radio-group-label&quot;>Expedited handling</label>
 											</div>
 											<input
+												aria-label=&quot;expedited&quot;
+												aria-hidden=&quot;true&quot;
 												data-hidden=&quot;&quot;
 												tabindex=&quot;-1&quot;
 												style=&quot;

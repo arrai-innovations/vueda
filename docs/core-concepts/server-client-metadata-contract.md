@@ -56,7 +56,7 @@ A `model_expands` descriptor whose `read_only` is `false` also carries `read_onl
 
 **[`model_permissions`]{@api rest:schema:ModelInfoPermission}** lists the codename and name of every [Django permission]{@api ext:django:django.contrib.auth.models.Permission} for the model's {@term Content Type}. The server does not filter it by the requesting user. When the canonical serializer subclasses `VuedaReadonlySerializer`, the list holds only the [mapped]{@term Permission Mapping} `read` and `list` permissions, because that serializer offers no writes. The narrowing affects this list only; the other permission rows stay in the database. The bundled client does not read this section. It is for consumers such as permission editors.
 
-A model appears as a top-level entry only when it is [registered]{@term Canonical Registration}. An unregistered model can still appear inside a registered parent's `model_expands`, with field metadata built from the parent's expandable serializer. Its relation fields still need the child model registered to load choices, because the choices endpoints return `404` for an unregistered model.
+A model appears as a top-level entry only when it is [registered]{@term Canonical Registration}. An unregistered model can still appear inside a registered parent's `model_expands`, with field metadata built from the parent's expandable serializer. Its relation fields still need the child model registered to load choices. The choices endpoints answer an unregistered model with `404` to a user with `read` on it, and with `403` to any other user.
 
 ## Customization Hooks
 
@@ -119,9 +119,9 @@ The server does not advertise a metadata version, and the client does not reques
 
 ## Failure Modes and Recovery
 
-**Any model-info failure redirects.** A model-info request for an unregistered model returns `404`. The client wraps that response, any other non-2xx response, and any network failure in a [`ModelInfoError`]{@api js:class:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfoError}. For any of these except a `403`, the route guard shows a "Model Not Found" toast. It then redirects to the configured [`actionRedirect`]{@api js:param:@arrai-innovations/vueda/router/makeCrud#makeCRUDRoutes:params.actionRedirect}.
+**Any model-info failure redirects.** A model-info request for a model that is not registered or does not exist returns `404` to a user who holds a CRUD permission on it, such as a superuser. The client wraps that response, any other non-2xx response, and any network failure in a [`ModelInfoError`]{@api js:class:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfoError}. For any of these except a `403`, the route guard shows a "Model Not Found" toast. It then redirects to the configured [`actionRedirect`]{@api js:param:@arrai-innovations/vueda/router/makeCrud#makeCRUDRoutes:params.actionRedirect}.
 
-**A refused model-info request reports a permission denial.** The server answers `403` when the user may perform no action on the model, as [Model Info Access](./permission-model#model-info-access) describes. The route guard shows a "Permission Denied" toast with the server's `detail` instead. It redirects to the same `actionRedirect`.
+**A refused model-info request reports a permission denial.** The server answers `403` when the user may perform no action on the model, as [Model Info Access](./permission-model#model-info-access) describes. It answers the same `403` for a model that is not registered or does not exist, unless the user holds a CRUD permission on it. A user who is not a superuser and mistypes a model name in a URL therefore sees a permission denial. The route guard shows a "Permission Denied" toast with the server's `detail` instead. It redirects to the same `actionRedirect`.
 
 **Workflow without a definition fails the whole response.** A model that enables `class Vueda.Workflow` but has no [workflow]{@term Workflow} definition makes every model-info request for it fail with [`WorkflowNotConfiguredError`]{@api py:class:vueda.workflow.exceptions.WorkflowNotConfiguredError}, returned as `500`.
 

@@ -26,7 +26,7 @@
 							type="submit"
 						>
 							Update</button
-						><button data-slot="button" data-tone="neutral" data-emphasis="outline" class="vk-button-neutral-outline">
+						><button data-slot="button" data-tone="neutral" data-emphasis="fill" class="vk-button-neutral-fill">
 							Retrieve
 						</button>
 					</div>
@@ -166,16 +166,6 @@
 														</div>
 														<div
 															class="vk-objects-grid-header"
-															data-header="lines.id"
-															data-qa="objects-grid-header"
-															role="columnheader"
-														>
-															<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
-																<span data-qa="objects-grid-table-header-label">ID</span>
-															</div>
-														</div>
-														<div
-															class="vk-objects-grid-header"
 															data-header="lines.description"
 															data-qa="objects-grid-header"
 															role="columnheader"
@@ -230,81 +220,41 @@
 																		type="button"
 																		aria-checked="false"
 																		data-state="unchecked"
-																	>
-																		<input
-																			data-hidden=""
-																			tabindex="-1"
-																			style="
-																				position: absolute;
-																				border: 0px;
-																				width: 1px;
-																				height: 1px;
-																				padding: 0px;
-																				margin: -1px;
-																				overflow: hidden;
-																				clip: rect(0px, 0px, 0px, 0px);
-																				clip-path: inset(50%);
-																				white-space: nowrap;
-																				word-wrap: normal;
-																				top: -1px;
-																				left: -1px;
-																			"
-																			name="destroy-checkbox"
-																			type="checkbox"
-																			value="0"
-																		/>
-																	</button>
+																	></button
+																	><input
+																		aria-label="destroy-checkbox"
+																		aria-hidden="true"
+																		data-hidden=""
+																		tabindex="-1"
+																		style="
+																			position: absolute;
+																			border: 0px;
+																			width: 1px;
+																			height: 1px;
+																			padding: 0px;
+																			margin: -1px;
+																			overflow: hidden;
+																			clip: rect(0px, 0px, 0px, 0px);
+																			clip-path: inset(50%);
+																			white-space: nowrap;
+																			word-wrap: normal;
+																			top: -1px;
+																			left: -1px;
+																		"
+																		name="destroy-checkbox"
+																		type="checkbox"
+																		value="0"
+																	/>
 																	Delete?
 																</label>
 															</div>
 														</div>
-														<div class="vk-objects-grid-row-div-3" data-field="lines.id" role="cell">
+														<div class="vk-objects-grid-row-div-3" data-field="lines.description" role="cell">
 															<a
-																id="field-set-tabular-inline-anchor-lines.id-0"
+																id="field-set-tabular-inline-anchor-lines.description-0"
 																data-qa="field-set-tabular-inline-anchor"
 																data-row-index="0"
 															></a>
-															<div
-																role="group"
-																data-slot="field"
-																data-orientation="vertical"
-																class="vk-field-2 group/field"
-																data-qa="form-field"
-																data-field="lines[0].id"
-															>
-																<div data-slot="field-content" class="vk-field-content group/field-content">
-																	<a name="lines[0].id" class="absolute"></a>
-																	<div data-qa="field-renderer-field-inner">
-																		<div data-qa="widget-read-only-root">
-																			<div class="flex flex-col" data-qa="widget-read-only-inner">
-																				<div
-																					columnindex="1"
-																					istablelayout="true"
-																					iscardlayout="false"
-																					pk="11"
-																					pkkey="id"
-																					lookupvalue="11"
-																					rowindex="0"
-																					rowcount="3"
-																					columncount="5"
-																					docreate="(_e, defaultValues) =&gt; {
-            if (!state.internalVisible) {
-                setVisibility(state, emit, true);
-            };
-            doCreate(state, fieldSetContext, _e, defaultValues);
-        }"
-																					class="text-[13px]/[1.5] text-foreground"
-																					data-qa="widget-read-only-value"
-																				>
-																					<span>11</span>
-																				</div>
-																			</div>
-																		</div>
-																	</div>
-																</div>
-															</div>
-														</div>
-														<div class="vk-objects-grid-row-div-3" data-field="lines.description" role="cell">
 															<div
 																role="group"
 																data-slot="field"
@@ -319,7 +269,7 @@
 																		<input
 																			data-slot="input"
 																			name="lines[0].description"
-																			columnindex="2"
+																			columnindex="1"
 																			istablelayout="true"
 																			iscardlayout="false"
 																			pk="11"
@@ -327,7 +277,7 @@
 																			lookupvalue="11"
 																			rowindex="0"
 																			rowcount="3"
-																			columncount="5"
+																			columncount="4"
 																			docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -358,7 +308,7 @@
 																		<div
 																			data-slot="number-field"
 																			class="grid gap-1.5"
-																			columnindex="3"
+																			columnindex="2"
 																			istablelayout="true"
 																			iscardlayout="false"
 																			pk="11"
@@ -366,7 +316,7 @@
 																			lookupvalue="11"
 																			rowindex="0"
 																			rowcount="3"
-																			columncount="5"
+																			columncount="4"
 																			docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -434,6 +384,8 @@
 																				</button>
 																			</div>
 																			<input
+																				aria-label="lines[0].quantity"
+																				aria-hidden="true"
 																				data-hidden=""
 																				tabindex="-1"
 																				style="
@@ -475,7 +427,7 @@
 																		<div data-qa="widget-read-only-root">
 																			<div class="flex flex-col" data-qa="widget-read-only-inner">
 																				<div
-																					columnindex="4"
+																					columnindex="3"
 																					istablelayout="true"
 																					iscardlayout="false"
 																					pk="11"
@@ -483,7 +435,7 @@
 																					lookupvalue="11"
 																					rowindex="0"
 																					rowcount="3"
-																					columncount="5"
+																					columncount="4"
 																					docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -521,81 +473,41 @@
 																		type="button"
 																		aria-checked="false"
 																		data-state="unchecked"
-																	>
-																		<input
-																			data-hidden=""
-																			tabindex="-1"
-																			style="
-																				position: absolute;
-																				border: 0px;
-																				width: 1px;
-																				height: 1px;
-																				padding: 0px;
-																				margin: -1px;
-																				overflow: hidden;
-																				clip: rect(0px, 0px, 0px, 0px);
-																				clip-path: inset(50%);
-																				white-space: nowrap;
-																				word-wrap: normal;
-																				top: -1px;
-																				left: -1px;
-																			"
-																			name="destroy-checkbox"
-																			type="checkbox"
-																			value="1"
-																		/>
-																	</button>
+																	></button
+																	><input
+																		aria-label="destroy-checkbox"
+																		aria-hidden="true"
+																		data-hidden=""
+																		tabindex="-1"
+																		style="
+																			position: absolute;
+																			border: 0px;
+																			width: 1px;
+																			height: 1px;
+																			padding: 0px;
+																			margin: -1px;
+																			overflow: hidden;
+																			clip: rect(0px, 0px, 0px, 0px);
+																			clip-path: inset(50%);
+																			white-space: nowrap;
+																			word-wrap: normal;
+																			top: -1px;
+																			left: -1px;
+																		"
+																		name="destroy-checkbox"
+																		type="checkbox"
+																		value="1"
+																	/>
 																	Delete?
 																</label>
 															</div>
 														</div>
-														<div class="vk-objects-grid-row-div-3" data-field="lines.id" role="cell">
+														<div class="vk-objects-grid-row-div-3" data-field="lines.description" role="cell">
 															<a
-																id="field-set-tabular-inline-anchor-lines.id-1"
+																id="field-set-tabular-inline-anchor-lines.description-1"
 																data-qa="field-set-tabular-inline-anchor"
 																data-row-index="1"
 															></a>
-															<div
-																role="group"
-																data-slot="field"
-																data-orientation="vertical"
-																class="vk-field-2 group/field"
-																data-qa="form-field"
-																data-field="lines[1].id"
-															>
-																<div data-slot="field-content" class="vk-field-content group/field-content">
-																	<a name="lines[1].id" class="absolute"></a>
-																	<div data-qa="field-renderer-field-inner">
-																		<div data-qa="widget-read-only-root">
-																			<div class="flex flex-col" data-qa="widget-read-only-inner">
-																				<div
-																					columnindex="1"
-																					istablelayout="true"
-																					iscardlayout="false"
-																					pk="12"
-																					pkkey="id"
-																					lookupvalue="12"
-																					rowindex="1"
-																					rowcount="3"
-																					columncount="5"
-																					docreate="(_e, defaultValues) =&gt; {
-            if (!state.internalVisible) {
-                setVisibility(state, emit, true);
-            };
-            doCreate(state, fieldSetContext, _e, defaultValues);
-        }"
-																					class="text-[13px]/[1.5] text-foreground"
-																					data-qa="widget-read-only-value"
-																				>
-																					<span>12</span>
-																				</div>
-																			</div>
-																		</div>
-																	</div>
-																</div>
-															</div>
-														</div>
-														<div class="vk-objects-grid-row-div-3" data-field="lines.description" role="cell">
 															<div
 																role="group"
 																data-slot="field"
@@ -610,7 +522,7 @@
 																		<input
 																			data-slot="input"
 																			name="lines[1].description"
-																			columnindex="2"
+																			columnindex="1"
 																			istablelayout="true"
 																			iscardlayout="false"
 																			pk="12"
@@ -618,7 +530,7 @@
 																			lookupvalue="12"
 																			rowindex="1"
 																			rowcount="3"
-																			columncount="5"
+																			columncount="4"
 																			docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -649,7 +561,7 @@
 																		<div
 																			data-slot="number-field"
 																			class="grid gap-1.5"
-																			columnindex="3"
+																			columnindex="2"
 																			istablelayout="true"
 																			iscardlayout="false"
 																			pk="12"
@@ -657,7 +569,7 @@
 																			lookupvalue="12"
 																			rowindex="1"
 																			rowcount="3"
-																			columncount="5"
+																			columncount="4"
 																			docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -726,6 +638,8 @@
 																				</button>
 																			</div>
 																			<input
+																				aria-label="lines[1].quantity"
+																				aria-hidden="true"
 																				data-hidden=""
 																				tabindex="-1"
 																				style="
@@ -775,7 +689,7 @@
 																		<div data-qa="widget-read-only-root">
 																			<div class="flex flex-col" data-qa="widget-read-only-inner">
 																				<div
-																					columnindex="4"
+																					columnindex="3"
 																					istablelayout="true"
 																					iscardlayout="false"
 																					pk="12"
@@ -783,7 +697,7 @@
 																					lookupvalue="12"
 																					rowindex="1"
 																					rowcount="3"
-																					columncount="5"
+																					columncount="4"
 																					docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -821,81 +735,41 @@
 																		type="button"
 																		aria-checked="false"
 																		data-state="unchecked"
-																	>
-																		<input
-																			data-hidden=""
-																			tabindex="-1"
-																			style="
-																				position: absolute;
-																				border: 0px;
-																				width: 1px;
-																				height: 1px;
-																				padding: 0px;
-																				margin: -1px;
-																				overflow: hidden;
-																				clip: rect(0px, 0px, 0px, 0px);
-																				clip-path: inset(50%);
-																				white-space: nowrap;
-																				word-wrap: normal;
-																				top: -1px;
-																				left: -1px;
-																			"
-																			name="destroy-checkbox"
-																			type="checkbox"
-																			value="2"
-																		/>
-																	</button>
+																	></button
+																	><input
+																		aria-label="destroy-checkbox"
+																		aria-hidden="true"
+																		data-hidden=""
+																		tabindex="-1"
+																		style="
+																			position: absolute;
+																			border: 0px;
+																			width: 1px;
+																			height: 1px;
+																			padding: 0px;
+																			margin: -1px;
+																			overflow: hidden;
+																			clip: rect(0px, 0px, 0px, 0px);
+																			clip-path: inset(50%);
+																			white-space: nowrap;
+																			word-wrap: normal;
+																			top: -1px;
+																			left: -1px;
+																		"
+																		name="destroy-checkbox"
+																		type="checkbox"
+																		value="2"
+																	/>
 																	Delete?
 																</label>
 															</div>
 														</div>
-														<div class="vk-objects-grid-row-div-3" data-field="lines.id" role="cell">
+														<div class="vk-objects-grid-row-div-3" data-field="lines.description" role="cell">
 															<a
-																id="field-set-tabular-inline-anchor-lines.id-2"
+																id="field-set-tabular-inline-anchor-lines.description-2"
 																data-qa="field-set-tabular-inline-anchor"
 																data-row-index="2"
 															></a>
-															<div
-																role="group"
-																data-slot="field"
-																data-orientation="vertical"
-																class="vk-field-2 group/field"
-																data-qa="form-field"
-																data-field="lines[2].id"
-															>
-																<div data-slot="field-content" class="vk-field-content group/field-content">
-																	<a name="lines[2].id" class="absolute"></a>
-																	<div data-qa="field-renderer-field-inner">
-																		<div data-qa="widget-read-only-root">
-																			<div class="flex flex-col" data-qa="widget-read-only-inner">
-																				<div
-																					columnindex="1"
-																					istablelayout="true"
-																					iscardlayout="false"
-																					pk="13"
-																					pkkey="id"
-																					lookupvalue="13"
-																					rowindex="2"
-																					rowcount="3"
-																					columncount="5"
-																					docreate="(_e, defaultValues) =&gt; {
-            if (!state.internalVisible) {
-                setVisibility(state, emit, true);
-            };
-            doCreate(state, fieldSetContext, _e, defaultValues);
-        }"
-																					class="text-[13px]/[1.5] text-foreground"
-																					data-qa="widget-read-only-value"
-																				>
-																					<span>13</span>
-																				</div>
-																			</div>
-																		</div>
-																	</div>
-																</div>
-															</div>
-														</div>
-														<div class="vk-objects-grid-row-div-3" data-field="lines.description" role="cell">
 															<div
 																role="group"
 																data-slot="field"
@@ -910,7 +784,7 @@
 																		<input
 																			data-slot="input"
 																			name="lines[2].description"
-																			columnindex="2"
+																			columnindex="1"
 																			istablelayout="true"
 																			iscardlayout="false"
 																			pk="13"
@@ -918,7 +792,7 @@
 																			lookupvalue="13"
 																			rowindex="2"
 																			rowcount="3"
-																			columncount="5"
+																			columncount="4"
 																			docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -949,7 +823,7 @@
 																		<div
 																			data-slot="number-field"
 																			class="grid gap-1.5"
-																			columnindex="3"
+																			columnindex="2"
 																			istablelayout="true"
 																			iscardlayout="false"
 																			pk="13"
@@ -957,7 +831,7 @@
 																			lookupvalue="13"
 																			rowindex="2"
 																			rowcount="3"
-																			columncount="5"
+																			columncount="4"
 																			docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);
@@ -1025,6 +899,8 @@
 																				</button>
 																			</div>
 																			<input
+																				aria-label="lines[2].quantity"
+																				aria-hidden="true"
 																				data-hidden=""
 																				tabindex="-1"
 																				style="
@@ -1066,7 +942,7 @@
 																		<div data-qa="widget-read-only-root">
 																			<div class="flex flex-col" data-qa="widget-read-only-inner">
 																				<div
-																					columnindex="4"
+																					columnindex="3"
 																					istablelayout="true"
 																					iscardlayout="false"
 																					pk="13"
@@ -1074,7 +950,7 @@
 																					lookupvalue="13"
 																					rowindex="2"
 																					rowcount="3"
-																					columncount="5"
+																					columncount="4"
 																					docreate="(_e, defaultValues) =&gt; {
             if (!state.internalVisible) {
                 setVisibility(state, emit, true);

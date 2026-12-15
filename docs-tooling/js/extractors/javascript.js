@@ -4,11 +4,20 @@
 import { Extractor } from "../core.js";
 import { execFile } from "node:child_process";
 import { mkdir } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
+// Run the TypeDoc CLI with this Node binary. Windows cannot spawn the `pnpm`
+// command shim without a shell.
+const typedocCli = path.join(
+    path.dirname(createRequire(import.meta.url).resolve("typedoc/package.json")),
+    "bin",
+    "typedoc",
+);
 
 export class JavaScriptExtractor extends Extractor {
     async extract({
@@ -27,7 +36,7 @@ export class JavaScriptExtractor extends Extractor {
 
         await mkdir(path.dirname(resolvedOutput), { recursive: true });
 
-        const args = ["-C", path.join(repoRoot, "docs-tooling"), "exec", "typedoc"];
+        const args = [typedocCli];
         if (typedocConfig) {
             args.push("--options", typedocConfig);
         } else {
@@ -42,7 +51,7 @@ export class JavaScriptExtractor extends Extractor {
         }
         args.push("--json", resolvedOutput);
 
-        await execFileAsync("pnpm", args, { cwd: repoRoot });
+        await execFileAsync(process.execPath, args, { cwd: path.join(repoRoot, "docs-tooling") });
 
         return {
             outputPath: resolvedOutput,

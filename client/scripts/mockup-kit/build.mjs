@@ -16,8 +16,9 @@
 import { compileCss } from "./compileCss.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const [outArg] = process.argv.slice(2);
@@ -28,6 +29,9 @@ if (!outArg) {
 const out = resolve(outArg);
 const clientDir = fileURLToPath(new URL("../..", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "vueda-mockup-kit-"));
+// Run the vitest CLI with this Node binary. Windows cannot spawn the `npx`
+// command shim without a shell.
+const vitestCli = join(dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
 
 try {
     mkdirSync(out, { recursive: true });
@@ -36,8 +40,8 @@ try {
     await compileCss(baseCss);
 
     const result = spawnSync(
-        "npx",
-        ["--no-install", "vitest", "run", "--config", "scripts/mockup-kit/vitest.config.js", "--reporter=dot"],
+        process.execPath,
+        [vitestCli, "run", "--config", "scripts/mockup-kit/vitest.config.js", "--reporter=dot"],
         {
             cwd: clientDir,
             stdio: "inherit",

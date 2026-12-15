@@ -176,3 +176,17 @@ class InlineParentNotNullContactSerializer(VuedaSerializer):
             "contact_detail": (InlineContactSerializer, {"source": "contact"}),
         }
         expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
+
+
+class InlineParentBulkSerializer(VuedaSerializer):
+    """Writes a direct, a reverse, and a many-to-many relation, so a ``many=True`` write can save each kind."""
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.InlineParent
+        fields = ["id", "name", "contact", "lines", "tags"] + VuedaSerializer.Meta.fields
+        expandable_fields = {
+            "contact": (InlineContactSerializer, {}),
+            "lines": (InlineLineSerializer, {"many": True}),
+            "tags": (InlineTagSerializer, {"many": True}),
+        }
+        expandable_fields.update(VuedaSerializer.Meta.expandable_fields)

@@ -50,8 +50,11 @@ class TestModelInfoInvalidChoices:
             err_serializers.RelatedObjectsAreMissingDataSerializer, err_viewsets.RelatedObjectsAreMissingDataViewSet
         )
 
-    def test_invalid_choices_model(self, test_data, api_client):
-        user = test_data.users["test_customer_1@domain.invalid"]
+    def test_invalid_choices_model(self, test_data, api_client, django_user_model):
+        # Only a user who holds read on the named model gets the 404. A superuser holds every permission.
+        user = django_user_model.objects.create_superuser(
+            email="superuser@domain.invalid", name="Superuser", password="testpass"
+        )
         api_client.force_authenticate(user=user)
 
         with use_test_router(
@@ -70,8 +73,11 @@ class TestModelInfoInvalidChoices:
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
         assert 'Unable to find the content type "store.pets".' == response.data["detail"]
 
-    def test_invalid_filter_choices_model(self, test_data, api_client):
-        user = test_data.users["test_customer_1@domain.invalid"]
+    def test_invalid_filter_choices_model(self, test_data, api_client, django_user_model):
+        # Only a user who holds read on the named model gets the 404. A superuser holds every permission.
+        user = django_user_model.objects.create_superuser(
+            email="superuser@domain.invalid", name="Superuser", password="testpass"
+        )
         api_client.force_authenticate(user=user)
 
         with use_test_router(

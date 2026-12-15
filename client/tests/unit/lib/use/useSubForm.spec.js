@@ -76,6 +76,7 @@ const getFormContextMock = (vue) => {
         unregisterLabel: vi.fn(),
         registerShowsErrors: vi.fn(() => "shows-errors-registration-id"),
         unregisterShowsErrors: vi.fn(),
+        isErrorShownInPlace: vi.fn(() => true),
     };
 };
 
@@ -169,6 +170,12 @@ describe("lib/use/useSubForm.js", () => {
 
         subForm.unregisterShowsErrors(id);
         expect(fc.unregisterShowsErrors).toHaveBeenCalledWith("shows-errors-registration-id");
+    });
+
+    scopedIt("passes a full path to the parent's isErrorShownInPlace without prefixing it", () => {
+        const { subForm, fc } = mountSubForm();
+        expect(subForm.isErrorShownInPlace("child.email")).toBe(true);
+        expect(fc.isErrorShownInPlace).toHaveBeenCalledWith("child.email");
     });
 
     scopedIt("maps focused state from parent", async () => {

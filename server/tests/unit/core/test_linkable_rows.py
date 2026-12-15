@@ -185,7 +185,7 @@ def submit(world, value, pk_only=False, method="patch", data=None, user=None):
     """Send ``value`` for the world's relation field, as a key or as a pk-only nested entry."""
     entry = {"id": value} if pk_only else value
     payload = {**(data or {}), world.field: [entry] if world.many else entry}
-    path = f"/linkable/?e={world.field}" if pk_only else "/linkable/"
+    path = f"/linkable/?nw={world.field}" if pk_only else "/linkable/"
     request = getattr(APIRequestFactory(), method)(path, payload, format="json")
     force_authenticate(request, user=user or world.user)
     action = {"put": "update", "patch": "partial_update"}[method]
@@ -446,7 +446,7 @@ def cart_with_item(monkeypatch, user_with_permissions):
 
 def put_cart_items(cart_with_item, items):
     request = APIRequestFactory().put(
-        "/linkable/?e=cart_items",
+        "/linkable/?nw=cart_items",
         {"customer": cart_with_item.cart.customer_id, "cart_items": items},
         format="json",
     )
@@ -477,7 +477,7 @@ def nested_validation_queries(cart_with_item, items):
     """Return the number of queries that validating a ``PATCH`` of the cart's ``items`` runs."""
     payload = {"cart_items": [{"id": item.pk, "quantity": CHANGED_QUANTITY} for item in items]}
     request = Request(
-        APIRequestFactory().patch("/linkable/?e=cart_items", payload, format="json"), parsers=[JSONParser()]
+        APIRequestFactory().patch("/linkable/?nw=cart_items", payload, format="json"), parsers=[JSONParser()]
     )
     request.user = cart_with_item.user
     view = view_for(CartSerializer)(request=request, args=(), kwargs={"pk": cart_with_item.cart.pk}, format_kwarg=None)
@@ -624,7 +624,7 @@ def test_reverse_one_to_one_row_without_a_key_is_validated_as_a_new_row(monkeypa
     if with_key:
         entry["id"] = note.pk
     payload = {"name": parent.name, "note": entry}
-    request = Request(APIRequestFactory().put("/linkable/?e=note", payload, format="json"), parsers=[JSONParser()])
+    request = Request(APIRequestFactory().put("/linkable/?nw=note", payload, format="json"), parsers=[JSONParser()])
     request.user = user_with_permissions("inline.update_inlineparent", "inline.list_inlineparent")
     view = view_for(InlineParentSerializer)(request=request, args=(), kwargs={"pk": parent.pk}, format_kwarg=None)
     view.action = "update"

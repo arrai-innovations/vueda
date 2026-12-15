@@ -8,10 +8,10 @@ import { toast } from "@arrai-innovations/vue-sonner";
 import { useConfirmationController } from "@vueda/use/useConfirmationController.js";
 import { useLeaveUnload } from "@vueda/use/useLeaveUnload.js";
 import { sentenceCase } from "@vueda/utils/case.js";
-import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME } from "@vueda/utils/constants.js";
+import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
-import { ignoredArrayItems, toDisplayedPaths } from "@vueda/utils/submittedPaths.js";
+import { ignoredArrayItems, toDisplayedPaths, toListIndexPaths } from "@vueda/utils/submittedPaths.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import omit from "lodash-es/omit.js";
 import pick from "lodash-es/pick.js";
@@ -272,16 +272,23 @@ export const defaultOnSubmitAnyError = async ({ state, formContext, toast }) => 
 export const defaultOnSubmissionError = async ({ state, error, formContext, toast }) => {
     if (error instanceof ServerFeedbackError && !(error instanceof ConfirmationRequiredError)) {
         formContext.handleServerFormValidationError(error);
-        const plural = Object.keys(error.errors).length > 1;
-        toast.warning("Save Validation Failed", {
-            description: `Please review the new error${plural ? "s" : ""} displayed. You have been scrolled to the first error.`,
-            duration: 15000,
-        });
-        // scroll to the anchor we render for each field by path/name.
-        const elementsByName = document.getElementsByName(state.firstErrorField);
-        if (elementsByName.length) {
-            elementsByName[0].scrollIntoView({ behavior: "smooth", block: "center" });
+        const plural = Object.keys(error.errors).length > 1 ? "s" : "";
+        // The non-field error alert and the validation summary, with their anchors, render only once the errors do.
+        await nextTick();
+        // Scroll to the first error's own anchor only when the reader can see that error there. Otherwise the
+        // validation summary lists it, so scroll there.
+        const field = state.firstErrorField;
+        const fieldAnchor =
+            field && formContext.isErrorShownInPlace(field) ? document.getElementsByName(field)[0] : undefined;
+        const summaryAnchor = fieldAnchor ? undefined : document.getElementsByName(VALIDATION_SUMMARY_ANCHOR)[0];
+        let description = `Please review the new error${plural} displayed.`;
+        if (fieldAnchor) {
+            description = `${description} You have been scrolled to the first error.`;
+        } else if (summaryAnchor) {
+            description = `Please review the error${plural} listed at the top of the form.`;
         }
+        toast.warning("Save Validation Failed", { description, duration: 15000 });
+        (fieldAnchor ?? summaryAnchor)?.scrollIntoView({ behavior: "smooth", block: "center" });
         return true;
     }
     return false;
@@ -676,12 +683,13 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             return;
         }
         const error = instanceObject.state.error;
-        // The server names a list item by its index in the submitted list. The form shows the ignored items
-        // too, so each index moves past the ignored items before any hook reads the feedback. A bulk 409 keys
-        // its warnings by object id and has no list indexes to map.
+        // The server names a list item by its index in the submitted list, sometimes as an object key such as
+        // `rows.1.q`. Each index first takes the `[n]` form, checked against the submitted body. The form shows the
+        // ignored items too, so each index then moves past the ignored items before any hook reads the feedback.
+        // A bulk 409 keys its warnings by object id and has no list indexes to map.
         if (error instanceof ServerFeedbackError && !error.bulk) {
-            error.errors = toDisplayedPaths(error.errors, ignoredItems);
-            error.messages = toDisplayedPaths(error.messages, ignoredItems);
+            error.errors = toDisplayedPaths(toListIndexPaths(error.errors, args.object), ignoredItems);
+            error.messages = toDisplayedPaths(toListIndexPaths(error.messages, args.object), ignoredItems);
         }
         // Only enter the confirmation flow when we have a digest to acknowledge with. A 409 without
         // one (e.g. a project with a custom EXCEPTION_HANDLER that drops it) would otherwise retry
@@ -713,11 +721,13 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             return;
         }
         state.submitErrored = true;
+        // Clear the instance error before the hook runs. While it is set, the view's ErrorDisplay renders it above
+        // the form, and the hook would measure that layout when it scrolls to the first error.
+        instanceObject.clearError();
         const handled = await returnObject.onSubmissionError({ error, formContext, toast, isUpdate, state });
         if (generation !== targetGeneration) {
             return;
         }
-        instanceObject.clearError();
         if (!handled) {
             // The hook only ingests errors it recognizes (field validation, by default). An error it
             // doesn't recognize (permission refusal, server failure, network failure) still needs to

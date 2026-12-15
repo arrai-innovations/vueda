@@ -2,6 +2,7 @@ from tests.inline.viewsets import InlineAddressViewSet
 from tests.inline.viewsets import InlineContactViewSet
 from tests.inline.viewsets import InlineParentAddressViewSet
 from tests.inline.viewsets import InlineParentBadgeViewSet
+from tests.inline.viewsets import InlineParentBulkViewSet
 from tests.inline.viewsets import InlineParentContactViewSet
 from tests.inline.viewsets import InlineParentDeclaredContactViewSet
 from tests.inline.viewsets import InlineParentLinesViewSet
@@ -32,6 +33,7 @@ inline_router.register(
 inline_router.register(
     "parents_not_null_contact", InlineParentNotNullContactViewSet, basename="inline.parent-not-null-contact"
 )
+inline_router.register("parents_bulk", InlineParentBulkViewSet, basename="inline.parent-bulk")
 inline_router.register("contacts", InlineContactViewSet)
 inline_router.register("addresses", InlineAddressViewSet)
 inline_router.register("tags", InlineTagViewSet)

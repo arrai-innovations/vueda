@@ -803,11 +803,13 @@ Button resolves on two axes (`tone`: `neutral` / `primary` / `destructive`;
 independent questions, and the canon keeps them independent:
 
 - **emphasis is placement.** How loud the control is and what chrome it sits
-  in. `fill` is the one earned action in a context (form submit, dialog
-  confirm, page-title hero); `outline` is a genuine alternative that still
-  deserves a chip (secondary form action, toolbar trigger, pagination,
-  error-recovery retry); `ghost` is a dismiss or a dense-strip action (cancel,
-  clear, bulk-bar actions); `link` is inline within running prose only.
+  in. A `primary` fill is the one earned action in a context (form submit,
+  dialog confirm, page-title hero). An action that shares a group with a
+  primary action is a `neutral` fill; an action in a group with no primary
+  action is an `outline` (as are toolbar triggers, pagination, and an
+  error-recovery retry). `ghost` is for dismiss actions and icon-only buttons;
+  `link` is inline within running prose only. `ActionSet` applies the fill or
+  outline default to the buttons in a group.
 - **tone is meaning, set once.** A delete reads `destructive` whether it is a
   page hero or a quiet row glyph; the tone does not change as the action moves
   between contexts, only the emphasis does. `neutral` is the resting default,

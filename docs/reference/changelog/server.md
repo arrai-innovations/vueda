@@ -13,6 +13,33 @@ Use this page for changes that affect server package consumers: Django apps, set
 
 <!-- towncrier release notes start -->
 
+## v3.0.0b4 (2026-12-10)
+
+### Breaking Changes
+
+#### Forms and validation
+
+- **`vueda.core.validators` is removed** ([#501](https://github.com/arrai-innovations/vueda/issues/501)):
+    - The module's only class, `UniqueTogetherWithPkValidator`, skipped most of the checks that DRF's `UniqueTogetherValidator` makes. For example, a create request that left out one of the fields got a `500` instead of a `required` error.
+      _Replace `UniqueTogetherWithPkValidator` with `rest_framework.validators.UniqueTogetherValidator`. Its error does not include the pk of the conflicting row._
+- **`exclude_partial_update_fields` on `ExcludeFieldsSerializerMixin`** ([#685](https://github.com/arrai-innovations/vueda/issues/685)):
+    - A `PATCH` now reads only the new `Meta.exclude_partial_update_fields` list, and `Meta.exclude_update_fields` applies only to a `PUT`. Each per-action setting now applies only to its own action, as `permit_<action>_expands` and `<action>_serializer_class` already did. The new `vueda_core.W002` system check warns about each `update` setting that has no `partial_update` setting.
+      _To keep `PATCH` the same as `PUT`, add `exclude_partial_update_fields = exclude_update_fields` to each serializer `Meta` that the warning names. See [Hide Fields per Write Action](../../guides/hide-fields-per-write-action.md)._
+
+#### Permissions
+
+- **`UserSerializer` limits which users and groups a user may change** ([GHSA-8356-47pq-5ph8](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8356-47pq-5ph8)):
+    - Only a superuser may update a superuser. Any other user may update another user only when that user holds no permission that they lack. Otherwise the update returns a `403`.
+    - A user may add or remove a group only when they hold every permission that the group or its workflow state rules name. Otherwise the write returns a `400` under `groups`.
+      _Give a role that manages users the permissions of the users and groups that it manages. See [Assess v2 Security Exposure](../../guides/upgrade-from-v2.md#assess-v2-security-exposure)._
+
+### Fixes
+
+#### Setup and dependencies
+
+- **`vueda update` backs up the database that `DATABASE_URL` names** ([#615](https://github.com/arrai-innovations/vueda/issues/615)):
+    - The `backup` step passes the host, port, user, and password from `DATABASE_URL` to `pg_dump`, so it backs up a database on another server. `pg_dump` reads the password from a temporary file that only the current user can read. The password does not appear in the printed command. A `DATABASE_URL` without a host or user still connects through the local socket as the operating system user. See [Backup Files](../../guides/update-a-deployment.md#backup-files).
+
 ## v3.0.0b3 (2026-12-09)
 
 ### Breaking Changes

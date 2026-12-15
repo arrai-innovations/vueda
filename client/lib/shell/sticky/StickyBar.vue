@@ -3,7 +3,7 @@ import StickyChrome from "@vueda/shell/sticky/StickyChrome.vue";
 import "@vueda/theme/vueda-tailwind/shell/StickyBar.theme.js";
 import { useScrollReveal } from "@vueda/use/useScrollReveal.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { computed, reactive, useSlots, useTemplateRef } from "vue";
+import { computed, reactive, toRef, useSlots, useTemplateRef } from "vue";
 
 /**
  * Renders a sticky toolbar that hides when the user scrolls down past its
@@ -84,7 +84,7 @@ const { hidden } = props.zone
     ? { hidden: computed(() => false) }
     : useScrollReveal(root, { reveal: () => props.reveal, scrollRoot: () => props.scrollRoot });
 
-const theme = useTheme("StickyBar", props, reactive({ hidden }));
+const theme = useTheme("StickyBar", props, reactive({ hidden, zone: toRef(props, "zone") }));
 </script>
 <template>
     <!-- Zone-managed: teleport the surface into a StickyStackProvider zone (which owns positioning

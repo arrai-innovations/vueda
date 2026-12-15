@@ -53,6 +53,14 @@ The overview also warns about two mismatches: a model that enables workflow but 
 
 To edit an existing workflow, select **Edit Workflow** on the overview. Each row under a section heading on the edit forms has a **Delete** checkbox. Check it and save to remove the row.
 
+### Transition Sources and Targets
+
+A transition's sources are the states that it can leave from. Its target state cannot be one of its sources, because applying that transition would leave the object in the state that it started in. To run a state's work again, move the object through another state. For example, VDQ's `retry` transition moves an item from `errored` to `queued`, and the next send attempt starts from `queued`.
+
+The rule also covers a source marked **Ignored**. An ignored source is for a transition that can arrive after a different transition has already moved the object on. A fast transition from an ignored source keeps the current state and calls `on_transition_ignored`. Without the ignored source, the fast transition raises an error. For example, VDQ ignores `succeed` from `cancelled`, so a delivery report that arrives after an operator cancels the item leaves the item cancelled. [Ignored Transitions and Late Events](../core-concepts/vdq-and-background-work.md#ignored-transitions-and-late-events) describes how VDQ uses them.
+
+The edit pages enforce the rule. A transition's target list leaves out its sources, and its **Transition Sources** list leaves out its target. The page refuses a save that would make the target one of the sources. That includes a save that changes the target and adds the same state as a source. `makevuedamigrations` also refuses to run while a transition lists its target as a source, as [Generating Workflow Migrations](#generating-workflow-migrations) describes.
+
 ### Delete a Workflow
 
 The overview shows **Delete Workflow** only when the workflow has no states, transitions, initial state, workflow permissions, or {@term Object State} rows. A state that any object is in cannot be deleted, so these steps apply to a workflow whose model has no object states.
@@ -75,6 +83,8 @@ After you change workflows locally, run `makevuedamigrations`. It writes the wor
 ```console
 python manage.py makevuedamigrations
 ```
+
+The command refuses to run while any transition lists its own target state as a source. It names the workflow, transition, and state of each one and writes no migration. It checks the workflow rows as they are when it runs, so a source that you added and then removed does not stop it.
 
 The same command writes {@term Group Permission Migration}s for the changes made on the {@term Group Management Page}. It writes group and workflow changes in the order that you made them, as [Group Changes and Workflow Migrations](#group-changes-and-workflow-migrations) describes.
 
@@ -105,7 +115,7 @@ An object state with no events also stays where it is, even when the initial sta
 
 `makevuedamigrations` performs the same checks on the local database, even when it detects no workflow changes. Its `--dry-run` leaves object states unchanged. Like a migration, it covers a model whose `class Vueda.Workflow` no longer enables workflow.
 
-Older v3-generated migration files can still reset states with no events because they contain copies of the functions. After upgrading VUEDA, run `python manage.py updatevuedamigrations`, review the changes, and commit them before applying the migrations to an upgraded database. [Updating Existing Workflow Migrations](#updating-existing-workflow-migrations) describes the dependency checks and files that the command skips.
+Older v3-generated migration files can still reset states with no events because they contain copies of the functions. After upgrading VUEDA, run `python manage.py updatevuedamigrations`, review the changes, and commit them before applying the migrations to an upgraded database. [Updating Existing Workflow Migrations](#updating-existing-workflow-migrations) describes the files that the command skips.
 
 This fix prevents future resets. It does not restore states that an older migration or command already reset.
 
@@ -222,7 +232,7 @@ The previous release does not know that the model has workflow. Objects that it 
 python manage.py updatevuedamigrations
 ```
 
-For each migration, it prints `Updating:` when it rewrote the file, `Already up to date:` when nothing needed to change, or `Skipping:` for a migration that must keep its functions. A migration that must keep its functions but imports code that it cannot run as written is reported as `Cannot update` instead. It writes only the files that changed. At the end, it prints how many migrations of each kind it updated, how many were already up to date, how many it skipped, and how many failed. It exits with status 1 if any file fails.
+For each migration, it prints `Updating:` when it rewrote the file, `Already up to date:` when nothing needed to change, or `Skipping:` for a migration that the [`VUEDA_MIGRATIONS_NOT_UPDATED`](../reference/configuration#setting-vueda-migrations-not-updated) setting names. A named migration that imports code that it cannot run as written is reported as `Cannot update` instead. It writes only the files that changed. At the end, it prints how many migrations of each kind it updated, how many were already up to date, how many it skipped, and how many failed. It exits with status 1 if any file fails.
 
 `--dry-run` reports the same lines with `Would update:` and writes nothing. It runs the same checks as an update.
 
@@ -241,7 +251,7 @@ An app installed in editable mode, such as a uv workspace member, keeps its file
 The command still reads migrations from installed packages. It does not rewrite them. It reads them for two reasons:
 
 - Workflow history. A package's migration can be the only record of which app and model a workflow code belonged to, and your project's migrations can refer to that workflow by code. [What the Command Changes](#what-the-command-changes) describes how the command uses that record.
-- Dependency checks. Checking a migration's dependencies loads Django's whole migration graph, which imports every installed app's migrations. If one of those migrations raises an error on import, the command reports it and leaves your migration unchanged.
+- The migration graph. Before it rewrites a workflow migration, the command checks that the migration is in Django's migration graph. Loading the graph imports every installed app's migrations. If one of those migrations raises an error on import, the command reports it and leaves your workflow migrations unchanged.
 
 A run that finds nothing in your project to update reports that and stops.
 
@@ -286,22 +296,31 @@ When the command cannot read the `changed_data` of a migration that it does not 
 
 ### Migrations the Command Must Not Rewrite
 
-The current functions need the event models and triggers that `vueda_workflow` migration `0008_initialstateevent_objectstateevent_stateevent_and_more` adds. Before it rewrites a migration, the command checks that `0008` comes before that migration in the migration graph. The check follows indirect dependencies, and it accepts a squashed migration that replaces `0008`. It reads the migration files, not the database's migration records, because the rewritten file must also apply to an empty database.
+The current functions need the event models and triggers that `vueda_workflow` migration `0008_initialstateevent_objectstateevent_stateevent_and_more` adds. A workflow migration that runs before `0008` has to keep the functions that it was written with. The command does not check the migration graph for this, so name each such migration in the [`VUEDA_MIGRATIONS_NOT_UPDATED`](../reference/configuration#setting-vueda-migrations-not-updated) setting. Any workflow migration generated with VUEDA v3.0.0a0 or earlier runs before `0008`.
 
-When the check fails, the migration has to keep the functions that it was written with, so the command never changes it. It reports the file as skipped, names the required migration, and leaves the file unchanged. A skipped file does not change the exit status. A migration that keeps its functions but imports one of the functions that VUEDA copies into migrations, or imports VUEDA code that no longer exists, would not run as it was written. The command reports it as a failure and leaves it unchanged. Remove each such import that nothing in the migration uses, and replace each other one with a copy of the function as it was when the migration was made, for example from version control. Today's functions cannot be copied in, because they need the tables that `0008` adds. Then run the command again.
+Also name a generated migration that you edited by hand and want to keep as it is. The setting covers group migrations too. Each entry is an app label, which names every migration of that app, or `app_label.migration_name`, which names one migration:
 
-Any workflow migration generated with VUEDA v3.0.0a0 or earlier fails this check. Handle each one by hand, as the steps below describe.
+```python
+VUEDA_MIGRATIONS_NOT_UPDATED = [
+    "billing",
+    "orders.0003_workflow_migrations_2025_06_02",
+]
+```
 
-For each skipped migration:
+The command never changes a migration that the setting names. It reports the file as skipped, says that the setting names it, and leaves the file unchanged. A skipped file does not change the exit status. The command still reads the file's workflow history, as [Which Apps a Run Covers](#which-apps-a-run-covers) describes for package migrations. It warns about each entry that names no generated migration, such as a misspelled name or a migration that a squash replaced and that you deleted.
 
-1. Keep its functions as they are.
+A named migration that imports one of the functions that VUEDA copies into migrations, or imports VUEDA code that no longer exists, would not run as it was written. The command reports it as a failure and leaves it unchanged. Remove each such import that nothing in the migration uses, and replace each other one with a copy of the function as it was when the migration was made, for example from version control. Then run the command again.
+
+The command rewrites a migration that runs before `0008` when the setting does not name it, and the rewritten migration fails on an empty database. Restore such a file from version control, name it in the setting, and run the command again.
+
+For each workflow migration that runs before `0008`:
+
+1. Name it in `VUEDA_MIGRATIONS_NOT_UPDATED`, and keep its functions as they are.
 2. Before you change its dependencies, review its schema and its order in the graph. A later dependency can create a cycle, or require a schema that the recorded changes do not match.
 3. If a workflow reference in its `changed_data` has `code` but no `historical_app_label`, add `historical_app_label` and `historical_model` by hand from the workflow's recorded identity.
 4. Apply your migrations to an empty database.
 
-If an earlier VUEDA version of the command already rewrote such a migration, restore the file from version control first. The dependency check does not repair an earlier rewrite.
-
-VUEDA's own `vueda_vdq` workflow migrations already name each workflow by app and model. The command never rewrites them in an installed package, and they would fail the dependency check in any case. Their dependencies come before `0008`, and `vueda_vdq` migration `0005` must run before `vueda_workflow` migration `0006`, so it cannot depend on `0008`. Their reverse code differs from the code that the current command generates. Reversing `0002` or `0005` deletes the object states of the workflows that the migration added, and it leaves every other object state as it is.
+VUEDA's own `vueda_vdq` workflow migrations already name each workflow by app and model. The command never rewrites them in an installed package. Their dependencies come before `0008`, and `vueda_vdq` migration `0005` must run before `vueda_workflow` migration `0006`, so it cannot depend on `0008`. Their reverse code differs from the code that the current command generates. Reversing `0002` or `0005` deletes the object states of the workflows that the migration added, and it leaves every other object state as it is.
 
 ### Before Committing the Rewritten Files
 

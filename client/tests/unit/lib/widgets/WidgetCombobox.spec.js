@@ -808,14 +808,14 @@ describe("lib/widgets/WidgetCombobox.vue", () => {
             expect(items).toHaveLength(3);
         });
 
-        scopedIt("passes options to virtualizer in API mode", async () => {
+        scopedIt("passes option values to virtualizer in API mode", async () => {
             searchState.options = [
                 { id: 1, formatted_name: "Alpha" },
                 { id: 2, formatted_name: "Beta" },
             ];
             const wrapper = mount(WidgetCombobox, { props: { app: "myapp", model: "thing" } });
             const virt = wrapper.getComponent(ControlComboboxVirtualizerStub);
-            expect(virt.props("options")).toHaveLength(2);
+            expect(virt.props("options")).toEqual([1, 2]);
         });
 
         scopedIt("labels API-mode items with the search's label key", async () => {
@@ -824,16 +824,16 @@ describe("lib/widgets/WidgetCombobox.vue", () => {
             const item = wrapper.get("[data-stub='combobox-item']");
             expect(item.attributes("data-text-value")).toBe("Alpha");
             const fn = wrapper.getComponent(ControlComboboxVirtualizerStub).props("textContent");
-            expect(fn(searchState.options[0])).toBe("Alpha");
+            expect(fn(1)).toBe("Alpha");
         });
 
-        scopedIt("passes textContent function to virtualizer", async () => {
+        scopedIt("passes a textContent function that reads each value's label to virtualizer", async () => {
             const wrapper = mount(WidgetCombobox, {
                 props: { options: STATIC_OPTIONS, optionLabel: "label" },
             });
             const virt = wrapper.getComponent(ControlComboboxVirtualizerStub);
             const fn = virt.props("textContent");
-            expect(fn({ label: "Red", value: "red" })).toBe("Red");
+            expect(fn("red")).toBe("Red");
         });
 
         scopedIt("does not render virtualizer for grouped items", async () => {

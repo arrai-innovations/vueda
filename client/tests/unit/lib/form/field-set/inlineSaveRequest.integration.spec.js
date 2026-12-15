@@ -14,7 +14,7 @@ import { useModelInitialValues } from "@vueda/use/useModelInitialValues.js";
 import { useObject404 } from "@vueda/use/useObject404.js";
 import { useViewCreate } from "@vueda/use/useViewCreate.js";
 import { useViewUpdate } from "@vueda/use/useViewUpdate.js";
-import { EXPAND_PARAM, FIELDS_PARAM } from "@vueda/utils/constants.js";
+import { EXPAND_PARAM, FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
 import cloneDeep from "lodash-es/cloneDeep.js";
 import { createPinia, setActivePinia } from "pinia";
 import { defineComponent, h, reactive, readonly, ref } from "vue";
@@ -108,7 +108,14 @@ const parentModelInfo = (scenario) => ({
             appLabel: "inline",
             model: scenario.relation,
             f: {
-                id: { label: "ID", many: false, readOnly: true, required: false, typeSerializer: "IntegerField" },
+                id: {
+                    label: "ID",
+                    many: false,
+                    readOnly: true,
+                    required: false,
+                    typeSerializer: "IntegerField",
+                    pk: true,
+                },
                 name: { label: "Name", many: false, readOnly: false, required: false, typeSerializer: "CharField" },
             },
         },
@@ -151,7 +158,9 @@ async function mountParentForm(scenario, layout, configOptions) {
 
     const requests = [];
     const record = ({ object, params }) => {
-        requests.push({ e: [...params[EXPAND_PARAM]], f: [...params[FIELDS_PARAM]], body: cloneDeep(object) });
+        // A save shapes no response with the expand parameter, so a request that sends one fails the comparison.
+        expect(params).not.toHaveProperty(EXPAND_PARAM);
+        requests.push({ nw: [...params[NESTED_WRITE_PARAM]], f: [...params[FIELDS_PARAM]], body: cloneDeep(object) });
         return Promise.resolve({ id: fixture.parent_pk, ...cloneDeep(object) });
     };
     const retrieve = () => Promise.resolve({ id: fixture.parent_pk, ...cloneDeep(scenario.saved) });
@@ -297,7 +306,7 @@ describe("lib/form/field-set/FieldSet*Inline*.vue", () => {
                 await view.objectForm.submit();
                 await flushPromises();
 
-                expect(requests[1].e).toEqual(["note"]);
+                expect(requests[1].nw).toEqual(["note"]);
                 expect(requests[1].body.note).toEqual({ name: "Replacement" });
             } finally {
                 wrapper.unmount();
@@ -305,12 +314,12 @@ describe("lib/form/field-set/FieldSet*Inline*.vue", () => {
         });
 
         // The default submitFields leave out a relation whose plain field is read-only. A request that names the
-        // relation in `e` without sending it fails, because the server requires each expanded relation.
+        // relation in `nw` without sending it fails, because the server requires each relation that `nw` names.
         scopedIt.each(
             fixture.scenarios
                 .filter((scenario) => ["leave the inline empty", "edit the saved object"].includes(scenario.action))
                 .filter((scenario) => READ_ONLY_PLAIN_RELATIONS.has(scenario.relation)),
-        )("$view: $action with the default submitFields leaves the relation out of e", async (scenario) => {
+        )("$view: $action with the default submitFields leaves the relation out of nw", async (scenario) => {
             const { wrapper, view, requests } = await mountParentForm(scenario, layouts.singular[0], {
                 defaultFields: true,
             });
@@ -327,7 +336,7 @@ describe("lib/form/field-set/FieldSet*Inline*.vue", () => {
 
                 expect(requests).toHaveLength(1);
                 expect(requests[0].body).not.toHaveProperty(scenario.relation);
-                expect(requests[0].e).toEqual([]);
+                expect(requests[0].nw).toEqual([]);
             } finally {
                 wrapper.unmount();
             }
@@ -343,6 +352,28 @@ describe("lib/form/field-set/FieldSet*Inline*.vue", () => {
                 await flushPromises();
 
                 expect(requests).toEqual([scenario.request]);
+            } finally {
+                wrapper.unmount();
+            }
+        });
+
+        // The inline leaves the primary key column out, and the request still sends the saved row's primary key.
+        // The server updates a row in place only when the row carries its primary key.
+        scopedIt("tabular table: a saved row sends its primary key without showing it", async () => {
+            const scenario = fixture.scenarios.find(
+                (candidate) => candidate.relation === "lines" && candidate.action === "edit a saved row",
+            );
+            const { wrapper, view, requests } = await mountParentForm(scenario, layouts.many[1]);
+            try {
+                const headers = wrapper.findAll('[data-qa="objects-grid-table-header-label"]').map((h) => h.text());
+                expect(headers).toContain("Name");
+                expect(headers).not.toContain("ID");
+
+                await actions[scenario.action](wrapper, scenario);
+                await view.objectForm.submit();
+                await flushPromises();
+
+                expect(requests[0].body.lines).toEqual([{ id: scenario.saved.lines[0].id, name: "Edited" }]);
             } finally {
                 wrapper.unmount();
             }

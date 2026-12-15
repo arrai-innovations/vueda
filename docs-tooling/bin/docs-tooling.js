@@ -28,12 +28,13 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 
 const execFileAsync = promisify(execFile);
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 async function extractPython(outDir) {
     const outputPath = path.join(outDir, "pdoc.json");
@@ -269,7 +270,7 @@ function titleForDir(dirPath) {
     if (!dirPath) {
         return "API Reference";
     }
-    const parts = dirPath.split(path.sep).filter(Boolean);
+    const parts = dirPath.split("/").filter(Boolean);
     const last = parts[parts.length - 1];
     if (!last) {
         return "API Reference";
@@ -289,6 +290,7 @@ function titleForDir(dirPath) {
     return last;
 }
 
+// Output keys are POSIX relative paths on every platform.
 function addIndexPages(outputs) {
     const dirChildren = new Map();
     const ensureDir = (dir) => {
@@ -301,7 +303,7 @@ function addIndexPages(outputs) {
         if (!dir || dir === ".") {
             return "api:reference";
         }
-        const parts = dir.split(path.sep).filter(Boolean);
+        const parts = dir.split("/").filter(Boolean);
         const prefix = parts[0];
         if (prefix) {
             const suffix = parts.slice(1).join("/");
@@ -310,15 +312,15 @@ function addIndexPages(outputs) {
         return `api:index:${parts.join("/")}`;
     };
     for (const filePath of outputs.keys()) {
-        const dir = path.dirname(filePath);
+        const dir = path.posix.dirname(filePath);
         ensureDir(dir);
-        dirChildren.get(dir).add(path.basename(filePath));
+        dirChildren.get(dir).add(path.posix.basename(filePath));
 
         let current = dir;
-        while (current && current !== "." && current !== path.dirname(current)) {
-            const parent = path.dirname(current);
+        while (current && current !== "." && current !== path.posix.dirname(current)) {
+            const parent = path.posix.dirname(current);
             ensureDir(parent);
-            dirChildren.get(parent).add(path.basename(current));
+            dirChildren.get(parent).add(path.posix.basename(current));
             if (parent === current) {
                 break;
             }
@@ -327,7 +329,7 @@ function addIndexPages(outputs) {
     }
 
     for (const [dir, childrenSet] of dirChildren.entries()) {
-        const indexPath = path.join(dir, "index.md");
+        const indexPath = path.posix.join(dir, "index.md");
         if (outputs.has(indexPath)) {
             continue;
         }

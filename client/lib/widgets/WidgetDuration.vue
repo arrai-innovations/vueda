@@ -118,7 +118,6 @@ const hoursInput = ref(null);
 const minutesInput = ref(null);
 const secondsInput = ref(null);
 
-// todo: this is untested
 const focusFirstInput = () => {
     if (props.showDays && daysInput.value) {
         daysInput.value.$el?.querySelector("input")?.focus();

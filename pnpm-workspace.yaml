@@ -88,11 +88,6 @@ auditConfig:
     - GHSA-9jrq-w75r-8gcw
     - GHSA-r825-w8mm-5pxw
     - GHSA-rq7h-c2jc-7f22
-    # braces stack-exhaustion DoS on deeply nested patterns (dev-only). No
-    # patched release exists as of 2026-10; 3.0.3 is the latest. It reaches us
-    # only through client's del-cli build cleanup, which expands patterns we
-    # write. Revisit when braces ships a fix.
-    - GHSA-vfj7-8cjw-p6xm
     # glob AbortSignal cancellation bypass (dev-only). The only fix is glob
     # 14.0.2, but js-beautify (through @vue/test-utils) and @redocly/cli
     # declare glob ^13, so an override would force a major bump on them. Both

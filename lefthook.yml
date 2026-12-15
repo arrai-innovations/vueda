@@ -1,64 +1,47 @@
+# Keep double quotes out of `run:` commands. The Lefthook section of AGENTS.md explains why.
 commit-msg:
     commands:
         commitlint:
-            run: pnpm -C . exec commitlint --edit "$1"
+            run: pnpm -C . exec commitlint --edit '{1}'
 
 pre-commit:
     parallel: false
     commands:
         fix-file-modes:
             glob: "**/*.{py,js,cjs,mjs,ts,tsx,vue,css,scss,less,json,yml,yaml,toml,md,html}"
-            run: |
-                for f in {staged_files}; do
-                    if [ "$(git ls-files --format '%(objectmode)' -- "$f")" = "100755" ]; then
-                        if git show :"$f" 2>/dev/null | head -1 | grep -q '^#!'; then
-                            continue
-                        fi
-                        git update-index --chmod=-x -- "$f"
-                        chmod -x "$f"
-                        echo "fix-file-modes: removed +x from $f"
-                    fi
-                done
+            run: sh scripts/fix_file_modes.sh {staged_files}
         ruff-check:
             root: "."
             run: |
-                if [ -z "${CI:-}" ]; then
-                  exit 0
-                fi
+                case ${CI:-} in '') exit 0 ;; esac
                 set -e
                 uv run --group dev --no-sync ruff check server docs-tooling/py scripts skills
-                python "$(git rev-parse --show-toplevel)/scripts/check_template_parity.py" --scope server
+                python scripts/check_template_parity.py --scope server
         ruff-format:
             root: "."
             run: |
-                if [ -z "${CI:-}" ]; then
-                  exit 0
-                fi
+                case ${CI:-} in '') exit 0 ;; esac
                 uv run --group dev --no-sync ruff format --check server docs-tooling/py scripts skills
         eslint:
             root: "."
             run: |
-                if [ -z "${CI:-}" ]; then
-                  exit 0
-                fi
+                case ${CI:-} in '') exit 0 ;; esac
                 pnpm exec eslint --no-warn-ignored --cache client docs docs-tooling eslint.config.mjs
-                python "$(git rev-parse --show-toplevel)/scripts/check_template_parity.py" --scope client
+                python scripts/check_template_parity.py --scope client
         prettier:
             root: "."
             run: |
-                if [ -z "${CI:-}" ]; then
-                  exit 0
-                fi
+                case ${CI:-} in '') exit 0 ;; esac
                 pnpm exec prettier --check .
         md-toc:
+            # Python on Windows reads files in the system code page by default. md_toc
+            # also writes the system line ending unless -n sets one.
+            env: &python-utf8
+                PYTHONUTF8: "1"
             run: |
-                if [ -z "${CI:-}" ]; then
-                  exit 0
-                fi
-                files="$(find $PWD -name 'README.md' -not -path '*/node_modules/*' -not -path '*/.venv/*')"
-                if [ -n "$files" ]; then
-                  uv run --group dev --no-sync python -m md_toc -p github $files
-                fi
+                case ${CI:-} in '') exit 0 ;; esac
+                find . -name README.md -not -path '*/node_modules/*' -not -path '*/.venv/*' \
+                  -exec uv run --group dev --no-sync python -m md_toc -p -n '\n' github {} +
         fix-ruff:
             stage_fixed: true
             glob: "**/*.py"
@@ -121,7 +104,8 @@ pre-commit:
         fix-md-toc:
             stage_fixed: true
             glob: "**/README.md"
-            run: uv run --group dev --no-sync python -m md_toc -p github {staged_files}
+            env: *python-utf8
+            run: uv run --group dev --no-sync python -m md_toc -p -n '\n' github {staged_files}
         validate-doc-refs:
             glob: "docs/**/*.md"
             exclude:
@@ -138,18 +122,18 @@ pre-commit:
             glob: "changelog.d/**"
             run: |
                 for package in client server; do
-                  uv run --group dev --no-sync towncrier build --config "changelog.d/$package.toml" --version check --draft > /dev/null || exit 1
+                  uv run --group dev --no-sync towncrier build --config changelog.d/$package.toml --version check --draft > /dev/null || exit 1
                 done
         circleci-config:
             glob: ".circleci/*.yml"
             run: |
                 command -v circleci > /dev/null 2>&1 || exit 0
                 for file in {staged_files}; do
-                  circleci config validate "$file"
+                  circleci config validate $file
                 done
         circleci-orb-versions:
             glob: ".circleci/*.yml"
-            run: python "$(git rev-parse --show-toplevel)/scripts/check_circleci_orb_versions.py"
+            run: python scripts/check_circleci_orb_versions.py
 
 # CI splits linting by which paths a push touched, so a change that lints clean on one
 # side can still break a check that only the other side's job runs. The template parity
@@ -163,11 +147,11 @@ pre-push:
         ruff-check:
             run: uv run --group dev --no-sync ruff check server docs-tooling/py scripts
         template-parity:
-            run: python "$(git rev-parse --show-toplevel)/scripts/check_template_parity.py"
+            run: python scripts/check_template_parity.py
         # The mockup kit compiles CSS from the client's theme classes, so a client change can leave the committed
         # kit stale. The paths match the CircleCI mapping that runs client-mockup-kit.
         mockup-kit:
             glob:
                 - "client/**"
                 - "skills/vueda-mockups/**"
-            run: bash "$(git rev-parse --show-toplevel)/client/scripts/mockup-kit/check.sh"
+            run: bash client/scripts/mockup-kit/check.sh

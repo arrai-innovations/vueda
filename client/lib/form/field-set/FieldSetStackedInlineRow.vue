@@ -14,8 +14,9 @@ import { computed, inject, unref, useSlots } from "vue";
 
 /**
  * Renders a single row within a stacked inline field set, including all
- * non-action fields and a row-level action bar. The action bar shows a delete
- * button for editable new (unsaved) rows, even without a destroy action.
+ * non-action fields and a row-level action bar. The action bar comes first in
+ * the DOM, on the row's leading edge, so keyboard focus reaches it before the
+ * fields. The action bar shows a delete button for editable new (unsaved) rows, even without a destroy action.
  * Editable existing rows offer the parent inline's destroy action. That action
  * is a "Delete?" checkbox, or a toggle button when `savedRowRemoval` is
  * `"toggle"`. Slot overrides are available for each.
@@ -143,46 +144,11 @@ const rowState = computed(() => {
         :style="theme.hideStyle?.value"
         :data-state="rowState ?? undefined"
     >
-        <div v-if="fieldSetSlotNames['before-fields'].name" :class="theme('beforeFields')">
-            <slot name="before-fields" />
-        </div>
-        <div v-bind="$attrs" :class="theme('fields')">
-            <slot
-                :all-widget-props="formModel.widgetProps"
-                :field-components="formModel.fieldComponents"
-                :field-details="formModel.fieldDetails"
-                :field-props="formModel.fieldProps"
-                name="fields"
-                :theme="theme"
-                :widget-components="formModel.widgetComponents"
-            >
-                <template
-                    v-for="(fieldObj, foIndex) in fieldSetContextState.fieldObjects.filter((field) => !field.action)"
-                    :key="`${fieldObj.name}-${foIndex}`"
-                >
-                    <field-renderer
-                        :fieldset-stacked-inline-props="{
-                            index: props.index,
-                        }"
-                        :form-model="formModel"
-                        :form-model-name="fieldObj.name"
-                        :hidden="false"
-                    >
-                        <template v-for="slotName in remainingSlotNames" #[slotName]="slotProps">
-                            <slot :name="slotName" v-bind="slotProps" />
-                        </template>
-                    </field-renderer>
-                </template>
-            </slot>
-        </div>
-        <div v-if="fieldSetSlotNames['after-fields'].name" :class="theme('afterFields')">
-            <slot name="after-fields" />
-        </div>
         <slot name="item-action-bar">
             <div
                 v-if="showActionBar"
                 :class="theme('actionBarOuter')"
-                data-qa="field-set-tabular-inline-item-action-bar"
+                data-qa="field-set-stacked-inline-row-item-action-bar"
             >
                 <!-- @slot [destroy-button, fieldset-destroy-button] Button used to remove an editable unsaved row. The action prop is undefined when no destroy action is provided. -->
                 <slot
@@ -296,6 +262,41 @@ const rowState = computed(() => {
                 </template>
             </div>
         </slot>
+        <div v-if="fieldSetSlotNames['before-fields'].name" :class="theme('beforeFields')">
+            <slot name="before-fields" />
+        </div>
+        <div v-bind="$attrs" :class="theme('fields')">
+            <slot
+                :all-widget-props="formModel.widgetProps"
+                :field-components="formModel.fieldComponents"
+                :field-details="formModel.fieldDetails"
+                :field-props="formModel.fieldProps"
+                name="fields"
+                :theme="theme"
+                :widget-components="formModel.widgetComponents"
+            >
+                <template
+                    v-for="(fieldObj, foIndex) in fieldSetContextState.fieldObjects.filter((field) => !field.action)"
+                    :key="`${fieldObj.name}-${foIndex}`"
+                >
+                    <field-renderer
+                        :fieldset-stacked-inline-props="{
+                            index: props.index,
+                        }"
+                        :form-model="formModel"
+                        :form-model-name="fieldObj.name"
+                        :hidden="false"
+                    >
+                        <template v-for="slotName in remainingSlotNames" #[slotName]="slotProps">
+                            <slot :name="slotName" v-bind="slotProps" />
+                        </template>
+                    </field-renderer>
+                </template>
+            </slot>
+        </div>
+        <div v-if="fieldSetSlotNames['after-fields'].name" :class="theme('afterFields')">
+            <slot name="after-fields" />
+        </div>
     </div>
 </template>
 
