@@ -9,7 +9,7 @@ import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { mergeTheme } from "@vueda/use/useTheme.js";
 import { defaultFieldMappings } from "@vueda/utils/fieldMappings.js";
 import { availableFields, availableWidgets } from "@vueda/utils/formLookups.js";
-import { getTypeMapping } from "@vueda/utils/getTypeMapping.js";
+import { getTypeMapping, isSerializerType } from "@vueda/utils/getTypeMapping.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import isEqual from "lodash-es/isEqual.js";
 import isObject from "lodash-es/isObject.js";
@@ -311,7 +311,10 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
                     ...(deepUnref(modelConfig.config?.widgetProps?.[fieldName]) || {}),
                     ...(deepUnref(props.widgetProps?.[fieldName]) || {}),
                 };
-                if (readOnly && detailObject.displayChoices) {
+                // An editable boolean field without choices shows the word for its value beside the toggle. Its
+                // display labels replace that word, as they do in the read view.
+                const labelsBooleanValue = !detailObject.choices && isSerializerType(detailObject, "BooleanField");
+                if (detailObject.displayChoices && (readOnly || labelsBooleanValue)) {
                     baseProps.options = detailObject.displayChoices;
                 } else if (detailObject.choices === true) {
                     if (isExpandedField) {
