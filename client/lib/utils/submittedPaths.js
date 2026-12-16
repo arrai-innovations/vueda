@@ -84,16 +84,38 @@ export function toListIndexPaths(feedback, values) {
  */
 
 /**
+ * Reports whether a request sends the value at a path, or a value inside it.
+ *
+ * @param {string} path - A dotted path under the form's values.
+ * @param {string[]} [fields] - The field paths that the request sends. When omitted, it sends every value.
+ * @returns {boolean}
+ * @private
+ */
+function isSent(path, fields) {
+    return (
+        !fields ||
+        fields.some(
+            (field) =>
+                field === path ||
+                path.startsWith(`${field}.`) ||
+                field.startsWith(`${path}.`) ||
+                field.startsWith(`${path}[`),
+        )
+    );
+}
+
+/**
  * Records the rows of each array that a request submits.
  *
  * @param {object} root - The object that holds the arrays.
  * @param {string} rootPath - The displayed path of `root`. It is an empty string for the form's values.
  * @param {{[path: string]: boolean}} ignored - The form's `state.ignored`.
+ * @param {string[]} [fields] - The field paths under `root` that the request sends. When omitted, it sends them all.
  * @returns {Map<string, object[]>} The submitted entries of each array, keyed by the array's path relative to `root`.
  *  Each entry holds the row, the row's displayed index when the request was built, and the row's own arrays.
  * @private
  */
-function recordArrays(root, rootPath, ignored) {
+function recordArrays(root, rootPath, ignored, fields) {
     const arrays = new Map();
     const fullPath = (relativePath) => [rootPath, relativePath].filter(Boolean).join(".");
     const visit = (value, relativePath) => {
@@ -112,7 +134,7 @@ function recordArrays(root, rootPath, ignored) {
         } else if (isPlainObject(value)) {
             for (const [key, child] of Object.entries(value)) {
                 const childPath = relativePath ? `${relativePath}.${key}` : key;
-                if (ignored[fullPath(childPath)] !== true) {
+                if (ignored[fullPath(childPath)] !== true && isSent(childPath, fields)) {
                     visit(toRaw(child), childPath);
                 }
             }
@@ -206,6 +228,9 @@ function anyRowRemoved(arrays, container) {
  * @param {object} values - The form's `state.values`. The record keeps this object and reads its rows each time a
  *  method runs.
  * @param {{[path: string]: boolean}} ignored - The form's `state.ignored`.
+ * @param {string[]} [submitFields] - The field paths that the request body holds, such as `useObjectForm`'s
+ *  `submitFields`. The record leaves out each list that the body does not send. When omitted, the record covers every
+ *  list in `values`.
  * @returns {SubmittedRows} The record of the submitted rows.
  * @example
  * const rows = recordSubmittedRows(formContext.state.values, formContext.state.ignored);
@@ -214,8 +239,8 @@ function anyRowRemoved(arrays, container) {
  * rows.toCurrentPaths({ "rows[1].q": ["bad"] });
  * // { "rows[0].q": ["bad"] }
  */
-export function recordSubmittedRows(values, ignored) {
-    const arrays = recordArrays(values, "", ignored ?? {});
+export function recordSubmittedRows(values, ignored, submitFields) {
+    const arrays = recordArrays(values, "", ignored ?? {}, submitFields);
     return {
         toCurrentPaths(feedback) {
             if (!feedback) {

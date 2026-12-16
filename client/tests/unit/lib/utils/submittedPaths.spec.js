@@ -188,6 +188,15 @@ describe("lib/utils/submittedPaths.js", () => {
             expect(submitted.anyRemoved()).toBe(false);
         });
 
+        it("records only the lists under the submitted field paths", () => {
+            const values = reactive({ name: "n", rows: rows(), address: { city: "c", lines: rows() } });
+            const submitted = recordSubmittedRows(values, {}, ["name", "address.lines"]);
+            remove(values, "rows", 0);
+            expect(submitted.anyRemoved()).toBe(false);
+            values.address.lines = values.address.lines.slice(1);
+            expect(submitted.anyRemoved()).toBe(true);
+        });
+
         it("moves feedback to the submitted row after a row above it is removed", () => {
             const values = reactive({ rows: rows() });
             const submitted = recordSubmittedRows(values, {});

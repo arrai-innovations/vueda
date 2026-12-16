@@ -1264,11 +1264,12 @@ describe("lib/use/useObjectForm.js", () => {
             { id: 3, q: "c" },
             { id: 4, q: "d" },
         ];
-        const props = () => reactive({ app: "app", model: "model", verboseName: "model", redirectAfter: "list" });
+        const props = (submitFields) =>
+            reactive({ app: "app", model: "model", verboseName: "model", redirectAfter: "list", submitFields });
 
         // A real form whose update answers with each response in turn. The update records each body it sends.
         // Each function in `duringSave` runs while the matching update request is in flight, as a user action would.
-        const buildRowsScenario = async (responses, { initialValues, duringSave = [] } = {}) => {
+        const buildRowsScenario = async (responses, { initialValues, duringSave = [], submitFields } = {}) => {
             const { useForm } = await import("@vueda/use/useForm.js");
             const current = {};
             const instanceObject = {
@@ -1288,7 +1289,10 @@ describe("lib/use/useObjectForm.js", () => {
             };
             const { formContext, objectForm } = await withSetup(() => {
                 const formContext = useForm(reactive({ initialValues: initialValues ?? { name: "n", rows: rows() } }));
-                return { formContext, objectForm: useObjectForm({ props: props(), formContext, instanceObject }) };
+                return {
+                    formContext,
+                    objectForm: useObjectForm({ props: props(submitFields), formContext, instanceObject }),
+                };
             });
             current.form = formContext;
             // No field components register here, so the form tracks no modified fields. Let the save proceed.
@@ -1487,6 +1491,57 @@ describe("lib/use/useObjectForm.js", () => {
             expect(objectForm.state.submitErrored).toBe(true);
             expect(toastMock.warning).toHaveBeenCalledWith("Rows Changed During Save", expect.any(Object));
             expect(routerPush).not.toHaveBeenCalled();
+        });
+
+        scopedIt("opens the confirmation after a row leaves a list that the body does not send", async () => {
+            const warning = new ConfirmationRequiredError(
+                { confirmation_required: true, digest: "d1", warnings: { name: ["unusual"] } },
+                {},
+            );
+            const { objectForm, instanceObject } = await buildRowsScenario([warning], {
+                submitFields: ["name"],
+                duringSave: [(form) => form.removeArrayItem("rows", 0)],
+            });
+            objectForm.confirmation.register();
+
+            const submitPromise = objectForm.submit();
+            await flushPromises();
+
+            expect(instanceObject.update.mock.calls[0][0].object).toEqual({ name: "n" });
+            expect(objectForm.confirmation.open).toBe(true);
+            expect(toastMock.warning).not.toHaveBeenCalledWith("Rows Changed During Save", expect.any(Object));
+
+            objectForm.confirmation.cancel();
+            await submitPromise;
+        });
+
+        scopedIt("replaces the confirmed prompt's warnings when the retry stops after a removal", async () => {
+            const { formContext, objectForm, instanceObject } = await buildRowsScenario(
+                [
+                    new ConfirmationRequiredError(
+                        { confirmation_required: true, digest: "d1", warnings: { "rows[1].q": ["first"] } },
+                        {},
+                    ),
+                    new ConfirmationRequiredError(
+                        { confirmation_required: true, digest: "d2", warnings: { "rows[2].q": ["second"] } },
+                        {},
+                    ),
+                ],
+                { duringSave: [() => {}, (form) => form.removeArrayItem("rows", 3)] },
+            );
+            objectForm.confirmation.register();
+
+            const submitPromise = objectForm.submit();
+            await flushPromises();
+            expect(Object.keys(formContext.state.messages)).toEqual(["rows[1].q"]);
+            objectForm.confirmation.confirm();
+            await submitPromise;
+
+            expect(instanceObject.update).toHaveBeenCalledTimes(2);
+            expect(objectForm.confirmation.open).toBe(false);
+            expect(Object.keys(formContext.state.messages)).toEqual(["rows[2].q"]);
+            expect(formContext.state.messages["rows[2].q"].server).toEqual(["second"]);
+            expect(toastMock.warning).toHaveBeenCalledWith("Rows Changed During Save", expect.any(Object));
         });
 
         scopedIt("does not resend the body after the user removes a row while the confirmation is open", async () => {

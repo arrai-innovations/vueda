@@ -332,14 +332,27 @@ export const defaultOnSubmissionError = async ({ state, error, formContext, toas
  * @returns {Promise<boolean>} - True if the user confirmed and the save should be retried.
  */
 export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, formContext, confirmation }) => {
-    // Clear the previous round's warnings (the controller still holds them) before rendering the new
-    // set, so a re-prompt with a changed warning set does not leave stale messages on fields that are
-    // no longer warned about. clearServerErrors only removes the server-coded entry, leaving any local
-    // validation messages intact.
-    Object.keys(confirmation.messages ?? {}).forEach((name) => formContext.clearServerErrors(name));
-    formContext.handleServerFormValidationError(error);
+    showConfirmationWarnings({ error, formContext, confirmation });
     return await confirmation.request(error.messages, { bulk: error.bulk });
 };
+
+/**
+ * Shows a 409's warnings in the form in place of the previous prompt's warnings.
+ *
+ * The confirmation controller still holds the previous prompt's warnings. Clearing them first keeps a changed warning
+ * set from leaving stale messages on fields that the server no longer warns about. `clearServerErrors` removes only
+ * the server's entry, so local validation messages stay.
+ *
+ * @param {object} options
+ * @param {ConfirmationRequiredError} options.error - The 409 whose warnings the form shows.
+ * @param {FormContext} options.formContext - The form that shows the warnings.
+ * @param {import('@vueda/use/useConfirmationController.js').ConfirmationController} options.confirmation - The
+ *  confirmation controller that holds the previous prompt's warnings.
+ */
+function showConfirmationWarnings({ error, formContext, confirmation }) {
+    Object.keys(confirmation.messages ?? {}).forEach((name) => formContext.clearServerErrors(name));
+    formContext.handleServerFormValidationError(error);
+}
 
 /**
  * Whether a value is one that `RedirectAfterResult` lists, after the hook awaits it.
@@ -673,8 +686,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
     // removed during the save. When `error` is given, its warnings replace the previous prompt's warnings in the form.
     const stopForRemovedRows = (error) => {
         if (error) {
-            Object.keys(confirmation.messages ?? {}).forEach((name) => formContext.clearServerErrors(name));
-            formContext.handleServerFormValidationError(error);
+            showConfirmationWarnings({ error, formContext, confirmation });
         }
         state.submitErrored = true;
         toast.warning("Rows Changed During Save", {
@@ -810,7 +822,11 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             const isUpdate = !!instanceObject.state.pk;
             const createOrUpdate = isUpdate ? instanceObject.update : instanceObject.create;
             const formValues = objectFormSubmitValues(formContext, props.submitFields);
-            const submittedRows = recordSubmittedRows(formContext.state.values, formContext.state.ignored);
+            const submittedRows = recordSubmittedRows(
+                formContext.state.values,
+                formContext.state.ignored,
+                props.submitFields,
+            );
             const { pk } = instanceObject.state;
             // The request URL carries the instance's `pk`, the lookup value that the route names. The body carries
             // the form values and, when the caller passes it, the primary key, last, so the body names the object that
