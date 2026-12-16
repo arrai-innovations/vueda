@@ -1230,12 +1230,13 @@ class VuedaExpandableFieldsSerializerMixin:
 
     def get_field_display_choices(self):
         """
-        Return display-only label mappings for serializer fields.
+        Return display label mappings for serializer fields.
 
         ``field_display_choices`` should be keyed by serializer field name. Each value may be either a
         mapping of ``{stored_value: label}``, an iterable of ``(stored_value, label)`` pairs, or an
-        iterable of objects with ``value`` and ``label`` keys. These labels affect read-only display
-        metadata only; they do not change validation choices or editable widgets.
+        iterable of objects with ``value`` and ``label`` keys. The client shows these labels in read views
+        and list columns. On create and update forms, it also shows them beside the toggle of a boolean
+        field without choices. The labels do not change validation choices.
         """
         return self.field_display_choices
 

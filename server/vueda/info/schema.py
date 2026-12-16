@@ -152,7 +152,12 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     max_digits = serializers.IntegerField(required=False)
     decimal_places = serializers.IntegerField(required=False)
     display_choices = ModelInfoChoiceSerializer(
-        many=True, required=False, help_text="Labels for read-only display, from `field_display_choices`."
+        many=True,
+        required=False,
+        help_text=(
+            "Labels for stored values, from `field_display_choices`. The client shows them in read views, in list "
+            "columns, and beside the form toggle of a boolean field without choices."
+        ),
     )
 
 
