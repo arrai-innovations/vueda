@@ -967,6 +967,36 @@ class FlexFieldsWriteableNestedSerializerMixin(
 
         return relations, reverse_relations
 
+    def _validate_unique_fields(self, validated_data):
+        """
+        Run the unique validators that ``UniqueFieldsMixin`` moved out of field validation.
+
+        Each field's value is read from ``validated_data`` at the field's ``source``. The check skips a field
+        whose value the data lacks or holds as ``None``, because DRF field validation runs no validators on those
+        values. A ``None`` value can clash with no row, because the database accepts any number of ``NULL``
+        values in a unique column. A value that another row holds raises a ``ValidationError`` keyed by the
+        field name.
+        """
+        for field_name, unique_validator in self._unique_fields:
+            field = self.fields[field_name]
+            value = self._unique_field_value(field, validated_data)
+            if value is None:
+                continue
+            try:
+                unique_validator(value, field)
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({field_name: exc.detail}) from exc
+
+    @staticmethod
+    def _unique_field_value(field, validated_data):
+        """Return the value that ``validated_data`` holds at ``field``'s source. Return ``None`` when it holds none."""
+        value = validated_data
+        for attr in field.source_attrs:
+            if not isinstance(value, Mapping) or attr not in value:
+                return None
+            value = value[attr]
+        return value
+
     def update(self, instance, validated_data):
         # UniqueFieldsMixin moves unique checks from field validation to create/update, and the
         # super() call below skips its update, so run the check here before anything is written.

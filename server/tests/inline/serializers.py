@@ -190,3 +190,13 @@ class InlineParentBulkSerializer(VuedaSerializer):
             "tags": (InlineTagSerializer, {"many": True}),
         }
         expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
+
+
+class InlineLineParentSerializer(VuedaSerializer):
+    """Writes a line with its parent as a nested forward row, which may omit the parent's unique ``address``."""
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.InlineLine
+        fields = ["id", "name", "parent"] + VuedaSerializer.Meta.fields
+        expandable_fields = {"parent": (InlineParentAddressSerializer, {})}
+        expandable_fields.update(VuedaSerializer.Meta.expandable_fields)

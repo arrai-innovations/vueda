@@ -87,3 +87,8 @@ class InlineParentBulkViewSet(VuedaViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=201)
+
+
+class InlineLineParentViewSet(VuedaViewSet):
+    queryset = models.InlineLine.objects.all()
+    serializer_class = serializers.InlineLineParentSerializer
