@@ -116,4 +116,6 @@ For the parent, the check runs before any row is written. A create runs it throu
 
 A child serializer built on `VuedaSerializer` checks its unique fields when its own row saves. By then the parent and earlier rows in the body are written, and on an update the omitted rows are removed. A new row can therefore take a unique value that a removed row held in the same request.
 
+The check reads each field's value at the field's `source`, for the parent and for each child row. It skips a field that the body omits, and a field whose value is `null`. DRF field validation runs no validators on those values either. A `null` value cannot clash, because the database accepts any number of `NULL` values in a unique column.
+
 The mixin moves only single-field unique validators. DRF's {@api ext:drf:rest_framework.validators.UniqueTogetherValidator} stays in validation and runs during `is_valid()`.
