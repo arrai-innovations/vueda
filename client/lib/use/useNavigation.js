@@ -8,8 +8,8 @@ import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";
 import { ModelInfoError, storeModelInfo } from "@vueda/stores/storeModelInfo.js";
 import { storeUser } from "@vueda/stores/storeUser.js";
 import { WorkflowPermissionDeniedError, storeWorkflow } from "@vueda/stores/storeWorkflow.js";
-import { getActionName } from "@vueda/utils/actionMap.js";
 import { AuthScopeInvalidatedError } from "@vueda/utils/errors.js";
+import { isRouteActionAllowed } from "@vueda/utils/routeAllowlist.js";
 import { computed, reactive, watch } from "vue";
 
 /**
@@ -61,9 +61,12 @@ import { computed, reactive, watch } from "vue";
  *
  * - A model appears only when its model info loads. When the server refuses the model info with a `403`, the model
  *   does not appear, and nothing logs. The route guard refuses that model's routes for the same reason.
- * - A model entry lists a configured action only when the model's `actionDetails` or its workflow transitions include
- *   that action. `getActionName` maps a view name such as `read` to its action name, `retrieve`, before the check.
- *   When the server refuses workflow discovery with a `403`, the model has no transitions.
+ * - A model entry lists a configured action when the model's `actionDetails` include that action and the model-wide
+ *   `routeActions` name it. The entry also lists an action that is one of the model's workflow transitions, whatever
+ *   `routeActions` names. The route guard reads the same model-wide `routeActions`, so a `routeActions` value in a
+ *   view-specific config changes neither the menu nor the guard. `getActionName` maps a view name such as `read` to
+ *   its action name, `retrieve`, before the check. When the server refuses workflow discovery with a `403`, the model
+ *   has no transitions.
  * - A model whose configuration names actions does not appear when the user can open none of them.
  *
  * Any other failure to load a model's metadata is an error. The model does not appear, and the error is logged to
@@ -109,8 +112,8 @@ export function useNavigation(userConfig) {
      * Loads the metadata that decides whether a model appears in the menu, and with which actions.
      *
      * @param {{app: string, model: string}} args - The app and model.
-     * @returns {Promise<{permitted: Set<string>}|{refused: true}|{error: Error}>} The action names that the user
-     *  may open. The result marks a model info `403` as `refused`, and any other failure as `error`.
+     * @returns {Promise<{allowlist: object}|{refused: true}|{error: Error}>} The inputs that decide which actions the
+     *  user may open. The result marks a model info `403` as `refused`, and any other failure as `error`.
      * @private
      */
     const fetchModelData = async (args) => {
@@ -118,7 +121,13 @@ export function useNavigation(userConfig) {
             await modelInfoStore.fetchModelInfo(args);
             const modelConfig = await modelConfigStore.getConfig(args);
             const transitionCodes = await fetchTransitionCodes(args);
-            return { permitted: new Set([...Object.keys(modelConfig.actionDetails || {}), ...transitionCodes]) };
+            return {
+                allowlist: {
+                    modelActions: Object.keys(modelConfig.actionDetails || {}),
+                    routeActions: modelConfig.routeActions,
+                    transitionCodes,
+                },
+            };
         } catch (e) {
             if (e instanceof AuthScopeInvalidatedError) {
                 // the authenticated user changed mid-build, and the rebuild for the new user replaces this one
@@ -176,7 +185,9 @@ export function useNavigation(userConfig) {
                 if (modelData.refused) {
                     return;
                 }
-                const actions = modelConfig.actions.filter((action) => modelData.permitted.has(getActionName(action)));
+                const actions = modelConfig.actions.filter((action) =>
+                    isRouteActionAllowed(action, modelData.allowlist),
+                );
                 if (modelConfig.actions.length && !actions.length) {
                     return;
                 }
