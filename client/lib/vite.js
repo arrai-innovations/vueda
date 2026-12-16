@@ -118,6 +118,139 @@ const collectPeerDependencies = (packageJsonPaths) => {
 };
 
 /**
+ * Find a dependency's package directory the way Node looks up a bare import from inside another package.
+ *
+ * Each ancestor of `fromDir` that is not itself a `node_modules` directory is checked for
+ * `node_modules/<name>`. Under pnpm's default layout, a package's own dependencies resolve only this way, from the
+ * `.pnpm` directory that holds the package.
+ *
+ * @param {string} name - The dependency's package name.
+ * @param {string} fromDir - The realpath of the package that depends on it.
+ * @returns {string|null} The dependency's package directory. Null when no ancestor holds it.
+ */
+const findDependencyDir = (name, fromDir) => {
+    let dir = fromDir;
+    for (;;) {
+        if (path.basename(dir) !== "node_modules") {
+            const candidate = path.join(dir, "node_modules", name);
+            if (fs.existsSync(path.join(candidate, "package.json"))) {
+                return candidate;
+            }
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) {
+            return null;
+        }
+        dir = parent;
+    }
+};
+
+const JAVASCRIPT_FILE = /\.[cm]?js$/;
+
+// The `exports` conditions that a browser import can match in Vite's dev server.
+const BROWSER_EXPORT_CONDITIONS = new Set([
+    "browser",
+    "default",
+    "development",
+    "import",
+    "module",
+    "production",
+    "require",
+]);
+
+/**
+ * Report whether an `exports` target, or any target under a browser condition in it, names a JavaScript file.
+ *
+ * @param {unknown} target - A string, an array of fallbacks, or an object of conditions.
+ * @returns {boolean} True when a reachable target ends in `.js`, `.mjs`, or `.cjs`.
+ */
+const exportsTargetIsJavaScript = (target) => {
+    if (typeof target === "string") {
+        return JAVASCRIPT_FILE.test(target);
+    }
+    if (Array.isArray(target)) {
+        return target.some(exportsTargetIsJavaScript);
+    }
+    if (target && typeof target === "object") {
+        return Object.entries(target).some(
+            ([condition, value]) => BROWSER_EXPORT_CONDITIONS.has(condition) && exportsTargetIsJavaScript(value),
+        );
+    }
+    return false;
+};
+
+/**
+ * Report whether a path from a package's manifest leads to a JavaScript file that exists. A path with no
+ * extension counts when Node would complete it to a JavaScript file: `<path>.js` or `<path>/index.js`.
+ *
+ * @param {string} packageDir - The package directory that the path is relative to.
+ * @param {string} entry - The path from the package's manifest.
+ * @returns {boolean} True when the path leads to a JavaScript file in the package.
+ */
+const entryIsJavaScript = (packageDir, entry) => {
+    const resolved = path.resolve(packageDir, entry);
+    if (JAVASCRIPT_FILE.test(entry)) {
+        return fs.existsSync(resolved);
+    }
+    if (path.extname(entry)) {
+        return false;
+    }
+    return fs.existsSync(`${resolved}.js`) || fs.existsSync(path.join(resolved, "index.js"));
+};
+
+/**
+ * Report whether importing a package by its bare name loads a JavaScript file.
+ *
+ * The check reads the package's `package.json` in the order that Vite resolves a bare import. When the package
+ * declares `exports`, only its `.` entry counts. A package without `exports` uses the first of `browser` (as a
+ * string), `module`, `jsnext:main`, `jsnext`, and `main` that it declares. A package that declares none of them
+ * counts when it has an `index.js`. A package that ships only CSS, such as `tw-animate-css`, has no JavaScript
+ * entry.
+ *
+ * @param {string} packageDir - The package directory.
+ * @returns {boolean} True when the package has a JavaScript entry.
+ */
+const hasJavaScriptEntry = (packageDir) => {
+    const pkg = readJson(path.join(packageDir, "package.json"));
+    if (!pkg) {
+        return false;
+    }
+    if (pkg.exports !== undefined) {
+        const { exports } = pkg;
+        const isSubpathMap =
+            exports &&
+            typeof exports === "object" &&
+            !Array.isArray(exports) &&
+            Object.keys(exports)[0]?.startsWith(".");
+        return exportsTargetIsJavaScript(isSubpathMap ? exports["."] : exports);
+    }
+    const mainField = [pkg.browser, pkg.module, pkg["jsnext:main"], pkg.jsnext, pkg.main].find(
+        (entry) => typeof entry === "string" && entry,
+    );
+    return entryIsJavaScript(packageDir, mainField ?? "index.js");
+};
+
+/**
+ * List the `optimizeDeps.include` entries that pre-bundle an installed VUEDA's runtime dependencies.
+ *
+ * Each entry uses Vite's nested form, `@arrai-innovations/vueda > <dependency>`, so that Vite resolves the
+ * dependency from VUEDA's own package directory. The list leaves out a dependency that has no JavaScript entry,
+ * and a dependency that does not resolve.
+ *
+ * @param {string} vuedaDir - The realpath of the installed VUEDA package directory.
+ * @returns {string[]} The include entries, in the order of VUEDA's `dependencies`.
+ */
+const installedVuedaIncludes = (vuedaDir) => {
+    const pkg = readJson(path.join(vuedaDir, "package.json"));
+    return Object.keys(pkg?.dependencies || {})
+        .filter((name) => {
+            const dependencyDir = findDependencyDir(name, vuedaDir);
+            return dependencyDir !== null && hasJavaScriptEntry(dependencyDir);
+        })
+        .map((name) => `${VUEDA_PACKAGE} > ${name}`);
+};
+
+/**
  * Returns a Vite config fragment for vueda, covering `define`, `resolve.alias`, `resolve.dedupe`, and
  * (optionally) `optimizeDeps` and `server.fs.allow`. Spread the result into
  * your Vite `defineConfig` or merge it with `mergeConfig`.
@@ -135,6 +268,23 @@ const collectPeerDependencies = (packageJsonPaths) => {
  * `mergeConfig(vuedaViteConfig(...), { server: { ... } })`, or inside your `server` block preserve
  * `fs.allow` (e.g. `fs: { allow: [...(vueda.server?.fs?.allow ?? []), ...yourEntries] }`).
  *
+ * The returned `optimizeDeps` depends on how the project gets VUEDA. Vite's dev server pre-bundles the
+ * dependencies that it finds under `node_modules`. When it finds a new one after the page has loaded, it bundles
+ * again and reloads the page.
+ *
+ * - Installed, so that VUEDA's real path lies under a `node_modules` directory, as with a registry install or a
+ *   packed tarball: VUEDA loads its views, widgets, and columns lazily, so Vite would
+ *   find its modules one view at a time and reload the page on the first visit to each. The fragment adds `@vueda`
+ *   and `@arrai-innovations/vueda` to `optimizeDeps.exclude`, and Vite serves VUEDA as separate modules. The
+ *   fragment also adds each VUEDA runtime dependency that has a JavaScript entry to `optimizeDeps.include`, as
+ *   `@arrai-innovations/vueda > <dependency>`. Vite then pre-bundles those dependencies at startup, including the
+ *   CommonJS ones that a browser cannot load unbundled. `manageInstalledOptimizeDeps: false` turns this off.
+ * - Linked from a source checkout: Vite serves VUEDA from the checkout, with hot module replacement. The fragment
+ *   adds `@arrai-innovations/vueda` to `optimizeDeps.exclude`. When reactive-helpers is also linked, the fragment
+ *   adds it to `optimizeDeps.include`, so that every import of it loads one module instance.
+ *   `manageLinkedOptimizeDeps: false` turns this off.
+ * - Absent from the project's `node_modules`: the fragment adds nothing for VUEDA.
+ *
  * @param {object} [options] - Configuration options.
  * @param {string} [options.root] - The project root directory. Defaults to process.cwd().
  * @param {boolean} [options.enableDedupe] - Whether to de-duplicate shared peer dependencies. Defaults to true.
@@ -148,6 +298,9 @@ const collectPeerDependencies = (packageJsonPaths) => {
  *   actions, and transitions. Pass `@` to point it at another directory.
  * @param {boolean} [options.manageLinkedOptimizeDeps] - Manage dep pre-bundling for linked packages: pre-bundle
  *   linked reactive-helpers (single instance) and keep linked VUEDA as source. Defaults to true.
+ * @param {boolean} [options.manageInstalledOptimizeDeps] - Whether to manage dependency pre-bundling for an
+ *   installed VUEDA. When true, the fragment keeps VUEDA out of pre-bundling and pre-bundles VUEDA's runtime
+ *   dependencies that have a JavaScript entry. Defaults to true.
  * @param {object} [options.optimizeDeps] - Vite optimizeDeps overrides (merged with the computed include/exclude).
  * @param {boolean} [options.debug] - Log the resolved wiring and dedupe strategy. Defaults to false.
  * @returns {import('vite').UserConfig} A partial Vite config fragment.
@@ -161,6 +314,7 @@ export const vuedaViteConfig = (options = {}) => {
         extraDedupe = [],
         extraAliases = {},
         manageLinkedOptimizeDeps = true,
+        manageInstalledOptimizeDeps = true,
         optimizeDeps,
         debug = false,
     } = options;
@@ -234,8 +388,19 @@ export const vuedaViteConfig = (options = {}) => {
         manageLinkedOptimizeDeps && reactiveHelpersWiring === "linked" ? [REACTIVE_HELPERS_PACKAGE] : [];
     const linkedExcludes = manageLinkedOptimizeDeps && vuedaWiring === "linked" ? [VUEDA_PACKAGE] : [];
 
-    const include = [...new Set([...(optimizeDeps?.include || []), ...linkedIncludes])];
-    const exclude = [...new Set([...(optimizeDeps?.exclude || []), ...linkedExcludes])];
+    // An installed vueda resolves under `node_modules`, so Vite would pre-bundle it. Its views, widgets, and
+    // columns load through dynamic imports that the startup scan does not follow, so each first visit would find
+    // new modules, bundle again, and reload the page. Serving vueda as separate modules avoids that. Its runtime
+    // dependencies still need pre-bundling, and the nested `vueda > dep` form resolves them from vueda's own
+    // directory, where pnpm puts them.
+    const manageInstalled = manageInstalledOptimizeDeps && vuedaWiring === "installed";
+    const installedIncludes = manageInstalled
+        ? installedVuedaIncludes(fs.realpathSync(path.resolve(topNodeModulesPath, VUEDA_PACKAGE)))
+        : [];
+    const installedExcludes = manageInstalled ? ["@vueda", VUEDA_PACKAGE] : [];
+
+    const include = [...new Set([...(optimizeDeps?.include || []), ...linkedIncludes, ...installedIncludes])];
+    const exclude = [...new Set([...(optimizeDeps?.exclude || []), ...linkedExcludes, ...installedExcludes])];
     const mergedOptimizeDeps =
         optimizeDeps || include.length || exclude.length
             ? {
