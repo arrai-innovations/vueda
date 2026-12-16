@@ -75,7 +75,7 @@ class CustomerSerializer(VuedaSerializer):
 
     def get_field_model_info(self, fields):
         fields["number_of_ordered_products"] = {
-            "label": "Number Of Ordered Products",
+            "label": "Number of ordered products",
             "type_db": None,
             "type_model": None,
             "type_serializer": "IntegerField",

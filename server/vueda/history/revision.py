@@ -92,7 +92,7 @@ class ObjectRevisionField(serializers.Field):
     def __init__(self, **kwargs):
         kwargs.setdefault("read_only", True)
         kwargs.setdefault("source", "*")
-        kwargs.setdefault("label", "Object Revision")
+        kwargs.setdefault("label", "Object revision")
         kwargs.setdefault("style", {"hidden": True})
         super().__init__(**kwargs)
 
