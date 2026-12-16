@@ -194,6 +194,15 @@ describe("lib/use/useField.js", () => {
             expect(form.state.modified.rows).toBe(true);
         });
 
+        scopedIt("counts a nested row marked for removal while a new nested row takes its place", async () => {
+            const form = await mountForm({ rows: [{ id: 1, children: [{ id: 1 }, { id: 2 }] }] }, ["rows"]);
+            form.updateValue("rows[0].children", [{ id: 1 }, { id: 2 }, { name: "New" }]);
+            form.ignore("rows[0].children[1]");
+            await flushPromises();
+            expect(form.state.submittingValues.rows[0].children).toEqual([{ id: 1 }, { name: "New" }]);
+            expect(form.state.modified.rows).toBe(true);
+        });
+
         scopedIt("counts a field marked to submit as null", async () => {
             const form = await mountRows();
             form.submitAsNull("rows[0].name");

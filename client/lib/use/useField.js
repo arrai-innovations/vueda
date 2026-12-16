@@ -294,7 +294,8 @@ const validateNonReservedCode = (code) => {
  * Lists the ignored paths inside a field's value that hold their initial value, relative to the value.
  *
  * A path counts when it starts with the field's name and goes deeper, such as `rows[0].file` for the field `rows`. A
- * whole array item, such as `rows[0]`, does not count: an ignored item leaves the submitted array, which is a change.
+ * path that ends in an array index, such as `rows[0]` or `rows[0].children[1]`, does not count. An ignored array item
+ * leaves the submitted array, which is a change.
  *
  * @param {{[path: string]: boolean}} ignored - The ignored paths, keyed by form path.
  * @param {string} name - The field's form path.
@@ -309,14 +310,14 @@ const unchangedIgnoredSubPaths = (ignored, name, value, initialValue) => {
         if (!isIgnored) {
             continue;
         }
+        if (/\[\d+\]$/.test(path)) {
+            continue;
+        }
         let relativePath;
         if (path.startsWith(`${name}.`)) {
             relativePath = path.slice(name.length + 1);
         } else if (path.startsWith(`${name}[`)) {
             relativePath = path.slice(name.length);
-            if (/^\[\d+\]$/.test(relativePath)) {
-                continue;
-            }
         } else {
             continue;
         }
