@@ -362,7 +362,7 @@ Plain, `#`, and `~` fields filter rows, and each group must match. `#` and `~` f
 
 A search is ranked when it has a `V:` field, or a plain field alongside `#` or `~` fields. The rank, `combined_rank`, adds full-text rank, trigram similarity, a whole-word match score, and 10 per plain match. Rows below [`search_threshold`]{@api py:property:vueda.core.filters.VuedaSearchFilterBackend.search_threshold} (0.2) are dropped. A search that uses only `#` or `~` fields is filtered and not ranked.
 
-A ranked search is sorted by `combined_rank`, best first, unless the request sends `o`. Any nonempty `o` replaces the rank order. An `o` with an invalid term gets the `400` described above.
+A ranked search is sorted by `combined_rank`, best first, and the primary key breaks ties. When the request sends `o`, any nonempty `o` replaces the rank order. An `o` with an invalid term gets the `400` described above. A view that runs no ordering backend ignores `o`, so its ranked search keeps the rank order.
 
 ### Search Through a Many-Valued Relation
 
