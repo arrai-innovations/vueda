@@ -5,7 +5,7 @@
 import { trimReactiveObject } from "@arrai-innovations/reactive-helpers";
 import { getAppModelDotName, memoizedSnakeCase } from "@vueda/utils/case.js";
 import { httpOrHttpsHostname } from "@vueda/utils/connectionHostname.js";
-import { PAGE_SIZE_PARAM } from "@vueda/utils/constants.js";
+import { PAGE_PARAM, PAGE_SIZE_PARAM } from "@vueda/utils/constants.js";
 import { AuthScopeInvalidatedError, FetchError } from "@vueda/utils/errors.js";
 import { fetchHelper } from "@vueda/utils/fetchSupport.js";
 import { getModelChoicesUrl, getUrl } from "@vueda/utils/urls.js";
@@ -35,7 +35,7 @@ const modelChoicesUrl = (app, model, field) => `${getModelChoicesUrl({ app, mode
  * The largest number of values that one value-filtered choices request asks for. Every value is a
  * query parameter, so the cap keeps the URL short: 50 UUID values take about 2 KB. The request sets
  * a page size equal to its number of values, which stays under the server's default `MAX_PAGE_SIZE`
- * of 200.
+ * of 200. A server with a lower maximum splits the answer into pages, and the store requests each one.
  *
  * @type {number}
  * @private
@@ -61,8 +61,11 @@ const CHOICE_LABELS_QUERY_LENGTH = 4000;
  */
 const CHOICE_LABELS_BATCH_DELAY = 10;
 
-const modelChoiceLabelsUrl = (app, model, field, values) => {
+const modelChoiceLabelsUrl = (app, model, field, values, page) => {
     const params = new URLSearchParams({ [PAGE_SIZE_PARAM]: String(values.length) });
+    if (page > 1) {
+        params.append(PAGE_PARAM, String(page));
+    }
     for (const value of values) {
         params.append("value", value);
     }
@@ -85,6 +88,18 @@ const isCompleteChoiceList = (choiceList) => {
     }
     return choiceList.totalRecords === undefined || choiceList.results.length >= choiceList.totalRecords;
 };
+
+/**
+ * Return the label of a stored option.
+ *
+ * The server sends a null label for a related row that has no formatted name. The option's value then stands in for the
+ * label, because a null label in the store means that no option matches the value.
+ *
+ * @param {{label: string|null, value: string|number}|undefined} option
+ * @returns {string|undefined} The label. It is `undefined` when there is no option.
+ * @private
+ */
+const labelOfOption = (option) => (option ? (option.label ?? String(option.value)) : undefined);
 
 const modelFilterChoicesUrl = (app, model, field) =>
     `${httpOrHttpsHostname}${getUrl("infoModelInfoFilterChoices")}${memoizedSnakeCase(app)}/${memoizedSnakeCase(model)}/${field}/?${PAGE_SIZE_PARAM}=200`;
@@ -145,8 +160,10 @@ function queueChoiceLabel(store, app, model, field, value) {
 }
 
 /**
- * Sends one value-filtered request for a batch of values, and stores the labels that it
- * returns.
+ * Requests the options of a batch of values, and stores their labels. The server can split the
+ * options into pages, so this requests pages until it has every option, or as many options as there
+ * are values. A key that names one row never matches more rows than that. A key that many rows
+ * share, such as a year, can match thousands, and the first row of each value supplies its label.
  *
  * @param {ModelChoicesStore} store
  * @param {string} app
@@ -167,32 +184,46 @@ async function sendChoiceLabelBatch(store, app, model, field, values, generation
         delete store.choiceLabelBatches[key][field];
     }
     try {
-        const data = await fetchHelper(
-            modelChoiceLabelsUrl(app, model, field, values),
-            {
-                method: "GET",
-            },
-            `Failed to fetch choice labels for ${key}.${field}`,
-            ModelChoicesError,
-        );
-        if (store.authScopeGeneration !== generation) {
-            // the authenticated user changed while this was in flight: these labels were
-            // filtered for the previous principal, so they must not be cached.
-            return;
-        }
-        const storedLabels = store.choiceLabels[key][field];
-        const results = data?.results ?? [];
-        // A value that a complete response leaves out has no option. A response cut to one
-        // page, for example by a lower server MAX_PAGE_SIZE, says nothing about the rest.
-        if (data?.totalRecords === undefined || results.length >= data.totalRecords) {
-            for (const value of values) {
-                storedLabels[value] = null;
+        const optionValues = new Set();
+        let optionCount = 0;
+        let isComplete = false;
+        for (let page = 1; !isComplete && optionCount < values.length; page += 1) {
+            const data = await fetchHelper(
+                modelChoiceLabelsUrl(app, model, field, values, page),
+                {
+                    method: "GET",
+                },
+                `Failed to fetch choice labels for ${key}.${field}`,
+                ModelChoicesError,
+            );
+            if (store.authScopeGeneration !== generation) {
+                // the authenticated user changed while this was in flight: these labels were
+                // filtered for the previous principal, so they must not be cached.
+                return;
+            }
+            const results = data?.results ?? [];
+            // Each page is stored as it arrives, so its labels stay when a later page fails.
+            for (const option of results) {
+                // A row whose key is null has no value to show a label for.
+                if (option.value !== null && !optionValues.has(String(option.value))) {
+                    store.choiceLabels[key][field][String(option.value)] = labelOfOption(option);
+                    optionValues.add(String(option.value));
+                }
+            }
+            optionCount += results.length;
+            isComplete = data?.totalRecords === undefined || optionCount >= data.totalRecords;
+            if (!results.length) {
+                // Rows can disappear between two pages, so an empty page ends the loop too.
+                break;
             }
         }
-        for (const option of results) {
-            // A row whose key is null has no value to show a label for.
-            if (option.value !== null) {
-                storedLabels[String(option.value)] = option.label;
+        // A value that a complete answer leaves out has no option. An incomplete answer says
+        // nothing about the values that it leaves out.
+        if (isComplete) {
+            for (const value of values) {
+                if (!optionValues.has(value)) {
+                    store.choiceLabels[key][field][value] = null;
+                }
             }
         }
     } finally {
@@ -241,7 +272,8 @@ export const storeModelChoices = defineStore("modelChoices", {
         filterPromises: {},
         /**
          * Labels that `fetchChoiceLabels` fetched, keyed by app and model dot name, then by field name,
-         * then by value. A value with no matching option holds `null`. This map is separate from
+         * then by value. A value with no matching option holds `null`. An option that the server sends
+         * without a label holds its value. This map is separate from
          * `choices`, so `choices` never holds a partial option list. Read a label with
          * `getChoiceLabel`, which also looks in `choices`.
          *
@@ -292,9 +324,9 @@ export const storeModelChoices = defineStore("modelChoices", {
             const key = getAppModelDotName({ app, model });
             const stringValue = String(value);
             const choiceList = state.choices[key]?.[field];
-            const listLabel = choiceList?.results?.find(
-                (item) => item.value !== null && String(item.value) === stringValue,
-            )?.label;
+            const listLabel = labelOfOption(
+                choiceList?.results?.find((item) => item.value !== null && String(item.value) === stringValue),
+            );
             const storedLabel = state.choiceLabels[key]?.[field]?.[stringValue];
             if (isCompleteChoiceList(choiceList)) {
                 return listLabel ?? storedLabel;
@@ -423,7 +455,7 @@ export const storeModelChoices = defineStore("modelChoices", {
          *
          * @param {string} app - Django app label.
          * @param {string} model - Model name.
-         * @param {string} field - Field name, converted to snake_case for the request.
+         * @param {string} field - Field name, as model info spells it.
          * @returns {Promise<object>} A promise for the server's paginated choice list. It rejects with
          *  `ModelChoicesError` when the request fails, and with `AuthScopeInvalidatedError` if the
          *  authenticated user changes while it is in flight.
@@ -486,7 +518,7 @@ export const storeModelChoices = defineStore("modelChoices", {
          *
          * @param {string} app - Django app label.
          * @param {string} model - Model name.
-         * @param {string} field - Field name, converted to snake_case for the request.
+         * @param {string} field - Field name, as model info spells it.
          * @param {(string|number)[]} values - The values to label. Each value is compared as a string.
          * @returns {Promise<{[value: string]: string|null|undefined}>} A promise for the label of each
          *  value, keyed by the value as a string. A value with no matching option maps to `null`. A value

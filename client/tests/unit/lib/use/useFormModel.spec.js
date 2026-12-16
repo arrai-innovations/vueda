@@ -610,7 +610,7 @@ describe("lib/use/useFormModel.js", () => {
                 }),
             );
 
-            expect(state.widgetComponents.groups).toBe(availableWidgets.WidgetReadOnly);
+            expect(state.widgetComponents.groups).toBe(availableWidgets.WidgetModelReadOnly);
             expect(state.fieldProps.groups.readOnly).toBe(true);
         });
 
@@ -723,7 +723,7 @@ describe("lib/use/useFormModel.js", () => {
 
             const { state, config } = await buildLockedForm("update", ["employee", "supervisor"]);
 
-            expect(state.widgetComponents.employee).toBe(availableWidgets.WidgetReadOnly);
+            expect(state.widgetComponents.employee).toBe(availableWidgets.WidgetModelReadOnly);
             expect(state.fieldProps.employee.readOnly).toBe(true);
             expect(state.fieldProps.supervisor.readOnly).toBe(false);
             expect(config.submitFields).not.toContain("employee");
@@ -825,7 +825,7 @@ describe("lib/use/useFormModel.js", () => {
 
                 const state = await buildRelationForm(view, relationDetail("ForeignKey"));
 
-                expect(state.widgetComponents.items).toBe(availableWidgets.WidgetReadOnly);
+                expect(state.widgetComponents.items).toBe(availableWidgets.WidgetModelReadOnly);
                 expect(state.fieldProps.items.readOnly).toBe(true);
             });
 
@@ -834,7 +834,7 @@ describe("lib/use/useFormModel.js", () => {
 
                 const state = await buildRelationForm(view, relationDetail("ForeignKey", { readOnly: true }));
 
-                expect(state.widgetComponents.items).toBe(availableWidgets.WidgetReadOnly);
+                expect(state.widgetComponents.items).toBe(availableWidgets.WidgetModelReadOnly);
             });
 
             scopedIt(`renders an expanded reverse foreign key as an inline on the ${view} form`, async () => {
@@ -1093,21 +1093,56 @@ describe("lib/use/useFormModel.js", () => {
             expect(state.widgetComponents.country).toBe(availableWidgets.WidgetModelReadOnly);
         });
 
-        scopedIt("keeps WidgetReadOnly for a primary key relation that edits with WidgetCombobox", async () => {
+        scopedIt("renders a primary key relation on a read view with WidgetModelReadOnly", async () => {
             const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
             const state = await buildCountryForm("read", primaryKeyDetail());
 
-            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetReadOnly);
-            expect(state.widgetProps.country).toMatchObject({ app: "geo", model: "country" });
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetModelReadOnly);
+            expect(state.widgetProps.country).toMatchObject({
+                fieldApp: "foo",
+                fieldModel: "bar",
+                fieldName: "country",
+                app: "geo",
+                model: "country",
+                readOnly: true,
+            });
         });
+
+        for (const opensRelatedRow of [true, false]) {
+            scopedIt(`passes opensRelatedRow ${opensRelatedRow} from model info to the read-only widget`, async () => {
+                const state = await buildCountryForm("read", primaryKeyDetail({ opensRelatedRow }));
+
+                expect(state.widgetProps.country.opensRelatedRow).toBe(opensRelatedRow);
+            });
+        }
+
+        scopedIt("does not link when the model info has no opensRelatedRow", async () => {
+            const state = await buildCountryForm("read", primaryKeyDetail());
+
+            expect(state.widgetProps.country.opensRelatedRow).toBe(false);
+        });
+
+        scopedIt(
+            "passes opensRelatedRow only to the read-only widget and searchable only to the edit one",
+            async () => {
+                const detail = primaryKeyDetail({ opensRelatedRow: true, searchable: true });
+
+                const readState = await buildCountryForm("read", detail);
+                expect(readState.widgetProps.country).not.toHaveProperty("searchable");
+
+                const updateState = await buildCountryForm("update", detail);
+                expect(updateState.widgetProps.country).not.toHaveProperty("opensRelatedRow");
+                expect(updateState.widgetProps.country.searchable).toBe(true);
+            },
+        );
 
         scopedIt("keeps the type's read-only widget when a widgetComponents override names WidgetModel", async () => {
             const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
             const state = await buildCountryForm("read", primaryKeyDetail(), { country: "WidgetModel" });
 
-            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetReadOnly);
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetModelReadOnly);
         });
 
         scopedIt("passes display choices instead of the choices endpoint when the field sends them", async () => {
@@ -1133,31 +1168,34 @@ describe("lib/use/useFormModel.js", () => {
             ...extra,
         });
 
-        scopedIt(
-            "renders a many-to-many relation on a read view with WidgetReadOnly and its related model",
-            async () => {
-                const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+        scopedIt("renders a many-to-many relation on a read view with WidgetModelReadOnly", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
-                const state = await buildCountryForm("read", manyToManyDetail());
+            const state = await buildCountryForm("read", manyToManyDetail({ opensRelatedRow: true }));
 
-                expect(state.widgetComponents.country).toBe(availableWidgets.WidgetReadOnly);
-                expect(state.widgetProps.country).toMatchObject({ app: "geo", model: "country", readOnly: true });
-            },
-        );
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetModelReadOnly);
+            expect(state.widgetProps.country).toMatchObject({
+                fieldApp: "foo",
+                fieldModel: "bar",
+                fieldName: "country",
+                app: "geo",
+                model: "country",
+                opensRelatedRow: true,
+                readOnly: true,
+            });
+            expect(state.widgetProps.country).not.toHaveProperty("multiple");
+        });
 
-        scopedIt(
-            "renders a many-to-many relation that the update form shows read-only with its related model",
-            async () => {
-                const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+        scopedIt("renders a many-to-many relation that the update form shows read-only the same way", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
-                const state = await buildCountryForm("update", manyToManyDetail(), undefined, {
-                    country: { readOnly: true },
-                });
+            const state = await buildCountryForm("update", manyToManyDetail(), undefined, {
+                country: { readOnly: true },
+            });
 
-                expect(state.widgetComponents.country).toBe(availableWidgets.WidgetReadOnly);
-                expect(state.widgetProps.country).toMatchObject({ app: "geo", model: "country", readOnly: true });
-            },
-        );
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetModelReadOnly);
+            expect(state.widgetProps.country).toMatchObject({ fieldName: "country", readOnly: true });
+        });
 
         // Model info reports a to-many slug relation as ManyRelatedField, as it does a to-many primary key relation.
         // The field choices endpoint keys each option by the field's own key, so the options hold slugs.
@@ -1194,7 +1232,7 @@ describe("lib/use/useFormModel.js", () => {
                 // The server sends no choices for a read-only field, but it still names the related model.
                 const state = await buildCountryForm("read", primaryKeyDetail({ readOnly: true, choices: false }));
 
-                expect(state.widgetComponents.country).toBe(availableWidgets.WidgetReadOnly);
+                expect(state.widgetComponents.country).toBe(availableWidgets.WidgetModelReadOnly);
                 expect(state.widgetProps.country).toMatchObject({ app: "geo", model: "country", readOnly: true });
                 expect(state.widgetProps.country.fieldApp).toBeUndefined();
             });
@@ -1204,7 +1242,7 @@ describe("lib/use/useFormModel.js", () => {
 
                 const state = await buildCountryForm("update", manyToManyDetail({ readOnly: true, choices: false }));
 
-                expect(state.widgetComponents.country).toBe(availableWidgets.WidgetReadOnly);
+                expect(state.widgetComponents.country).toBe(availableWidgets.WidgetModelReadOnly);
                 expect(state.widgetProps.country).toMatchObject({ app: "geo", model: "country", readOnly: true });
                 expect(state.widgetProps.country.fieldApp).toBeUndefined();
             });

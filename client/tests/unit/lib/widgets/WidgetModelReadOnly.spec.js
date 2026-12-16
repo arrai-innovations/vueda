@@ -36,6 +36,16 @@ const useModelConfig = vi.fn();
 vi.mock("@vueda/use/useModelConfig.js", () => ({ useModelConfig }));
 const useResolvedLookupObject = vi.fn();
 vi.mock("@vueda/use/useResolvedLookupObject.js", () => ({ useResolvedLookupObject }));
+const useResolvedLookupObjects = vi.fn();
+vi.mock("@vueda/use/useResolvedLookupObjects.js", () => ({ useResolvedLookupObjects }));
+const LinkModelViewStub = defineComponent({
+    props: ["app", "model", "pk", "view", "label"],
+    setup(props) {
+        return () =>
+            h("a", { "data-app": props.app, "data-model": props.model, "data-pk": String(props.pk) }, props.label);
+    },
+});
+vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", () => ({ default: LinkModelViewStub }));
 const useSlotNameResolver = vi.fn(() => ({ name: undefined, exists: undefined }));
 vi.mock("@vueda/use/useSlotNameResolver.js", () => ({ useSlotNameResolver }));
 const fetchHelper = vi.fn();
@@ -206,6 +216,219 @@ describe("lib/widgets/WidgetModelReadOnly.vue", () => {
         });
     });
 
+    describe("Links", () => {
+        const linkedOptions = {
+            ...mountOptions,
+            props: { ...mountOptions.props, app: "geo", model: "stateprovince", opensRelatedRow: true },
+        };
+        const shownLinks = (wrapper) =>
+            wrapper
+                .findAll("a")
+                .map((link) => [link.text(), link.attributes("data-model"), link.attributes("data-pk")]);
+
+        scopedIt("links a label to its related row by the field's value, with no lookup", async () => {
+            fieldState.value = 7;
+            fetchHelper.mockResolvedValue({ results: [{ label: "Connecticut", value: "7" }] });
+
+            const wrapper = mount(WidgetModelReadOnly, linkedOptions);
+            await settle();
+
+            expect(shownLinks(wrapper)).toEqual([["Connecticut", "stateprovince", "7"]]);
+            expect(fetchHelper).toHaveBeenCalledTimes(1);
+            expect(useResolvedLookupObject).not.toHaveBeenCalled();
+        });
+
+        scopedIt("links each label of a to-many value and loads the labels in one request", async () => {
+            fieldState.value = [7, 9];
+            fetchHelper.mockResolvedValue({
+                results: [
+                    { label: "Ontario", value: "9" },
+                    { label: "Connecticut", value: "7" },
+                ],
+            });
+
+            const wrapper = mount(WidgetModelReadOnly, linkedOptions);
+            await settle();
+
+            expect(shownLinks(wrapper)).toEqual([
+                ["Connecticut", "stateprovince", "7"],
+                ["Ontario", "stateprovince", "9"],
+            ]);
+            expect(shownValue(wrapper)).toBe("Connecticut, Ontario");
+            expect(fetchHelper).toHaveBeenCalledTimes(1);
+            expect(useResolvedLookupObjects).not.toHaveBeenCalled();
+        });
+
+        scopedIt("shows a value without a label as plain text beside the linked ones", async () => {
+            fieldState.value = [7, 9];
+            fetchHelper.mockResolvedValue({ results: [{ label: "Connecticut", value: "7" }] });
+
+            const wrapper = mount(WidgetModelReadOnly, linkedOptions);
+            await settle();
+
+            expect(shownLinks(wrapper)).toEqual([["Connecticut", "stateprovince", "7"]]);
+            expect(shownValue(wrapper)).toBe("Connecticut, 9");
+        });
+
+        scopedIt("links the value itself when its related row has no name", async () => {
+            fieldState.value = 7;
+            fetchHelper.mockResolvedValue({ results: [{ label: null, value: "7" }] });
+
+            const wrapper = mount(WidgetModelReadOnly, linkedOptions);
+            await settle();
+
+            expect(shownLinks(wrapper)).toEqual([["7", "stateprovince", "7"]]);
+        });
+
+        scopedIt("shows no link while the labels load", async () => {
+            fieldState.value = 7;
+            fetchHelper.mockResolvedValue({ results: [{ label: "Connecticut", value: "7" }] });
+
+            const wrapper = mount(WidgetModelReadOnly, linkedOptions);
+            await flushPromises();
+
+            expect(shownLinks(wrapper)).toEqual([]);
+        });
+
+        scopedIt("shows the labels as plain text when the related routes cannot open the row", async () => {
+            fieldState.value = [7, 9];
+            fetchHelper.mockResolvedValue({
+                results: [
+                    { label: "Connecticut", value: "7" },
+                    { label: "Ontario", value: "9" },
+                ],
+            });
+
+            const wrapper = mount(WidgetModelReadOnly, {
+                ...linkedOptions,
+                props: { ...linkedOptions.props, opensRelatedRow: false },
+            });
+            await settle();
+
+            expect(shownLinks(wrapper)).toEqual([]);
+            expect(shownValue(wrapper)).toBe("Connecticut, Ontario");
+        });
+
+        for (const opensRelatedRow of [true, false]) {
+            scopedIt(`shows nothing for an empty to-many value with opensRelatedRow ${opensRelatedRow}`, async () => {
+                fieldState.value = [];
+
+                const wrapper = mount(WidgetModelReadOnly, {
+                    ...linkedOptions,
+                    props: { ...linkedOptions.props, opensRelatedRow },
+                });
+                await settle();
+
+                expect(shownValue(wrapper)).toBe("");
+                expect(fetchHelper).not.toHaveBeenCalled();
+            });
+        }
+    });
+
+    describe("Expanded values", () => {
+        scopedIt("shows the labels that the related objects carry, with no choices request", async () => {
+            fieldState.value = [
+                { id: 7, formatted_name: "Connecticut" },
+                { id: 9, formatted_name: "Ontario" },
+            ];
+            useModelConfig.mockReturnValue({
+                info: { pk: "id" },
+                config: { fetchFields: [], expand: [] },
+                effectScope: { stop: vi.fn() },
+            });
+            useResolvedLookupObject.mockReturnValue(
+                reactive({ object: {}, loading: false, error: null, errored: false, effectScope: { stop: vi.fn() } }),
+            );
+            useResolvedLookupObjects.mockReturnValue(
+                reactive({ objects: {}, loading: false, effectScope: { stop: vi.fn() } }),
+            );
+
+            const wrapper = mount(WidgetModelReadOnly, {
+                ...mountOptions,
+                props: { ...mountOptions.props, app: "geo", model: "stateprovince" },
+            });
+            await settle();
+
+            expect(shownValue(wrapper)).toBe("Connecticut, Ontario");
+            expect(fetchHelper).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("Related model routes", () => {
+        scopedIt("looks up the label in the related model, with no choices request", async () => {
+            fieldState.value = 7;
+            useModelConfig.mockReturnValue({
+                info: { pk: "id" },
+                config: { fetchFields: [], expand: [] },
+                effectScope: { stop: vi.fn() },
+            });
+            useResolvedLookupObject.mockReturnValue(
+                reactive({
+                    object: { id: 7, formatted_name: "Connecticut" },
+                    loading: false,
+                    error: null,
+                    errored: false,
+                    effectScope: { stop: vi.fn() },
+                }),
+            );
+            useResolvedLookupObjects.mockReturnValue(
+                reactive({ objects: {}, loading: false, effectScope: { stop: vi.fn() } }),
+            );
+
+            const wrapper = mount(WidgetModelReadOnly, {
+                ...mountOptions,
+                props: {
+                    ...mountOptions.props,
+                    app: "geo",
+                    model: "stateprovince",
+                    opensRelatedRow: false,
+                    relatedModelRoutes: true,
+                },
+                attrs: { grouped: true, groupBy: "country", modelFields: ["code"] },
+            });
+            await settle();
+
+            expect(shownValue(wrapper)).toBe("Connecticut");
+            expect(wrapper.get("a").attributes("data-pk")).toBe("7");
+            expect(useResolvedLookupObject).toHaveBeenCalled();
+            expect(fetchHelper).not.toHaveBeenCalled();
+            const attributes = Object.keys(wrapper.get('[data-qa="widget-read-only-value"]').attributes());
+            expect(attributes.sort()).toEqual(["aria-labelledby", "class", "data-qa"]);
+        });
+    });
+
+    describe("Related object", () => {
+        scopedIt("takes the label and the link from foreignKeyObj, with no choices request", async () => {
+            fieldState.value = 7;
+            useModelConfig.mockReturnValue({
+                info: { pk: "id" },
+                config: { fetchFields: [], expand: [] },
+                effectScope: { stop: vi.fn() },
+            });
+            useResolvedLookupObject.mockReturnValue(
+                reactive({ object: {}, loading: false, error: null, errored: false, effectScope: { stop: vi.fn() } }),
+            );
+            useResolvedLookupObjects.mockReturnValue(
+                reactive({ objects: {}, loading: false, effectScope: { stop: vi.fn() } }),
+            );
+
+            const wrapper = mount(WidgetModelReadOnly, {
+                ...mountOptions,
+                props: {
+                    ...mountOptions.props,
+                    app: "geo",
+                    model: "stateprovince",
+                    foreignKeyObj: { id: 7, formatted_name: "Connecticut" },
+                },
+            });
+            await settle();
+
+            expect(shownValue(wrapper)).toBe("Connecticut");
+            expect(wrapper.get("a").attributes("data-pk")).toBe("7");
+            expect(fetchHelper).not.toHaveBeenCalled();
+        });
+    });
+
     describe("Request sharing", () => {
         scopedIt("sends one request for widgets that show values of the same field", async () => {
             fieldState.value = "CT";
@@ -292,6 +515,24 @@ describe("lib/widgets/WidgetModelReadOnly.vue", () => {
             expect(useResolvedLookupObject).not.toHaveBeenCalled();
             expect(wrapper.find("a").exists()).toBe(false);
             expect(wrapper.get('[data-qa="widget-read-only-value"]').attributes("type")).toBeUndefined();
+        });
+
+        scopedIt("keeps the edit widget's own props out of the page", async () => {
+            fieldState.value = "CT";
+            fetchHelper.mockResolvedValue({ results: [{ label: "Connecticut", value: "CT" }] });
+
+            const wrapper = mount(WidgetModelReadOnly, {
+                ...mountOptions,
+                attrs: {
+                    modelFields: ["code"],
+                    getExtraParams: () => ({}),
+                    placeholder: "Pick",
+                },
+            });
+            await settle();
+
+            const attributes = Object.keys(wrapper.get('[data-qa="widget-read-only-value"]').attributes());
+            expect(attributes.sort()).toEqual(["aria-labelledby", "class", "data-qa"]);
         });
 
         scopedIt("keeps its own option keys when widgetProps set optionLabel and optionValue", async () => {

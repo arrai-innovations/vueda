@@ -49,6 +49,7 @@
             "app_label": "employee",
             "model": "employee",
             "searchable": true,
+            "opens_related_row": false,
             "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "supervisor": {
@@ -64,6 +65,7 @@
             "app_label": "employee",
             "model": "employee",
             "searchable": true,
+            "opens_related_row": false,
             "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "approved_by": {

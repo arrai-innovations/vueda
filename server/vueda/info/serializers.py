@@ -77,6 +77,8 @@ from vueda.info.field_resolution import serializer_primary_key_field_name
 from vueda.info.registration import get_lookup_field
 from vueda.info.registration import get_registration
 from vueda.info.registration import get_serializer_for_model
+from vueda.info.registration import get_viewset_for_model
+from vueda.info.registration import viewset_lookup_field
 from vueda.info.registration import viewset_lookup_url_kwarg
 from vueda.info.schema import MODEL_INFO_DETAIL_EXAMPLES
 from vueda.info.schema import ModelInfoActionSerializer
@@ -327,6 +329,35 @@ def _get_queryset_only_relation(
     ):
         return relation
     return None
+
+
+def _opens_related_row(relation: serializers.RelatedField, related_model: type[Model]) -> bool:
+    """
+    Return whether the related model's routes can open a row by a value of ``relation``.
+
+    That is true when all three conditions hold:
+
+    - The relation's values are primary keys. A ``SlugRelatedField`` holds another field's values. A
+      ``PrimaryKeyRelatedField`` with a ``pk_field`` holds the form that the ``pk_field`` gives each key, which the
+      route may not accept.
+    - The related model has a registered viewset that implements ``retrieve``.
+    - That viewset addresses rows by primary key. A primary key cannot supply the value for any other
+      ``lookup_field``.
+
+    The result does not depend on the requesting user. The ``retrieve`` route still checks the user's permission.
+
+    Args:
+        relation: A relation field. For a ``ManyRelatedField``, pass its ``child_relation``.
+        related_model: The model whose rows the relation's values name.
+    """
+    if not isinstance(relation, serializers.PrimaryKeyRelatedField) or relation.pk_field is not None:
+        return False
+    viewset = get_viewset_for_model(related_model)
+    return (
+        viewset is not None
+        and "retrieve" in implemented_builtin_actions(viewset)
+        and viewset_lookup_field(viewset, related_model) == related_model._meta.pk.name
+    )
 
 
 class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerializerMixin, serializers.ModelSerializer):
@@ -1562,8 +1593,10 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         Returns:
             Returns a tuple, with the first value being the choices list or True if the choices are model-based,
             or False if there are no choices. The second value is the metadata for the model-based choices: the
-            related model's ``app_label`` and ``model``, and ``searchable``. ``searchable`` is true when the field
-            choices endpoint searches the field's options, as ``relation_search_fields`` decides.
+            related model's ``app_label`` and ``model``, ``searchable``, and ``opens_related_row``. ``searchable`` is
+            true when the field choices endpoint searches the field's options, as ``relation_search_fields``
+            decides. ``opens_related_row`` is true when the related model's routes can open a row by the field's
+            value, as ``_opens_related_row`` decides.
         """
         choices = self.get_choices_data(field, widget)
         meta = self.get_choices_meta(field, choices, model_field=model_field)
@@ -1573,6 +1606,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 "app_label": meta.app_label,
                 "model": meta.model_name,
                 "searchable": bool(relation_search_fields(relation, meta.model)),
+                "opens_related_row": _opens_related_row(relation, meta.model),
             }
         if choices is True:
             # This shouldn't have happened; if true was returned from `get_choices_data`,

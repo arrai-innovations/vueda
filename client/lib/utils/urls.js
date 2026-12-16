@@ -108,11 +108,11 @@ export const getListUrl = ({ app, model, action, query = "" }) => {
  * @param {object} args
  * @param {string} args.app - The app label of the model that has the field.
  * @param {string} args.model - The name of the model that has the field.
- * @param {string} args.field - The field's name. The URL holds it in snake_case.
+ * @param {string} args.field - The field's name, as model info spells it. The URL uses it as given.
  * @returns {string} - The URL.
  */
 export const getModelChoicesUrl = ({ app, model, field }) =>
-    `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase(app)}/${memoizedSnakeCase(model)}/${memoizedSnakeCase(field)}/`;
+    `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase(app)}/${memoizedSnakeCase(model)}/${field}/`;
 
 /**
  * Encode a lookup value as one segment of a URL path.

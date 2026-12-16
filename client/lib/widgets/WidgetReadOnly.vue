@@ -8,7 +8,7 @@ import { useSlotNameResolver } from "@vueda/use/useSlotNameResolver.js";
 import { THEME_OVERRIDE_PROPS } from "@vueda/use/useTheme.js";
 import { WIDGET_EMITS, WIDGET_PROPS, useWidget } from "@vueda/use/useWidget.js";
 import { useWidgetTheme } from "@vueda/use/useWidgetTheme.js";
-import { choiceDisplay } from "@vueda/utils/choiceLabels.js";
+import { choiceDisplay, findChoice } from "@vueda/utils/choiceLabels.js";
 import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
 import omit from "lodash-es/omit.js";
@@ -28,6 +28,10 @@ import { computed, effectScope, inject, reactive, shallowRef, toRef, unref, watc
  * server does not return shows as plain text. A key whose request fails also shows as plain text,
  * and the other keys keep their labels. An empty array shows the same empty value as an empty
  * foreign key.
+ *
+ * With `optionLink` as well, the widget is in option link mode and sends no request. The `options` supply
+ * the label of each value and the lookup value that its link carries. A value with no option shows as
+ * plain text, and so does an option without a lookup value.
  *
  * A linked label opens the object's read view. The link carries the object's lookup value, the value of the
  * model's lookup field (`lookupField` in model info), so it needs an object that carries that field.
@@ -88,6 +92,14 @@ const props = defineProps({
         type: String,
         default: "value",
     },
+    /**
+     * Key on each option object that holds the lookup value of the related object. With `app` and `model`, it makes
+     * each option's label a link to that object's read view, and the widget looks nothing up.
+     */
+    optionLink: {
+        type: String,
+        default: undefined,
+    },
     ...THEME_OVERRIDE_PROPS,
 });
 const emit = defineEmits([...WIDGET_EMITS]);
@@ -95,7 +107,8 @@ const widgetContext = useWidget(props, emit);
 /** @type {import('@vueda/use/useField.js').FieldContext|null} */
 const fieldContext = inject(FieldContextSymbol, null);
 const es = effectScope();
-const isLookupMode = computed(() => !!(props.app && props.model));
+const isLookupMode = computed(() => !!(props.app && props.model && !props.optionLink));
+const isOptionLinkMode = computed(() => !!(props.app && props.model && props.optionLink));
 const isManyValue = computed(() => Array.isArray(widgetContext.state.combinedValue));
 // An expanded to-many value holds an object for each related row. An unexpanded one holds a primary key for each.
 const isExpandedManyValue = computed(
@@ -224,6 +237,10 @@ const theme = useWidgetTheme("WidgetReadOnly", props, widgetContext.state, {
 const choiceOptions = computed(() => (Array.isArray(props.options) ? props.options : []));
 
 const choiceValue = computed(() => {
+    if (Array.isArray(props.options) && isManyValue.value && !widgetContext.state.combinedValue.length) {
+        // Nothing is chosen. Without this, the template would print the empty array as "[]".
+        return "";
+    }
     if (!choiceOptions.value.length) {
         return undefined;
     }
@@ -253,6 +270,22 @@ const relatedItems = computed(() => {
     });
 });
 
+/**
+ * One entry for each value in option link mode, in the shape of `relatedItems`. The list is empty for an empty value.
+ */
+const optionItems = computed(() => {
+    if (!isOptionLinkMode.value) {
+        return [];
+    }
+    const value = widgetContext.state.combinedValue;
+    return (isManyValue.value ? value : [value])
+        .filter((item) => item !== null && item !== undefined && item !== "")
+        .map((item, index) => {
+            const option = findChoice(item, choiceOptions.value, props.optionValue);
+            return { key: index, pk: option?.[props.optionLink], label: String(option?.[props.optionLabel] ?? item) };
+        });
+});
+
 const readonlyValue = computed(() => {
     if (props.loading || lookupLoading.value) {
         return "\u00A0";
@@ -273,10 +306,14 @@ const pkValue = computed(() => {
 });
 
 /**
- * The labels that render as links in lookup mode. A foreign-key value gives one entry, and an array value gives one
- * entry for each related object. The list is empty while a lookup is loading and when there is nothing to show.
+ * The labels that render as links in lookup mode and option link mode. A foreign-key value gives one entry, and an
+ * array value gives one entry for each related object. The list is empty while the labels load and when there is
+ * nothing to show.
  */
 const linkItems = computed(() => {
+    if (isOptionLinkMode.value) {
+        return props.loading ? [] : optionItems.value;
+    }
     if (!isLookupMode.value) {
         return [];
     }
