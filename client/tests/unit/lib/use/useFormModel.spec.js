@@ -857,6 +857,68 @@ describe("lib/use/useFormModel.js", () => {
             });
         }
     });
+    describe("decimal and float fields", () => {
+        /**
+         * Build form state for a form with one `price` field.
+         *
+         * @param {string} view - The form's view.
+         * @param {object} detail - The field's details.
+         * @param {object} [overrides] - Extra form props, such as `widgetProps`.
+         * @returns {Promise<object>} The form state.
+         */
+        async function buildPriceForm(view, detail, overrides = {}) {
+            const { useFormModel } = await import("@vueda/use/useFormModel.js");
+            const fieldDetails = { price: { name: "price", readOnly: false, many: false, ...detail } };
+            modelConfig.config = { fieldDetails };
+            const props = makeBaseProps({ view, fields: ["price"], fieldDetails, ...overrides });
+            const state = await withSetup(() => useFormModel(props));
+            await flushPromises();
+            return state;
+        }
+
+        const decimal = { typeSerializer: "DecimalField", typeModel: "DecimalField", maxDigits: 10, decimalPlaces: 2 };
+
+        scopedIt("edits a decimal field with the decimal input at the field's decimal places", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildPriceForm("update", decimal);
+
+            expect(state.widgetComponents.price).toBe(availableWidgets.WidgetDecimalInput);
+            expect(state.widgetProps.price.decimalPlaces).toBe(2);
+        });
+
+        scopedIt("passes zero decimal places", async () => {
+            const state = await buildPriceForm("update", { ...decimal, decimalPlaces: 0 });
+
+            expect(state.widgetProps.price.decimalPlaces).toBe(0);
+        });
+
+        scopedIt("lets the form's widgetProps override the decimal places", async () => {
+            const state = await buildPriceForm("update", decimal, { widgetProps: { price: { decimalPlaces: 4 } } });
+
+            expect(state.widgetProps.price.decimalPlaces).toBe(4);
+        });
+
+        scopedIt("keeps the decimal places off the read-only widget on a read view", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildPriceForm("read", decimal);
+
+            expect(state.widgetComponents.price).toBe(availableWidgets.WidgetReadOnly);
+            expect(state.widgetProps.price.decimalPlaces).toBeUndefined();
+        });
+
+        scopedIt("edits a float field with the number input without step snapping", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildPriceForm("update", { typeSerializer: "FloatField", typeModel: "FloatField" });
+
+            expect(state.widgetComponents.price).toBe(availableWidgets.WidgetNumberInput);
+            expect(state.widgetProps.price.stepSnapping).toBe(false);
+            expect(state.widgetProps.price.formatOptions).toEqual({ maximumFractionDigits: 20, useGrouping: false });
+        });
+    });
+
     describe("email and URL fields over a model CharField or TextField", () => {
         /**
          * Build form state for a form with one `contact` field.
