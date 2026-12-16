@@ -1,6 +1,7 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { flushPromises, mount } from "@vue/test-utils";
 import FormField from "@vueda/form/form-model/FormField.vue";
+import { useField } from "@vueda/use/useField.js";
 import { useForm } from "@vueda/use/useForm.js";
 import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 import { defineComponent, h, reactive } from "vue";
@@ -121,6 +122,101 @@ describe("lib/use/useField.js", () => {
             renderState.disabled = false;
             await flushPromises();
             expect(wrapper.get('[data-qa="form-field"]').attributes("data-disabled")).toBeUndefined();
+        });
+    });
+
+    describe("ignored path inside a value (form integration)", () => {
+        const storedFile = { name: "proof.pdf", url: "/media/proof.pdf" };
+        // A bare field for each path, so that the form aggregates `modified` from real field registrations.
+        const BareField = defineComponent({
+            props: { name: { type: String, required: true } },
+            setup(props, { emit }) {
+                useField(props, emit);
+                return () => null;
+            },
+        });
+        const mountForm = async (initialValues, names) => {
+            let form;
+            mount(
+                defineComponent({
+                    setup() {
+                        form = useForm(reactive({ initialValues }));
+                        return () => names.map((name) => h(BareField, { key: name, name }));
+                    },
+                }),
+            );
+            await flushPromises();
+            return form;
+        };
+        const mountRows = async () => {
+            const form = await mountForm({ rows: [{ id: 1, name: "Proof", file: storedFile }] }, [
+                "rows",
+                "rows[0].name",
+                "rows[0].file",
+            ]);
+            form.ignore("rows[0].file");
+            await flushPromises();
+            return form;
+        };
+
+        scopedIt("leaves an array field unmodified when a row's ignored file holds its initial value", async () => {
+            const form = await mountRows();
+            expect(form.state.modified).toEqual({ rows: false, "rows[0].name": false, "rows[0].file": false });
+            expect(form.state.anyModified).toBe(false);
+            expect(form.state.submittingValues).toEqual({ rows: [{ id: 1, name: "Proof" }] });
+        });
+
+        scopedIt("leaves an array field unmodified when a row's ignored path is not a file", async () => {
+            const form = await mountForm({ rows: [{ id: 1, name: "Proof" }] }, ["rows", "rows[0].name"]);
+            form.ignore("rows[0].name");
+            await flushPromises();
+            expect(form.state.anyModified).toBe(false);
+        });
+
+        scopedIt("leaves an object field unmodified when its ignored file holds its initial value", async () => {
+            const form = await mountForm({ profile: { id: 1, file: storedFile } }, ["profile", "profile.file"]);
+            form.ignore("profile.file");
+            await flushPromises();
+            expect(form.state.anyModified).toBe(false);
+        });
+
+        scopedIt("counts an edit to another field of the row", async () => {
+            const form = await mountRows();
+            form.updateValue("rows[0].name", "Changed");
+            await flushPromises();
+            expect(form.state.modified.rows).toBe(true);
+        });
+
+        scopedIt("counts a row marked for removal", async () => {
+            const form = await mountRows();
+            form.ignore("rows[0]");
+            await flushPromises();
+            expect(form.state.modified.rows).toBe(true);
+        });
+
+        scopedIt("counts a field marked to submit as null", async () => {
+            const form = await mountRows();
+            form.submitAsNull("rows[0].name");
+            await flushPromises();
+            expect(form.state.modified.rows).toBe(true);
+        });
+
+        scopedIt("counts an added row and stops counting it once it is removed", async () => {
+            const form = await mountRows();
+            form.updateValue("rows", [...form.state.values.rows, { name: "New" }]);
+            await flushPromises();
+            expect(form.state.modified.rows).toBe(true);
+
+            form.removeArrayItem("rows", 1);
+            await flushPromises();
+            expect(form.state.modified.rows).toBe(false);
+        });
+
+        scopedIt("counts an ignored path whose value differs from its initial value", async () => {
+            const form = await mountRows();
+            form.updateValue("rows[0].file", { name: "other.pdf", url: "/media/other.pdf" });
+            await flushPromises();
+            expect(form.state.modified.rows).toBe(true);
         });
     });
 });
