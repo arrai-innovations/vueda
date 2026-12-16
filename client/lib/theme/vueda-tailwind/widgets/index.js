@@ -17,6 +17,7 @@ import "./WidgetPreviewableTemplate.theme.js";
 import "./WidgetReadOnly.theme.js";
 import "./WidgetTemplateLegend.theme.js";
 import "./WidgetTimeRangeField.theme.js";
+import "./WidgetToggle.theme.js";
 import "./WidgetUnmapped.theme.js";
 
 export default {
@@ -24,6 +25,7 @@ export default {
     WidgetCheckbox: {},
     WidgetCombobox: {},
     WidgetDuration: {},
+    WidgetToggle: {},
     // ---------- Date and time widgets ----------
     WidgetDateField: {},
     WidgetDateRangeField: {},

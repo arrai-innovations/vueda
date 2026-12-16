@@ -5,6 +5,7 @@ import { defineComponent, h, reactive } from "vue";
 
 const QA = "widget-toggle";
 const QA_SEL = `[data-qa='${QA}']`;
+const WORD_SEL = "[data-qa='widget-toggle-value-label']";
 
 const ControlSwitchStub = defineComponent({
     name: "ControlSwitchStub",
@@ -155,6 +156,74 @@ describe("lib/widgets/WidgetToggle.vue", () => {
             const wrapper = mount(WidgetToggle);
             await wrapper.get(QA_SEL).trigger("focus");
             expect(widgetContext.focus).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("Value word", () => {
+        const mountInField = (rendersShell, options = {}) =>
+            mount(WidgetToggle, {
+                ...options,
+                global: {
+                    provide: { [FieldContextSymbol]: { state: reactive({ fieldId: "field-1", rendersShell }) } },
+                },
+            });
+
+        scopedIt("shows No when off and Yes after the switch flips on", async () => {
+            const wrapper = mountInField(true);
+            expect(wrapper.get(WORD_SEL).text()).toBe("No");
+            await wrapper.get(QA_SEL).trigger("click");
+            expect(widgetContext.state.combinedValue).toBe(true);
+            expect(wrapper.get(WORD_SEL).text()).toBe("Yes");
+        });
+
+        scopedIt("shows the off word for an unset value", async () => {
+            const wrapper = mountInField(true);
+            widgetContext.state.combinedValue = null;
+            const { nextTick } = await vi.importActual("vue");
+            await nextTick();
+            expect(wrapper.get(WORD_SEL).text()).toBe("No");
+        });
+
+        scopedIt("hides the word from assistive technology and keeps it out of the switch", () => {
+            const wrapper = mountInField(true);
+            const word = wrapper.get(WORD_SEL);
+            expect(word.attributes("aria-hidden")).toBe("true");
+            expect(wrapper.get(QA_SEL).element.contains(word.element)).toBe(false);
+        });
+
+        scopedIt("shows the words from trueLabel and falseLabel", async () => {
+            const wrapper = mountInField(true, { props: { trueLabel: "On", falseLabel: "Off" } });
+            expect(wrapper.get(WORD_SEL).text()).toBe("Off");
+            await wrapper.get(QA_SEL).trigger("click");
+            expect(wrapper.get(WORD_SEL).text()).toBe("On");
+        });
+
+        scopedIt("shows the label of the option that matches the value", async () => {
+            const options = [
+                { value: true, label: "Submitted" },
+                { value: false, label: "Draft" },
+            ];
+            const wrapper = mountInField(true, { props: { options } });
+            expect(wrapper.get(WORD_SEL).text()).toBe("Draft");
+            await wrapper.get(QA_SEL).trigger("click");
+            expect(wrapper.get(WORD_SEL).text()).toBe("Submitted");
+        });
+
+        scopedIt("renders the bare switch when showValueLabel is false", () => {
+            const wrapper = mountInField(true, { props: { showValueLabel: false } });
+            expect(wrapper.find(WORD_SEL).exists()).toBe(false);
+            expect(wrapper.element).toBe(wrapper.get(QA_SEL).element);
+        });
+
+        scopedIt("renders the bare switch when the field renders no shell", () => {
+            const wrapper = mountInField(false);
+            expect(wrapper.find(WORD_SEL).exists()).toBe(false);
+            expect(wrapper.element).toBe(wrapper.get(QA_SEL).element);
+        });
+
+        scopedIt("shows the word without a field context", () => {
+            const wrapper = mount(WidgetToggle);
+            expect(wrapper.get(WORD_SEL).text()).toBe("No");
         });
     });
 
