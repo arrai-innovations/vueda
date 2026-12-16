@@ -264,16 +264,42 @@ export function extractParts(snapshots) {
                 part.setAttribute("value", "{{value}}");
                 part.setAttribute(ATTRS_MARKER, "");
             }),
-            number_input: cut(update, "view-update.html", '[data-field="mrr"] [data-slot="number-field"]', (part) => {
-                const input = one(part, '[data-qa="widget-number-input"]', "view-update.html");
-                input.removeAttribute("aria-valuenow");
-                input.setAttribute("value", "{{value}}");
-                input.setAttribute(ATTRS_MARKER, "");
-                // The hidden input carries the submitted name and value.
-                const hidden = one(part, "input[data-hidden]", "view-update.html");
-                hidden.setAttribute("name", "{{name}}");
-                hidden.setAttribute("value", "{{value}}");
-            }),
+            // The kit's only editable integer field is an inline row's quantity.
+            number_input: cut(
+                inline,
+                INLINE,
+                '[role="cell"][data-field="lines.quantity"] [data-slot="number-field"]',
+                (part) => {
+                    // The tabular row passes its cell context to the widget, which renders it as attributes.
+                    for (const { name } of [...part.attributes]) {
+                        if (!["data-slot", "class", "role"].includes(name)) {
+                            part.removeAttribute(name);
+                        }
+                    }
+                    const input = one(part, '[data-qa="widget-number-input"]', INLINE);
+                    for (const name of ["aria-valuenow", "aria-valuemin", "aria-valuemax", "aria-required", "id"]) {
+                        input.removeAttribute(name);
+                    }
+                    input.setAttribute("value", "{{value}}");
+                    input.setAttribute(ATTRS_MARKER, "");
+                    // The hidden input carries the submitted name and value.
+                    const hidden = one(part, "input[data-hidden]", INLINE);
+                    hidden.setAttribute("aria-label", "{{name}}");
+                    hidden.setAttribute("name", "{{name}}");
+                    hidden.setAttribute("value", "{{value}}");
+                },
+            ),
+            decimal_input: cut(
+                update,
+                "view-update.html",
+                '[data-field="mrr"] [data-qa="widget-decimal-input"]',
+                (part) => {
+                    part.removeAttribute("aria-required");
+                    part.setAttribute("name", "{{name}}");
+                    part.setAttribute("value", "{{value}}");
+                    part.setAttribute(ATTRS_MARKER, "");
+                },
+            ),
             textarea: cut(update, "view-update.html", '[data-qa="widget-text-textarea"]', (part) => {
                 part.setAttribute("name", "{{name}}");
                 part.setAttribute(ATTRS_MARKER, "");
