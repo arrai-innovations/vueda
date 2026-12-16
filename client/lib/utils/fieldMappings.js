@@ -49,6 +49,13 @@ export const defaultFieldMappings = {
             widget: availableWidgets.WidgetTextTextarea,
             fieldProps: { validation: "text" },
         },
+        // django-phonenumber-field's model field. Its serializer field subclasses CharField, so a field declared
+        // with that serializer field also reaches this entry through its serializer ancestors.
+        PhoneNumberField: {
+            widget: availableWidgets.WidgetTextInput,
+            fieldProps: { validation: "text" },
+            widgetProps: { type: "tel" },
+        },
     },
     CompositePrimaryKeyField: {
         CompositePrimaryKey: {
