@@ -166,17 +166,25 @@ describe("vuedaViteConfig optimizeDeps", () => {
      * in one `.pnpm` directory, and the project's `node_modules` holds a symlink to the package.
      *
      * @param {string} root
-     * @param {{[name: string]: {manifest: object, files?: object}|null}} dependencies - A null value leaves the
-     *   dependency uninstalled.
+     * @param {object} options
+     * @param {{[file: string]: string}} options.lib - VUEDA's source files, relative to its `lib` directory.
+     * @param {{[name: string]: {manifest: object, files?: object}|null}} [options.dependencies] - VUEDA's
+     *   dependencies. A null value leaves the dependency uninstalled.
+     * @param {string[]} [options.peers] - The names in VUEDA's `peerDependencies`.
      */
-    const installVuedaWithPnpm = (root, dependencies) => {
+    const installVuedaWithPnpm = (root, { lib, dependencies = {}, peers = [] }) => {
         const storeModules = path.join(root, "node_modules/.pnpm/@arrai-innovations+vueda@3.0.0/node_modules");
         const vuedaDir = path.join(storeModules, VUEDA);
-        writePackage(vuedaDir, {
-            name: VUEDA,
-            version: "3.0.0",
-            dependencies: Object.fromEntries(Object.keys(dependencies).map((name) => [name, "*"])),
-        });
+        writePackage(
+            vuedaDir,
+            {
+                name: VUEDA,
+                version: "3.0.0",
+                dependencies: Object.fromEntries(Object.keys(dependencies).map((name) => [name, "*"])),
+                peerDependencies: Object.fromEntries(peers.map((name) => [name, "*"])),
+            },
+            Object.fromEntries(Object.entries(lib).map(([file, source]) => [`lib/${file}`, source])),
+        );
         for (const [name, dependency] of Object.entries(dependencies)) {
             if (dependency) {
                 writePackage(path.join(storeModules, name), { name, ...dependency.manifest }, dependency.files);
@@ -184,6 +192,20 @@ describe("vuedaViteConfig optimizeDeps", () => {
         }
         link(vuedaDir, path.join(root, "node_modules", VUEDA));
     };
+
+    /**
+     * Install a peer in the project's own `node_modules`.
+     *
+     * @param {string} root
+     * @param {string} name
+     * @param {object} manifest
+     * @param {{[file: string]: string}} [files]
+     */
+    const installPeer = (root, name, manifest, files) => {
+        writePackage(path.join(root, "node_modules", name), { name, ...manifest }, files);
+    };
+
+    const pluralize = { manifest: { main: "pluralize.js" }, files: { "pluralize.js": "" } };
 
     const config = (root, options = {}) =>
         vuedaViteConfig({ root, enableDedupe: false, enableRuntimeAliases: false, ...options });
@@ -194,21 +216,91 @@ describe("vuedaViteConfig optimizeDeps", () => {
         }
     });
 
-    it("keeps an installed VUEDA out of pre-bundling and pre-bundles its dependencies from its own directory", () => {
+    it("keeps an installed VUEDA out of pre-bundling and pre-bundles the dependencies that it imports", () => {
         const root = makeTempDir();
         installVuedaWithPnpm(root, {
-            pluralize: { manifest: { main: "pluralize.js" }, files: { "pluralize.js": "" } },
-            "reka-ui": { manifest: { exports: { ".": { types: "./index.d.ts", import: "./index.js" } } } },
+            lib: {
+                "utils/a.js": 'import pluralize from "pluralize";\nimport gt from "semver/functions/gt.js";',
+                "views/View.vue": '<script setup>\nimport { Root } from "reka-ui";\n</script>',
+            },
+            dependencies: {
+                pluralize,
+                "reka-ui": { manifest: { exports: { ".": { types: "./index.d.ts", import: "./index.js" } } } },
+                semver: { manifest: { main: "index.js" }, files: { "index.js": "", "functions/gt.js": "" } },
+                unused: pluralize,
+            },
         });
         expect(config(root).optimizeDeps).toEqual({
-            include: [`${VUEDA} > pluralize`, `${VUEDA} > reka-ui`],
+            include: [`${VUEDA} > pluralize`, `${VUEDA} > reka-ui`, `${VUEDA} > semver/functions/gt.js`],
             exclude: ["@vueda", VUEDA],
         });
     });
 
+    it("pre-bundles the peer imports of an installed VUEDA from the project", () => {
+        const root = makeTempDir();
+        installVuedaWithPnpm(root, {
+            lib: {
+                "utils/a.js": [
+                    'import omit from "lodash-es/omit.js";',
+                    'export { DateTime } from "luxon";',
+                    'const load = () => import("vue-draggable-next");',
+                    'import "@arrai-innovations/vue-sonner/style.css";',
+                    'import { icon } from "@fortawesome/free-solid-svg-icons";',
+                ].join("\n"),
+            },
+            peers: [
+                "lodash-es",
+                "luxon",
+                "vue-draggable-next",
+                "@arrai-innovations/vue-sonner",
+                "@fortawesome/free-solid-svg-icons",
+            ],
+        });
+        installPeer(root, "lodash-es", { module: "lodash.js" }, { "lodash.js": "", "omit.js": "" });
+        installPeer(root, "luxon", { exports: { ".": { import: "./src/luxon.js" } } });
+        installPeer(root, "vue-draggable-next", { module: "./dist/index.mjs" }, { "dist/index.mjs": "" });
+        installPeer(root, "@arrai-innovations/vue-sonner", { main: "index.js" }, { "index.js": "", "style.css": "" });
+        expect(config(root).optimizeDeps.include).toEqual(["lodash-es/omit.js", "luxon", "vue-draggable-next"]);
+    });
+
+    it("skips a peer that the project links from outside node_modules", () => {
+        const root = makeTempDir();
+        const checkouts = makeTempDir();
+        installVuedaWithPnpm(root, { lib: { "a.js": 'import { DateTime } from "luxon";' }, peers: ["luxon"] });
+        writePackage(path.join(checkouts, "luxon"), { name: "luxon", main: "luxon.js" }, { "luxon.js": "" });
+        link(path.join(checkouts, "luxon"), path.join(root, "node_modules/luxon"));
+        expect(config(root).optimizeDeps.include).toBeUndefined();
+    });
+
+    it("ignores imports in comments, relative imports, VUEDA aliases, and packages that VUEDA does not declare", () => {
+        const root = makeTempDir();
+        installVuedaWithPnpm(root, {
+            lib: {
+                "a.js": [
+                    "/** @type {import('semver').SemVer} */",
+                    '// import pluralize from "pluralize";',
+                    'import { b } from "./b.js";',
+                    'import { c } from "@vueda/utils/c.js";',
+                    'import fs from "fs";',
+                    'const url = "https://example.com"; import "reka-ui";',
+                ].join("\n"),
+            },
+            dependencies: {
+                pluralize,
+                semver: { manifest: { main: "index.js" }, files: { "index.js": "" } },
+                "reka-ui": { manifest: { main: "index.js" }, files: { "index.js": "" } },
+            },
+        });
+        expect(config(root).optimizeDeps.include).toEqual([`${VUEDA} > reka-ui`]);
+    });
+
     it("finds the dependencies of a VUEDA installed in a flat node_modules", () => {
         const root = makeTempDir();
-        writePackage(path.join(root, "node_modules", VUEDA), { name: VUEDA, dependencies: { semver: "*" } });
+        writePackage(
+            path.join(root, "node_modules", VUEDA),
+            { name: VUEDA, dependencies: { semver: "*" } },
+            { "lib/a.js": 'import semver from "semver";' },
+        );
         writePackage(path.join(root, "node_modules/semver"), { name: "semver", main: "index.js" }, { "index.js": "" });
         expect(config(root).optimizeDeps.include).toEqual([`${VUEDA} > semver`]);
     });
@@ -241,9 +333,12 @@ describe("vuedaViteConfig optimizeDeps", () => {
         ["a main field without an extension that names no file", { main: "lib/missing" }, {}, false],
         ["no entry fields and an index.js", {}, { "index.js": "" }, true],
         ["no entry fields and no index.js", {}, {}, false],
-    ])("decides from %s whether to pre-bundle a dependency", (_, manifest, files, included) => {
+    ])("decides from %s whether to pre-bundle a bare import", (_, manifest, files, included) => {
         const root = makeTempDir();
-        installVuedaWithPnpm(root, { dep: { manifest, files } });
+        installVuedaWithPnpm(root, {
+            lib: { "a.js": 'import dep from "dep";' },
+            dependencies: { dep: { manifest, files } },
+        });
         const { include } = config(root).optimizeDeps;
         if (included) {
             expect(include).toEqual([`${VUEDA} > dep`]);
@@ -252,20 +347,47 @@ describe("vuedaViteConfig optimizeDeps", () => {
         }
     });
 
-    it("skips a dependency that does not resolve", () => {
+    it.each([
+        ["an exact exports key", "dep/date", { exports: { "./date": { import: "./dist/date.js" } } }, {}, true],
+        ["an exports pattern", "dep/fp/omit", { exports: { "./fp/*": "./dist/fp/*.js" } }, {}, true],
+        ["an exports pattern to CSS", "dep/themes/dark", { exports: { "./themes/*": "./themes/*.css" } }, {}, false],
+        [
+            "a file that exports does not map",
+            "dep/use/a.js",
+            { exports: { ".": "./index.js" } },
+            { "use/a.js": "" },
+            true,
+        ],
+        ["a file without exports", "dep/functions/gt.js", {}, { "functions/gt.js": "" }, true],
+        ["a CSS file", "dep/style.css", {}, { "style.css": "" }, false],
+        ["a missing file", "dep/gone.js", {}, {}, false],
+    ])("decides from %s whether to pre-bundle a deep import", (_, specifier, manifest, files, included) => {
         const root = makeTempDir();
         installVuedaWithPnpm(root, {
-            missing: null,
-            pluralize: { manifest: { main: "pluralize.js" }, files: { "pluralize.js": "" } },
+            lib: { "a.js": `import x from "${specifier}";` },
+            dependencies: { dep: { manifest, files } },
+        });
+        const { include } = config(root).optimizeDeps;
+        if (included) {
+            expect(include).toEqual([`${VUEDA} > ${specifier}`]);
+        } else {
+            expect(include).toBeUndefined();
+        }
+    });
+
+    it("skips an import whose package does not resolve, such as an optional peer that the project lacks", () => {
+        const root = makeTempDir();
+        installVuedaWithPnpm(root, {
+            lib: { "a.js": 'import "missing";\nimport "@fortawesome/vue-fontawesome";\nimport "pluralize";' },
+            dependencies: { missing: null, pluralize },
+            peers: ["@fortawesome/vue-fontawesome"],
         });
         expect(config(root).optimizeDeps.include).toEqual([`${VUEDA} > pluralize`]);
     });
 
     it("merges the caller's include and exclude with the computed lists", () => {
         const root = makeTempDir();
-        installVuedaWithPnpm(root, {
-            pluralize: { manifest: { main: "pluralize.js" }, files: { "pluralize.js": "" } },
-        });
+        installVuedaWithPnpm(root, { lib: { "a.js": 'import "pluralize";' }, dependencies: { pluralize } });
         const { optimizeDeps } = config(root, {
             optimizeDeps: { include: ["luxon"], exclude: ["some-lib", VUEDA], force: true },
         });
@@ -278,16 +400,18 @@ describe("vuedaViteConfig optimizeDeps", () => {
 
     it("leaves pre-bundling of an installed VUEDA to Vite when manageInstalledOptimizeDeps is false", () => {
         const root = makeTempDir();
-        installVuedaWithPnpm(root, {
-            pluralize: { manifest: { main: "pluralize.js" }, files: { "pluralize.js": "" } },
-        });
+        installVuedaWithPnpm(root, { lib: { "a.js": 'import "pluralize";' }, dependencies: { pluralize } });
         expect(config(root, { manageInstalledOptimizeDeps: false }).optimizeDeps).toBeUndefined();
     });
 
     it("excludes a linked VUEDA and pre-bundles a linked reactive-helpers", () => {
         const root = makeTempDir();
         const checkouts = makeTempDir();
-        writePackage(path.join(checkouts, "vueda"), { name: VUEDA, dependencies: { pluralize: "*" } });
+        writePackage(
+            path.join(checkouts, "vueda"),
+            { name: VUEDA, dependencies: { pluralize: "*" } },
+            { "lib/a.js": 'import "pluralize";' },
+        );
         writePackage(
             path.join(checkouts, "vueda/node_modules/pluralize"),
             { name: "pluralize", main: "p.js" },
