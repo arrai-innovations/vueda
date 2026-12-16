@@ -247,6 +247,7 @@ class TestNoExtraFieldsSerializerMixinDirectly(BaseTestUserMixin, BaseTestGroupM
         "Timesheet Updater": [
             ("timesheet", "Timesheet", "update"),
             ("employee", "Employee", "update"),
+            ("employee", "Employee", "list"),
         ]
     }
 

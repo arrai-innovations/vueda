@@ -42,6 +42,7 @@ class InfoConfig(AppConfig):
         from vueda.info.checks import check_formatted_name_configuration
         from vueda.info.checks import check_lookup_field_configuration
         from vueda.info.checks import check_ordering_configuration
+        from vueda.info.checks import check_relation_field_classes
         from vueda.info.checks import check_relation_search_configuration
         from vueda.info.checks import check_search_queryset_configuration
 
@@ -55,6 +56,7 @@ class InfoConfig(AppConfig):
         register(check_field_source_resolution)
         register(check_lookup_field_configuration)
         register(check_relation_search_configuration)
+        register(check_relation_field_classes)
 
         # Patch Django built-in models with formatted_name support so they integrate
         # correctly with Vueda's formatted_name system without changes to core code.
