@@ -21,6 +21,16 @@ class InlineTagViewSet(VuedaViewSet):
     serializer_class = serializers.InlineTagSerializer
 
 
+class InlineAttachmentViewSet(VuedaViewSet):
+    queryset = models.InlineAttachment.objects.all()
+    serializer_class = serializers.InlineAttachmentSerializer
+
+
+class InlineParentAttachmentsViewSet(VuedaViewSet):
+    queryset = models.InlineParent.objects.all()
+    serializer_class = serializers.InlineParentAttachmentsSerializer
+
+
 class InlineParentLinesViewSet(VuedaViewSet):
     queryset = models.InlineParent.objects.all()
     serializer_class = serializers.InlineParentLinesSerializer

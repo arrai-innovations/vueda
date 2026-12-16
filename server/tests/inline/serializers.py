@@ -29,6 +29,32 @@ class InlineLineSerializer(VuedaSerializer):
         fields = ["id", "name"] + VuedaSerializer.Meta.fields
 
 
+class InlineAttachmentSerializer(VuedaSerializer):
+    """Writes an attachment through its own route, with its parent and its required file."""
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.InlineAttachment
+        fields = ["id", "name", "parent", "file"] + VuedaSerializer.Meta.fields
+
+
+class InlineParentAttachmentSerializer(VuedaSerializer):
+    """An attachment row inside its parent's body. The parent sets itself on each row when it saves."""
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.InlineAttachment
+        fields = ["id", "name", "file"] + VuedaSerializer.Meta.fields
+
+
+class InlineParentAttachmentsSerializer(VuedaSerializer):
+    """Writes the parent's ``attachments`` rows, each of which holds a required file."""
+
+    class Meta(VuedaSerializer.Meta):
+        model = models.InlineParent
+        fields = ["id", "name"] + VuedaSerializer.Meta.fields
+        expandable_fields = {"attachments": (InlineParentAttachmentSerializer, {"many": True})}
+        expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
+
+
 class InlineNoteSerializer(VuedaSerializer):
     class Meta(VuedaSerializer.Meta):
         model = models.InlineNote
