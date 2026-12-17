@@ -5,6 +5,7 @@
  */
 import { useError } from "@arrai-innovations/reactive-helpers";
 import { mergeTheme } from "@vueda/use/useTheme.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
 import { getDeclaredPropNames, whenComponentLoaded } from "@vueda/utils/componentProps.js";
 import { availableWidgets } from "@vueda/utils/formLookups.js";
 import { toFlatValuePath } from "@vueda/utils/formValuePath.js";
@@ -15,6 +16,7 @@ import {
     effectScope,
     markRaw,
     onErrorCaptured,
+    onScopeDispose,
     shallowReadonly,
     shallowRef,
     toRaw,
@@ -76,9 +78,11 @@ import {
  * @param {import('vue').Slots} slots - Raw `useSlots()` output, for detecting scoped slot names.
  * @param {FieldContext | null} [fieldSetContext] - The injected field context if inside a fieldset; used to compute
  *  full path names.
+ * @param {import('@vueda/use/useForm.js').FormContext | null} [formContext] - The injected form context, if any. While
+ *  the field fails to render, it reports the failure there under the field's form path.
  * @returns {import('vue').Readonly<FieldRendererRawInstance>} - The reactive field renderer instance.
  */
-export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
+export function useFieldRenderer(props, attrs, slots, fieldSetContext, formContext) {
     const es = effectScope();
     return es.run(() => {
         const relativeFieldName = computed(() =>
@@ -223,6 +227,36 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
                 props.themeOverride,
             ),
         }));
+        // A failed field never mounts its field component, so `useField` registers no label for it.
+        // Read the label from the same configuration that field component would have received.
+        const renderFailureLabel = computed(
+            () => unref(fieldProps)?.label || unref(fieldDetail)?.label || getSentenceTitle(props.formModelName),
+        );
+        // Report the failure to the form while the field is failed, so the form can name the fields
+        // that did not render. A path change, such as a row moving up after a removal, moves the entry.
+        let renderFailureId = null;
+        const unregisterRenderFailure = () => {
+            if (renderFailureId) {
+                unref(formContext)?.unregisterRenderFailure(renderFailureId);
+                renderFailureId = null;
+            }
+        };
+        if (unref(formContext)) {
+            watch(
+                [errored, fieldValuePath],
+                ([isErrored, path]) => {
+                    unregisterRenderFailure();
+                    if (isErrored) {
+                        renderFailureId = unref(formContext).registerRenderFailure(path, () => ({
+                            label: unref(renderFailureLabel),
+                            error: unref(error),
+                        }));
+                    }
+                },
+                { immediate: true },
+            );
+            onScopeDispose(unregisterRenderFailure);
+        }
         const slotsForPassing = computed(() => unref(remainingSlots).map((slotName) => [slotName, slots[slotName]]));
         return shallowReadonly({
             fieldComponent,
