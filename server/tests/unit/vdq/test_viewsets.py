@@ -14,6 +14,7 @@ from vueda import info
 from vueda.vdq.models import AnyMailQueueItem
 from vueda.vdq.models import QueueItem
 from vueda.vdq.models import SentItem
+from vueda.vdq.models import SMSQueueItem
 from vueda.vdq.serializers import QueueItemSerializer
 from vueda.vdq.serializers import SentItemSerializer
 from vueda.vdq.viewsets import DefaultSendQueueViewSet
@@ -434,14 +435,26 @@ def _email_item(sender, receiver, *, sent):
     queue_item = QueueItem.objects.create(sender=sender, receiver=receiver, method="email")
     AnyMailQueueItem.objects.create(queue_item=queue_item, subject="Subject", text="Body", html="")
     if sent:
-        queue_item.fast_transition("send")
-        queue_item.fast_transition("await")
-        queue_item.fast_transition("succeed")
+        _mark_sent(queue_item)
     return queue_item
 
 
-# The queue item and sent item serializers expand `anymail`, whose AnyMailQueueItem is a plain Django
-# model.
+def _sms_item(sender, receiver, *, sent):
+    queue_item = QueueItem.objects.create(sender=sender, receiver=receiver, method="sms")
+    SMSQueueItem.objects.create(queue_item=queue_item, body="Text", media_url=None, message_sid="SM948")
+    if sent:
+        _mark_sent(queue_item)
+    return queue_item
+
+
+def _mark_sent(queue_item):
+    queue_item.fast_transition("send")
+    queue_item.fast_transition("await")
+    queue_item.fast_transition("succeed")
+
+
+# The queue item and sent item serializers expand `anymail` and `sms`, whose models are plain Django
+# models, and `sender` and `receiver`.
 FIELD_LIMITED_LISTS = [
     pytest.param("vueda_vdq.queueitem-list", "vueda_vdq.list_queueitem", False, id="queueitem"),
     pytest.param("sentitem-list", "vueda_vdq.list_sentitem", True, id="sentitem"),
@@ -462,7 +475,26 @@ def test_field_limited_list_returns_fields_of_an_expanded_plain_model(
     [result] = response.data["results"]
     assert result["id"] == queue_item.pk
     assert result["formatted_name"]
-    assert result["anymail"]["subject"] == "Subject"
+    assert result["anymail"] == {"subject": "Subject"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("route", "permission", "sent"), FIELD_LIMITED_LISTS)
+def test_field_limited_list_limits_the_fields_of_each_expanded_detail(
+    client_with_permissions, sms_sender, sms_receiver, route, permission, sent
+):
+    _sms_item(sms_sender, sms_receiver, sent=sent)
+    api_client = client_with_permissions(permission)
+
+    response = api_client.get(
+        reverse(route), {"f": "id,sms.body,sender.name,receiver.name", "e": "sms,sender,receiver"}
+    )
+
+    assert response.status_code == HTTPStatus.OK, response_body(response)
+    [result] = response.data["results"]
+    assert result["sms"] == {"body": "Text"}
+    assert result["sender"] == {"name": "SMS Sender"}
+    assert result["receiver"] == {"name": "SMS Receiver"}
 
 
 @pytest.mark.django_db
