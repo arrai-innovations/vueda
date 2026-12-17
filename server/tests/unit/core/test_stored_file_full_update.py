@@ -98,7 +98,7 @@ class TestAttachmentRoute:
         assert not models.InlineAttachment.objects.exists()
 
     def test_create_with_file_saves_it(self, client_with_permissions, parent):
-        client = client_with_permissions("inline.create_inlineattachment")
+        client = client_with_permissions("inline.create_inlineattachment", "inline.list_inlineparent")
         upload = SimpleUploadedFile("proof.pdf", b"proof bytes", "application/pdf")
 
         response = client.post(attachment_url(), {"name": "Proof", "parent": parent.pk, "file": upload})
