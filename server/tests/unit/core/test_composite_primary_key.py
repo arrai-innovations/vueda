@@ -22,6 +22,9 @@ class VuedaCompositeKeyTestData(BaseTestUserMixin, BaseTestGroupMixin):
             ("store", "OrderCompositePK", "read"),
             ("store", "OrderItemCompositePK", "read"),
             ("store", "ProductCompositePK", "read"),
+            ("store", "OrderCompositePK", "list"),
+            ("store", "OrderItemCompositePK", "list"),
+            ("store", "ProductCompositePK", "list"),
         ]
     }
 

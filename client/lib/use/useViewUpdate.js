@@ -30,7 +30,7 @@
 import { useObject } from "@arrai-innovations/reactive-helpers";
 import { useDetailView } from "@vueda/use/useDetailView.js";
 import { useForm } from "@vueda/use/useForm.js";
-import { formModelExpand, formModelSaveExpand } from "@vueda/use/useFormModelProps.js";
+import { formModelExpand, formModelSaveExpand, omitKeysWithoutPlainField } from "@vueda/use/useFormModelProps.js";
 import { objectFormSubmitValues, useObjectForm } from "@vueda/use/useObjectForm.js";
 import { FIELDS_PARAM, NESTED_WRITE_PARAM } from "@vueda/utils/constants.js";
 import { lookupFieldOf } from "@vueda/utils/lookupValues.js";
@@ -156,15 +156,21 @@ export function useViewUpdate(options) {
 
     const expand = computed(() => formModelExpand(instance.combinedFormProps, modelConfig.config?.expand));
     // Forms show an unexpanded reverse foreign key read-only, so the default leaves it out; see
-    // isReverseForeignKey. A submitFields option is sent as given.
+    // isReverseForeignKey. A submitFields option is sent as given, except for a relation that holds only a key that
+    // the server would reject; see omitKeysWithoutPlainField.
     const submitFields = computed(() =>
-        options.submitFields?.length
-            ? options.submitFields
-            : omitUnexpandedReverseForeignKeys(
-                  modelConfig.config?.submitFields,
-                  modelConfig.config?.fieldDetails,
-                  expand.value,
-              ),
+        omitKeysWithoutPlainField(
+            options.submitFields?.length
+                ? options.submitFields
+                : omitUnexpandedReverseForeignKeys(
+                      modelConfig.config?.submitFields,
+                      modelConfig.config?.fieldDetails,
+                      expand.value,
+                  ),
+            expand.value,
+            formContext.state.values,
+            modelConfig.info?.fields,
+        ),
     );
     const fetchFields = computed(() =>
         options.fetchFields?.length ? options.fetchFields : modelConfig.config?.fetchFields,
