@@ -28,10 +28,25 @@ from vueda.core.exceptions import VuedaValidationError
 
 
 class ContentTypeField(drf_serializers.RelatedField):
+    """
+    The content type of a generic foreign key, written as ``app_label/model``.
+
+    The field accepts any content type of its queryset. A serializer built on ``VuedaSerializer`` applies the rule
+    for related rows that a write links to the row that the generic foreign key points at. ``links_any_row=True``
+    lets that write point at any row of the target model, including a row that the user may not list. Only the
+    value ``True`` counts.
+    """
+
+    links_any_row = False
+
     default_error_messages = {
         "does_not_exist": "ContentType with {value} does not exist or is not allowed.",
         "invalid": "Invalid value.",
     }
+
+    def __init__(self, *args, **kwargs):
+        self.links_any_row = kwargs.pop("links_any_row", self.links_any_row)
+        super().__init__(*args, **kwargs)
 
     def to_representation(self, obj):
         return f"{obj.app_label}/{obj.model}"

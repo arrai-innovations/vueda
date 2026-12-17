@@ -4,6 +4,8 @@ Each relation is optional, so a test can start from a parent without the related
 row again. History is off: these models test the request shapes of nested writes, not history.
 """
 
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 from django.db import models
 
 from vueda.core.models import VuedaModel
@@ -164,6 +166,28 @@ class InlineAttachment(VuedaModel):
     parent = models.ForeignKey(InlineParent, on_delete=models.CASCADE, related_name="attachments")
     name = models.CharField(max_length=255)
     file = models.FileField(upload_to="inline/attachments/")
+
+    class Vueda:
+        class History:
+            enabled = False
+            reason = NO_HISTORY_REASON
+
+    def __str__(self):
+        return self.name
+
+
+class InlineRemark(VuedaModel):
+    """A row of the parent's reverse foreign key, ``remarks``, that points at any row through ``target``.
+
+    The generic foreign key names its fields ``target_type`` and ``target_key``, so a test can check that the rule
+    for linked rows follows the names that a ``GenericForeignKey`` declares.
+    """
+
+    parent = models.ForeignKey(InlineParent, on_delete=models.CASCADE, related_name="remarks")
+    target_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    target_key = models.PositiveIntegerField()
+    target = GenericForeignKey("target_type", "target_key")
+    name = models.CharField(max_length=255)
 
     class Vueda:
         class History:
