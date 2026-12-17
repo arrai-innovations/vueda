@@ -11,6 +11,7 @@ from rest_framework.test import force_authenticate
 
 from tests.conftest import response_body
 from vueda import info
+from vueda.vdq.models import AnyMailQueueItem
 from vueda.vdq.models import QueueItem
 from vueda.vdq.models import SentItem
 from vueda.vdq.serializers import QueueItemSerializer
@@ -427,3 +428,52 @@ def test_sent_item_resend_reads_a_renamed_url_keyword(monkeypatch, user_with_per
 
     assert response.status_code == HTTPStatus.OK, response_body(response)
     assert len(scheduled) == 1
+
+
+def _email_item(sender, receiver, *, sent):
+    queue_item = QueueItem.objects.create(sender=sender, receiver=receiver, method="email")
+    AnyMailQueueItem.objects.create(queue_item=queue_item, subject="Subject", text="Body", html="")
+    if sent:
+        queue_item.fast_transition("send")
+        queue_item.fast_transition("await")
+        queue_item.fast_transition("succeed")
+    return queue_item
+
+
+# The queue item and sent item serializers expand `anymail`, whose AnyMailQueueItem is a plain Django
+# model.
+FIELD_LIMITED_LISTS = [
+    pytest.param("vueda_vdq.queueitem-list", "vueda_vdq.list_queueitem", False, id="queueitem"),
+    pytest.param("sentitem-list", "vueda_vdq.list_sentitem", True, id="sentitem"),
+]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("route", "permission", "sent"), FIELD_LIMITED_LISTS)
+def test_field_limited_list_returns_fields_of_an_expanded_plain_model(
+    client_with_permissions, sender, receiver, route, permission, sent
+):
+    queue_item = _email_item(sender, receiver, sent=sent)
+    api_client = client_with_permissions(permission)
+
+    response = api_client.get(reverse(route), {"f": "id,formatted_name,anymail.subject", "e": "anymail"})
+
+    assert response.status_code == HTTPStatus.OK, response_body(response)
+    [result] = response.data["results"]
+    assert result["id"] == queue_item.pk
+    assert result["formatted_name"]
+    assert result["anymail"]["subject"] == "Subject"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("route", "permission", "sent"), FIELD_LIMITED_LISTS)
+def test_field_limited_list_rejects_formatted_name_of_an_expanded_plain_model(
+    client_with_permissions, sender, receiver, route, permission, sent
+):
+    _email_item(sender, receiver, sent=sent)
+    api_client = client_with_permissions(permission)
+
+    response = api_client.get(reverse(route), {"f": "id,anymail.formatted_name", "e": "anymail"})
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
+    assert "anymail.formatted_name" in response.data, response_body(response)

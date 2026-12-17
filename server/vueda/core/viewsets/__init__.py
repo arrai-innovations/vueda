@@ -629,10 +629,14 @@ def get_recursive_expands_and_fields(serializer, depth, max_depth):
             for value in WILDCARD_VALUES:
                 valid_wildcard_fields.add(value)
 
+            # VuedaModel and the Django models that vueda.info patches define _has_formatted_name_field.
+            # A plain Django model, such as one that a serializer expands, has no formatted name.
+            model = getattr(serializer.Meta, "model", None)
+            has_formatted_name_field = getattr(model, "_has_formatted_name_field", None)
             if (
                 "formatted_name" not in valid_fields
-                and hasattr(serializer.Meta, "model")
-                and serializer.Meta.model._has_formatted_name_field()
+                and has_formatted_name_field is not None
+                and has_formatted_name_field()
             ):
                 valid_fields.add("formatted_name")
 
