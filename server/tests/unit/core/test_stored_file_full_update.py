@@ -120,7 +120,7 @@ class TestParentRouteNestedRows:
 
     def test_put_saved_row_omitting_file_keeps_stored_file(self, client_with_permissions, parent):
         attachment = models.InlineAttachment.objects.create(parent=parent, name="Proof", file=STORED)
-        client = client_with_permissions("inline.update_inlineparent")
+        client = client_with_permissions("inline.update_inlineparent", "inline.list_inlineattachment")
 
         response = client.put(
             parent_url(parent),
@@ -134,7 +134,7 @@ class TestParentRouteNestedRows:
 
     def test_patch_saved_row_omitting_file_keeps_stored_file(self, client_with_permissions, parent):
         attachment = models.InlineAttachment.objects.create(parent=parent, name="Proof", file=STORED)
-        client = client_with_permissions("inline.update_inlineparent")
+        client = client_with_permissions("inline.update_inlineparent", "inline.list_inlineattachment")
 
         response = client.patch(
             parent_url(parent), {"attachments": [{"id": attachment.pk, "name": "Proof 2"}]}, format="json"
@@ -145,7 +145,7 @@ class TestParentRouteNestedRows:
 
     def test_put_new_row_without_file_fails(self, client_with_permissions, parent):
         attachment = models.InlineAttachment.objects.create(parent=parent, name="Proof", file=STORED)
-        client = client_with_permissions("inline.update_inlineparent")
+        client = client_with_permissions("inline.update_inlineparent", "inline.list_inlineattachment")
 
         response = client.put(
             parent_url(parent),
@@ -159,7 +159,7 @@ class TestParentRouteNestedRows:
 
     def test_put_saved_row_without_stored_file_fails(self, client_with_permissions, parent):
         attachment = models.InlineAttachment.objects.create(parent=parent, name="Proof", file="")
-        client = client_with_permissions("inline.update_inlineparent")
+        client = client_with_permissions("inline.update_inlineparent", "inline.list_inlineattachment")
 
         response = client.put(
             parent_url(parent),
@@ -175,7 +175,7 @@ class TestParentRouteNestedRows:
     def test_put_row_of_another_parent_fails(self, client_with_permissions, parent):
         other = models.InlineParent.objects.create(name="Order 2")
         attachment = models.InlineAttachment.objects.create(parent=other, name="Proof", file=STORED)
-        client = client_with_permissions("inline.update_inlineparent")
+        client = client_with_permissions("inline.update_inlineparent", "inline.list_inlineattachment")
 
         response = client.put(
             parent_url(parent),
@@ -183,14 +183,14 @@ class TestParentRouteNestedRows:
             format="json",
         )
 
-        # A primary key outside the parent's rows matches no saved row, so the row saves as a new row.
+        # A primary key outside the parent's rows fails like an unknown key.
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
-        assert response.data["attachments"] == [{"file": [REQUIRED]}]
+        assert response.data["attachments"] == [{"id": [f"Object with pk={attachment.pk} does not exist."]}]
         assert models.InlineAttachment.objects.get(pk=attachment.pk).parent == other
 
     def test_put_saved_row_with_null_fails(self, client_with_permissions, parent):
         attachment = models.InlineAttachment.objects.create(parent=parent, name="Proof", file=STORED)
-        client = client_with_permissions("inline.update_inlineparent")
+        client = client_with_permissions("inline.update_inlineparent", "inline.list_inlineattachment")
 
         response = client.put(
             parent_url(parent),

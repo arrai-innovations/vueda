@@ -37,7 +37,18 @@ The mixin also discards the data of an expand that the write may not set. Such a
 
 ## Write Order
 
-A create writes rows in this order:
+A nested write follows the order of Django's admin, which saves a parent with its inline rows. It decides everything first, and saves afterwards. Before it writes any row, the server plans each relation:
+
+- It reads the parent's saved rows of each reverse and many-to-many relation, and the rows that the user may list among them.
+- It matches each row in the body to one of those rows, or marks it as a new row.
+- It works out which saved rows the write removes.
+- It reads which rows that the body names in a direct or many-to-many relation the user may list.
+
+An entry that the plan refuses fails before anything is saved. The later steps follow the plan. The plan keeps the keys of the rows that each entry updates, and each row is read when it saves, so a change that saving the parent makes to its children stays.
+
+The mixin runs these steps itself, so drf-writable-nested's `update_or_create_reverse_relations` and `delete_reverse_relations_if_need` no longer run for a `VuedaSerializer`. To change how the write removes a row, such as to deactivate it instead, override [`perform_nested_delete_or_update`]{@api py:function:vueda.core.serializers.FlexFieldsWriteableNestedSerializerMixin.perform_nested_delete_or_update}, which receives the keys that the plan removes.
+
+A create then writes rows in this order:
 
 1. Each direct relation in the body is linked, created, or updated, so that the parent can store the related row's key.
 2. The parent row is created.
@@ -48,13 +59,13 @@ An update writes rows in this order:
 1. Unique fields are checked, as [Unique Field Checks](#unique-field-checks) describes.
 2. Each direct relation in the body is linked, created, or updated.
 3. The parent row is saved.
-4. Reverse relation rows that the body leaves out are removed.
+4. Reverse relation rows that the plan removes are removed.
 5. Each reverse relation row in the body is updated, created, or linked.
 6. The parent is reloaded with {@api ext:django:django.db.models.Model.refresh_from_db}.
 
-A row in the body updates the existing row whose primary key it carries, under `pk` or the model's primary key name. For a reverse foreign key, reverse one-to-one, or generic relation, the server looks for that row only among the parent's own rows. A row whose primary key matches none of them, or that has no primary key, creates a new row. A primary key that the related model cannot hold, such as `"abc"` for an integer key, is a `400` under the row's primary key name, and the write saves no row. For a direct relation or a many-to-many relation, the server looks for the row among the related rows that the user may link. Those are the rows that the user may list on the related model, plus the rows that the parent already links, as [Related Rows That a Write Links](./permission-model#related-rows-that-a-write-links) describes. A primary key that matches none of these rows is a `400` error. A row without a primary key creates a new row. [Related-Row Authorization](#related-row-authorization) describes the permission check for these rows.
+A row in the body updates the existing row whose primary key it carries, under `pk` or the model's primary key name. For a reverse foreign key, reverse one-to-one, or generic relation, the server looks for that row only among the parent's own rows that the user may list. An entry can carry the key under `pk`, the key's own field or column name, or the root model's key name for a multi-table inheritance child, such as `id`. An entry that carries two different keys is a `400`. A row whose primary key matches none of them is a `400` under the row's primary key name, with the message "Object with pk=... does not exist." The message is the same for a hidden row, a row of another parent, and a key that no row has. A row without a primary key creates a new row. When the child serializer has a writable primary key field, a key that no row has creates a new row with that key. A primary key that the related model cannot hold, such as `"abc"` for an integer key, is a `400` under the row's primary key name, and the write saves no row. For a direct relation or a many-to-many relation, the server looks for the row among the related rows that the user may link. Those are the rows that the user may list on the related model, plus the rows that the parent already links, as [Related Rows That a Write Links](./permission-model#related-rows-that-a-write-links) describes. A primary key that matches none of these rows is a `400` error. A row without a primary key creates a new row. [Related-Row Authorization](#related-row-authorization) describes the permission check for these rows.
 
-Removal applies only to a reverse relation whose key is in the body. A body that omits the key leaves every row of that relation in place. A `PATCH` that sends the key must send the relation's full set of rows. What removal does depends on the relation:
+Removal applies only to a reverse relation whose key is in the body, and only to the rows that the user may list. [Rows That the User May Not List](#rows-that-the-user-may-not-list) describes what happens to the others. A body that omits the key leaves every row of that relation in place. A `PATCH` that sends the key must send the relation's full set of rows. What removal does depends on the relation:
 
 - A many-to-many relation loses its link to the row. The row stays.
 - A foreign key with {@api ext:django:django.db.models.SET_NULL} or `SET_DEFAULT` is set to null or to its default.
@@ -74,6 +85,27 @@ After a create or an update, `VuedaSerializer` reads the saved row again when it
 
 Each request runs in one database transaction ([Configuration Surface and Defaults](./configuration-surface-and-defaults#request-transactions)), and the serializer's `save()` runs in its own, as [Related-Row Authorization](#related-row-authorization) describes. A validation error raised partway through either sequence rolls back the rows written before it.
 
+## Rows That the User May Not List {#rows-that-the-user-may-not-list}
+
+A nested write changes, unlinks, or removes only the related rows that the user may list on the related model. Those are the rows that [Related Rows That a Write Links](./permission-model#related-rows-that-a-write-links) describes. The user must pass the related model's model-scope check for `list`, so a role that edits child rows needs `list` on the child model. Every other related row keeps its data and its link to the parent, whatever the body sends:
+
+- **A list relation that leaves out a hidden row.** The row stays. This covers a reverse foreign key, a generic relation, and a many-to-many relation.
+- **`null` for a reverse one-to-one relation.** A hidden child stays, and the request succeeds.
+- **A row that names a hidden row.** The response is the `400` that an unknown key gets. A many-to-many or forward row that the parent links already may be sent with its key alone, which keeps the link. Sent with any other field, even an unchanged one, it gets the same `400`.
+- **A new reverse one-to-one object while the parent holds a hidden child.** The parent can hold only one child, so the response is a `400` with "This related object cannot be saved." under the relation's key. The message does not say why.
+
+An update decides by the rows that the user may list before it saves anything, as [Write Order](#write-order) describes. A rule for a child row can read the parent, or a row that the same request saves, so the save itself can hide or reveal rows. A row that the save hides can still change, and a row that the save reveals is not removed. A row that the save itself creates, such as one from a `post_save` receiver, is not removed either. This holds for the relations of the serializer that the request addresses. A relation inside a nested row is checked when that row saves, which is after the parent.
+
+A plain list of primary keys, sent without `nw`, follows the rule that its field uses for links. A VUEDA relation field keeps the links to hidden rows. A plain DRF relation field, and a field declared with `links_any_row=True`, can link a row that the user may not list, so they can unlink one too. The `groups` field of VUEDA's user serializer is a plain DRF field with a rule of its own. A list that a view passes to `serializer.save()` comes from server code, so it is saved as it is.
+
+A parent's forward foreign key is a value of the parent itself. A user who may update the parent may point it at another row or clear it, even when they may not list the row that it held.
+
+A child serializer with a writable primary key field lets a client choose the key of a new row. The response then tells which keys exist: a key that no row has creates a row, and a key that any row has, hidden or not, answers `400`. A direct create through the child's own route tells the same through its unique error.
+
+Removing a row that the user may list follows the row's own `on_delete` rules, as Django's admin does when an inline row is deleted. A cascade can delete rows that the user may not list, and no permission check runs on them. A row that `PROTECT` or `RESTRICT` holds stops the delete with a `400`, and the message names the rows that hold it, whether or not the user may list them.
+
+A serializer that runs without a request, or with a request that has no user, applies no rule.
+
 ## Writes of Many Rows
 
 A view or a custom action can validate and save a list of rows by building its serializer with `many=True`. Each row reads `nw` from the request, and each row saves its nested data with the same write order and checks as a single write. A `PATCH` or `PUT` of many rows is not supported, because DRF's list serializer does not implement `update`.
@@ -82,7 +114,7 @@ DRF validates and saves every row through one child serializer, and builds that 
 
 ## Related-Row Authorization
 
-A direct relation or a many-to-many relation can name a row that other parents also use, such as a customer that many invoices share. Before the mixin creates or updates such a row, it checks the related model's permissions. Rows of a reverse foreign key, reverse one-to-one, or generic relation belong to the parent, and the mixin does not check them separately.
+A direct relation or a many-to-many relation can name a row that other parents also use, such as a customer that many invoices share. Before the mixin creates or updates such a row, it checks the related model's permissions. Rows of a reverse foreign key, reverse one-to-one, or generic relation belong to the parent. The mixin checks no `create`, `update`, or `delete` permission for them. It limits a write to the rows that the user may list, as [Rows That the User May Not List](#rows-that-the-user-may-not-list) describes.
 
 The check uses the related model's viewset from the model registry, which {@api py:function:vueda.info.register} fills. The action is `create` for a row without a primary key and `update` for a row with one. The viewset receives a copy of the request with the method `POST` or `PUT` and the nested row as its data. It runs `check_permissions`.
 
