@@ -1,0 +1,646 @@
+<div>
+	<div class="flex flex-col">
+		<div class="border-b-hairline">
+			<div class="flex flex-col">
+				<div class="vk-div">
+					<div class="flex flex-col gap-1 min-w-min">
+						<div class="vk-div-2">
+							<h1 class="vk-h1">History of customer</h1>
+							<span class="vk-page-title-loading" data-qa="page-title-loading"></span>
+						</div>
+					</div>
+					<div class="vk-page-title-actions" data-qa="page-title-actions">
+						<button data-slot="button" data-tone="neutral" data-emphasis="ghost" class="vk-button-neutral-ghost-2">
+							Back
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div>
+			<div class="flex flex-col">
+				<div class="vk-view-history-meta" data-qa="view-history-meta">
+					<span class="ml-auto"></span>
+					<div class="vk-view-history-meta-div" role="group" aria-label="Layout">
+						<button
+							type="button"
+							class="vk-view-history-layout-table"
+							data-active="true"
+							aria-pressed="true"
+							data-qa="view-history-layout-table"
+						>
+							<svg
+								class="svg-inline--fa fa-table"
+								data-prefix="fas"
+								data-icon="table"
+								role="img"
+								viewBox="0 0 448 512"
+								aria-hidden="true"
+							>
+								<path
+									fill="currentColor"
+									d="M384 32c35.3 0 64 28.7 64 64l0 320c0 35.3-28.7 64-64 64l-320 0-6.5-.3C25.2 476.4 0 449.1 0 416L0 96C0 60.7 28.7 32 64 32l320 0zM64 320l0 96 128 0 0-96-128 0zm192 0l0 96 128 0 0-96-128 0zM64 256l128 0 0-96-128 0 0 96zm192 0l128 0 0-96-128 0 0 96z"
+								></path>
+							</svg>
+							Table</button
+						><button
+							type="button"
+							class="vk-view-history-layout-table"
+							aria-pressed="false"
+							data-qa="view-history-layout-cards"
+						>
+							<svg
+								class="svg-inline--fa fa-id-card"
+								data-prefix="fas"
+								data-icon="id-card"
+								role="img"
+								viewBox="0 0 576 512"
+								aria-hidden="true"
+							>
+								<path
+									fill="currentColor"
+									d="M0 96C0 60.7 28.7 32 64 32l448 0c35.3 0 64 28.7 64 64L0 96zm0 48l576 0 0 272c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 144zM247.3 416c20.2 0 35.3-19.4 22.4-35-14.7-17.7-36.9-29-61.7-29l-64 0c-24.8 0-47 11.3-61.7 29-12.9 15.6 2.2 35 22.4 35l142.5 0zM176 312a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM360 208c-13.3 0-24 10.7-24 24s10.7 24 24 24l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-112 0zm0 96c-13.3 0-24 10.7-24 24s10.7 24 24 24l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-112 0z"
+								></path>
+							</svg>
+							Cards
+						</button>
+					</div>
+				</div>
+				<div class="vk-objects-grid-root-3" data-density="default" data-qa="objects-grid-root">
+					<div class="vk-objects-grid-table" data-qa="objects-grid-table" role="table">
+						<div class="vk-objects-grid-header-row-group" data-qa="objects-grid-header-row-group" role="rowgroup">
+							<div class="vk-objects-grid-header-row" data-qa="objects-grid-header-row" role="row">
+								<div
+									class="vk-objects-grid-header"
+									data-header="recorded_at"
+									data-qa="objects-grid-header"
+									role="columnheader"
+								>
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">When</span>
+									</div>
+								</div>
+								<div
+									class="vk-objects-grid-header"
+									data-header="actor"
+									data-qa="objects-grid-header"
+									role="columnheader"
+								>
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">Who</span>
+									</div>
+								</div>
+								<div
+									class="vk-objects-grid-header"
+									data-header="kind"
+									data-qa="objects-grid-header"
+									role="columnheader"
+								>
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">Kind</span>
+									</div>
+								</div>
+								<div
+									class="vk-objects-grid-header"
+									data-header="label"
+									data-qa="objects-grid-header"
+									role="columnheader"
+								>
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">Action</span>
+									</div>
+								</div>
+								<div
+									class="vk-objects-grid-header"
+									data-header="model"
+									data-qa="objects-grid-header"
+									role="columnheader"
+								>
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">Model</span>
+									</div>
+								</div>
+								<div
+									class="vk-objects-grid-header"
+									data-header="type"
+									data-qa="objects-grid-header"
+									role="columnheader"
+								>
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">Type</span>
+									</div>
+								</div>
+								<div
+									class="vk-objects-grid-header"
+									data-header="field"
+									data-qa="objects-grid-header"
+									role="columnheader"
+								>
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">Field</span>
+									</div>
+								</div>
+								<div class="vk-objects-grid-header" data-header="old" data-qa="objects-grid-header" role="columnheader">
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">Old</span>
+									</div>
+								</div>
+								<div class="vk-objects-grid-header" data-header="new" data-qa="objects-grid-header" role="columnheader">
+									<div class="vk-objects-grid-table-header-root" data-qa="objects-grid-table-header-root">
+										<span data-qa="objects-grid-table-header-label">New</span>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="vk-objects-grid-body-row-group" data-qa="objects-grid-body-row-group" role="rowgroup">
+							<div
+								class="vk-objects-grid-row-3 group/row"
+								data-qa="objects-grid-row"
+								role="row"
+								data-rev-start="true"
+								data-event-start="true"
+							>
+								<div class="vk-objects-grid-row-div-2" data-field="recorded_at" role="cell">
+									<span class="vk-objects-grid-row-span-2">Aug 14, 2026, 3:22 PM</span
+									><span class="vk-objects-grid-row-span-3">1 month ago</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="actor" role="cell">
+									<span class="inline-flex items-center gap-2"
+										><span
+											data-slot="user-avatar"
+											data-tone="primary"
+											class="vk-user-avatar-primary"
+											style="width: 22px; height: 22px; font-size: 10px"
+											aria-label="Mara Tani"
+											><span class="vk-user-avatar-span" aria-hidden="true">MT</span></span
+										><span class="vk-objects-grid-row-span-4">Mara Tani</span></span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="kind" role="cell">
+									<span class="vk-objects-grid-row-span-5" data-kind="request">request</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="label" role="cell">update</div>
+								<div class="vk-objects-grid-row-div-2" data-field="model" role="cell">
+									<span class="vk-objects-grid-row-span-6" data-relation="self">Customer </span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="type" role="cell">
+									<span class="vk-objects-grid-row-span-7" data-kind="updated"
+										><svg
+											class="svg-inline--fa fa-pen"
+											data-prefix="fas"
+											data-icon="pen"
+											role="img"
+											viewBox="0 0 512 512"
+											aria-hidden="true"
+										>
+											<path
+												fill="currentColor"
+												d="M352.9 21.2L308 66.1 445.9 204 490.8 159.1C504.4 145.6 512 127.2 512 108s-7.6-37.6-21.2-51.1L455.1 21.2C441.6 7.6 423.2 0 404 0s-37.6 7.6-51.1 21.2zM274.1 100L58.9 315.1c-10.7 10.7-18.5 24.1-22.6 38.7L.9 481.6c-2.3 8.3 0 17.3 6.2 23.4s15.1 8.5 23.4 6.2l127.8-35.5c14.6-4.1 27.9-11.8 38.7-22.6L412 237.9 274.1 100z"
+											></path>
+										</svg>
+										updated</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="field" role="cell">tier</div>
+								<div class="vk-objects-grid-row-div-2" data-field="old" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="old"
+										>standard</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="new" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="new"
+										>enterprise</span
+									>
+								</div>
+							</div>
+							<div class="vk-objects-grid-row-3 group/row" data-qa="objects-grid-row" role="row" data-rev-child="true">
+								<div class="vk-objects-grid-row-div-2" data-field="recorded_at" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="actor" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="kind" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="label" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="model" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="type" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="field" role="cell">mrr</div>
+								<div class="vk-objects-grid-row-div-2" data-field="old" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="old"
+										>12400.00</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="new" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="new"
+										>18400.00</span
+									>
+								</div>
+							</div>
+							<div
+								class="vk-objects-grid-row-3 group/row"
+								data-qa="objects-grid-row"
+								role="row"
+								data-rev-child="true"
+								data-event-start="true"
+							>
+								<div class="vk-objects-grid-row-div-2" data-field="recorded_at" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="actor" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="kind" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="label" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="model" role="cell">
+									<span class="vk-objects-grid-row-span-6" data-relation="related"
+										>Contract <span class="vk-objects-grid-row-span-9"> #41</span></span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="type" role="cell">
+									<span class="vk-objects-grid-row-span-7" data-kind="created"
+										><svg
+											class="svg-inline--fa fa-plus"
+											data-prefix="fas"
+											data-icon="plus"
+											role="img"
+											viewBox="0 0 448 512"
+											aria-hidden="true"
+										>
+											<path
+												fill="currentColor"
+												d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"
+											></path>
+										</svg>
+										created</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="field" role="cell">(created)</div>
+								<div class="vk-objects-grid-row-div-2" data-field="old" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="new" role="cell"></div>
+							</div>
+							<div
+								class="vk-objects-grid-row-3 group/row"
+								data-qa="objects-grid-row"
+								role="row"
+								data-rev-start="true"
+								data-event-start="true"
+							>
+								<div class="vk-objects-grid-row-div-2" data-field="recorded_at" role="cell">
+									<span class="vk-objects-grid-row-span-2">Jun 2, 2026, 11:08 AM</span
+									><span class="vk-objects-grid-row-span-3">3 months ago</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="actor" role="cell">
+									<span class="inline-flex items-center gap-2"
+										><span
+											data-slot="user-avatar"
+											data-tone="primary"
+											class="vk-user-avatar-primary"
+											style="width: 22px; height: 22px; font-size: 10px"
+											aria-label="Jordan Reyes"
+											><span class="vk-user-avatar-span" aria-hidden="true">JR</span></span
+										><span class="vk-objects-grid-row-span-4">Jordan Reyes</span></span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="kind" role="cell">
+									<span class="vk-objects-grid-row-span-5" data-kind="request">request</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="label" role="cell">update</div>
+								<div class="vk-objects-grid-row-div-2" data-field="model" role="cell">
+									<span class="vk-objects-grid-row-span-6" data-relation="self">Customer </span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="type" role="cell">
+									<span class="vk-objects-grid-row-span-7" data-kind="updated"
+										><svg
+											class="svg-inline--fa fa-pen"
+											data-prefix="fas"
+											data-icon="pen"
+											role="img"
+											viewBox="0 0 512 512"
+											aria-hidden="true"
+										>
+											<path
+												fill="currentColor"
+												d="M352.9 21.2L308 66.1 445.9 204 490.8 159.1C504.4 145.6 512 127.2 512 108s-7.6-37.6-21.2-51.1L455.1 21.2C441.6 7.6 423.2 0 404 0s-37.6 7.6-51.1 21.2zM274.1 100L58.9 315.1c-10.7 10.7-18.5 24.1-22.6 38.7L.9 481.6c-2.3 8.3 0 17.3 6.2 23.4s15.1 8.5 23.4 6.2l127.8-35.5c14.6-4.1 27.9-11.8 38.7-22.6L412 237.9 274.1 100z"
+											></path>
+										</svg>
+										updated</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="field" role="cell">owner</div>
+								<div class="vk-objects-grid-row-div-2" data-field="old" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="old"
+										>Jordan Reyes</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="new" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="new"
+										>Mara Tani</span
+									>
+								</div>
+							</div>
+							<div
+								class="vk-objects-grid-row-3 group/row"
+								data-qa="objects-grid-row"
+								role="row"
+								data-rev-start="true"
+								data-event-start="true"
+							>
+								<div class="vk-objects-grid-row-div-2" data-field="recorded_at" role="cell">
+									<span class="vk-objects-grid-row-span-2">Mar 19, 2026, 9:47 AM</span
+									><span class="vk-objects-grid-row-span-3">6 months ago</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="actor" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="kind" role="cell">
+									<span class="vk-objects-grid-row-span-5" data-kind="task">task</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="label" role="cell">showcase.tasks.sync_notes</div>
+								<div class="vk-objects-grid-row-div-2" data-field="model" role="cell">
+									<span class="vk-objects-grid-row-span-6" data-relation="self">Customer </span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="type" role="cell">
+									<span class="vk-objects-grid-row-span-7" data-kind="updated"
+										><svg
+											class="svg-inline--fa fa-pen"
+											data-prefix="fas"
+											data-icon="pen"
+											role="img"
+											viewBox="0 0 512 512"
+											aria-hidden="true"
+										>
+											<path
+												fill="currentColor"
+												d="M352.9 21.2L308 66.1 445.9 204 490.8 159.1C504.4 145.6 512 127.2 512 108s-7.6-37.6-21.2-51.1L455.1 21.2C441.6 7.6 423.2 0 404 0s-37.6 7.6-51.1 21.2zM274.1 100L58.9 315.1c-10.7 10.7-18.5 24.1-22.6 38.7L.9 481.6c-2.3 8.3 0 17.3 6.2 23.4s15.1 8.5 23.4 6.2l127.8-35.5c14.6-4.1 27.9-11.8 38.7-22.6L412 237.9 274.1 100z"
+											></path>
+										</svg>
+										updated</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="field" role="cell">notes</div>
+								<div class="vk-objects-grid-row-div-2" data-field="old" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="old"
+										data-empty="true"
+										>empty</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="new" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="new"
+										>Renewal review each March.</span
+									>
+								</div>
+							</div>
+							<div
+								class="vk-objects-grid-row-3 group/row"
+								data-qa="objects-grid-row"
+								role="row"
+								data-rev-start="true"
+								data-event-start="true"
+							>
+								<div class="vk-objects-grid-row-div-2" data-field="recorded_at" role="cell">
+									<span class="vk-objects-grid-row-span-2">Nov 27, 2025, 5:31 PM</span
+									><span class="vk-objects-grid-row-span-3">10 months ago</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="actor" role="cell">
+									<span class="inline-flex items-center gap-2" data-missing="true"
+										><span class="vk-objects-grid-row-span-4" data-missing="true">deleted user #9</span></span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="kind" role="cell">
+									<span class="vk-objects-grid-row-span-5" data-kind="request">request</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="label" role="cell">update</div>
+								<div class="vk-objects-grid-row-div-2" data-field="model" role="cell">
+									<span class="vk-objects-grid-row-span-6" data-relation="self">Customer </span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="type" role="cell">
+									<span class="vk-objects-grid-row-span-7" data-kind="updated"
+										><svg
+											class="svg-inline--fa fa-pen"
+											data-prefix="fas"
+											data-icon="pen"
+											role="img"
+											viewBox="0 0 512 512"
+											aria-hidden="true"
+										>
+											<path
+												fill="currentColor"
+												d="M352.9 21.2L308 66.1 445.9 204 490.8 159.1C504.4 145.6 512 127.2 512 108s-7.6-37.6-21.2-51.1L455.1 21.2C441.6 7.6 423.2 0 404 0s-37.6 7.6-51.1 21.2zM274.1 100L58.9 315.1c-10.7 10.7-18.5 24.1-22.6 38.7L.9 481.6c-2.3 8.3 0 17.3 6.2 23.4s15.1 8.5 23.4 6.2l127.8-35.5c14.6-4.1 27.9-11.8 38.7-22.6L412 237.9 274.1 100z"
+											></path>
+										</svg>
+										updated</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="field" role="cell">archived</div>
+								<div class="vk-objects-grid-row-div-2" data-field="old" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="old"
+										>true</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="new" role="cell">
+									<span
+										class="vk-objects-grid-row-span-8 data-[side=old]:before:content-['−'] data-[empty=true]:before:content-['·']"
+										data-side="new"
+										>false</span
+									>
+								</div>
+							</div>
+							<div
+								class="vk-objects-grid-row-3 group/row"
+								data-qa="objects-grid-row"
+								role="row"
+								data-rev-start="true"
+								data-event-start="true"
+							>
+								<div class="vk-objects-grid-row-div-2" data-field="recorded_at" role="cell">
+									<span class="vk-objects-grid-row-span-2">Nov 4, 2025, 1:12 PM</span
+									><span class="vk-objects-grid-row-span-3">10 months ago</span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="actor" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="kind" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="label" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="model" role="cell">
+									<span class="vk-objects-grid-row-span-6" data-relation="self">Customer </span>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="type" role="cell">
+									<span class="vk-objects-grid-row-span-7" data-kind="created"
+										><svg
+											class="svg-inline--fa fa-plus"
+											data-prefix="fas"
+											data-icon="plus"
+											role="img"
+											viewBox="0 0 448 512"
+											aria-hidden="true"
+										>
+											<path
+												fill="currentColor"
+												d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"
+											></path>
+										</svg>
+										created</span
+									>
+								</div>
+								<div class="vk-objects-grid-row-div-2" data-field="field" role="cell">(created)</div>
+								<div class="vk-objects-grid-row-div-2" data-field="old" role="cell"></div>
+								<div class="vk-objects-grid-row-div-2" data-field="new" role="cell"></div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div data-slot="pagination-bar" data-qa="pagination-bar" class="vk-pagination-bar">
+				<div class="vk-pagination-layout" data-qa="pagination-layout">
+					<div class="vk-pagination-summary" data-qa="pagination-summary">
+						<span data-slot="pagination-meta" data-qa="pagination-meta" class="vk-pagination-meta"
+							>Showing <span class="font-medium text-foreground">1 to 5</span> of
+							<span class="font-medium text-foreground">5</span></span
+						><label class="vk-pagination-summary-label">
+							Rows per page
+							<div class="vk-native-select-wrapper group/native-select" data-slot="native-select-wrapper">
+								<select aria-label="Rows per page" modelvalue="25" data-slot="native-select" class="vk-native-select">
+									<option
+										data-slot="native-select-option"
+										class="bg-popover text-popover-foreground"
+										value="25"
+										selected=""
+									>
+										25
+									</option>
+									<option data-slot="native-select-option" class="bg-popover text-popover-foreground" value="50">
+										50
+									</option>
+									<option data-slot="native-select-option" class="bg-popover text-popover-foreground" value="100">
+										100
+									</option>
+									<option data-slot="native-select-option" class="bg-popover text-popover-foreground" value="200">
+										200
+									</option>
+									<option data-slot="native-select-option" class="bg-popover text-popover-foreground" value="all">
+										All
+									</option></select
+								><span class="vk-native-select-icon" aria-hidden="true" data-slot="native-select-icon"
+									><svg
+										class="svg-inline--fa fa-caret-down"
+										data-prefix="fas"
+										data-icon="caret-down"
+										role="img"
+										viewBox="0 0 320 512"
+										aria-hidden="true"
+									>
+										<path
+											fill="currentColor"
+											d="M140.3 376.8c12.6 10.2 31.1 9.5 42.8-2.2l128-128c9.2-9.2 11.9-22.9 6.9-34.9S301.4 192 288.5 192l-256 0c-12.9 0-24.6 7.8-29.6 19.8S.7 237.5 9.9 246.6l128 128 2.4 2.2z"
+										></path></svg
+								></span></div
+						></label>
+					</div>
+					<nav
+						aria-label="pagination"
+						data-slot="pagination"
+						data-qa="pagination"
+						class="mx-auto flex justify-center shrink-0"
+					>
+						<div data-slot="pagination-content" data-qa="pagination-content" class="flex flex-row items-center gap-1">
+							<button
+								aria-label="First Page"
+								type="button"
+								disabled=""
+								data-slot="pagination-first"
+								data-qa="pagination-first"
+								class="vk-pagination-first"
+							>
+								<svg
+									class="svg-inline--fa fa-angles-left"
+									data-prefix="fas"
+									data-icon="angles-left"
+									role="img"
+									viewBox="0 0 448 512"
+									aria-hidden="true"
+								>
+									<path
+										fill="currentColor"
+										d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 214.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160zm352-160l-160 160c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L269.3 256 406.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0z"
+									></path></svg
+								><span class="sr-only">First</span></button
+							><button
+								aria-label="Previous Page"
+								type="button"
+								disabled=""
+								data-slot="pagination-previous"
+								data-qa="pagination-previous"
+								class="vk-pagination-first"
+							>
+								<svg
+									class="svg-inline--fa fa-chevron-left"
+									data-prefix="fas"
+									data-icon="chevron-left"
+									role="img"
+									viewBox="0 0 320 512"
+									aria-hidden="true"
+								>
+									<path
+										fill="currentColor"
+										d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"
+									></path></svg
+								><span class="sr-only">Previous</span></button
+							><span class="vk-pagination-content-span">Page 1 of 1</span
+							><button
+								aria-label="Next Page"
+								type="button"
+								disabled=""
+								data-slot="pagination-next"
+								data-qa="pagination-next"
+								class="vk-pagination-first"
+							>
+								<span class="sr-only">Next</span
+								><svg
+									class="svg-inline--fa fa-chevron-right"
+									data-prefix="fas"
+									data-icon="chevron-right"
+									role="img"
+									viewBox="0 0 320 512"
+									aria-hidden="true"
+								>
+									<path
+										fill="currentColor"
+										d="M311.1 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L243.2 256 73.9 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"
+									></path>
+								</svg></button
+							><button
+								aria-label="Last Page"
+								type="button"
+								disabled=""
+								data-slot="pagination-last"
+								data-qa="pagination-last"
+								class="vk-pagination-first"
+							>
+								<span class="sr-only">Last</span
+								><svg
+									class="svg-inline--fa fa-angles-right"
+									data-prefix="fas"
+									data-icon="angles-right"
+									role="img"
+									viewBox="0 0 448 512"
+									aria-hidden="true"
+								>
+									<path
+										fill="currentColor"
+										d="M439.1 278.6c12.5-12.5 12.5-32.8 0-45.3l-160-160c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L371.2 256 233.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l160-160zm-352 160l160-160c12.5-12.5 12.5-32.8 0-45.3l-160-160c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L179.2 256 41.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0z"
+									></path>
+								</svg>
+							</button>
+						</div>
+					</nav>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
