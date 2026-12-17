@@ -129,7 +129,7 @@ pre-commit:
             run: |
                 command -v circleci > /dev/null 2>&1 || exit 0
                 for file in {staged_files}; do
-                  circleci config validate $file
+                  NO_COLOR=1 circleci config validate $file
                 done
         circleci-orb-versions:
             glob: ".circleci/*.yml"
