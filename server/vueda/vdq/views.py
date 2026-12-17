@@ -6,17 +6,23 @@ __all__ = (
     "validate_twilio_request",
 )
 
+import copy
 import logging
 from functools import wraps
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db import transaction
 from django.http import FileResponse
 from django.http import Http404
 from django.http import HttpResponseForbidden
+from django.http import QueryDict
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
+from rest_framework.exceptions import NotAuthenticated
+from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -24,13 +30,20 @@ from rest_framework.views import APIView
 
 from vueda.core.open_api import conditional_extend_schema_decorator
 from vueda.core.open_api import conditional_open_api_types
+from vueda.core.schema import VuedaErrorSerializer
+from vueda.info.registration import viewset_lookup_url_kwarg
 from vueda.vdq.constants import TWILIO_QUEUE_ITEM_PARAM
 from vueda.vdq.handlers import TwilioQueueItemHandler
 from vueda.vdq.models import AnyMailQueueItemAttachment
 from vueda.vdq.models import QueueItem
+from vueda.vdq.models import SentItem
 from vueda.vdq.models import SMSQueueItem
 from vueda.vdq.schema import TwilioStatusCallbackSerializer
 from vueda.vdq.tasks import check_previously_received_message_sid
+from vueda.vdq.viewsets import DefaultSendQueueViewSet
+from vueda.vdq.viewsets import DefaultSentItemViewSet
+from vueda.vdq.viewsets import SendQueueViewSet
+from vueda.vdq.viewsets import SentItemViewSet
 
 
 logger = logging.getLogger(__name__)
@@ -122,15 +135,67 @@ def _queue_item_key(request) -> int | None:
         return None
 
 
-@conditional_extend_schema_decorator(responses={200: conditional_open_api_types().BINARY})
+_DETAIL_DENIALS = (NotAuthenticated, PermissionDenied, DjangoPermissionDenied, Http404, NotFound)
+
+
+def _attachment_detail_view(viewset, request, kwargs):
+    view = viewset(request=request, args=(), kwargs=kwargs, format_kwarg=None, detail=True)
+    view.action = "retrieve"
+    view.check_permissions(request)
+    return view
+
+
+def _may_download_attachment(request, attachment) -> bool:
+    """Return whether either detail endpoint lets the user read an item that links this attachment."""
+    # A download's query parameters must not select or filter the items used for authorization.
+    detail_request = copy.copy(request)
+    detail_request._request = copy.copy(request._request)
+    detail_request._request.GET = QueryDict()
+    detail_request._request.method = "GET"
+
+    for model, viewset in ((QueueItem, SendQueueViewSet), (SentItem, SentItemViewSet)):
+        if "get" not in viewset.http_method_names or not callable(getattr(viewset, "retrieve", None)):
+            continue
+
+        # The built-in viewsets check model permissions and possible state grants without a lookup.
+        # A custom viewset may use the lookup in check_permissions, so check it for each linked item.
+        shared_view = None
+        if viewset in (DefaultSendQueueViewSet, DefaultSentItemViewSet):
+            try:
+                shared_view = _attachment_detail_view(viewset, detail_request, {})
+            except _DETAIL_DENIALS:
+                continue
+
+        lookup_kwarg = viewset_lookup_url_kwarg(viewset)
+        linked = model.objects.filter(anymail__attachments=attachment).order_by()
+        for pk, lookup in linked.values_list("pk", viewset.lookup_field).iterator():
+            kwargs = {lookup_kwarg: lookup}
+            try:
+                if shared_view is None:
+                    view = _attachment_detail_view(viewset, detail_request, kwargs)
+                else:
+                    view = shared_view
+                    view.kwargs = kwargs
+                # get_object applies the viewset's queryset, filters and object permissions.
+                if view.get_object().pk == pk:
+                    return True
+            except _DETAIL_DENIALS:
+                continue
+    return False
+
+
+@conditional_extend_schema_decorator(
+    responses={200: conditional_open_api_types().BINARY, 403: VuedaErrorSerializer, 404: VuedaErrorSerializer},
+)
 class PrivateAttachmentView(APIView):
+    """Serve an attachment if the user can read at least one linked queue item or sent item."""
+
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
-        try:
-            attachment = AnyMailQueueItemAttachment.objects.get(pk=pk)
-        except AnyMailQueueItemAttachment.DoesNotExist as exc:
-            raise Http404 from exc
+        attachment = AnyMailQueueItemAttachment.objects.filter(pk=pk).first()
+        if attachment is None or not attachment.attachment or not _may_download_attachment(request, attachment):
+            raise Http404
 
         return FileResponse(
             attachment.attachment.open("rb"),

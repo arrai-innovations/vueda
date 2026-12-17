@@ -134,7 +134,7 @@ The queue item API lists each attachment with a download URL built from the `VDQ
 VDQ_URL = "/routes/vueda.vdq"
 ```
 
-Links then point at the {@api rest:endpoint:GET:/vueda.vdq/attachments/{id}/} endpoint. Any signed-in user can download an attachment by its ID. [VDQ and Background Work Model](../core-concepts/vdq-and-background-work.md) describes this gap.
+For {@api rest:endpoint:GET:/vueda.vdq/attachments/{id}/}, give users read access to a linked queue item or sent item. [Attachment Downloads](../core-concepts/vdq-and-background-work.md#attachment-downloads) explains which permissions apply.
 
 ### Delete attachment files after sending
 
