@@ -76,23 +76,68 @@ describe("lib/use/useFieldRenderer.js", () => {
         expect(result.widgetProps.value).not.toHaveProperty("hideLabel");
     });
 
-    scopedIt("passes the grid cell's slot props to the widget without the cell value", async () => {
-        const props = vue.reactive({
-            formModelName: "description",
-            formModel: {
-                fieldComponents: {},
-                widgetComponents: {},
-                fieldDetails: { description: { label: "Description" } },
-                fieldProps: {},
-                widgetProps: {},
-            },
-            objectGridFieldSlotProps: { value: "Saved", rowIndex: 0, pk: 1 },
+    describe("grid cell context", () => {
+        const cellContext = { value: "Saved", rowIndex: 0, pk: 1, isTableLayout: true, doCreate: () => {} };
+        const makeProps = (fieldComponent, widgetComponent) =>
+            vue.reactive({
+                formModelName: "description",
+                formModel: {
+                    fieldComponents: { description: vue.markRaw(fieldComponent) },
+                    widgetComponents: { description: vue.markRaw(widgetComponent) },
+                    fieldDetails: { description: { label: "Description" } },
+                    fieldProps: {},
+                    widgetProps: {},
+                },
+                objectGridFieldSlotProps: { ...cellContext },
+            });
+
+        scopedIt("passes only the cell keys that the field and the widget declare as props", async () => {
+            const field = { name: "CustomField", props: { pk: Number } };
+            const widget = { name: "CustomWidget", props: ["row-index", "doCreate"] };
+            const result = await withSetup(() => useFieldRenderer(makeProps(field, widget), {}, {}));
+            expect(result.fieldProps.value).toMatchObject({ pk: 1, modelValue: "Saved" });
+            expect(result.fieldProps.value).not.toHaveProperty("rowIndex");
+            expect(result.fieldProps.value).not.toHaveProperty("isTableLayout");
+            expect(result.fieldProps.value).not.toHaveProperty("doCreate");
+            expect(result.widgetProps.value).toMatchObject({ rowIndex: 0, doCreate: cellContext.doCreate });
+            expect(result.widgetProps.value).not.toHaveProperty("pk");
+            expect(result.widgetProps.value).not.toHaveProperty("isTableLayout");
         });
-        const result = await withSetup(() => useFieldRenderer(props, {}, {}));
-        // A widget reads its value from its field. A `value` attr would land on the native input and
-        // overwrite what the user typed whenever the row re-renders.
-        expect(result.widgetProps.value).not.toHaveProperty("value");
-        expect(result.widgetProps.value).toMatchObject({ rowIndex: 0, pk: 1 });
+
+        scopedIt("never passes the cell value to the widget", async () => {
+            const widget = { name: "CustomWidget", props: { value: String } };
+            const result = await withSetup(() => useFieldRenderer(makeProps({}, widget), {}, {}));
+            // A widget reads its value from its field. A `value` attr would land on the native input and
+            // overwrite what the user typed whenever the row re-renders.
+            expect(result.widgetProps.value).not.toHaveProperty("value");
+        });
+
+        scopedIt("still derives the row's value path from an undeclared rowIndex", async () => {
+            const fieldSetContext = { state: { name: "lines", formModelName: "lines" } };
+            const props = makeProps({ props: {} }, { props: {} });
+            props.formModelName = "lines.description";
+            props.formModel.fieldComponents["lines.description"] = props.formModel.fieldComponents.description;
+            props.formModel.widgetComponents["lines.description"] = props.formModel.widgetComponents.description;
+            props.fieldsetStackedInlineProps = {};
+            const result = await withSetup(() => useFieldRenderer(props, {}, {}, fieldSetContext));
+            expect(result.fieldProps.value.name).toBe("lines[0].description");
+            expect(result.fieldProps.value).not.toHaveProperty("rowIndex");
+        });
+
+        scopedIt("passes a declared cell key to an async widget once it has loaded", async () => {
+            const widget = vue.defineAsyncComponent(async () => ({ name: "AsyncWidget", props: { rowIndex: Number } }));
+            const result = await withSetup(() => useFieldRenderer(makeProps({ props: {} }, widget), {}, {}));
+            await flushPromises();
+            expect(result.widgetProps.value).toMatchObject({ rowIndex: 0 });
+            expect(result.widgetProps.value).not.toHaveProperty("pk");
+        });
+
+        scopedIt("passes every cell key to a functional widget with no props option", async () => {
+            const widget = () => null;
+            const result = await withSetup(() => useFieldRenderer(makeProps({ props: {} }, widget), {}, {}));
+            expect(result.widgetProps.value).toMatchObject({ rowIndex: 0, pk: 1, isTableLayout: true });
+            expect(result.widgetProps.value).not.toHaveProperty("value");
+        });
     });
 
     scopedIt("reports a component resolution failure as field error state", async () => {

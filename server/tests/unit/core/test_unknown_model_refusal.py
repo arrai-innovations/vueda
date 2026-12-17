@@ -131,7 +131,7 @@ class TestAPermissionHolderGets404:
         (
             (
                 "model_info_choices",
-                "Invalid field 'zzbogus'. Valid fields with choices are special_care, tangible_type.",
+                "Invalid field 'zzbogus'. Valid fields with choices are distributor, special_care, tangible_type.",
             ),
             (
                 "model_info_filter_choices",

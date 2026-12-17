@@ -39,6 +39,8 @@ class TestNestedWriteParam(BaseTestUserMixin):
             "name": "Test User",
             "password": "testpass",
             "groups": [],
+            # The tests link employees to timesheets.
+            "permissions": ["employee.list_employee"],
         },
     }
 

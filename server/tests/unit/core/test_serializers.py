@@ -247,6 +247,7 @@ class TestNoExtraFieldsSerializerMixinDirectly(BaseTestUserMixin, BaseTestGroupM
         "Timesheet Updater": [
             ("timesheet", "Timesheet", "update"),
             ("employee", "Employee", "update"),
+            ("employee", "Employee", "list"),
         ]
     }
 
@@ -1371,7 +1372,7 @@ class TestSchemaExpandableFieldsAndFields:
         fields = store_serializers.CustomerSerializer().get_schema_fields()
 
         assert fields["number_of_ordered_products"] == {
-            "label": "Number Of Ordered Products",
+            "label": "Number of ordered products",
             "type": "IntegerField",
             "required": False,
             "choices": False,

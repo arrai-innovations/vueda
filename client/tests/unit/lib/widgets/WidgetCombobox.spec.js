@@ -237,6 +237,31 @@ vi.mock("@vueda/use/useComboboxSearch.js", () => ({
     useComboboxSearch: mockedUseComboboxSearch,
 }));
 
+let fieldChoicesState;
+const makeFieldChoicesState = (overrides = {}) =>
+    reactive({
+        loading: false,
+        options: [],
+        optionLabel: "label",
+        optionValue: "value",
+        placeholder: "Select an option",
+        query: "",
+        searchable: true,
+        singleSelectedLabel: "\u00A0",
+        emptyMessage: "No options available.",
+        isGrouped: false,
+        groupByField: undefined,
+        onOpen: vi.fn(),
+        onClose: vi.fn(),
+        ...overrides,
+    });
+
+const mockedUseComboboxFieldChoices = vi.fn(() => fieldChoicesState);
+
+vi.mock("@vueda/use/useComboboxFieldChoices.js", () => ({
+    useComboboxFieldChoices: mockedUseComboboxFieldChoices,
+}));
+
 const importComponent = () => import("@vueda/widgets/WidgetCombobox.vue");
 
 describe("lib/widgets/WidgetCombobox.vue", () => {
@@ -244,8 +269,10 @@ describe("lib/widgets/WidgetCombobox.vue", () => {
 
     beforeEach(async () => {
         searchState = makeSearchState();
+        fieldChoicesState = makeFieldChoicesState();
         mockedUseWidget.mockClear();
         mockedUseComboboxSearch.mockClear();
+        mockedUseComboboxFieldChoices.mockClear();
         WidgetCombobox = (await importComponent()).default;
     });
 
@@ -499,6 +526,110 @@ describe("lib/widgets/WidgetCombobox.vue", () => {
 
     // This stub doesn't implement Reka's search-term reset, so it can only assert the props
     // WidgetCombobox passes. WidgetCombobox.reka.spec.js covers the reset against real Reka controls.
+    describe("Field choices mode (fieldApp + fieldModel + fieldName props)", () => {
+        const fieldProps = {
+            fieldApp: "store",
+            fieldModel: "product",
+            fieldName: "category",
+            app: "store",
+            model: "category",
+        };
+
+        scopedIt("loads options through the field choices endpoint", async () => {
+            mount(WidgetCombobox, { props: fieldProps });
+            expect(mockedUseComboboxFieldChoices).toHaveBeenCalledTimes(1);
+            expect(mockedUseComboboxSearch).not.toHaveBeenCalled();
+        });
+
+        scopedIt("loads options through the related model's routes when relatedModelRoutes is set", async () => {
+            mount(WidgetCombobox, { props: { ...fieldProps, relatedModelRoutes: true } });
+            expect(mockedUseComboboxSearch).toHaveBeenCalledTimes(1);
+            expect(mockedUseComboboxFieldChoices).not.toHaveBeenCalled();
+        });
+
+        scopedIt("links a read-only value through the related model's routes", async () => {
+            const { nextTick } = await vi.importActual("vue");
+            searchState.singleSelectedLabel = "Chairs";
+            searchState.selectedLookupValue = 4;
+            const wrapper = mount(WidgetCombobox, { props: { ...fieldProps, readonly: true } });
+            widgetContext.state.combinedValue = 4;
+            await nextTick();
+            expect(mockedUseComboboxFieldChoices).not.toHaveBeenCalled();
+            expect(wrapper.get("[data-stub='link-model-view']").text()).toContain("Chairs");
+        });
+
+        scopedIt("renders each option's label and value", async () => {
+            fieldChoicesState.options = [
+                { label: "Chairs", value: "4" },
+                { label: "Tables", value: "7" },
+            ];
+            const wrapper = mount(WidgetCombobox, { props: fieldProps });
+            const items = wrapper.findAll("[data-stub='combobox-item']");
+            expect(items.map((item) => item.attributes("data-value"))).toEqual(["4", "7"]);
+            expect(items.map((item) => item.text())).toEqual(["Chairs", "Tables"]);
+        });
+
+        scopedIt("gives the control a bound primary key in its option's string form", async () => {
+            const { nextTick } = await vi.importActual("vue");
+            fieldChoicesState.options = [{ label: "Chairs", value: "4" }];
+            const wrapper = mount(WidgetCombobox, { props: fieldProps });
+            widgetContext.state.combinedValue = 4;
+            await nextTick();
+            expect(wrapper.getComponent(ControlComboboxStub).props("modelValue")).toBe("4");
+        });
+
+        scopedIt("shows the label of a single selected value when closed", async () => {
+            const { nextTick } = await vi.importActual("vue");
+            fieldChoicesState.singleSelectedLabel = "Chairs";
+            const wrapper = mount(WidgetCombobox, { props: fieldProps });
+            widgetContext.state.combinedValue = 4;
+            await nextTick();
+            expect(wrapper.get(QA_SEL).text()).toContain("Chairs");
+        });
+
+        scopedIt("shows the number of selected values when closed in multiple mode", async () => {
+            const { nextTick } = await vi.importActual("vue");
+            const wrapper = mount(WidgetCombobox, { props: { ...fieldProps, multiple: true } });
+            widgetContext.state.combinedValue = [4, 7, 9];
+            await nextTick();
+            expect(wrapper.get(QA_SEL).text()).toContain("3 items selected");
+        });
+
+        scopedIt("saves the slug of each option that the user picks in multiple mode", async () => {
+            const { nextTick } = await vi.importActual("vue");
+            fieldChoicesState.options = [
+                { label: "Editors", value: "editors" },
+                { label: "Viewers", value: "viewers" },
+            ];
+            const wrapper = mount(WidgetCombobox, {
+                props: { ...fieldProps, fieldModel: "user", fieldName: "groups", multiple: true },
+            });
+            widgetContext.state.combinedValue = ["editors"];
+            await nextTick();
+            expect(wrapper.getComponent(ControlComboboxStub).props("modelValue")).toEqual(["editors"]);
+            await wrapper.getComponent(ControlComboboxStub).vm.$emit("update:modelValue", ["editors", "viewers"]);
+            expect(widgetContext.state.combinedValue).toEqual(["editors", "viewers"]);
+        });
+
+        scopedIt("shows a search box for a searchable field", async () => {
+            const wrapper = mount(WidgetCombobox, { props: fieldProps });
+            expect(wrapper.find("[data-stub='combobox-input']").exists()).toBe(true);
+        });
+
+        scopedIt("shows no search box for a field that the endpoint does not search", async () => {
+            fieldChoicesState.searchable = false;
+            const wrapper = mount(WidgetCombobox, { props: { ...fieldProps, searchable: false } });
+            expect(wrapper.find("[data-stub='combobox-input']").exists()).toBe(false);
+        });
+
+        scopedIt("keeps the field props out of the control's attributes", async () => {
+            const wrapper = mount(WidgetCombobox, { props: fieldProps });
+            const attributes = wrapper.getComponent(ControlComboboxStub).attributes();
+            expect(attributes).not.toHaveProperty("fieldapp");
+            expect(attributes).not.toHaveProperty("field-app");
+        });
+    });
+
     describe("Input display value", () => {
         scopedIt("shows an empty string when nothing is selected", async () => {
             const wrapper = mount(WidgetCombobox, { props: { app: "myapp", model: "thing" } });

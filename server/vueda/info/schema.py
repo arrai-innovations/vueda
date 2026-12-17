@@ -146,6 +146,24 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     choices = ChoicesField()
     app_label = serializers.CharField(required=False, help_text=CHOICES_TRUE_SCHEMA_DESCRIPTION)
     model = serializers.CharField(required=False, help_text=CHOICES_TRUE_SCHEMA_DESCRIPTION)
+    searchable = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "Present when `choices` is true. True when the field choices endpoint searches the field's options "
+            "with the `s` query parameter. False when the field sets `used_without_search=True`, and when the "
+            "related model's formatted name comes from `get_formatted_name()` and the field declares no "
+            "`search_fields`."
+        ),
+    )
+    opens_related_row = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "Present when `choices` is true. True when the related model's `retrieve` route can open a row by the "
+            "field's value, so a client can link the value to that row. This needs a relation whose values are "
+            "primary keys, and a registered viewset on the related model that implements `retrieve` and looks "
+            "rows up by primary key. The route still checks the user's permission."
+        ),
+    )
     list_default = serializers.BooleanField(
         required=False, help_text="Present when the serializer field sets `style={'list_default': ...}`."
     )
@@ -158,7 +176,12 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     max_digits = serializers.IntegerField(required=False)
     decimal_places = serializers.IntegerField(required=False)
     display_choices = ModelInfoChoiceSerializer(
-        many=True, required=False, help_text="Labels for read-only display, from `field_display_choices`."
+        many=True,
+        required=False,
+        help_text=(
+            "Labels for stored values, from `field_display_choices`. The client shows them in read views, in list "
+            "columns, and beside the form toggle of a boolean field without choices."
+        ),
     )
 
 
@@ -429,7 +452,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                         },
                         "formatted_name": {
                             "choices": False,
-                            "label": "Formatted Name",
+                            "label": "Formatted name",
                             "many": False,
                             "read_only": True,
                             "required": False,
@@ -441,7 +464,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                         },
                         "object_revision": {
                             "choices": False,
-                            "label": "Object Revision",
+                            "label": "Object revision",
                             "many": False,
                             "read_only": True,
                             "required": False,
@@ -486,7 +509,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                 },
                 "order_number": {
                     "choices": False,
-                    "label": "Order Number",
+                    "label": "Order number",
                     "many": False,
                     "read_only": False,
                     "required": True,
@@ -519,24 +542,28 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                     "hidden": False,
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
-                    "type_serializer": "PrimaryKeyRelatedField",
-                    "type_serializer_ancestors": ["RelatedField"],
+                    "type_serializer": "VuedaPrimaryKeyRelatedField",
+                    "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"],
                     "app_label": "store",
                     "model": "customer",
+                    "searchable": True,
+                    "opens_related_row": True,
                 },
                 "order_state": {
                     "choices": True,
-                    "label": "Order State",
+                    "label": "Order state",
                     "many": False,
                     "read_only": False,
                     "required": True,
                     "hidden": False,
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
-                    "type_serializer": "PrimaryKeyRelatedField",
-                    "type_serializer_ancestors": ["RelatedField"],
+                    "type_serializer": "VuedaPrimaryKeyRelatedField",
+                    "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"],
                     "app_label": "store",
                     "model": "orderstate",
+                    "searchable": True,
+                    "opens_related_row": True,
                 },
                 "shipping_method": {
                     "choices": [
@@ -553,7 +580,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                             "value": "express",
                         },
                     ],
-                    "label": "Shipping Method",
+                    "label": "Shipping method",
                     "many": False,
                     "read_only": False,
                     "required": False,
@@ -565,7 +592,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                 },
                 "formatted_name": {
                     "choices": False,
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "many": False,
                     "read_only": True,
                     "required": False,
@@ -577,7 +604,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                 },
                 "object_revision": {
                     "choices": False,
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "many": False,
                     "read_only": True,
                     "required": False,
@@ -624,7 +651,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                 },
                 "id": {
                     "hidden": True,
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": [
                         "in",
                     ],
@@ -643,7 +670,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                 },
                 "reserved_delivery_time": {
                     "hidden": False,
-                    "label": "Reserved Delivery Time",
+                    "label": "Reserved delivery time",
                     "lookup_exprs": [
                         "exact",
                     ],
@@ -682,7 +709,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                 },
                 "reserved_until": {
                     "hidden": False,
-                    "label": "Reserved Until",
+                    "label": "Reserved until",
                     "lookup_exprs": [
                         "exact",
                     ],
@@ -703,7 +730,7 @@ MODEL_INFO_DETAIL_EXAMPLES = [
                 },
                 "expected_delivery_time": {
                     "hidden": False,
-                    "label": "Expected Delivery Time",
+                    "label": "Expected delivery time",
                     "lookup_exprs": [
                         "exact",
                     ],

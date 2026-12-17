@@ -283,6 +283,7 @@ Rename `widgetComponents` entries, `mergeDefaultFieldMappings` registrations, an
 - Warnings use a confirmation step. Remove `setUsingWarnings` calls. A custom create or update shell built on `useObjectForm` must render `FormConfirmDialog` bound to `objectForm.confirmation`. Without it, a save that returns warnings resolves as cancelled.
 - A custom CRUD adapter reports field errors by throwing a `ServerFeedbackError` subclass. A submission error that the form does not recognize becomes `objectForm.state.error`.
 - Saves with files send a multipart body with a manifest. A custom DRF view that receives those saves must list `NestedMultipartMixin` before its DRF base class. [Multipart Saves](../core-concepts/crud-adapter-layer.md#multipart-saves) describes the format.
+- A relation field that renders read-only loads its label from the field choices endpoint of the form's model. A user then needs `read` on the form's model and `list` on the related model to see the label. A user without them sees the raw value, such as `42`. [Show a Choice-Backed Value Read-Only](choices-and-lookups.md#show-a-choice-backed-value-read-only) describes when the label links to the related row.
 - File and image widgets read the `url` of a `{name, url}` value.
 - `WidgetDuration` takes a duration string. With the `seconds` prop, it takes a number of seconds.
 - Read-only fields render formatted values. The `widget(<name>)default` slot receives `rawValue` for code that needs the stored value.

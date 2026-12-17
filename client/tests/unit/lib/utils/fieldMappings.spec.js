@@ -121,6 +121,36 @@ describe("lib/utils/fieldMappings.js", () => {
         },
     );
 
+    it.each([
+        ["a model serializer CharField", { typeSerializer: "CharField" }],
+        [
+            "the phonenumber_field serializer field",
+            { typeSerializer: "PhoneNumberField", typeSerializerAncestors: ["CharField"] },
+        ],
+    ])("maps a model PhoneNumberField under %s to a telephone input", async (_, serializerInfo) => {
+        const { defaultFieldMappings } = await import("@vueda/utils/fieldMappings.js");
+        const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+        const { getTypeMapping } = await import("@vueda/utils/getTypeMapping.js");
+        const field = { ...serializerInfo, typeModel: "PhoneNumberField" };
+
+        const fieldMapping = getTypeMapping(defaultFieldMappings, field);
+        expect(fieldMapping.widget).toBe(availableWidgets.WidgetTextInput);
+        expect(fieldMapping.widgetProps).toEqual({ type: "tel" });
+        expect(fieldMapping.fieldProps).toEqual({ validation: "text" });
+    });
+
+    it("lets a project mapping for a model PhoneNumberField override the default widget", async () => {
+        const { mergeDefaultFieldMappings } = await import("@vueda/utils/fieldMappings.js");
+        const { getTypeMapping } = await import("@vueda/utils/getTypeMapping.js");
+
+        const merged = mergeDefaultFieldMappings({
+            CharField: { PhoneNumberField: { widget: "ProjectPhoneWidget" } },
+        });
+
+        const fieldMapping = getTypeMapping(merged, { typeSerializer: "CharField", typeModel: "PhoneNumberField" });
+        expect(fieldMapping.widget).toBe("ProjectPhoneWidget");
+    });
+
     it.each(["DateField", "DateTimeField", "TimeField"])(
         "maps a read-only %s to the read-only date widget",
         async (type) => {
@@ -131,11 +161,35 @@ describe("lib/utils/fieldMappings.js", () => {
         },
     );
 
+    it("edits a SlugRelatedField with WidgetCombobox", async () => {
+        const { defaultFieldMappings } = await import("@vueda/utils/fieldMappings.js");
+        const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+        expect(defaultFieldMappings.SlugRelatedField.ForeignKey.widget).toBe(availableWidgets.WidgetCombobox);
+    });
+
     it("maps a read-only SlugRelatedField to the widget that labels it through the choices endpoint", async () => {
         const { defaultFieldMappings } = await import("@vueda/utils/fieldMappings.js");
         const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
         expect(defaultFieldMappings.SlugRelatedField.ForeignKey.readOnlyWidget).toBe(
+            availableWidgets.WidgetModelReadOnly,
+        );
+    });
+
+    it.each([
+        ["PrimaryKeyRelatedField", "ForeignKey"],
+        ["PrimaryKeyRelatedField", "OneToOneField"],
+        ["PrimaryKeyRelatedField", "RelatedField"],
+        ["SlugRelatedField", "OneToOneField"],
+        ["ManyRelatedField", "ForeignKey"],
+        ["ManyRelatedField", "ManyToManyField"],
+        ["ManyRelatedField", "ManyRelatedField"],
+    ])("maps a read-only %s over a %s to the same widget", async (typeSerializer, typeModel) => {
+        const { defaultFieldMappings } = await import("@vueda/utils/fieldMappings.js");
+        const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+        expect(defaultFieldMappings[typeSerializer][typeModel].readOnlyWidget).toBe(
             availableWidgets.WidgetModelReadOnly,
         );
     });

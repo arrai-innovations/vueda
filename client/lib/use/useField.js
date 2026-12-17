@@ -11,6 +11,7 @@ import get from "lodash-es/get.js";
 import isEqual from "lodash-es/isEqual.js";
 import isString from "lodash-es/isString.js";
 import omit from "lodash-es/omit.js";
+import unset from "lodash-es/unset.js";
 import { computed, inject, onUnmounted, provide, reactive, readonly, ref, toRef, unref, useId, watch } from "vue";
 
 /**
@@ -116,6 +117,8 @@ export function defaultIsRequiredViolation(value) {
  * @property {import('vue').ComputedRef<boolean>} required - Whether the field is required.
  * @property {import('vue').ComputedRef<boolean>} valid - Whether the field is valid.
  * @property {import('vue').ComputedRef<string>} help - The help text for the field.
+ * @property {import('vue').ComputedRef<boolean>} rendersShell - Whether the field component renders its layout shell
+ *  (label, help, and messages) around the widget. `FormField` with `hidden` reports `false`.
  *
  * // *** Value Handling ***
  * @property {import('vue').WritableComputedRef<any>} value - The current value of the field.
@@ -123,6 +126,8 @@ export function defaultIsRequiredViolation(value) {
  *  for ignored fields.
  * @property {import('vue').ComputedRef<any>} initialValue - The initial value of the field.
  * @property {import('vue').ComputedRef<boolean>} valueIsInitial - Whether the current value matches the initial value.
+ *  The comparison leaves out an ignored path inside the value, such as a row's stored file, while that path holds its
+ *  initial value. An ignored array item, such as a row marked for removal, still counts as a change.
  * @property {import('vue').ComputedRef<boolean>} initialValueUnset - Whether the initial value is considered empty.
  * @property {import('vue').ComputedRef<boolean>} valueUnset - Whether the current value is considered empty.
  *
@@ -252,6 +257,9 @@ export function defaultIsRequiredViolation(value) {
  *  message row, and a component that suppresses it (such as `FormField` with `hidden`) reports `false` so a form-level
  *  summary can report the field's errors instead. The field also reports its errors as not shown while an enclosing
  *  inline field set is collapsed, since its rows stay mounted out of sight.
+ * @property {() => boolean} [rendersShell] - Reports whether the component renders its layout shell (label, help, and
+ *  messages) around the widget. Read reactively. Defaults to `true`. `FormField` with `hidden` reports `false`, and a
+ *  widget can then leave out content that only makes sense beside a label.
  * @property {() => boolean} [hasLabel] - Reports whether the component renders a label element with the id in
  *  `state.labelId`. Read reactively, so it can depend on props. Defaults to `false`, which leaves `state.labelId` as
  *  `null`.
@@ -280,6 +288,63 @@ const validateNonReservedCode = (code) => {
     if (code === reservedServerCode) {
         throw new Error(reservedServerCodeError);
     }
+};
+
+/**
+ * Lists the ignored paths inside a field's value that hold their initial value, relative to the value.
+ *
+ * A path counts when it starts with the field's name and goes deeper, such as `rows[0].file` for the field `rows`. A
+ * path that ends in an array index, such as `rows[0]` or `rows[0].children[1]`, does not count. An ignored array item
+ * leaves the submitted array, which is a change.
+ *
+ * @param {{[path: string]: boolean}} ignored - The ignored paths, keyed by form path.
+ * @param {string} name - The field's form path.
+ * @param {any} value - The field's current value.
+ * @param {any} initialValue - The field's initial value.
+ * @returns {string[]} The paths relative to the field's value, such as `[0].file`.
+ * @private
+ */
+const unchangedIgnoredSubPaths = (ignored, name, value, initialValue) => {
+    const paths = [];
+    for (const [path, isIgnored] of Object.entries(ignored)) {
+        if (!isIgnored) {
+            continue;
+        }
+        if (/\[\d+\]$/.test(path)) {
+            continue;
+        }
+        let relativePath;
+        if (path.startsWith(`${name}.`)) {
+            relativePath = path.slice(name.length + 1);
+        } else if (path.startsWith(`${name}[`)) {
+            relativePath = path.slice(name.length);
+        } else {
+            continue;
+        }
+        if (isEqual(get(value, relativePath), get(initialValue, relativePath))) {
+            paths.push(relativePath);
+        }
+    }
+    return paths;
+};
+
+/**
+ * Returns a copy of a value without the given paths. A value that is not an object returns unchanged.
+ *
+ * @param {any} value - The value to copy.
+ * @param {string[]} paths - The paths to remove, relative to the value.
+ * @returns {any} The copy.
+ * @private
+ */
+const omitPaths = (value, paths) => {
+    if (typeof value !== "object" || value === null) {
+        return value;
+    }
+    const copy = cloneDeep(value);
+    for (const path of paths) {
+        unset(copy, path);
+    }
+    return copy;
 };
 
 /* v8 ignore start */
@@ -330,6 +395,7 @@ const setupFieldPropsForTest = (props, localFormContext) => {
 export function useField(props, emit, options = {}) {
     const id = useId();
     const showsErrors = options.showsErrors ?? (() => true);
+    const rendersShell = options.rendersShell ?? (() => true);
     const hasLabel = options.hasLabel ?? (() => false);
     /** @type {import('@vueda/use/useForm.js').FormContext|null} */
     const rawFormContext = inject(FormContextSymbol, null);
@@ -422,6 +488,7 @@ export function useField(props, emit, options = {}) {
                 return returnValue;
             }),
             help: readonly(toRef(props, "help")),
+            rendersShell: computed(() => !!rendersShell()),
             // todo: Replace this with a general field -> widget prop pass-through mechanism
             suffix: computed(() => props.rangeSuffix || ""),
 
@@ -504,8 +571,25 @@ export function useField(props, emit, options = {}) {
                 },
             }),
             // Compare the value that the form would submit, so that a row marked for removal and a field
-            // marked to submit as null count as modified only when the submission changes.
-            valueIsInitial: computed(() => isEqual(state.submittingValue, state.initialValue)),
+            // marked to submit as null count as modified only when the submission changes. An ignored path
+            // inside the value that still holds its initial value, such as a row's stored file, leaves both
+            // sides of the comparison, because the save keeps the stored value.
+            valueIsInitial: computed(() => {
+                const fc = unref(formContext);
+                const unchangedPaths = unchangedIgnoredSubPaths(
+                    fc ? fc.state.ignored : localFormContext.ignored,
+                    state.name,
+                    unref(state.value),
+                    state.initialValue,
+                );
+                if (!unchangedPaths.length) {
+                    return isEqual(state.submittingValue, state.initialValue);
+                }
+                return isEqual(
+                    omitPaths(state.submittingValue, unchangedPaths),
+                    omitPaths(state.initialValue, unchangedPaths),
+                );
+            }),
             initialValueUnset: computed(() => isUnsetValue(state.initialValue)),
             valueUnset: computed(() => isUnsetValue(state.value)),
             valueRequiredViolation: computed(

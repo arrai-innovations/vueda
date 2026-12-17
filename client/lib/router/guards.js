@@ -8,8 +8,8 @@ import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";
 import { ModelInfoError, storeModelInfo } from "@vueda/stores/storeModelInfo.js";
 import { storeUser } from "@vueda/stores/storeUser.js";
 import { WorkflowPermissionDeniedError, storeWorkflow } from "@vueda/stores/storeWorkflow.js";
-import { getActionName } from "@vueda/utils/actionMap.js";
 import { AuthScopeInvalidatedError } from "@vueda/utils/errors.js";
+import { isRouteActionAllowed } from "@vueda/utils/routeAllowlist.js";
 import isEmpty from "lodash-es/isEmpty.js";
 
 /**
@@ -364,12 +364,12 @@ export async function requireModelInfo(instance, redirectTo, to, router, pinia) 
         }
         // Validated even when the route is a CRUD action, so a malformed transition surfaces on first use.
         const transitionCodes = transitionStore ? getTransitionActionCodes(transitionStore) : [];
-        let actions = infoStore.actions.map((action) => action.name);
-        if (Array.isArray(configStore.routeActions)) {
-            actions = actions.filter((action) => configStore.routeActions.includes(action));
-        }
-        const actionName = getActionName(to.params.action);
-        if (actions.includes(actionName)) {
+        const allowlist = {
+            modelActions: infoStore.actions.map((action) => action.name),
+            routeActions: configStore.routeActions,
+            transitionCodes,
+        };
+        if (isRouteActionAllowed(to.params.action, allowlist)) {
             return true;
         }
         if (workflowDenial) {
@@ -381,9 +381,6 @@ export async function requireModelInfo(instance, redirectTo, to, router, pinia) 
                 duration: 15000,
             });
             return resolveRedirectFrom(redirectTo, to, router);
-        }
-        if (transitionCodes.includes(actionName)) {
-            return true;
         }
         toast.error("Action Unavailable");
         return resolveRedirectFrom(redirectTo, to, router);

@@ -277,20 +277,23 @@ watch(
                 data-qa="objects-grid-body-row-group-empty"
                 role="rowgroup"
             >
-                <div :class="[theme('bodyRow'), 'col-span-full']" role="row">
+                <div :class="[theme('bodyRow'), 'col-span-full']" data-empty role="row">
                     <!--
                         Table layout needs a real `td` carrying `colspan`. The row is a
                         `display: table-row` there, so a `div` child becomes an anonymous
                         single-column cell and the empty state renders in the first column at
                         that column's width, wrapping to several lines. `col-span-full` is the
                         card-layout answer (the row is a grid item) and does nothing in a table.
-                        `aria-colspan` mirrors the span for the ARIA table the grid declares.
+                        The `colspan` covers one more column than the fields: the spare-width
+                        column that every other row fills with its trailing `::after` cell. This
+                        row drops that cell through `data-empty`. `aria-colspan` counts only the
+                        field columns, because the ARIA table has no spare-width column.
                     -->
                     <component
                         :is="isTable ? 'td' : 'div'"
                         :aria-colspan="isTable ? columnCount : undefined"
                         :class="theme('emptyText')"
-                        :colspan="isTable ? columnCount : undefined"
+                        :colspan="isTable ? columnCount + 1 : undefined"
                         data-qa="objects-grid-empty"
                         role="cell"
                     >

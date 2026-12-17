@@ -5,7 +5,7 @@ import FilterFieldForm from "@vueda/form/filter/FilterFieldForm.vue";
 import "@vueda/theme/vueda-tailwind/form/FilterMenu.theme.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { computed, ref, useSlots, watch } from "vue";
+import { computed, reactive, ref, useSlots, watch } from "vue";
 
 /**
  * Toolbar entry point for adding filters. The trigger opens a menu listing the
@@ -84,7 +84,9 @@ watch(open, (isOpen) => {
     }
 });
 
-const theme = useTheme("FilterMenu", props);
+const theme = useTheme("FilterMenu", props, reactive({ drilledIn: computed(() => pickedField.value !== null) }));
+// ResponsiveMenu owns the popover surface, so FilterMenu sets its width through ResponsiveMenu's theme.
+const responsiveMenuThemeOverride = computed(() => ({ ResponsiveMenu: { popover: { class: theme("popover") } } }));
 const icon = useIcons("FilterMenu", props);
 const slots = useSlots();
 </script>
@@ -95,9 +97,11 @@ const slots = useSlots();
         icon="filter"
         :label="label"
         title="Add filter"
+        align="start"
         :trigger-target="triggerTarget"
         trigger-qa="filter-menu-trigger"
         content-qa="filter-menu-content"
+        :theme-override="responsiveMenuThemeOverride"
     >
         <FieldPickerMenuList
             v-if="!pickedField"

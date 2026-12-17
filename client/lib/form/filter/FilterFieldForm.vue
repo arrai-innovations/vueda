@@ -145,6 +145,9 @@ const theme = useTheme(
     }),
 );
 
+// A select is as wide as its value elsewhere. In a filter popover it fills the width, like the other fields.
+const fieldThemeOverride = computed(() => ({ SelectTrigger: { root: { class: theme("selectTrigger") } } }));
+
 const slots = useSlots();
 // The submit row is owned here (Remove + Apply); forward every other consumer
 // slot through to FilterForm / FieldRenderer untouched.
@@ -159,6 +162,7 @@ defineExpose({ applyFilter, removeFilter, hasFilterValue });
         :filter-label="filterDetails.label ?? filterName"
         :apply-filter="onApplyFilter"
         :has-filter-value="hasFilterValue"
+        :theme-override="fieldThemeOverride"
     >
         <template v-for="slotName in passThroughSlots" #[slotName]="slotProps">
             <slot :name="slotName" v-bind="slotProps || {}" />

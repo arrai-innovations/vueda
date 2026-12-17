@@ -156,3 +156,19 @@ class InlineNoteHold(VuedaModel):
 
     def __str__(self):
         return self.name
+
+
+class InlineAttachment(VuedaModel):
+    """A row of the parent's reverse relation ``attachments``, with a required file."""
+
+    parent = models.ForeignKey(InlineParent, on_delete=models.CASCADE, related_name="attachments")
+    name = models.CharField(max_length=255)
+    file = models.FileField(upload_to="inline/attachments/")
+
+    class Vueda:
+        class History:
+            enabled = False
+            reason = NO_HISTORY_REASON
+
+    def __str__(self):
+        return self.name

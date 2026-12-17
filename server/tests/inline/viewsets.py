@@ -21,6 +21,16 @@ class InlineTagViewSet(VuedaViewSet):
     serializer_class = serializers.InlineTagSerializer
 
 
+class InlineAttachmentViewSet(VuedaViewSet):
+    queryset = models.InlineAttachment.objects.all()
+    serializer_class = serializers.InlineAttachmentSerializer
+
+
+class InlineParentAttachmentsViewSet(VuedaViewSet):
+    queryset = models.InlineParent.objects.all()
+    serializer_class = serializers.InlineParentAttachmentsSerializer
+
+
 class InlineParentLinesViewSet(VuedaViewSet):
     queryset = models.InlineParent.objects.all()
     serializer_class = serializers.InlineParentLinesSerializer
@@ -87,3 +97,8 @@ class InlineParentBulkViewSet(VuedaViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=201)
+
+
+class InlineLineParentViewSet(VuedaViewSet):
+    queryset = models.InlineLine.objects.all()
+    serializer_class = serializers.InlineLineParentSerializer
