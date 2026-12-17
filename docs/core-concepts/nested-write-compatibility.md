@@ -102,6 +102,8 @@ A parent's forward foreign key is a value of the parent itself. A user who may u
 
 A child serializer with a writable primary key field lets a client choose the key of a new row. The response then tells which keys exist: a key that no row has creates a row, and a key that any row has, hidden or not, answers `400`. A direct create through the child's own route tells the same through its unique error.
 
+Removing a row that the user may list follows the row's own `on_delete` rules, as Django's admin does when an inline row is deleted. A cascade can delete rows that the user may not list, and no permission check runs on them. A row that `PROTECT` or `RESTRICT` holds stops the delete with a `400`, and the message names the rows that hold it, whether or not the user may list them.
+
 A serializer that runs without a request, or with a request that has no user, applies no rule.
 
 ## Writes of Many Rows
