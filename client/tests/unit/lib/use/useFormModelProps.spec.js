@@ -2,6 +2,8 @@ import { scopedIt } from "@tests/unit/utils.js";
 import {
     VIEW_FORM_MODEL_PROPS,
     VIEW_FORM_PROPS,
+    formModelSaveExpand,
+    omitKeysWithoutPlainField,
     pickViewFormModelProps,
     useFormModelProps,
 } from "@vueda/use/useFormModelProps.js";
@@ -148,5 +150,47 @@ describe("lib/use/useFormModelProps.js", () => {
                 expect(declaration.default).toBeUndefined();
             }
         });
+    });
+});
+
+describe("formModelSaveExpand", () => {
+    scopedIt("names the relations that the body sends as objects, lists, or null", () => {
+        const body = { customer: { id: 1 }, items: [], note: null, other: undefined };
+
+        expect(formModelSaveExpand(["customer", "items", "note", "other"], body)).toEqual([
+            "customer",
+            "items",
+            "note",
+        ]);
+    });
+
+    scopedIt("leaves out a relation that holds only a primary key", () => {
+        const body = { customer: 5, owner: "0b6f", items: [{ id: 1 }] };
+
+        expect(formModelSaveExpand(["customer", "owner", "items"], body)).toEqual(["items"]);
+    });
+});
+
+describe("omitKeysWithoutPlainField", () => {
+    const fields = ["name", "customer", "owner"];
+    const expand = ["customer", "owner"];
+
+    scopedIt("removes a key only for a relation that has no plain field", () => {
+        const values = { name: "A", customer: 5, owner: 6 };
+
+        expect(omitKeysWithoutPlainField(fields, expand, values, { name: {}, customer: {} })).toEqual([
+            "name",
+            "customer",
+        ]);
+    });
+
+    scopedIt("keeps an object for a relation that has no plain field", () => {
+        const values = { name: "A", customer: 5, owner: { id: 6 } };
+
+        expect(omitKeysWithoutPlainField(fields, expand, values, { name: {}, customer: {} })).toEqual(fields);
+    });
+
+    scopedIt("returns the fields as given before model info loads", () => {
+        expect(omitKeysWithoutPlainField(fields, expand, { owner: 6 }, undefined)).toBe(fields);
     });
 });
