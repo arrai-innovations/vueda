@@ -42,6 +42,7 @@ from rest_framework.views import APIView
 from vueda.core.exceptions import exception_summary
 from vueda.core.models import BaseModelMeta
 from vueda.core.utils import unwrap_expandable_field
+from vueda.info.registration import viewset_lookup_url_kwarg
 
 
 # These decorators and functions exist, so drf-spectacular can remain a
@@ -462,6 +463,12 @@ class VuedaBaseAutoSchema:
                 | "/vueda.workflow/workflows/{app_label}/{model}/execute-transition/{object_id}/"
             ):
                 self.view.queryset_model = OpenApiDocsGenerationObjectIdModel
+
+        # drf-spectacular reads the type of a lookup value from the model only when the route uses DRF's
+        # default pattern. ObjectLookupViewSetMixin's default also accepts any value, so describe it as
+        # DRF's. Otherwise an integer or UUID key would be documented as a string.
+        lookup_group = f"(?P<{viewset_lookup_url_kwarg(self.view)}>"
+        self.path_regex = self.path_regex.replace(f"{lookup_group}[^/]+)", f"{lookup_group}[^/.]+)")
 
         parameters = super()._resolve_path_parameters(variables)
 

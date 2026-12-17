@@ -32,6 +32,10 @@ DRF ignores query parameters that a view does not read and request body keys tha
 
 A typo or a stale client gets an error that names the valid keys. An integration that adds its own query parameters or body keys fails until the viewset or serializer declares them.
 
+## Lookup Values in Detail URLs
+
+DRF's default detail route stops a lookup value at a `.`, so a format suffix such as `.json` can follow it. {@api py:class:vueda.core.viewsets.VuedaViewSet} and {@api py:class:vueda.core.viewsets.VuedaReadOnlyViewSet} accept a `.` in the value, so `/customer/4.json` looks up the value `4.json`. [Primary Key and Identifier Discipline](./pk-and-identifier-discipline#lookup-field-and-lookup-value) describes the rule and the alternatives to a format suffix.
+
 ## Response Bodies and Authentication
 
 VUEDA's defaults change these responses and the accepted credentials:
