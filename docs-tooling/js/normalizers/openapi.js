@@ -78,11 +78,23 @@ function schemaToTypeRef(schema) {
     });
 }
 
-function responseLabel(code, response) {
-    if (!response) {
-        return code;
+/**
+ * Split a response description into its first line and the text after it.
+ *
+ * The first line becomes part of the response's heading, so it must not hold a line break. The server starts
+ * each description with its status phrase, and a declared description follows as its own paragraph.
+ */
+function splitResponseDescription(description) {
+    if (!description) {
+        return { summary: undefined, details: undefined };
     }
-    return response.description ? `${code} ${response.description}` : code;
+    const [firstLine, ...rest] = description.split("\n");
+    const details = rest.join("\n").trim();
+    return { summary: firstLine.trim() || undefined, details: details || undefined };
+}
+
+function responseLabel(code, summary) {
+    return summary ? `${code} ${summary}` : code;
 }
 
 function endpointId(method, pathKey) {
@@ -171,12 +183,13 @@ export class OpenApiNormalizer extends Normalizer {
                     if (!endpointReturn && code.startsWith("2") && responseType) {
                         endpointReturn = responseType;
                     }
+                    const { summary, details } = splitResponseDescription(response.description);
                     responses.push(
                         compact({
                             id: `${id}:response:${code}`,
                             kind: "response",
-                            name: responseLabel(code, response),
-                            description: response.description,
+                            name: responseLabel(code, summary),
+                            description: details,
                             signatures: responseType
                                 ? [
                                       {

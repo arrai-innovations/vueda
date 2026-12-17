@@ -191,4 +191,22 @@ describe("renderOpenApiBundle", () => {
         const indexPage = outputs.get("rest/widgets/index.md");
         expect(indexPage).toContain("widgets_retrieve");
     });
+
+    it("endpoint page keeps a multi-line response description out of the response heading", () => {
+        const bundle = new OpenApiNormalizer().normalize({
+            openapi: "3.0.3",
+            info: { title: "Test API", version: "0.1.0" },
+            paths: {
+                "/widgets/{id}": {
+                    delete: {
+                        operationId: "widgets_destroy",
+                        responses: { 204: { description: "No Content\n\nNo response body" } },
+                    },
+                },
+            },
+        });
+        const outputs = renderOpenApiBundle(bundle);
+        const page = outputs.get("rest/widgets/widgets_destroy.md");
+        expect(page).toContain("### `204 No Content` {#204}\n\nNo response body\n");
+    });
 });

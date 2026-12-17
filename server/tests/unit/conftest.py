@@ -52,17 +52,6 @@ def schema_errors(document, data, schema):
 
 
 @pytest.fixture(scope="session")
-def assert_matches_component(openapi_document):
-    """Validate JSON data against a named component, failing on any key the component does not document."""
-
-    def check(data, component):
-        errors = schema_errors(openapi_document, data, {"$ref": f"#/components/schemas/{component}"})
-        assert not errors, "\n".join(errors[:10])
-
-    return check
-
-
-@pytest.fixture(scope="session")
 def assert_matches_documented_response(openapi_document):
     """
     Validate a response body against the schema the published document gives its operation.

@@ -96,6 +96,7 @@ from vueda.user.mixins import LogoutMixin
 from vueda.user.models import GroupChange
 from vueda.user.permissions import Authenticating
 from vueda.user.schema import RateLimitedSerializer
+from vueda.user.schema import TotpCodeRequestSerializer
 from vueda.user.sent_codes import SECOND_FACTOR
 from vueda.user.sent_codes import issue_code
 from vueda.user.serializers import ForgotPasswordSerializer
@@ -802,7 +803,10 @@ class AllAuthRecoveryCodesView(AllAuthAdapterDispatchMixin, ManageRecoveryCodesV
     },
 )
 @conditional_extend_schema_decorator(
-    methods=["POST"], summary="Send a TOTP code", responses={204: None, 429: RateLimitedSerializer}
+    methods=["POST"],
+    summary="Send a TOTP code",
+    request=TotpCodeRequestSerializer,
+    responses={204: None, 429: RateLimitedSerializer},
 )
 @api_view(["GET", "POST"])
 @permission_classes([Authenticating | IsAuthenticated])

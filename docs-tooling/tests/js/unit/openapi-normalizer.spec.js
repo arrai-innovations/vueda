@@ -162,4 +162,32 @@ describe("OpenApiNormalizer", () => {
         expect(endpoint.displayName).toBeUndefined();
         expect(endpoint.description).toBe("Fetch a widget.");
     });
+
+    it("names a response by its code and the first line of its description", () => {
+        const normalizer = new OpenApiNormalizer();
+        const payload = {
+            openapi: "3.0.3",
+            info: { title: "Test API", version: "0.1.0" },
+            paths: {
+                "/widgets/{id}": {
+                    patch: {
+                        operationId: "widgets_partial_update",
+                        responses: {
+                            200: { description: "OK\n\nThe updated widget." },
+                            404: { description: "Not Found" },
+                        },
+                    },
+                },
+            },
+        };
+
+        const output = normalizer.normalize(payload);
+        const responses = output.nodes.filter((node) => node.kind === "response");
+        const ok = responses.find((node) => node.id.endsWith(":response:200"));
+        const notFound = responses.find((node) => node.id.endsWith(":response:404"));
+        expect(ok.name).toBe("200 OK");
+        expect(ok.description).toBe("The updated widget.");
+        expect(notFound.name).toBe("404 Not Found");
+        expect(notFound.description).toBeUndefined();
+    });
 });

@@ -405,6 +405,7 @@ class TestModelInfoFiltersetChoicesCustomer(BaseModelInfoFilterSetChoices):
     def test_info_choices_filter_customer(
         self,
         authenticated_client,
+        assert_matches_documented_response,
         app_label,
         model_name,
         field_name,
@@ -439,6 +440,9 @@ class TestModelInfoFiltersetChoicesCustomer(BaseModelInfoFilterSetChoices):
                     result["label"] for result in expected_choices
                 ), msg
                 self.assert_choice_value_contract(response.data, expected_choices, msg)
+        assert_matches_documented_response(
+            response, "/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/", "get"
+        )
 
     def test_denied_filter_choices_request_does_not_read_the_addressed_models(self, authenticated_client, monkeypatch):
         """
