@@ -1,0 +1,3 @@
+- **VDQ email attachment downloads**:
+    - Any signed-in user could download any stored email attachment by ID. The server now requires read access to at least one linked queue item or sent item.
+    - _Review who needs [attachment downloads](../../core-concepts/vdq-and-background-work.md#attachment-downloads) and check their read permissions._
