@@ -62,7 +62,9 @@ const props = defineProps({
     /**
      * Whether a form's relation field loads its options from the related model's routes instead of the field choices
      * endpoint. Set it through `widgetProps` in model config for a field that needs `modelFields`, `modelExpandFields`,
-     * `modelOrdering`, or grouping. Its options then follow the related model's rules, not the field's.
+     * `modelOrdering`, or grouping. Its options then follow the related model's rules, not the field's. The field's
+     * read-only label then comes from the same routes. Set it only for a primary key relation, because the options
+     * of those routes hold primary keys.
      */
     relatedModelRoutes: { type: Boolean, default: false },
     /** Django app label for the model to search (API mode). */

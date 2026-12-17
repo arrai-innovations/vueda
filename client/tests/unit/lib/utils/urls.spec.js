@@ -1,5 +1,12 @@
 import { scopedIt } from "@tests/unit/utils.js";
-import { getDetailUrl, getListUrl, getUrl, resetCustomUrls, setCustomUrl } from "@vueda/utils/urls.js";
+import {
+    getDetailUrl,
+    getListUrl,
+    getModelChoicesUrl,
+    getUrl,
+    resetCustomUrls,
+    setCustomUrl,
+} from "@vueda/utils/urls.js";
 
 describe("lib/utils/urls.js", () => {
     afterEach(() => {
@@ -44,6 +51,14 @@ describe("lib/utils/urls.js", () => {
             expect(
                 new URL(getDetailUrl({ app: "store", model: "invoice", pk: "7", action: "mark_paid" })).pathname,
             ).toBe("/api/store/invoice/7/mark_paid/");
+        });
+    });
+
+    describe("Field choices", () => {
+        scopedIt("uses the field's name as given, so a name with a digit reaches its endpoint", () => {
+            const url = getModelChoicesUrl({ app: "store", model: "invoice", field: "contact1" });
+
+            expect(new URL(url).pathname.endsWith("/store/invoice/contact1/")).toBe(true);
         });
     });
 

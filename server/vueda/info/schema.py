@@ -140,6 +140,15 @@ class ModelInfoFieldSerializer(serializers.Serializer):
             "`search_fields`."
         ),
     )
+    opens_related_row = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "Present when `choices` is true. True when the related model's `retrieve` route can open a row by the "
+            "field's value, so a client can link the value to that row. This needs a relation whose values are "
+            "primary keys, and a registered viewset on the related model that implements `retrieve` and looks "
+            "rows up by primary key. The route still checks the user's permission."
+        ),
+    )
     list_default = serializers.BooleanField(
         required=False, help_text="Present when the serializer field sets `style={'list_default': ...}`."
     )
@@ -519,6 +528,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                     "app_label": "store",
                     "model": "customer",
                     "searchable": True,
+                    "opens_related_row": True,
                 },
                 "order_state": {
                     "choices": True,
@@ -534,6 +544,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                     "app_label": "store",
                     "model": "orderstate",
                     "searchable": True,
+                    "opens_related_row": True,
                 },
                 "shipping_method": {
                     "choices": [

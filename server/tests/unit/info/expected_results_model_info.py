@@ -635,6 +635,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
             },
@@ -840,6 +841,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                     },
@@ -879,6 +881,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "quantity": {
@@ -951,6 +954,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "customer": {
@@ -966,6 +970,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "customer_relation": {
@@ -1311,6 +1316,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                     },
@@ -1350,6 +1356,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "quantity": {
@@ -1472,6 +1479,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "formatted_name": {
@@ -1490,6 +1498,7 @@ EXPECTED_RESULTS = [
                     "app_label": "store",
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                     "label": "Order items",
                     "many": True,
@@ -1528,6 +1537,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "shipping_method": {
@@ -2282,6 +2292,7 @@ EXPECTED_RESULTS = [
                     "app_label": "store",
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                     "label": "Special care",
                     "many": True,
@@ -2306,6 +2317,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
             },
@@ -2769,6 +2781,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                     },
@@ -2877,6 +2890,7 @@ EXPECTED_RESULTS = [
                     "required": False,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "price": {
@@ -2906,6 +2920,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "quantity_available": {
@@ -3162,6 +3177,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "order_number": {
@@ -3191,6 +3207,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "when": {
@@ -3280,6 +3297,7 @@ EXPECTED_RESULTS = [
                             "required": False,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "price": {
@@ -3309,6 +3327,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "sku": {
@@ -3380,6 +3399,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "formatted_name": {
@@ -3407,6 +3427,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "quantity": {
@@ -3647,6 +3668,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "option_type": {
@@ -3662,6 +3684,7 @@ EXPECTED_RESULTS = [
                             "required": False,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "price": {
@@ -3790,6 +3813,7 @@ EXPECTED_RESULTS = [
                             "required": False,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": True,
                             "hidden": False,
                         },
                         "archived": {
@@ -3857,6 +3881,7 @@ EXPECTED_RESULTS = [
                             "required": False,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "price": {
@@ -3900,6 +3925,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "when": {
@@ -3951,6 +3977,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "quantity": {
@@ -4023,6 +4050,7 @@ EXPECTED_RESULTS = [
                     "required": False,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": True,
                     "hidden": False,
                 },
                 "archived": {
@@ -4102,6 +4130,7 @@ EXPECTED_RESULTS = [
                     "required": False,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "price": {
@@ -4131,6 +4160,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "quantity": {
@@ -4160,6 +4190,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "when": {
@@ -4501,6 +4532,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                     },
@@ -4578,6 +4610,7 @@ EXPECTED_RESULTS = [
                             "required": True,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "option_type": {
@@ -4593,6 +4626,7 @@ EXPECTED_RESULTS = [
                             "required": False,
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "hidden": False,
                         },
                         "price": {
@@ -4678,6 +4712,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": False,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "formatted_name": {
@@ -4705,6 +4740,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "quantity": {
@@ -5250,6 +5286,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "product": {
@@ -5265,6 +5302,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "quantity": {
@@ -5458,6 +5496,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "product": {
@@ -5473,6 +5512,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "quantity": {
@@ -5628,6 +5668,7 @@ EXPECTED_RESULTS = [
                             "app_label": "store",
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": True,
                             "label": "Order",
                             "many": False,
                             "model": "ordercompositepk",
@@ -5656,6 +5697,7 @@ EXPECTED_RESULTS = [
                             "app_label": "store",
                             "choices": True,
                             "searchable": True,
+                            "opens_related_row": False,
                             "label": "Product",
                             "many": False,
                             "model": "productcompositepk",
@@ -5775,6 +5817,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": True,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
             },
@@ -6205,6 +6248,7 @@ EXPECTED_RESULTS = [
                     "required": True,
                     "choices": True,
                     "searchable": False,
+                    "opens_related_row": False,
                     "hidden": False,
                 },
                 "object_id": {

@@ -1,7 +1,7 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { getAppModelDotName, memoizedSnakeCase } from "@vueda/utils/case.js";
 import { httpOrHttpsHostname } from "@vueda/utils/connectionHostname.js";
-import { PAGE_SIZE_PARAM } from "@vueda/utils/constants.js";
+import { PAGE_PARAM, PAGE_SIZE_PARAM } from "@vueda/utils/constants.js";
 import { getUrl } from "@vueda/utils/urls.js";
 import { createPinia, setActivePinia } from "pinia";
 import { toRef } from "vue";
@@ -50,7 +50,7 @@ describe("lib/stores/storeModelChoices.js", () => {
         fetchHelperMock.mockResolvedValue(data);
         const result = await store.fetchChoices("app", "model", "field");
         const key = getAppModelDotName({ app: "app", model: "model" });
-        const expectedUrl = `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase("app")}/${memoizedSnakeCase("model")}/${memoizedSnakeCase("field")}/?${PAGE_SIZE_PARAM}=200`;
+        const expectedUrl = `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase("app")}/${memoizedSnakeCase("model")}/field/?${PAGE_SIZE_PARAM}=200`;
         expect(fetchHelperMock).toHaveBeenCalledWith(
             expectedUrl,
             { method: "GET" },
@@ -156,7 +156,7 @@ describe("lib/stores/storeModelChoices.js", () => {
 
     describe("fetchChoiceLabels", () => {
         const key = getAppModelDotName({ app: "geo", model: "address" });
-        const choicesPath = `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase("geo")}/${memoizedSnakeCase("address")}/${memoizedSnakeCase("stateProvince")}/`;
+        const choicesPath = `${httpOrHttpsHostname}${getUrl("infoModelInfoChoices")}${memoizedSnakeCase("geo")}/${memoizedSnakeCase("address")}/stateProvince/`;
 
         beforeEach(() => {
             vi.useFakeTimers();
@@ -235,6 +235,27 @@ describe("lib/stores/storeModelChoices.js", () => {
             expect(fetchHelperMock).toHaveBeenCalledTimes(1);
         });
 
+        scopedIt("labels an option without a label by its value", async () => {
+            fetchHelperMock.mockResolvedValue({ results: [{ label: null, value: "7" }], totalRecords: 1 });
+
+            const labels = store.fetchChoiceLabels("geo", "address", "stateProvince", ["7"]);
+            await vi.runAllTimersAsync();
+
+            expect(await labels).toEqual({ 7: "7" });
+        });
+
+        scopedIt("labels an option without a label by its value in a complete option list", async () => {
+            store.setChoices("geo", "address", "stateProvince", {
+                results: [{ label: null, value: "7" }],
+                totalRecords: 1,
+            });
+
+            const labels = await store.fetchChoiceLabels("geo", "address", "stateProvince", ["7"]);
+
+            expect(labels).toEqual({ 7: "7" });
+            expect(fetchHelperMock).not.toHaveBeenCalled();
+        });
+
         scopedIt("stores a value with no option as null", async () => {
             fetchHelperMock.mockResolvedValue({ results: [], totalRecords: 0 });
 
@@ -260,8 +281,49 @@ describe("lib/stores/storeModelChoices.js", () => {
             expect(fetchHelperMock).toHaveBeenCalledTimes(2);
         });
 
-        scopedIt("leaves values unknown when the response is cut to one page", async () => {
-            fetchHelperMock.mockResolvedValue({ results: [{ label: "Connecticut", value: "CT" }], totalRecords: 2 });
+        scopedIt("requests every page when the server splits the options into pages", async () => {
+            fetchHelperMock
+                .mockResolvedValueOnce({ results: [{ label: "Connecticut", value: "CT" }], totalRecords: 2 })
+                .mockResolvedValueOnce({ results: [{ label: "Ontario", value: "ON" }], totalRecords: 2 });
+
+            const labels = store.fetchChoiceLabels("geo", "address", "stateProvince", ["CT", "ON", "XX"]);
+            await vi.runAllTimersAsync();
+
+            expect(await labels).toEqual({ CT: "Connecticut", ON: "Ontario", XX: null });
+            const pages = fetchHelperMock.mock.calls.map(([url]) => new URL(url).searchParams);
+            expect(pages.map((params) => params.get(PAGE_PARAM))).toEqual([null, "2"]);
+            expect(pages[1].getAll("value")).toEqual(["CT", "ON", "XX"]);
+        });
+
+        scopedIt("sends one request for a value that many rows share, and keeps the first row's label", async () => {
+            fetchHelperMock
+                .mockResolvedValueOnce({ results: [{ label: "First", value: "2024" }], totalRecords: 5000 })
+                .mockResolvedValue({ results: [{ label: "Later", value: "2024" }], totalRecords: 5000 });
+
+            const labels = store.fetchChoiceLabels("geo", "address", "stateProvince", ["2024"]);
+            await vi.runAllTimersAsync();
+
+            expect(await labels).toEqual({ 2024: "First" });
+            expect(fetchHelperMock).toHaveBeenCalledTimes(1);
+        });
+
+        scopedIt("keeps the labels of the first page when a later page fails", async () => {
+            fetchHelperMock
+                .mockResolvedValueOnce({ results: [{ label: "Connecticut", value: "CT" }], totalRecords: 2 })
+                .mockRejectedValueOnce(new Error("network"));
+
+            const labels = store.fetchChoiceLabels("geo", "address", "stateProvince", ["CT", "ON"]);
+            const failure = expect(labels).rejects.toThrow("network");
+            await vi.runAllTimersAsync();
+            await failure;
+
+            expect(store.choiceLabels[key].stateProvince).toEqual({ CT: "Connecticut" });
+        });
+
+        scopedIt("leaves values unknown when the pages hold fewer options than the server counted", async () => {
+            fetchHelperMock
+                .mockResolvedValueOnce({ results: [{ label: "Connecticut", value: "CT" }], totalRecords: 2 })
+                .mockResolvedValueOnce({ results: [], totalRecords: 2 });
 
             const labels = store.fetchChoiceLabels("geo", "address", "stateProvince", ["CT", "ON"]);
             await vi.runAllTimersAsync();

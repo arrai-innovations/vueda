@@ -223,8 +223,14 @@ export const defaultFieldMappings = {
         },
     },
     ManyRelatedField: {
+        // A reverse foreign key, which a form shows read-only unless the view expands it as an inline. It has no edit
+        // widget, because the server does not replace its rows from a list of primary keys.
+        ForeignKey: {
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
+        },
         ManyToManyField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             widgetProps: { multiple: true },
             fieldProps: {
                 shouldRequireFn: (value) => {
@@ -239,6 +245,7 @@ export const defaultFieldMappings = {
         },
         ManyRelatedField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             widgetProps: { multiple: true },
             fieldProps: {
                 shouldRequireFn: (value) => {
@@ -274,13 +281,16 @@ export const defaultFieldMappings = {
     PrimaryKeyRelatedField: {
         ForeignKey: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             default: true,
         },
         OneToOneField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
         },
         RelatedField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             widgetProps: { multiple: true },
         },
     },
@@ -290,6 +300,11 @@ export const defaultFieldMappings = {
             readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             fieldProps: { validation: "text" },
             default: true,
+        },
+        OneToOneField: {
+            widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
+            fieldProps: { validation: "text" },
         },
     },
     SerializerField: {

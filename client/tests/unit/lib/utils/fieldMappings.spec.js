@@ -177,6 +177,23 @@ describe("lib/utils/fieldMappings.js", () => {
         );
     });
 
+    it.each([
+        ["PrimaryKeyRelatedField", "ForeignKey"],
+        ["PrimaryKeyRelatedField", "OneToOneField"],
+        ["PrimaryKeyRelatedField", "RelatedField"],
+        ["SlugRelatedField", "OneToOneField"],
+        ["ManyRelatedField", "ForeignKey"],
+        ["ManyRelatedField", "ManyToManyField"],
+        ["ManyRelatedField", "ManyRelatedField"],
+    ])("maps a read-only %s over a %s to the same widget", async (typeSerializer, typeModel) => {
+        const { defaultFieldMappings } = await import("@vueda/utils/fieldMappings.js");
+        const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+        expect(defaultFieldMappings[typeSerializer][typeModel].readOnlyWidget).toBe(
+            availableWidgets.WidgetModelReadOnly,
+        );
+    });
+
     it.each(["DateField", "DateTimeField", "TimeField"])(
         "gives a read-only %s the display options its list column uses",
         async (type) => {
