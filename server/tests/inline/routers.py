@@ -1,7 +1,9 @@
 from tests.inline.viewsets import InlineAddressViewSet
+from tests.inline.viewsets import InlineAttachmentViewSet
 from tests.inline.viewsets import InlineContactViewSet
 from tests.inline.viewsets import InlineLineParentViewSet
 from tests.inline.viewsets import InlineParentAddressViewSet
+from tests.inline.viewsets import InlineParentAttachmentsViewSet
 from tests.inline.viewsets import InlineParentBadgeViewSet
 from tests.inline.viewsets import InlineParentBulkViewSet
 from tests.inline.viewsets import InlineParentContactViewSet
@@ -39,5 +41,7 @@ inline_router.register("lines_parent", InlineLineParentViewSet, basename="inline
 inline_router.register("contacts", InlineContactViewSet)
 inline_router.register("addresses", InlineAddressViewSet)
 inline_router.register("tags", InlineTagViewSet)
+inline_router.register("attachments", InlineAttachmentViewSet)
+inline_router.register("parents_attachments", InlineParentAttachmentsViewSet, basename="inline.parent-attachments")
 
 urlpatterns = inline_router.urls
