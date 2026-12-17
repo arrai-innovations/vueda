@@ -29,6 +29,7 @@ from vueda.vdq.handlers import TwilioQueueItemHandler
 from vueda.vdq.models import AnyMailQueueItemAttachment
 from vueda.vdq.models import QueueItem
 from vueda.vdq.models import SMSQueueItem
+from vueda.vdq.schema import TwilioStatusCallbackSerializer
 from vueda.vdq.tasks import check_previously_received_message_sid
 
 
@@ -59,7 +60,10 @@ def validate_twilio_request(f):
     return decorated_function
 
 
-@conditional_extend_schema_decorator(responses={204: None, 403: None})
+@conditional_extend_schema_decorator(
+    request={"application/x-www-form-urlencoded": TwilioStatusCallbackSerializer},
+    responses={204: None, 403: None},
+)
 @method_decorator(validate_twilio_request, name="dispatch")
 @method_decorator(csrf_exempt, name="dispatch")
 class TwilioSMSWebhook(APIView):

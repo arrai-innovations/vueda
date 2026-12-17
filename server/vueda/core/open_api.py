@@ -26,7 +26,9 @@ __all__ = (
 
 from http import HTTPStatus
 
+from django import forms
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db import models
 from django.http import Http404
@@ -34,6 +36,7 @@ from rest_flex_fields2.config import WILDCARD_VALUES
 from rest_framework import exceptions
 from rest_framework import serializers
 from rest_framework.generics import GenericAPIView
+from rest_framework.utils.field_mapping import ClassLookupDict
 from rest_framework.views import APIView
 
 from vueda.core.exceptions import exception_summary
@@ -340,7 +343,88 @@ def conditional_inline_serializer(*args, **kwargs):
 OpenApiDocsGenerationObjectIdModel = None  # For flake8.
 
 
+@conditional_extend_schema_field_decorator(conditional_open_api_types().PASSWORD)
+class PasswordInputField(serializers.CharField):
+    """A string with the OpenAPI ``password`` format, so a documentation page can mask the value."""
+
+
+# The serializer field that documents each kind of form field on an allauth input class. The lookup follows the form
+# field's base classes, so a field that is not listed is documented as a string.
+INPUT_FIELD_SERIALIZER_FIELDS = ClassLookupDict(
+    {
+        forms.Field: serializers.CharField,
+        forms.BooleanField: serializers.BooleanField,
+        forms.EmailField: serializers.EmailField,
+        forms.IntegerField: serializers.IntegerField,
+        forms.FloatField: serializers.FloatField,
+        forms.DecimalField: serializers.DecimalField,
+        forms.JSONField: serializers.JSONField,
+    }
+)
+
+
+# Descriptions for the credentials that allauth's input classes accept. The form fields' own help text is HTML for
+# allauth's web forms, so the document does not use it.
+INPUT_FIELD_DESCRIPTIONS = {
+    "code": "The code that confirms the second factor.",
+    "email": "The email address that the user signs in with.",
+    "password": "The user's password.",
+    "phone": "The phone number that the user signs in with, in E.164 format.",
+    "username": "The username that the user signs in with.",
+}
+
+
+def input_class_fields(input_class):
+    """
+    Return the form fields that an allauth headless ``input_class`` accepts, keyed by name.
+
+    Some input classes change their fields when they are created. ``LoginInput`` keeps only the login methods that
+    ``ACCOUNT_LOGIN_METHODS`` names, for example. This function therefore creates the form and reads its fields. An
+    input class that needs a user gets an unsaved one, because no request exists when the document is built. When the
+    form cannot be created that way, the function returns the fields that the class declares.
+    """
+    for kwargs in ({}, {"user": get_user_model()()}):
+        try:
+            return input_class(**kwargs).fields
+        except Exception:  # An input class can need arguments that only a request supplies.
+            continue
+    return input_class.base_fields
+
+
 class VuedaBaseAutoSchema:
+    def get_request_serializer(self):
+        """
+        Describe the request body of an allauth headless view from its ``input_class``.
+
+        allauth validates the body with that form and the view has no serializer, so drf-spectacular finds no body to
+        document. The component takes its name from the view, such as ``AllAuthLoginRequest`` for
+        ``AllAuthLoginView``, because allauth reuses input class names. A view that declares ``request`` through
+        ``extend_schema`` keeps that declaration, and any other view keeps drf-spectacular's behavior.
+        """
+        input_class = getattr(self.view, "input_class", None)
+        if isinstance(input_class, dict):
+            input_class = input_class.get(self.method)
+            if input_class is None:
+                return None
+        if not (isinstance(input_class, type) and issubclass(input_class, forms.BaseForm)):
+            return super().get_request_serializer()
+
+        fields = {}
+        for name, form_field in input_class_fields(input_class).items():
+            field_class = PasswordInputField if name == "password" else INPUT_FIELD_SERIALIZER_FIELDS[form_field]
+            kwargs = {"required": form_field.required}
+            if form_field.label:
+                kwargs["label"] = form_field.label
+            if name in INPUT_FIELD_DESCRIPTIONS:
+                kwargs["help_text"] = INPUT_FIELD_DESCRIPTIONS[name]
+            if issubclass(field_class, serializers.DecimalField):
+                kwargs |= {"max_digits": form_field.max_digits, "decimal_places": form_field.decimal_places}
+            fields[name] = field_class(**kwargs)
+        if not fields:
+            return None
+        name = f"{self.view.__class__.__name__.removesuffix('View')}Request"
+        return conditional_inline_serializer(name, fields=fields)
+
     def _get_vueda_serializer(self):
         """
         Code taken from drf_spectacular/openapi.py _get_serializer, without the errors.
