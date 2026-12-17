@@ -103,7 +103,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -113,7 +113,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -138,7 +138,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -184,7 +184,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": True,
                     "input_type": "hidden",
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -340,7 +340,7 @@ EXPECTED_RESULTS = [
             "expected_expands": [],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -369,7 +369,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -392,7 +392,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -578,7 +578,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -588,7 +588,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -600,7 +600,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -612,7 +612,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "number_of_ordered_products": {
-                    "label": "Number Of Ordered Products",
+                    "label": "Number of ordered products",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "IntegerField",
@@ -868,7 +868,7 @@ EXPECTED_RESULTS = [
                         },
                         "product_option": {
                             "app_label": "store",
-                            "label": "Product Option",
+                            "label": "Product option",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -900,7 +900,7 @@ EXPECTED_RESULTS = [
             ],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -929,7 +929,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -940,7 +940,7 @@ EXPECTED_RESULTS = [
                 },
                 "cart_items": {
                     "app_label": "store",
-                    "label": "Cart Items",
+                    "label": "Cart items",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "ManyRelatedField",
@@ -969,7 +969,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "customer_relation": {
-                    "label": "Customer Relation",
+                    "label": "Customer relation",
                     "type_db": "OneToOneField",
                     "type_model": "OneToOneField",
                     "type_serializer": "CharField",
@@ -981,7 +981,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "CharField",
@@ -993,7 +993,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "last_modified": {
-                    "label": "Last Modified",
+                    "label": "Last modified",
                     "type_db": "DateTimeField",
                     "type_model": "DateTimeField",
                     "type_serializer": "DateTimeField",
@@ -1026,7 +1026,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": True,
                     "input_type": "hidden",
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -1043,7 +1043,7 @@ EXPECTED_RESULTS = [
                     },
                     "hidden": False,
                     "input_type": "text",
-                    "label": "Expected Delivery Time",
+                    "label": "Expected delivery time",
                     "lookup_exprs": ["exact"],
                     "required": False,
                     "type_db": "DurationField",
@@ -1141,7 +1141,7 @@ EXPECTED_RESULTS = [
                         "%d %B, %Y",
                     ],
                     "input_type": "text",
-                    "label": "Reserved Delivery Time",
+                    "label": "Reserved delivery time",
                     "lookup_exprs": ["exact"],
                     "required": False,
                     "type_db": "DateTimeField",
@@ -1160,7 +1160,7 @@ EXPECTED_RESULTS = [
                         "%H:%M",
                     ],
                     "input_type": "text",
-                    "label": "Reserved Until",
+                    "label": "Reserved until",
                     "lookup_exprs": ["exact"],
                     "required": False,
                     "type_db": "TimeField",
@@ -1339,7 +1339,7 @@ EXPECTED_RESULTS = [
                         },
                         "product_option": {
                             "app_label": "store",
-                            "label": "Product Option",
+                            "label": "Product option",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -1438,7 +1438,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -1448,7 +1448,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -1475,7 +1475,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -1491,7 +1491,7 @@ EXPECTED_RESULTS = [
                     "choices": True,
                     "searchable": True,
                     "hidden": False,
-                    "label": "Order Items",
+                    "label": "Order items",
                     "many": True,
                     "model": "orderitem",
                     "read_only": False,
@@ -1502,7 +1502,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "order_number": {
-                    "label": "Order Number",
+                    "label": "Order number",
                     "type_db": "DecimalField",
                     "type_model": "DecimalField",
                     "type_serializer": "DecimalField",
@@ -1517,7 +1517,7 @@ EXPECTED_RESULTS = [
                 },
                 "order_state": {
                     "app_label": "store",
-                    "label": "Order State",
+                    "label": "Order state",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -1537,7 +1537,7 @@ EXPECTED_RESULTS = [
                         {"label": "Express", "value": "express"},
                     ],
                     "hidden": False,
-                    "label": "Shipping Method",
+                    "label": "Shipping method",
                     "many": False,
                     "read_only": False,
                     "required": False,
@@ -1547,7 +1547,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "valid_transitions": {
-                    "label": "Valid Transitions",
+                    "label": "Valid transitions",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "DictField",
@@ -1571,7 +1571,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "workflow_state_code": {
-                    "label": "Workflow State Code",
+                    "label": "Workflow state code",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -1584,7 +1584,7 @@ EXPECTED_RESULTS = [
                     "list_default": False,
                 },
                 "workflow_state_name": {
-                    "label": "Workflow State Name",
+                    "label": "Workflow state name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -1617,7 +1617,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": True,
                     "input_type": "hidden",
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -1637,7 +1637,7 @@ EXPECTED_RESULTS = [
                     },
                     "hidden": False,
                     "input_type": "select",
-                    "label": "Shipping Method",
+                    "label": "Shipping method",
                     "lookup_exprs": ["exact"],
                     "null_label": None,
                     "null_value": "null",
@@ -1755,7 +1755,7 @@ EXPECTED_RESULTS = [
             "expected_expands": [],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -1784,7 +1784,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -1807,7 +1807,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -1819,7 +1819,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "is_added_reason": {
-                    "label": "Is Added Reason",
+                    "label": "Is added reason",
                     "type_db": "BooleanField",
                     "type_model": "BooleanField",
                     "type_serializer": "BooleanField",
@@ -1974,7 +1974,7 @@ EXPECTED_RESULTS = [
                             "hidden": False,
                         },
                         "object_revision": {
-                            "label": "Object Revision",
+                            "label": "Object revision",
                             "type_db": None,
                             "type_model": None,
                             "type_serializer": "ObjectRevisionField",
@@ -1999,7 +1999,7 @@ EXPECTED_RESULTS = [
                             "type_serializer_ancestors": [],
                         },
                         "formatted_name": {
-                            "label": "Formatted Name",
+                            "label": "Formatted name",
                             "type_db": "CharField",
                             "type_model": "GeneratedField",
                             "type_serializer": "CharField",
@@ -2061,7 +2061,7 @@ EXPECTED_RESULTS = [
                             "hidden": False,
                         },
                         "formatted_name": {
-                            "label": "Formatted Name",
+                            "label": "Formatted name",
                             "type_db": "CharField",
                             "type_model": "CharField",
                             "type_serializer": "CharField",
@@ -2073,7 +2073,7 @@ EXPECTED_RESULTS = [
                             "hidden": True,
                         },
                         "object_revision": {
-                            "label": "Object Revision",
+                            "label": "Object revision",
                             "type_db": None,
                             "type_model": None,
                             "type_serializer": "ObjectRevisionField",
@@ -2106,7 +2106,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -2116,7 +2116,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -2128,7 +2128,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "current_sale_date": {
-                    "label": "Current Sale Date",
+                    "label": "Current sale date",
                     "type_db": "DateRangeField",
                     "type_model": "DateRangeField",
                     "type_serializer": "RangeField",
@@ -2178,7 +2178,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -2190,7 +2190,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "future_sale_dates": {
-                    "label": "Future Sale Dates",
+                    "label": "Future sale dates",
                     "type_db": "DateRangeField",
                     "type_model": "DateRangeField",
                     "type_serializer": "ModelField",
@@ -2202,7 +2202,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "internal_comments": {
-                    "label": "Internal Comments",
+                    "label": "Internal comments",
                     "type_db": "TextField",
                     "type_model": "TextField",
                     "type_serializer": "CharField",
@@ -2216,7 +2216,7 @@ EXPECTED_RESULTS = [
                 "last_ordered": {
                     "choices": False,
                     "hidden": False,
-                    "label": "Last Ordered",
+                    "label": "Last ordered",
                     "many": False,
                     "read_only": False,
                     "required": False,
@@ -2226,7 +2226,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "last_ten_order_betweens": {
-                    "label": "Last Ten Order Betweens",
+                    "label": "Last ten order betweens",
                     "type_db": "IntegerRangeField",
                     "type_model": "IntegerRangeField",
                     "type_serializer": "ModelField",
@@ -2253,7 +2253,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "order_between": {
-                    "label": "Order Between",
+                    "label": "Order between",
                     "type_db": "IntegerRangeField",
                     "type_model": "IntegerRangeField",
                     "type_serializer": "ModelField",
@@ -2283,7 +2283,7 @@ EXPECTED_RESULTS = [
                     "choices": True,
                     "searchable": True,
                     "hidden": False,
-                    "label": "Special Care",
+                    "label": "Special care",
                     "many": True,
                     "model": "specialcare",
                     "read_only": False,
@@ -2295,7 +2295,7 @@ EXPECTED_RESULTS = [
                 },
                 "tangible_type": {
                     "app_label": "store",
-                    "label": "Tangible Type",
+                    "label": "Tangible type",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -2330,7 +2330,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": True,
                     "input_type": "hidden",
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -2402,7 +2402,7 @@ EXPECTED_RESULTS = [
                     # and the filters on the class are never bound to a model, so the label is the one
                     # `get_model_filtering_label` generates rather than the one django-filter's own
                     # `Filter.label` property would.
-                    "label": "Distributor Name",
+                    "label": "Distributor name",
                     "lookup_exprs": ["exact"],
                     "model": "product",
                     "null_label": None,
@@ -2432,7 +2432,7 @@ EXPECTED_RESULTS = [
                         "%d %B, %Y",
                     ],
                     "input_type": "text",
-                    "label": "Last Ordered",
+                    "label": "Last ordered",
                     "lookup_exprs": ["exact"],
                     "required": False,
                     "type_db": "DateField",
@@ -2485,7 +2485,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": False,
                     "input_type": "number",
-                    "label": "Product Options Quantity Available Is In",
+                    "label": "Product options quantity available is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -2758,7 +2758,7 @@ EXPECTED_RESULTS = [
                         },
                         "tangible_type": {
                             "app_label": "store",
-                            "label": "Tangible Type",
+                            "label": "Tangible type",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -2793,7 +2793,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -2803,7 +2803,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -2827,7 +2827,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -2866,7 +2866,7 @@ EXPECTED_RESULTS = [
                 },
                 "option_type": {
                     "app_label": "store",
-                    "label": "Option Type",
+                    "label": "Option type",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -2909,7 +2909,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "quantity_available": {
-                    "label": "Quantity Available",
+                    "label": "Quantity available",
                     "type_db": "IntegerField",
                     "type_model": "IntegerField",
                     "type_serializer": "IntegerField",
@@ -2957,7 +2957,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": True,
                     "input_type": "hidden",
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -3029,7 +3029,7 @@ EXPECTED_RESULTS = [
                     },
                     "hidden": False,
                     "input_type": "number",
-                    "label": "Quantity Available",
+                    "label": "Quantity available",
                     "lookup_exprs": ["exact"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -3165,7 +3165,7 @@ EXPECTED_RESULTS = [
                             "hidden": False,
                         },
                         "order_number": {
-                            "label": "Order Number",
+                            "label": "Order number",
                             "type_db": "DecimalField",
                             "type_model": "DecimalField",
                             "type_serializer": "DecimalField",
@@ -3180,7 +3180,7 @@ EXPECTED_RESULTS = [
                         },
                         "order_state": {
                             "app_label": "store",
-                            "label": "Order State",
+                            "label": "Order state",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -3269,7 +3269,7 @@ EXPECTED_RESULTS = [
                         },
                         "option_type": {
                             "app_label": "store",
-                            "label": "Option Type",
+                            "label": "Option type",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -3329,7 +3329,7 @@ EXPECTED_RESULTS = [
             ],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -3358,7 +3358,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -3369,7 +3369,7 @@ EXPECTED_RESULTS = [
                 },
                 "customer_order": {
                     "app_label": "store",
-                    "label": "Customer Order",
+                    "label": "Customer order",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -3383,7 +3383,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -3396,7 +3396,7 @@ EXPECTED_RESULTS = [
                 },
                 "product_option": {
                     "app_label": "store",
-                    "label": "Product Option",
+                    "label": "Product option",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -3651,7 +3651,7 @@ EXPECTED_RESULTS = [
                         },
                         "option_type": {
                             "app_label": "store",
-                            "label": "Option Type",
+                            "label": "Option type",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -3729,7 +3729,7 @@ EXPECTED_RESULTS = [
                             "hidden": False,
                         },
                         "is_added_reason": {
-                            "label": "Is Added Reason",
+                            "label": "Is added reason",
                             "type_db": "BooleanField",
                             "type_model": "BooleanField",
                             "type_serializer": "BooleanField",
@@ -3819,7 +3819,7 @@ EXPECTED_RESULTS = [
                             "hidden": False,
                         },
                         "is_added": {
-                            "label": "Is Added",
+                            "label": "Is added",
                             "type_db": "BooleanField",
                             "type_model": "BooleanField",
                             "type_serializer": "BooleanField",
@@ -3846,7 +3846,7 @@ EXPECTED_RESULTS = [
                         },
                         "order_item": {
                             "app_label": "store",
-                            "label": "Order Item",
+                            "label": "Order item",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -3940,7 +3940,7 @@ EXPECTED_RESULTS = [
                         },
                         "product_option": {
                             "app_label": "store",
-                            "label": "Product Option",
+                            "label": "Product option",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -3972,7 +3972,7 @@ EXPECTED_RESULTS = [
             ],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -4001,7 +4001,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -4052,7 +4052,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -4064,7 +4064,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "is_added": {
-                    "label": "Is Added",
+                    "label": "Is added",
                     "type_db": "BooleanField",
                     "type_model": "BooleanField",
                     "type_serializer": "BooleanField",
@@ -4091,7 +4091,7 @@ EXPECTED_RESULTS = [
                 },
                 "order_item": {
                     "app_label": "store",
-                    "label": "Order Item",
+                    "label": "Order item",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -4120,7 +4120,7 @@ EXPECTED_RESULTS = [
                 },
                 "product_option": {
                     "app_label": "store",
-                    "label": "Product Option",
+                    "label": "Product option",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -4196,7 +4196,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": True,
                     "input_type": "hidden",
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -4582,7 +4582,7 @@ EXPECTED_RESULTS = [
                         },
                         "option_type": {
                             "app_label": "store",
-                            "label": "Option Type",
+                            "label": "Option type",
                             "type_db": "ForeignKey",
                             "type_model": "ForeignKey",
                             "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -4627,7 +4627,7 @@ EXPECTED_RESULTS = [
             ],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -4656,7 +4656,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -4681,7 +4681,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -4694,7 +4694,7 @@ EXPECTED_RESULTS = [
                 },
                 "product_option": {
                     "app_label": "store",
-                    "label": "Product Option",
+                    "label": "Product option",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -4832,7 +4832,7 @@ EXPECTED_RESULTS = [
             "expected_expands": [],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -4861,7 +4861,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -4871,7 +4871,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "carrying_weight": {
-                    "label": "Carrying Weight",
+                    "label": "Carrying weight",
                     "type_db": "DecimalField",
                     "type_model": "DecimalField",
                     "type_serializer": "DecimalField",
@@ -4899,7 +4899,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -4925,7 +4925,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "in_stock": {
-                    "label": "In Stock",
+                    "label": "In stock",
                     "type_db": "BooleanField",
                     "type_model": "BooleanField",
                     "type_serializer": "BooleanField",
@@ -4961,7 +4961,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "number_in_stock": {
-                    "label": "Number In Stock",
+                    "label": "Number in stock",
                     "type_db": "IntegerField",
                     "type_model": "IntegerField",
                     "type_serializer": "IntegerField",
@@ -5134,7 +5134,7 @@ EXPECTED_RESULTS = [
                             "hidden": False,
                         },
                         "order_number": {
-                            "label": "Order Number",
+                            "label": "Order number",
                             "type_db": "DecimalField",
                             "type_model": "DecimalField",
                             "type_serializer": "DecimalField",
@@ -5148,7 +5148,7 @@ EXPECTED_RESULTS = [
                             "hidden": False,
                         },
                         "order_date": {
-                            "label": "Order Date",
+                            "label": "Order date",
                             "type_db": "DateTimeField",
                             "type_model": "DateTimeField",
                             "type_serializer": "DateTimeField",
@@ -5215,7 +5215,7 @@ EXPECTED_RESULTS = [
                 },
                 "available_actions": {
                     "choices": False,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -5226,7 +5226,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -5423,7 +5423,7 @@ EXPECTED_RESULTS = [
                 },
                 "available_actions": {
                     "choices": False,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -5434,7 +5434,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -5686,7 +5686,7 @@ EXPECTED_RESULTS = [
             ],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -5714,7 +5714,7 @@ EXPECTED_RESULTS = [
                 },
                 "available_actions": {
                     "choices": False,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -5725,7 +5725,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -5737,7 +5737,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "order_date": {
-                    "label": "Order Date",
+                    "label": "Order date",
                     "type_db": "DateTimeField",
                     "type_model": "DateTimeField",
                     "type_serializer": "DateTimeField",
@@ -5749,7 +5749,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "order_number": {
-                    "label": "Order Number",
+                    "label": "Order number",
                     "type_db": "DecimalField",
                     "type_model": "DecimalField",
                     "type_serializer": "DecimalField",
@@ -5763,7 +5763,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "order_items_composite_pks": {
-                    "label": "Order Items Composite Pks",
+                    "label": "Order items composite pks",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "ManyRelatedField",
@@ -5896,7 +5896,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -5906,7 +5906,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -5931,7 +5931,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "GeneratedField",
                     "type_serializer": "CharField",
@@ -5977,7 +5977,7 @@ EXPECTED_RESULTS = [
                     "help_text": "Multiple values may be separated by commas.",
                     "hidden": True,
                     "input_type": "hidden",
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": ["in"],
                     "max_value": 2147483647,
                     "min_value": -2147483648,
@@ -6142,7 +6142,7 @@ EXPECTED_RESULTS = [
             ],
             "expected_fields": {
                 "object_revision": {
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "type_db": None,
                     "type_model": None,
                     "type_serializer": "ObjectRevisionField",
@@ -6171,7 +6171,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -6181,7 +6181,7 @@ EXPECTED_RESULTS = [
                     "type_serializer_ancestors": [],
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",
@@ -6193,7 +6193,7 @@ EXPECTED_RESULTS = [
                     "hidden": True,
                 },
                 "content_type": {
-                    "label": "Content Type",
+                    "label": "Content type",
                     "type_db": "ForeignKey",
                     "type_model": "ForeignKey",
                     "type_serializer": "VuedaPrimaryKeyRelatedField",
@@ -6208,7 +6208,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "object_id": {
-                    "label": "Object Id",
+                    "label": "Object id",
                     "type_db": "PositiveIntegerField",
                     "type_model": "PositiveIntegerField",
                     "type_serializer": "IntegerField",
@@ -6325,7 +6325,7 @@ EXPECTED_RESULTS = [
                 "available_actions": {
                     "choices": False,
                     "hidden": True,
-                    "label": "Available Actions",
+                    "label": "Available actions",
                     "many": True,
                     "read_only": True,
                     "required": False,
@@ -6349,7 +6349,7 @@ EXPECTED_RESULTS = [
                     "hidden": False,
                 },
                 "formatted_name": {
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "type_db": "CharField",
                     "type_model": "CharField",
                     "type_serializer": "CharField",

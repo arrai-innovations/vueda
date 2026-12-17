@@ -104,7 +104,7 @@ Whether a transform also applies to the value that a client sends depends on the
 
 Django marks `unaccent` as bilateral, which is what makes it apply to both sides. It needs `django.contrib.postgres` in `INSTALLED_APPS` and the `unaccent` database extension. `lower` and `upper` are database functions that a project registers as transforms itself, with `CharField.register_lookup(Lower)`, and they apply to the column alone. For a case-insensitive match, use the `iexact` or `icontains` lookup on `customer__formatted_name` instead of a `lower` transform.
 
-django-filter can't build a label from such a path, because `formatted_name` on a model that reaches it through a lookup expression is not a model field. The label falls back to the filter's own name and lookup, so `customer_name` above is labelled "Customer Name Contains". Declare a `label` when that doesn't read well to the person using the list (see [Filter labels](#filter-labels)).
+django-filter can't build a label from such a path, because `formatted_name` on a model that reaches it through a lookup expression is not a model field. The label falls back to the filter's own name and lookup, so `customer_name` above is labelled "Customer name contains". Declare a `label` when that doesn't read well to the person using the list (see [Filter labels](#filter-labels)).
 
 ### Filtering metadata
 
@@ -145,27 +145,27 @@ The check's hint says to rename or remove one of them. It also covers names gene
 `model_filtering` reports a label for every filter, and the client shows it in the filter menu and on the filter's chip. The label is decided in this order:
 
 1. **A declared `label`** is used as written: `rest_framework.CharFilter(field_name="customer__formatted_name", label="Customer")` is labelled "Customer".
-2. **Otherwise, django-filter builds one from the declared path.** It joins the verbose names of the model fields that the path names, adds the lookup expression in words, and VUEDA title-cases the result. `field_name="customer__user__email", lookup_expr="icontains"` is labelled "Customer User Email Address Contains", because the `email` field's verbose name is "email address".
-3. **When django-filter can't follow the path, the filter's own name is used instead.** Django labels a form field that declares no label the same way: underscores become spaces, and VUEDA title-cases the result. A dot in a public filter name reads as a space too. The words django-filter would add stay: "Exclude" in front of a negated filter, and the lookup expression in words after the name. A lookup that the name already ends with is taken off the name first, so it isn't repeated.
+2. **Otherwise, django-filter builds one from the declared path.** It joins the verbose names of the model fields that the path names, adds the lookup expression in words, and capitalizes the first letter. The rest of each verbose name keeps its casing. `field_name="customer__user__email", lookup_expr="icontains"` is labelled "Customer user email address contains", because the `email` field's verbose name is "email address". The `in` filter on `id` is labelled "ID is in", because the `id` field's verbose name is "ID".
+3. **When django-filter can't follow the path, the filter's own name is used instead.** Underscores in the name become spaces, and so does a dot in a public filter name. The words that django-filter would add stay: "exclude" in front of a negated filter, and the lookup expression in words after the name. VUEDA then capitalizes the label's first letter. A lookup that the name already ends with is taken off the name first, so it isn't repeated.
 
 The third step applies to a path that names something other than a model field. That covers `formatted_name` on a model that reaches it through `formatted_name_lookup_expression`, and a path that ends in a transform, such as `customer__formatted_name__lower`. django-filter's own label for such a path would be `[invalid name]`.
 
-`model_filtering` reports django-filter's label unless it is `[invalid name]`, and the Django fallback in that case. Customer reaches its `formatted_name` through a lookup expression in these examples, and both columns are title-cased the way `model_filtering` reports them:
+`model_filtering` reports django-filter's label unless it is `[invalid name]`, and the VUEDA fallback in that case. Customer reaches its `formatted_name` through a lookup expression in these examples:
 
-| Filter name                         | `field_name`                      | Lookup                      | django-filter               | Django fallback                  |
+| Filter name                         | `field_name`                      | Lookup                      | django-filter               | VUEDA fallback                   |
 | ----------------------------------- | --------------------------------- | --------------------------- | --------------------------- | -------------------------------- |
-| `customer_email`                    | `customer__user__email`           | `exact`                     | Customer User Email Address | Not used                         |
-| `customer_formatted_name`           | `customer__formatted_name`        | `exact`                     | `[Invalid Name]`            | Customer Formatted Name          |
-| `customer_name_lower`               | `customer__formatted_name__lower` | `exact`                     | `[Invalid Name]`            | Customer Name Lower              |
-| `customer.formatted_name`           | `customer__formatted_name`        | `exact`                     | `[Invalid Name]`            | Customer Formatted Name          |
-| `customer_formatted_name_icontains` | `customer__formatted_name`        | `icontains`                 | `[Invalid Name]`            | Customer Formatted Name Contains |
-| `customer_name`                     | `customer__formatted_name`        | `icontains`, `exclude=True` | `[Invalid Name]`            | Exclude Customer Name Contains   |
+| `customer_email`                    | `customer__user__email`           | `exact`                     | Customer user email address | Not used                         |
+| `customer_formatted_name`           | `customer__formatted_name`        | `exact`                     | `[invalid name]`            | Customer formatted name          |
+| `customer_name_lower`               | `customer__formatted_name__lower` | `exact`                     | `[invalid name]`            | Customer name lower              |
+| `customer.formatted_name`           | `customer__formatted_name`        | `exact`                     | `[invalid name]`            | Customer formatted name          |
+| `customer_formatted_name_icontains` | `customer__formatted_name`        | `icontains`                 | `[invalid name]`            | Customer formatted name contains |
+| `customer_name`                     | `customer__formatted_name`        | `icontains`, `exclude=True` | `[invalid name]`            | Exclude customer name contains   |
 
 A declared `label` replaces both columns.
 
-The Django fallback applies to `model_filtering`, which the VUEDA client reads. django-filter's own label on the filter is still `[invalid name]`, and DRF's browsable API shows that one. Declare a `label` on such a filter to fix both.
+The VUEDA fallback applies to `model_filtering`, which the VUEDA client reads. django-filter's own label on the filter is still `[invalid name]`, and DRF's browsable API shows that one. Declare a `label` on such a filter to fix both.
 
-A generated label describes the path, not what the reader is looking for. A filter named `formatted_name` on an invoice list is labelled "Formatted Name", which says nothing about invoices to someone filtering the list. Name a filter after what it means to the reader, such as `customer_name`, or declare a `label`.
+A generated label describes the path, not what the reader is looking for. A filter named `formatted_name` on an invoice list is labelled "Formatted name", which says nothing about invoices to someone filtering the list. Name a filter after what it means to the reader, such as `customer_name`, or declare a `label`.
 
 ## Queryset Ordering
 

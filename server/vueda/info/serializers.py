@@ -30,10 +30,10 @@ from django.db.models import Model
 from django.db.models import QuerySet
 from django.db.models.constants import LOOKUP_SEP
 from django.db.models.options import Options
-from django.forms.utils import pretty_name
 from django.forms.widgets import Widget
 from django.http import Http404
 from django.utils.functional import cached_property
+from django.utils.text import capfirst
 from django.utils.translation import gettext
 from django_filters.fields import ChoiceIterator
 from django_filters.filters import AllValuesFilter
@@ -86,6 +86,23 @@ from vueda.info.schema import ModelInfoFieldSerializer
 from vueda.info.schema import ModelInfoFilterSerializer
 from vueda.info.schema import ModelInfoOrderingSerializer
 from vueda.info.schema import ModelInfoPermissionSerializer
+
+
+def generated_label(text) -> str:
+    """
+    Put a label that model info generates in sentence case.
+
+    The first letter becomes a capital, and the rest of the text keeps its casing. Words built from code names are
+    lower case already, and a verbose name that a project wrote keeps its own capitals, so "ID is in" and "SKU code"
+    stay as they are. Field labels and filter labels both go through this function, so the two follow one rule.
+
+    Args:
+        text: The label text.
+
+    Returns:
+        The label in sentence case.
+    """
+    return capfirst(str(text))
 
 
 def routed_viewset_instance(viewset_class, request):
@@ -611,7 +628,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 if isinstance(child_field, _UnvalidatedField):
                     many = False
 
-            effective_label = field.label or field_name.replace("_", " ").title()
+            effective_label = field.label or generated_label(field_name.replace("_", " "))
 
             if isinstance(field, CompositePrimaryKeyField):
                 model_field = serializer.Meta.model._meta.get_field(field_name)
@@ -1360,15 +1377,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
     @staticmethod
     def get_model_filtering_fallback_label(filter_obj: Filter, filter_name: str) -> str:
         """
-        A title cased label built from ``filter_name``, for a filter whose path django-filter can't name.
+        A label in sentence case built from ``filter_name``, for a filter whose path django-filter can't name.
 
         It is built the way ``django_filters.utils.label_for_filter`` builds one, with the filter's
         name in place of the verbose field names: ``exclude`` first for a negated filter, then the name
-        made readable the way Django labels a form field that declares no label
-        (``django.forms.utils.pretty_name``), then the lookup expression in words. A lookup expression
-        that the name already ends with is taken off the name first, so
-        ``customer_formatted_name_icontains`` reads ``Customer Formatted Name Contains`` rather than
-        repeating the lookup. A dot in a public filter name reads as a space.
+        with its underscores read as spaces, then the lookup expression in words. Only the first letter
+        of the label is a capital. A lookup expression that the name already ends with is taken off the
+        name first, so ``customer_formatted_name_icontains`` reads ``Customer formatted name contains``
+        and does not repeat the lookup. A dot in a public filter name reads as a space.
 
         Args:
             filter_obj: The filter to label.
@@ -1384,17 +1400,17 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # A lookup expression list belongs to a `LookupChoiceFilter`, whose label names no lookup.
         if isinstance(lookup_expr, str) and lookup_expr:
             name = name.removesuffix(f"_{lookup_expr.replace(LOOKUP_SEP, '_')}")
-            words += [pretty_name(name), django_filters.utils.verbose_lookup_expr(lookup_expr)]
+            words += [name.replace("_", " "), django_filters.utils.verbose_lookup_expr(lookup_expr)]
         else:
-            words.append(pretty_name(name))
+            words.append(name.replace("_", " "))
 
-        return " ".join(str(word) for word in words if word).title()
+        return generated_label(" ".join(str(word) for word in words if word))
 
     @staticmethod
     def get_model_filtering_label(filter_obj, model, declared_label=None, filter_name=None):
         """
-        The filter's declared label, or a title cased label generated from its field name and lookup
-        expression when it doesn't declare one.
+        The filter's declared label, as written. When the filter declares no label, a label in sentence
+        case generated from its field name and lookup expression.
 
         ``declared_label`` has to come from the filter as declared on the filterset *class*, not from
         the bound copy a filterset instance holds. ``Filter.label`` is a property that generates a
@@ -1404,12 +1420,15 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         declared or generated.
 
         django-filter builds a label from the verbose names of the model fields that the path names.
-        A path it can't follow, such as a related ``formatted_name`` reached through a lookup
-        expression or a path that ends in a transform, gives it nothing to name, and it labels the
-        filter ``[invalid name]``. The label falls back to ``filter_name`` instead, made readable the
-        way Django labels a form field that declares no label (``django.forms.utils.pretty_name``):
-        ``customer_name`` becomes ``Customer Name``. A dotted public name reads the same way, so
-        ``customer.formatted_name`` becomes ``Customer Formatted Name``.
+        Only the first letter of the label becomes a capital, so a verbose name keeps its own casing:
+        the ``id`` field's ``in`` filter reads ``ID is in``.
+
+        A path that django-filter can't follow, such as a related ``formatted_name`` reached through a
+        lookup expression or a path that ends in a transform, gives it nothing to name, and it labels the
+        filter ``[invalid name]``. The label falls back to ``filter_name`` instead, with its underscores
+        read as spaces and its first letter a capital: ``customer_name`` becomes ``Customer name``. A
+        dotted public name reads the same way, so ``customer.formatted_name`` becomes
+        ``Customer formatted name``.
         """
         label = declared_label
         if label is None:
@@ -1420,9 +1439,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
             if filter_name and django_filters.utils.verbose_field_name(model, field_name) == INVALID_FILTER_FIELD_NAME:
                 label = ModelInfoSerializer.get_model_filtering_fallback_label(filter_obj, filter_name)
             else:
-                label = django_filters.utils.label_for_filter(
-                    model, field_name, filter_obj.lookup_expr, filter_obj.exclude
-                ).title()
+                label = generated_label(
+                    django_filters.utils.label_for_filter(model, field_name, filter_obj.lookup_expr, filter_obj.exclude)
+                )
         return label
 
     @staticmethod

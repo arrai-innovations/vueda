@@ -425,7 +425,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                         },
                         "formatted_name": {
                             "choices": False,
-                            "label": "Formatted Name",
+                            "label": "Formatted name",
                             "many": False,
                             "read_only": True,
                             "required": False,
@@ -437,7 +437,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                         },
                         "object_revision": {
                             "choices": False,
-                            "label": "Object Revision",
+                            "label": "Object revision",
                             "many": False,
                             "read_only": True,
                             "required": False,
@@ -481,7 +481,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "order_number": {
                     "choices": False,
-                    "label": "Order Number",
+                    "label": "Order number",
                     "many": False,
                     "read_only": False,
                     "required": True,
@@ -522,7 +522,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "order_state": {
                     "choices": True,
-                    "label": "Order State",
+                    "label": "Order state",
                     "many": False,
                     "read_only": False,
                     "required": True,
@@ -550,7 +550,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                             "value": "express",
                         },
                     ],
-                    "label": "Shipping Method",
+                    "label": "Shipping method",
                     "many": False,
                     "read_only": False,
                     "required": False,
@@ -562,7 +562,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "formatted_name": {
                     "choices": False,
-                    "label": "Formatted Name",
+                    "label": "Formatted name",
                     "many": False,
                     "read_only": True,
                     "required": False,
@@ -574,7 +574,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "object_revision": {
                     "choices": False,
-                    "label": "Object Revision",
+                    "label": "Object revision",
                     "many": False,
                     "read_only": True,
                     "required": False,
@@ -620,7 +620,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "id": {
                     "hidden": True,
-                    "label": "Id Is In",
+                    "label": "ID is in",
                     "lookup_exprs": [
                         "in",
                     ],
@@ -639,7 +639,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "reserved_delivery_time": {
                     "hidden": False,
-                    "label": "Reserved Delivery Time",
+                    "label": "Reserved delivery time",
                     "lookup_exprs": [
                         "exact",
                     ],
@@ -678,7 +678,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "reserved_until": {
                     "hidden": False,
-                    "label": "Reserved Until",
+                    "label": "Reserved until",
                     "lookup_exprs": [
                         "exact",
                     ],
@@ -699,7 +699,7 @@ MODEL_INFO_DETAIL_EXAMPLES = {
                 },
                 "expected_delivery_time": {
                     "hidden": False,
-                    "label": "Expected Delivery Time",
+                    "label": "Expected delivery time",
                     "lookup_exprs": [
                         "exact",
                     ],
