@@ -39,7 +39,7 @@ Export your own `Historical*` tables before you apply those migrations, so that 
 Server v3 requires Python 3.12 to 3.14, Django 6.1, and Django REST framework 3.18 or later. It installs from the public PyPI index as `vueda`. Remove any private index and source binding for `vueda` from your `pyproject.toml`. The beta is a prerelease. A version range selects it, and every other package resolves to a final release:
 
 ```bash
-uv add "vueda>=3.0.0b4,<4" "psycopg[binary]"
+uv add "vueda>=3.0.0b5,<4" "psycopg[binary]"
 ```
 
 VUEDA requires psycopg 3, the PostgreSQL driver, and your project chooses its build:
@@ -139,6 +139,7 @@ Several v2 permission paths admitted requests that v3 refuses. Before you deploy
 - **Transitions need object `read`.** Transition discovery and execution require the `read` permission on each target object. `read_workflow` alone no longer lets a user list or run an object's transitions. [Which Gate Each Workflow Endpoint Applies](../core-concepts/workflow-permission-overlay.md#which-gate-each-workflow-endpoint-applies) lists every endpoint.
 - **Field choices for serializer-only fields** require `read` on the serializer's model. A related field also requires `list` on the related model. Server v2 served these choices to any caller, including anonymous ones.
 - **Filter choices** come only from rows that the user may list.
+- **VDQ email attachments.** Check that each role that downloads attachments can read a linked queue item or sent item. [Attachment Downloads](../core-concepts/vdq-and-background-work.md#attachment-downloads) explains which permissions apply.
 - **Generic foreign key targets** must be rows that the user may list on the target model. A write that sets the content type or the object id of a `GenericForeignKey` fails with a `400` for any other target. Give `list` on each target model to the roles that set such a link. [Related Rows That a Write Links](../core-concepts/permission-model.md#related-rows-that-a-write-links) describes the rule and the `links_any_row` setting.
 - **`UserSerializer` updates and group changes.** Only a superuser may update a superuser. Any other user may update another user only when that user holds no permission that they lack. They may add or remove a group only when they hold every permission that the group or its workflow state rules name. Give a role that manages users the permissions of the users and groups that it manages.
 
@@ -337,6 +338,7 @@ v3 fixes these v2 defects. Each one may need a review of data or accounts that v
 - **Authenticator app removal.** All of a user's two-factor devices share one secret. Removing an authenticator app while another device remained left that secret unchanged. The removed app still produced codes that confirmed sign-in. v3 gives the secret a new value when a user adds or removes an authenticator app. The upgrade does not change existing secrets. Ask users who removed an app under v2 to add an authenticator app again, which replaces the secret. The same defect broke an app added after an email or SMS device. Its codes never worked, and it keeps failing until the user removes it and sets it up again.
 - **Rate limits.** Code sends and password changes had no limit. Forgot-password had only a one-minute cooldown for addresses with an account.
 - **Anymail webhooks.** On the Mailgun backend, the tracking endpoints of providers other than Mailgun accepted unauthenticated events.
+- **VDQ email attachments.** If your project mounted VDQ's URLs, any signed-in user could download any stored email attachment by ID. Review access logs for downloads from `vueda.vdq/attachments/<id>/` by users who could not read the linked emails. [GHSA-rc6x-jw9g-2f33](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-rc6x-jw9g-2f33) describes the exposure.
 - **User and group changes through `UserSerializer`.** A user who could update users could change a superuser's password or email, and add any group to any account, including their own. Review password, email, and group changes that a user who is not a superuser made to other accounts or to their own groups. [GHSA-8356-47pq-5ph8](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8356-47pq-5ph8) describes the problem.
 - **Group migrations** deleted a group, with its user memberships, when it lost its last permission.
 - **Client caches** kept the previous user's metadata, choices, and workflow data after a sign-out without a page reload. The server still checked every request.
