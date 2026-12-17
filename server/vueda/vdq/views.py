@@ -40,6 +40,8 @@ from vueda.vdq.models import SentItem
 from vueda.vdq.models import SMSQueueItem
 from vueda.vdq.schema import TwilioStatusCallbackSerializer
 from vueda.vdq.tasks import check_previously_received_message_sid
+from vueda.vdq.viewsets import DefaultSendQueueViewSet
+from vueda.vdq.viewsets import DefaultSentItemViewSet
 from vueda.vdq.viewsets import SendQueueViewSet
 from vueda.vdq.viewsets import SentItemViewSet
 
@@ -133,6 +135,16 @@ def _queue_item_key(request) -> int | None:
         return None
 
 
+_DETAIL_DENIALS = (NotAuthenticated, PermissionDenied, DjangoPermissionDenied, Http404, NotFound)
+
+
+def _attachment_detail_view(viewset, request, kwargs):
+    view = viewset(request=request, args=(), kwargs=kwargs, format_kwarg=None, detail=True)
+    view.action = "retrieve"
+    view.check_permissions(request)
+    return view
+
+
 def _may_download_attachment(request, attachment) -> bool:
     """Return whether either detail endpoint lets the user read an item that links this attachment."""
     # A download's query parameters must not select or filter the items used for authorization.
@@ -144,22 +156,30 @@ def _may_download_attachment(request, attachment) -> bool:
     for model, viewset in ((QueueItem, SendQueueViewSet), (SentItem, SentItemViewSet)):
         if "get" not in viewset.http_method_names or not callable(getattr(viewset, "retrieve", None)):
             continue
+
+        # The built-in viewsets check model permissions and possible state grants without a lookup.
+        # A custom viewset may use the lookup in check_permissions, so check it for each linked item.
+        shared_view = None
+        if viewset in (DefaultSendQueueViewSet, DefaultSentItemViewSet):
+            try:
+                shared_view = _attachment_detail_view(viewset, detail_request, {})
+            except _DETAIL_DENIALS:
+                continue
+
+        lookup_kwarg = viewset_lookup_url_kwarg(viewset)
         linked = model.objects.filter(anymail__attachments=attachment).order_by()
         for pk, lookup in linked.values_list("pk", viewset.lookup_field).iterator():
-            view = viewset(
-                request=detail_request,
-                args=(),
-                kwargs={viewset_lookup_url_kwarg(viewset): lookup},
-                format_kwarg=None,
-                detail=True,
-            )
-            view.action = "retrieve"
+            kwargs = {lookup_kwarg: lookup}
             try:
-                view.check_permissions(detail_request)
+                if shared_view is None:
+                    view = _attachment_detail_view(viewset, detail_request, kwargs)
+                else:
+                    view = shared_view
+                    view.kwargs = kwargs
                 # get_object applies the viewset's queryset, filters and object permissions.
                 if view.get_object().pk == pk:
                     return True
-            except (NotAuthenticated, PermissionDenied, DjangoPermissionDenied, Http404, NotFound):
+            except _DETAIL_DENIALS:
                 continue
     return False
 

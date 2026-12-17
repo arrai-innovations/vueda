@@ -7,15 +7,20 @@ from types import SimpleNamespace
 import pytest
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from tests.conftest import response_body
 from vueda.core.permissions import BaseRowLevelPermissions
+from vueda.core.permissions import ObjectPermissions
 from vueda.vdq.models import AnyMailQueueItemAttachment
 from vueda.vdq.models import QueueItem
 from vueda.vdq.models import SMSQueueItem
 from vueda.vdq.viewsets import DefaultSendQueueViewSet
+from vueda.vdq.viewsets import DefaultSentItemViewSet
 from vueda.workflow.models import StatePermission
 
 
@@ -306,6 +311,56 @@ def test_private_attachment_view_requires_read_access_to_a_linked_row(
     response = client.get(attachment_url)
     assert response.status_code == HTTPStatus.OK, response_body(response)
     response.close()
+
+
+def test_private_attachment_view_skips_linked_rows_on_model_denial(
+    monkeypatch, client_with_permissions, attachment_url, queued_email_with_detail, sender, other_receiver
+):
+    other = QueueItem.objects.create(sender=sender, receiver=other_receiver, method="email")
+    queued_email_with_detail.anymail.clone(other)
+    queued_email_with_detail.fast_transition("cancel")
+    other.fast_transition("cancel")
+    checks = []
+    has_permission = ObjectPermissions.has_permission
+
+    def track_check(self, request, view):
+        checks.append(type(view))
+        return has_permission(self, request, view)
+
+    monkeypatch.setattr(ObjectPermissions, "has_permission", track_check)
+    client = client_with_permissions()
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(attachment_url)
+
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+    assert checks == [DefaultSendQueueViewSet, DefaultSentItemViewSet]
+    link_table = AnyMailQueueItemAttachment.anymail_queue_items.through._meta.db_table
+    assert all(link_table not in query["sql"] for query in queries)
+
+
+def test_private_attachment_view_checks_custom_permissions_for_each_lookup(
+    monkeypatch, client_with_permissions, attachment_url, queued_email_with_detail, sender, other_receiver
+):
+    other = QueueItem.objects.create(sender=sender, receiver=other_receiver, method="email")
+    queued_email_with_detail.anymail.clone(other)
+    checked = set()
+
+    class RestrictedQueue(DefaultSendQueueViewSet):
+        def check_permissions(self, request):
+            super().check_permissions(request)
+            checked.add(self.get_lookup_value())
+            if self.get_lookup_value() == other.pk:
+                raise PermissionDenied
+
+        def get_queryset(self):
+            return super().get_queryset().filter(pk=other.pk)
+
+    monkeypatch.setattr("vueda.vdq.views.SendQueueViewSet", RestrictedQueue)
+    client = client_with_permissions("vueda_vdq.read_queueitem")
+    response = client.get(attachment_url)
+
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+    assert checked == {queued_email_with_detail.pk, other.pk}
 
 
 def test_private_attachment_view_respects_the_detail_queryset(monkeypatch, client_with_permissions, attachment_url):
