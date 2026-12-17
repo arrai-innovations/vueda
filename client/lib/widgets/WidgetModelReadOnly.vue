@@ -27,11 +27,11 @@ import { computed, inject, ref, unref, useAttrs, watch } from "vue";
  * widgets that show values of the same field. A label that the store already holds shows while
  * the request runs. A value with no matching option shows the raw value.
  *
- * The form passes `fieldApp`, `fieldModel`, and `fieldName` only for a field with `choices: true`.
- * A field that the server marks read-only has no choices, and neither does a field that sends
- * `displayChoices`. Without the three props, this widget passes the display props to `WidgetReadOnly`
- * unchanged, so such a field renders as it does with `WidgetReadOnly`. It does the same for an expanded
- * value, which holds the related objects themselves.
+ * The form passes `fieldApp`, `fieldModel`, and `fieldName` for a field with `choices: true`, and for a relation
+ * that the server marks read-only and reports with `labelsFromChoices: true`. A field that sends
+ * `displayChoices` gets none of them. Without the three props, this widget passes the display props to
+ * `WidgetReadOnly` unchanged, so such a field renders as it does with `WidgetReadOnly`. It does the same for an
+ * expanded value, which holds the related objects themselves.
  *
  * With `relatedModelRoutes`, `WidgetReadOnly` loads the label from the related model's routes and links to the
  * row. `WidgetCombobox` reads the same routes with that prop, so a form and a read view show the same label. The

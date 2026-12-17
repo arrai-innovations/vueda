@@ -2185,6 +2185,8 @@ EXPECTED_RESULTS = [
                     "read_only": True,
                     "required": False,
                     "choices": False,
+                    "opens_related_row": False,
+                    "labels_from_choices": True,
                     "hidden": False,
                 },
                 "formatted_name": {
@@ -2753,6 +2755,8 @@ EXPECTED_RESULTS = [
                             "read_only": True,
                             "required": False,
                             "choices": False,
+                            "opens_related_row": False,
+                            "labels_from_choices": True,
                             "hidden": False,
                         },
                         "name": {
@@ -6390,6 +6394,8 @@ EXPECTED_RESULTS = [
                     "read_only": True,
                     "required": False,
                     "choices": False,
+                    "opens_related_row": False,
+                    "labels_from_choices": True,
                     "hidden": False,
                 },
                 "formatted_name": {
