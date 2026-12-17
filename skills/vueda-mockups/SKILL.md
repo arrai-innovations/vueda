@@ -82,8 +82,12 @@ every helper. These groups cover most screens:
 
 - Views: `form_view`, `read_view`, and `list_view`, each wrapped in `page`.
 - Fields: `field` for forms and `read_field` for read views.
-- Widgets: `text_input`, `number_input`, `textarea`, `select`, `toggle`,
-  `date`, `combobox`, `radio_group`, `checkbox`, and `read_only`.
+- Widgets: `text_input`, `number_input`, `decimal_input`, `textarea`,
+  `select`, `toggle`, `date`, `combobox`, `radio_group`, `checkbox`, and
+  `read_only`. An integer or float field uses `number_input`, which has
+  decrease and increase buttons. A decimal field, such as an amount of money,
+  uses `decimal_input`, a plain text input. Give its value the field's
+  decimal places, such as `"1.50"`.
 - Grids: `grid` for a list table, and `inline_rows` for related rows that a
   form edits in a table.
 - Layout: `section` for a titled group of fields, each with its width, as

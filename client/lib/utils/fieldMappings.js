@@ -79,14 +79,18 @@ export const defaultFieldMappings = {
         },
     },
     DecimalField: {
+        // The form passes the field's `decimal_places` to the decimal input as `decimalPlaces`. The read-only entry
+        // keeps that prop off the read-only widget.
         DecimalField: {
-            widget: availableWidgets.WidgetNumberInput,
+            widget: availableWidgets.WidgetDecimalInput,
             fieldProps: { validation: "decimal" },
+            readOnlyWidget: availableWidgets.WidgetReadOnly,
             default: true,
         },
         PositiveDecimalField: {
-            widget: availableWidgets.WidgetNumberInput,
+            widget: availableWidgets.WidgetDecimalInput,
             fieldProps: { validation: "decimal" },
+            readOnlyWidget: availableWidgets.WidgetReadOnly,
         },
     },
     DurationSecondsField: {
@@ -137,6 +141,8 @@ export const defaultFieldMappings = {
         FloatField: {
             widget: availableWidgets.WidgetNumberInput,
             fieldProps: { validation: "numeric" },
+            // Keep the typed fraction digits instead of snapping to whole numbers or rounding to three places.
+            widgetProps: { stepSnapping: false, formatOptions: { maximumFractionDigits: 20, useGrouping: false } },
             default: true,
         },
     },
