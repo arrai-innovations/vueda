@@ -113,7 +113,7 @@ def form_view(
     actions defaults to an Update button and a Delete button.
     """
     if actions is None:
-        actions = [button("Update", "primary", "fill"), button("Delete", "destructive", "outline")]
+        actions = [button("Update", "primary", "fill"), button("Delete", "destructive", "fill")]
     return _fill(
         PARTS["views"]["form"],
         title=title,
@@ -257,8 +257,14 @@ def select(value: str) -> Markup:
     return _fill(PARTS["widgets"]["select"], value=value, attrs=None)
 
 
-def toggle(on: bool = False) -> Markup:
-    return _fill(PARTS["widgets"]["toggle"], checked="true" if on else "false", state="checked" if on else "unchecked")
+def toggle(on: bool = False, true_label: str = "Yes", false_label: str = "No") -> Markup:
+    """A boolean toggle with the word for its value beside the switch."""
+    return _fill(
+        PARTS["widgets"]["toggle"],
+        checked="true" if on else "false",
+        state="checked" if on else "unchecked",
+        word=true_label if on else false_label,
+    )
 
 
 def date(year: int, month: int, day: int) -> Markup:

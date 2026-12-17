@@ -6,8 +6,9 @@ import { createMemoryHistory, createRouter } from "vue-router";
 
 const { state } = vi.hoisted(() => ({ state: {} }));
 
+// A call without a view builds the model-wide config. Tests that leave `modelWideConfig` unset share one config.
 vi.mock("@vueda/use/useModelConfig.js", () => ({
-    useModelConfig: () => state.modelConfig,
+    useModelConfig: (app, model, view) => (view === undefined && state.modelWideConfig) || state.modelConfig,
 }));
 vi.mock("@vueda/use/useWorkflowTransitions.js", () => ({
     useWorkflowTransitions: () => state.workflow,
@@ -34,6 +35,7 @@ const link = async (props) => {
 describe("lib/use/useLinkModelView.js", () => {
     beforeEach(() => {
         state.modelConfig = reactive({ loading: false, errored: false, config: { actionDetails: {} } });
+        state.modelWideConfig = undefined;
         state.workflow = reactive({ transitions: [] });
         state.router = makeRouter(actionRoutes);
     });
@@ -109,6 +111,64 @@ describe("lib/use/useLinkModelView.js", () => {
             const { linkable, href } = await link({ view: "approve" });
             expect(linkable.value).toBe(true);
             expect(href.value).toBe("/hr/employee/7/approve");
+        });
+    });
+
+    describe("routeActions", () => {
+        /**
+         * Sets a model-wide config whose `routeActions` differs from the view's config.
+         *
+         * @param {string[]} routeActions - The model-wide `routeActions`.
+         * @returns {void}
+         */
+        const setModelWideRouteActions = (routeActions) => {
+            state.modelWideConfig = reactive({ loading: false, errored: false, config: { routeActions } });
+        };
+
+        scopedIt("is not linkable when the model-wide routeActions leaves out the view's action", async () => {
+            state.modelConfig.config.actionDetails = { retrieve: detail, update: detail };
+            setModelWideRouteActions(["retrieve"]);
+            const { linkable } = await link({ view: "update" });
+            expect(linkable.value).toBe(false);
+        });
+
+        scopedIt("maps a view name to its action name before checking routeActions", async () => {
+            state.modelConfig.config.actionDetails = { retrieve: detail };
+            setModelWideRouteActions(["retrieve"]);
+            const { linkable, href } = await link({ view: "read" });
+            expect(linkable.value).toBe(true);
+            expect(href.value).toBe("/hr/employee/7/read");
+        });
+
+        scopedIt("links to a workflow transition that routeActions leaves out", async () => {
+            state.workflow.transitions = [{ code: "approve", name: "Approve" }];
+            setModelWideRouteActions(["retrieve"]);
+            const { linkable, href } = await link({ view: "approve" });
+            expect(linkable.value).toBe(true);
+            expect(href.value).toBe("/hr/employee/7/approve");
+        });
+
+        scopedIt("ignores a routeActions in the view's config", async () => {
+            state.modelConfig.config = { actionDetails: { update: detail }, routeActions: ["retrieve"] };
+            setModelWideRouteActions(["retrieve", "update"]);
+            const { linkable } = await link({ view: "update" });
+            expect(linkable.value).toBe(true);
+        });
+
+        scopedIt("falls back to the next view when routeActions closes the first", async () => {
+            state.modelConfig.config.actionDetails = { retrieve: detail, update: detail };
+            setModelWideRouteActions(["retrieve"]);
+            const { view, href } = await link({ view: ["update", "read"] });
+            expect(view.value).toBe("read");
+            expect(href.value).toBe("/hr/employee/7/read");
+        });
+
+        scopedIt("is not linkable while the model-wide config loads", async () => {
+            state.modelConfig.config.actionDetails = { retrieve: detail };
+            setModelWideRouteActions(["retrieve"]);
+            state.modelWideConfig.loading = true;
+            const { linkable } = await link({ view: "read" });
+            expect(linkable.value).toBe(false);
         });
     });
 

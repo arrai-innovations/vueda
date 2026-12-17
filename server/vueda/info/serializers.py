@@ -25,14 +25,20 @@ from django.core.exceptions import FieldDoesNotExist
 from django.core.validators import EMPTY_VALUES
 from django.core.validators import StepValueValidator
 from django.db import connection
+from django.db.models import Field as ModelField
+from django.db.models import Model
+from django.db.models import QuerySet
 from django.db.models.constants import LOOKUP_SEP
-from django.forms.utils import pretty_name
+from django.db.models.options import Options
+from django.forms.widgets import Widget
 from django.http import Http404
 from django.utils.functional import cached_property
+from django.utils.text import capfirst
 from django.utils.translation import gettext
 from django_filters.fields import ChoiceIterator
 from django_filters.filters import AllValuesFilter
 from django_filters.filters import AllValuesMultipleFilter
+from django_filters.filters import Filter
 from rest_flex_fields2.serializers import FlexFieldsSerializerMixin
 from rest_framework import serializers
 from rest_framework import viewsets  # noqa F401
@@ -64,6 +70,7 @@ from vueda.core.serializers import CompositePrimaryKeyField
 from vueda.core.serializers import VuedaExpandableFieldsSerializerMixin
 from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers.fields import FormattedNameField
+from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.utils import implemented_builtin_actions
 from vueda.info.field_resolution import resolve_serializer_field_model_field
 from vueda.info.field_resolution import serializer_primary_key_field_name
@@ -79,6 +86,23 @@ from vueda.info.schema import ModelInfoFieldSerializer
 from vueda.info.schema import ModelInfoFilterSerializer
 from vueda.info.schema import ModelInfoOrderingSerializer
 from vueda.info.schema import ModelInfoPermissionSerializer
+
+
+def generated_label(text) -> str:
+    """
+    Put a label that model info generates in sentence case.
+
+    The first letter becomes a capital, and the rest of the text keeps its casing. Words built from code names are
+    lower case already, and a verbose name that a project wrote keeps its own capitals, so "ID is in" and "SKU code"
+    stay as they are. Field labels and filter labels both go through this function, so the two follow one rule.
+
+    Args:
+        text: The label text.
+
+    Returns:
+        The label in sentence case.
+    """
+    return capfirst(str(text))
 
 
 def routed_viewset_instance(viewset_class, request):
@@ -297,7 +321,9 @@ FIELD_TYPE_MAPPING = {
 }
 
 
-def _get_queryset_only_relation(field, model_field):
+def _get_queryset_only_relation(
+    field: serializers.Field, model_field: ModelField | None
+) -> serializers.RelatedField | None:
     """
     Return the relation whose related model only its ``get_queryset()`` can give.
 
@@ -306,11 +332,9 @@ def _get_queryset_only_relation(field, model_field):
 
     Returns ``None`` for any other field. ``queryset`` or ``model_field.related_model`` gives its related model.
 
-    :param field: A serializer field.
-    :type field: rest_framework.fields.Field
-    :param model_field: The model field behind ``field``. It is ``None`` when no model field is behind ``field``.
-    :type model_field: Optional[django.db.models.Field]
-    :rtype: Optional[rest_framework.relations.RelatedField]
+    Args:
+        field: A serializer field.
+        model_field: The model field behind ``field``. It is ``None`` when no model field is behind ``field``.
     """
     relation = field.child_relation if isinstance(field, serializers.ManyRelatedField) else field
     if (
@@ -604,7 +628,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 if isinstance(child_field, _UnvalidatedField):
                     many = False
 
-            effective_label = field.label or field_name.replace("_", " ").title()
+            effective_label = field.label or generated_label(field_name.replace("_", " "))
 
             if isinstance(field, CompositePrimaryKeyField):
                 model_field = serializer.Meta.model._meta.get_field(field_name)
@@ -1262,7 +1286,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
         return ordering_data
 
-    def get_default_ordering_field_names(self, model, ordering, queryset=None):
+    def get_default_ordering_field_names(
+        self, model: type[Model], ordering: str | Iterable, queryset: QuerySet | None = None
+    ) -> dict[str, str]:
         """
         Every field a default ordering references, mapped to that field's semantic type, in the order
         the terms name them. An annotation that ``queryset`` carries counts as a field here, typed the
@@ -1279,15 +1305,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         an annotation is skipped, for the same reason it is elsewhere: DRF would raise on it, so there is nothing to
         offer. The ``vueda_info.E006`` system check reports the declaration.
 
-        :param model: The model the ordering is declared against.
-        :type model: Type[django.db.models.Model]
-        :param ordering: The default ordering declaration.
-        :type ordering: Union[str, Iterable]
-        :param queryset: The viewset's own queryset, whose annotations the ordering may name. None
-            for a model's ``Meta.ordering`` with no viewset to read.
-        :type queryset: Optional[django.db.models.QuerySet]
-        :return: Field path -> semantic type, in declaration order.
-        :rtype: Dict[str, str]
+        Args:
+            model: The model the ordering is declared against.
+            ordering: The default ordering declaration.
+            queryset: The viewset's own queryset, whose annotations the ordering may name. None
+                for a model's ``Meta.ordering`` with no viewset to read.
+
+        Returns:
+            Field path -> semantic type, in declaration order.
         """
         if not ordering:
             return {}
@@ -1350,24 +1375,23 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         ]
 
     @staticmethod
-    def get_model_filtering_fallback_label(filter_obj, filter_name):
+    def get_model_filtering_fallback_label(filter_obj: Filter, filter_name: str) -> str:
         """
-        A title cased label built from ``filter_name``, for a filter whose path django-filter can't name.
+        A label in sentence case built from ``filter_name``, for a filter whose path django-filter can't name.
 
         It is built the way ``django_filters.utils.label_for_filter`` builds one, with the filter's
         name in place of the verbose field names: ``exclude`` first for a negated filter, then the name
-        made readable the way Django labels a form field that declares no label
-        (``django.forms.utils.pretty_name``), then the lookup expression in words. A lookup expression
-        that the name already ends with is taken off the name first, so
-        ``customer_formatted_name_icontains`` reads ``Customer Formatted Name Contains`` rather than
-        repeating the lookup. A dot in a public filter name reads as a space.
+        with its underscores read as spaces, then the lookup expression in words. Only the first letter
+        of the label is a capital. A lookup expression that the name already ends with is taken off the
+        name first, so ``customer_formatted_name_icontains`` reads ``Customer formatted name contains``
+        and does not repeat the lookup. A dot in a public filter name reads as a space.
 
-        :param filter_obj: The filter to label.
-        :type filter_obj: django_filters.filters.Filter
-        :param filter_name: The filter's name, as ``model_filtering`` reports it.
-        :type filter_name: str
-        :return: The label.
-        :rtype: str
+        Args:
+            filter_obj: The filter to label.
+            filter_name: The filter's name, as ``model_filtering`` reports it.
+
+        Returns:
+            The label.
         """
         name = filter_name.replace(PUBLIC_PATH_SEP, "_")
         lookup_expr = filter_obj.lookup_expr
@@ -1376,17 +1400,17 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # A lookup expression list belongs to a `LookupChoiceFilter`, whose label names no lookup.
         if isinstance(lookup_expr, str) and lookup_expr:
             name = name.removesuffix(f"_{lookup_expr.replace(LOOKUP_SEP, '_')}")
-            words += [pretty_name(name), django_filters.utils.verbose_lookup_expr(lookup_expr)]
+            words += [name.replace("_", " "), django_filters.utils.verbose_lookup_expr(lookup_expr)]
         else:
-            words.append(pretty_name(name))
+            words.append(name.replace("_", " "))
 
-        return " ".join(str(word) for word in words if word).title()
+        return generated_label(" ".join(str(word) for word in words if word))
 
     @staticmethod
     def get_model_filtering_label(filter_obj, model, declared_label=None, filter_name=None):
         """
-        The filter's declared label, or a title cased label generated from its field name and lookup
-        expression when it doesn't declare one.
+        The filter's declared label, as written. When the filter declares no label, a label in sentence
+        case generated from its field name and lookup expression.
 
         ``declared_label`` has to come from the filter as declared on the filterset *class*, not from
         the bound copy a filterset instance holds. ``Filter.label`` is a property that generates a
@@ -1396,12 +1420,15 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         declared or generated.
 
         django-filter builds a label from the verbose names of the model fields that the path names.
-        A path it can't follow, such as a related ``formatted_name`` reached through a lookup
-        expression or a path that ends in a transform, gives it nothing to name, and it labels the
-        filter ``[invalid name]``. The label falls back to ``filter_name`` instead, made readable the
-        way Django labels a form field that declares no label (``django.forms.utils.pretty_name``):
-        ``customer_name`` becomes ``Customer Name``. A dotted public name reads the same way, so
-        ``customer.formatted_name`` becomes ``Customer Formatted Name``.
+        Only the first letter of the label becomes a capital, so a verbose name keeps its own casing:
+        the ``id`` field's ``in`` filter reads ``ID is in``.
+
+        A path that django-filter can't follow, such as a related ``formatted_name`` reached through a
+        lookup expression or a path that ends in a transform, gives it nothing to name, and it labels the
+        filter ``[invalid name]``. The label falls back to ``filter_name`` instead, with its underscores
+        read as spaces and its first letter a capital: ``customer_name`` becomes ``Customer name``. A
+        dotted public name reads the same way, so ``customer.formatted_name`` becomes
+        ``Customer formatted name``.
         """
         label = declared_label
         if label is None:
@@ -1412,27 +1439,31 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
             if filter_name and django_filters.utils.verbose_field_name(model, field_name) == INVALID_FILTER_FIELD_NAME:
                 label = ModelInfoSerializer.get_model_filtering_fallback_label(filter_obj, filter_name)
             else:
-                label = django_filters.utils.label_for_filter(
-                    model, field_name, filter_obj.lookup_expr, filter_obj.exclude
-                ).title()
+                label = generated_label(
+                    django_filters.utils.label_for_filter(model, field_name, filter_obj.lookup_expr, filter_obj.exclude)
+                )
         return label
 
     @staticmethod
-    def get_choices_data(field, widget, filter_obj=None):
+    def get_choices_data(
+        field: serializers.Field, widget: Widget, filter_obj: Filter | None = None
+    ) -> list | tuple | bool:
         """
         Get the choices data for a field, widget, or filter object.
 
         We are careful to avoid evaluating querysets, as this can be expensive. Accessing .choices will evaluate the
          queryset for certain fields and filter objects.
 
-        :param field: A rest_framework field.
-        :type field: rest_framework.fields.Field
-        :param widget: A django.forms widget.
-        :type widget: django.forms.widgets.Widget
-        :param filter_obj: A django_filters filter object.
-        :type filter_obj: django_filters.filters.Filter
-        :return: The literal choices, or True if the choices are queryset-based, or False if there are no choices.
-        :rtype: Union[List, Tuple, bool]
+        A ``ListField`` whose child is a ``ChoiceField`` reports the child's choices, because the field's value is a
+        list of those choices.
+
+        Args:
+            field: A rest_framework field.
+            widget: A django.forms widget.
+            filter_obj: A django_filters filter object.
+
+        Returns:
+            The literal choices, or True if the choices are queryset-based, or False if there are no choices.
         """
         if filter_obj:
             if (
@@ -1447,12 +1478,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
             return True
         elif hasattr(field, "choices"):
             return field.choices
+        elif isinstance(field, serializers.ListField) and isinstance(field.child, serializers.ChoiceField):
+            return field.child.choices
         elif hasattr(widget, "choices"):
             return widget.choices
         return False
 
     @staticmethod
-    def _get_readonly_relation_meta(model_field):
+    def _get_readonly_relation_meta(model_field) -> Options | None:
         """
         Resolve the related-model ``_meta`` for a read-only relation field.
 
@@ -1463,9 +1496,11 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
         Returns ``None`` when the field is not backed by a model relation.
 
-        :param model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
-        :return: The ``Options`` (_meta) of the related model, or ``None``.
-        :rtype: Optional[django.db.models.options.Options]
+        Args:
+            model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
+
+        Returns:
+            The ``Options`` (_meta) of the related model, or ``None``.
         """
         related_model = getattr(model_field, "related_model", None)
         if related_model is None:
@@ -1473,7 +1508,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         return related_model._meta
 
     @staticmethod
-    def get_choices_meta(field, choices, *, model_field=None):
+    def get_choices_meta(
+        field: Filter | serializers.Field, choices: list | tuple | bool, *, model_field: ModelField | None = None
+    ) -> Options | None:
         """
         Get the metadata for queryset-backed choices.
 
@@ -1501,15 +1538,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
            may read ``self.context["request"]``, so the caller must bind the field to a serializer that holds
            the request.
 
-        :param field: The field that the choices are attached to.
-        :type field: Union[django_filters.filters.Filter, rest_framework.fields.Field]
-        :param choices: The choices data or True if the choices are queryset-based or False if there are no choices.
-        :type choices: Union[List, Tuple, bool]
-        :param model_field: The model field behind ``field``, from ``resolve_serializer_field_model_field``.
-            It is ``None`` when no model field is behind ``field``.
-        :type model_field: Optional[django.db.models.Field]
-        :return: The metadata for the queryset-backed choices, or None if the choices are not queryset-backed.
-        :rtype: Optional[django.db.models.options.Options]
+        Args:
+            field: The field that the choices are attached to.
+            choices: The choices data or True if the choices are queryset-based or False if there are no choices.
+            model_field: The model field behind ``field``, from ``resolve_serializer_field_model_field``.
+                It is ``None`` when no model field is behind ``field``.
+
+        Returns:
+            The metadata for the queryset-backed choices, or None if the choices are not queryset-backed.
         """
         meta = None
         if choices is True:
@@ -1524,29 +1560,38 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 meta = relation.queryset.model._meta
         return meta
 
-    def get_model_field_choices(self, field, widget, serializer, *, model_field=None):
+    def get_model_field_choices(
+        self,
+        field: serializers.Field,
+        widget: Widget,
+        serializer: serializers.Serializer,
+        *,
+        model_field: ModelField | None = None,
+    ) -> tuple[list | tuple | bool, Options | None]:
         """
         Get the choices for a model field.
 
-        :param field: A rest_framework field.
-        :type field: rest_framework.fields.Field
-        :param widget: A django.forms widget.
-        :type widget: django.forms.widgets.Widget
-        :param serializer: A rest_framework serializer.
-        :type serializer: rest_framework.serializers.Serializer
-        :param model_field: The model field behind ``field``. ``get_choices_meta`` reads the related model
-            from it for a relation that passes no ``queryset``.
-        :type model_field: Optional[django.db.models.Field]
-        :return: Returns a tuple, with the first value being the choices list or True if the choices are model-based,
-          or False if there are no choices. The second value is the metadata for the model-based choices.
-        :rtype: Tuple[Union[List, Tuple, bool], Optional[django.db.models.options.Options]]
+        Args:
+            field: A rest_framework field.
+            widget: A django.forms widget.
+            serializer: A rest_framework serializer.
+            model_field: The model field behind ``field``. ``get_choices_meta`` reads the related model
+                from it for a relation that passes no ``queryset``.
+
+        Returns:
+            Returns a tuple, with the first value being the choices list or True if the choices are model-based,
+            or False if there are no choices. The second value is the metadata for the model-based choices: the
+            related model's ``app_label`` and ``model``, and ``searchable``. ``searchable`` is true when the field
+            choices endpoint searches the field's options, as ``relation_search_fields`` decides.
         """
         choices = self.get_choices_data(field, widget)
         meta = self.get_choices_meta(field, choices, model_field=model_field)
         if meta is not None:
+            relation = field.child_relation if isinstance(field, serializers.ManyRelatedField) else field
             return True, {
                 "app_label": meta.app_label,
                 "model": meta.model_name,
+                "searchable": bool(relation_search_fields(relation, meta.model)),
             }
         if choices is True:
             # This shouldn't have happened; if true was returned from `get_choices_data`,

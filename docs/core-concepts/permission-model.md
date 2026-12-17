@@ -45,6 +45,41 @@ On a workflow-enabled model, `ObjectPermissions` can defer its own model-scope d
 
 {@term State Permission} rules grant or deny the same CRUD codenames that baseline permissions use, so the {@term Workflow Overlay} adds no separate permission namespace. They form layer 2 of an object check, and [`filter_rows_for_user`]{@api py:function:vueda.core.permissions.filter_rows_for_user} applies them to `list` rows even when the model defines no `RowLevelPermissions`. Executing a transition is a separate check: the user needs every {@term Workflow Permission} and {@term Transition Permission} that the permission rows name, and the transition must leave the object's current state. A workflow or transition with no permission rows denies every user. [Workflow as a Permission Overlay](./workflow-permission-overlay) describes state rule evaluation, the transition gates, and the gate that each workflow endpoint applies.
 
+## Related Rows That a Write Links {#related-rows-that-a-write-links}
+
+A write that sets a relation links the parent to existing rows of the related model, such as a cart to a customer. The user may link only the rows that they may list on the related model. Linking a row needs no `update` permission on that row, and it leaves the row unchanged.
+
+[`linkable_rows`]{@api py:function:vueda.core.permissions.linkable_rows} decides those rows from the relation field's own queryset:
+
+- When the related model has a registered viewset, the user must pass that viewset's model-scope check for `list`. A workflow state grant of `list` passes it, as {@term Model-Scope Deferral} describes. The rows are the viewset's `get_queryset()` for a `list` request with no query parameters, filtered by the related model's row-level and state rules for `list`.
+- When the related model has no registered viewset, the user must hold the related model's `list` codename. The rows are the field's queryset, filtered by the related model's row-level and state rules for `list`.
+
+A row also has to be in the relation field's queryset. That queryset includes the model field's `limit_choices_to`, and a queryset that the serializer declares on the field. When a field class overrides `get_queryset()`, the rule narrows the rows that the override returns.
+
+A VUEDA relation field applies the rule. Its class uses [`VuedaRelatedFieldMixin`]{@api py:class:vueda.core.serializers.fields.VuedaRelatedFieldMixin}, as `VuedaPrimaryKeyRelatedField` and `VuedaSlugRelatedField` do. `VuedaSerializer` builds each relation field that it derives from the model with one of these two classes. A plain DRF relation field, such as a `PrimaryKeyRelatedField` that a serializer declares, applies no rule and links any row of its queryset. The [`check_relation_field_classes`]{@api py:function:vueda.info.checks.check_relation_field_classes} system check reports each such field on a registered serializer as `vueda_info.E020`. It reports each `Meta.expandable_fields` entry that names a plain DRF relation field class too, such as `(serializers.PrimaryKeyRelatedField, {"queryset": Customer.objects.all()})`. A write that names the entry in `nw` replaces the relation field with that class, so the write links any row of its queryset.
+
+A VUEDA relation field declared with `links_any_row=True` links any row of its queryset, including a row that the user may not list. Use it for a field whose rows a user links without seeing them. An example is a referral code on a public sign-up form, which links the customer who referred the visitor. `vueda_info.E020` does not report such a field. A pk-only nested entry that resolves through the field accepts the same rows. Pass the setting as a keyword argument when declaring the field, or through `Meta.extra_kwargs` for a field that `VuedaSerializer` builds from the model:
+
+```python
+class SignUpSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = Customer
+        fields = ["id", "name", "referred_by"]
+        extra_kwargs = {"referred_by": {"links_any_row": True}}
+```
+
+Through a field declared with `links_any_row=True`, a user can learn about rows that they may not list, and then read them. A write that names a hidden row succeeds, while a key that names no row fails with a `400`, so the response tells the user which keys exist. A request that expands the relation returns the linked row's fields, and that includes the write that links the row. An expand applies neither the related model's permissions nor its row rules. Every action except `list` permits every declared expand unless the parent's viewset sets `permit_<action>_expands`. Issue [#813](https://github.com/arrai-innovations/vueda/issues/813) tracks which permissions an expand applies. Until it is resolved, set `permit_<action>_expands` on the parent's viewset for each action that a user of the field can call, and leave the relation out of each list.
+
+`VuedaSerializer` also applies the rule to a nested entry that names an existing row by its primary key, which links that row. The entry can hold only the key, or the key and changes to the row. A change to the row also needs `update` on the related model, as [Related-Row Authorization](./nested-write-compatibility#related-row-authorization) describes. The rule has these effects and limits:
+
+- A key that names a row outside these rows fails with the same `400` as a key that names no row. The response does not reveal whether the row exists.
+- A value that the saved parent already holds always passes, even when the user may no longer list that row. An update form sends every value with each save, so an unchanged value never blocks the save. Removing a link needs no check.
+- A nested row, such as an item of an order, is checked during the parent's validation. Its unchanged values pass when they match the saved row that the nested row updates. The parent finds that saved row by the nested row's primary key, as the save pass does. A nested row without a primary key is a new row, so every value that it sets is checked.
+- An anonymous request applies the rule too. An anonymous user holds no codename and belongs to no group, so they may link only the rows of a related model whose registered viewset lets anonymous users list. A public form that links other rows declares its field with `links_any_row=True`.
+- A serializer that runs without a request, or with a request that has no user, applies no rule. Code that saves through a serializer outside a request, such as a management command, links any row of the field's queryset.
+
+The field choices endpoint offers the same rows for the same user and field, so a form's options match what a save accepts. It answers `403` to a user who fails the `list` check. For a field declared with `links_any_row=True`, the endpoint still offers only the rows that the user may list. The setting changes which rows a write accepts, not which rows a user may see, so a form for that field offers fewer rows than a save accepts. [Choice-Backed Fields and Lookup Models](../guides/choices-and-lookups) describes the endpoint.
+
 ## Model Info Access
 
 [`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet} answers a signed-in user who may act on the model that the {@term Model Info} describes. The user must pass at least one action of the model's viewset, so that its `model_actions` is not empty. An action counts when it is one of these:
@@ -54,7 +89,7 @@ On a workflow-enabled model, `ObjectPermissions` can defer its own model-scope d
 
 A model registered with `register_serializer` has no viewset and no actions. Its model info answers a user who holds one of the model's CRUD codenames, or whom a workflow state grants one. When the canonical serializer is a `VuedaReadonlySerializer`, only the `read` and `list` codenames count. `PERMISSION_NAMES_MAPPING` renames each codename.
 
-Any other user gets `403`. The list of registered models holds only the models whose model info the user may read. It is empty for a user who may act on no model. Model info needs no `contenttypes` permission.
+Any other user gets `403`. A model that VUEDA does not register, or that does not exist, answers with the same `403`. A user who holds one of its CRUD codenames gets `404` for it instead. A superuser holds every codename. The list of registered models holds only the models whose model info the user may read. It is empty for a user who may act on no model. Model info needs no `contenttypes` permission.
 
 A state rule that denies an action does not count against the user here. A deny applies to an object in that state, and model info describes the model rather than any one object.
 
@@ -71,6 +106,8 @@ The layer that refuses a request decides how the refusal looks. The [Permissions
 **A model-scope denial stops the request before VUEDA fetches any object.** The response reveals nothing about any row.
 
 **An object-scope denial hides an object the user cannot read.** VUEDA keeps the behavior of DRF's [`DjangoObjectPermissions`]{@api ext:drf:rest_framework.permissions.DjangoObjectPermissions}. A refused read answers as if the object did not exist. A refused write answers the same way when the user also lacks `read` on the object, and as a denial when the user can read it. On retrieve, the refusal comes from layers 2 to 4: a state deny, `check_instance`, or `check_instance_workflow`.
+
+**An unknown model answers like a refused one.** Model info, the choices endpoints, the workflow endpoints, and workflow state history name their model in the URL. When that model does not exist, each endpoint answers with the status and body that it gives a user who may not use an existing model. A user who holds the permission that the endpoint checks on the named model gets `404` instead. A superuser holds every permission. The workflow detail route checks no permission on the model, and it answers an unknown model with the `404` that a model without a workflow gets. The choices endpoints check `read` on the model before they look up the field or filter, so only a user with `read` sees the model's field and filter names.
 
 **A list never fails because of row rules.** Filtering removes rows before pagination, so a user with `list` permission receives the rows they may see, possibly none.
 

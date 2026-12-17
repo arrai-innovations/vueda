@@ -46,6 +46,8 @@ FIELD_KEYS = (
     "choices",
     "app_label",
     "model",
+    "searchable",
+    "type_serializer_ancestors",
     "pk",
 )
 EXPAND_KEYS = ("name", "read_only", "read_only_actions", "many", "app_label", "model")

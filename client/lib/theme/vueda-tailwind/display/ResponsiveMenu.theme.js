@@ -15,6 +15,13 @@ patchTheme({
      * popover primitive.
      */
     ResponsiveMenu: {
+        /**
+         * Desktop popover surface, added to {@api theme-key:PopoverContent.root}. Empty by default, so the popover is
+         * as wide as its content. A host sets a width here, as {@api theme-key:FilterMenu.popover} does.
+         */
+        popover: {
+            class: [],
+        },
         /** Full-screen mobile dialog surface with a fixed header row and a bounded body row. */
         dialog: {
             class: ["grid-rows-[auto_minmax(0,1fr)] overflow-hidden"],

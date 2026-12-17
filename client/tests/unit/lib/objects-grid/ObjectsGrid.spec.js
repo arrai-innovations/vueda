@@ -154,8 +154,9 @@ describe("lib/objects-grid/ObjectsGrid.vue", () => {
 
         describe("spanning the grid width", () => {
             // The row is a `display: table-row` in table layout, so only a real `td` with
-            // `colspan` reaches across the columns; a div became a first-column cell.
-            scopedIt("renders a td spanning every column in table layout", async () => {
+            // `colspan` reaches across the columns; a div became a first-column cell. The span
+            // includes the spare-width column after the fields, which the ARIA table does not have.
+            scopedIt("renders a td spanning every column and the spare-width column in table layout", async () => {
                 tableRef.value = true;
                 const wrapper = mount(ObjectsGrid, {
                     props: {
@@ -167,7 +168,7 @@ describe("lib/objects-grid/ObjectsGrid.vue", () => {
                 await nextTick();
                 const cell = wrapper.find('[data-qa="objects-grid-empty"]');
                 expect(cell.element.tagName).toBe("TD");
-                expect(cell.attributes("colspan")).toBe("3");
+                expect(cell.attributes("colspan")).toBe("4");
                 expect(cell.attributes("aria-colspan")).toBe("3");
                 expect(cell.attributes("role")).toBe("cell");
             });
@@ -178,14 +179,18 @@ describe("lib/objects-grid/ObjectsGrid.vue", () => {
                     props: { fields: [{ name: "a" }, {}, { name: "c" }], objectsInOrder: [] },
                 });
                 await nextTick();
-                expect(wrapper.find('[data-qa="objects-grid-empty"]').attributes("colspan")).toBe("2");
+                const cell = wrapper.find('[data-qa="objects-grid-empty"]');
+                expect(cell.attributes("colspan")).toBe("3");
+                expect(cell.attributes("aria-colspan")).toBe("2");
             });
 
             scopedIt("spans at least one column when no field has a name", async () => {
                 tableRef.value = true;
                 const wrapper = mount(ObjectsGrid, { props: { fields: [{}], objectsInOrder: [] } });
                 await nextTick();
-                expect(wrapper.find('[data-qa="objects-grid-empty"]').attributes("colspan")).toBe("1");
+                const cell = wrapper.find('[data-qa="objects-grid-empty"]');
+                expect(cell.attributes("colspan")).toBe("2");
+                expect(cell.attributes("aria-colspan")).toBe("1");
             });
 
             // Card layout is correct as it stands: the row is a grid item, so `col-span-full`
@@ -209,7 +214,15 @@ describe("lib/objects-grid/ObjectsGrid.vue", () => {
                 await nextTick();
                 const cell = wrapper.find('[data-qa="objects-grid-empty"]');
                 expect(cell.element.tagName).toBe("TD");
-                expect(cell.attributes("colspan")).toBe("2");
+                expect(cell.attributes("colspan")).toBe("3");
+            });
+
+            // The empty row's cell already covers the spare-width column, so the row drops its
+            // trailing cell through `data-empty`.
+            scopedIt("marks the empty row so it drops the trailing spare-width cell", () => {
+                const wrapper = mount(ObjectsGrid, { props: { fields: [{ name: "a" }], objectsInOrder: [] } });
+                const row = wrapper.find('[data-qa="objects-grid-empty"]').element.parentElement;
+                expect(row.hasAttribute("data-empty")).toBe(true);
             });
         });
 

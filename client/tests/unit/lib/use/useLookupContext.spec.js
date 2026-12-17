@@ -318,7 +318,8 @@ describe("lib/use/useLookupContext.js", () => {
             const p2 = lookup.requestObject("app", "model", "1", [], []);
             await vi.advanceTimersByTimeAsync(300);
             await flushPromises();
-            expect(listSpy).toHaveBeenCalledTimes(1);
+            expect(retrieveSpy).toHaveBeenCalledTimes(1);
+            expect(useListMock).not.toHaveBeenCalled();
             retrieveDeferred.resolve(true);
             await flushPromises();
             await expect(p1).resolves.toEqual({ id: "1", val: "ok" });
@@ -428,6 +429,40 @@ describe("lib/use/useLookupContext.js", () => {
             await flushPromises();
             expect(listSpy).toHaveBeenCalledTimes(1);
             await Promise.all(promises);
+        });
+    });
+
+    describe("cancelling inside the batching window", () => {
+        scopedIt("leaves a cancelled pk out of the batch when its consumer requests another pk", async () => {
+            const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const lookup = await withSetup(() => useLookupContext());
+            const p13 = lookup.requestObject("app", "model", "13", [], []);
+            await p13.cancel();
+            const p1 = lookup.requestObject("app", "model", "1", [], []);
+            await vi.advanceTimersByTimeAsync(250);
+            await flushPromises();
+
+            await expect(p1).resolves.toEqual({ id: "1", val: "ok" });
+            expect(retrieveSpy).toHaveBeenCalledTimes(1);
+            expect(useListMock).not.toHaveBeenCalled();
+            warnSpy.mockRestore();
+        });
+
+        scopedIt("resolves the other consumers in the batch after one consumer cancels its pk", async () => {
+            const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const lookup = await withSetup(() => useLookupContext());
+            const p13 = lookup.requestObject("app", "model", "13", [], []);
+            const p2 = lookup.requestObject("app", "model", "2", [], []);
+            await p13.cancel();
+            const p1 = lookup.requestObject("app", "model", "1", [], []);
+            await vi.advanceTimersByTimeAsync(250);
+            await flushPromises();
+
+            await expect(p2).resolves.toEqual({ id: "2", val: "ok" });
+            await expect(p1).resolves.toEqual({ id: "1", val: "ok" });
+            expect(listSpy).toHaveBeenCalledTimes(1);
+            expect(listState.params.id).toEqual(["2", "1"]);
+            warnSpy.mockRestore();
         });
     });
 
@@ -663,27 +698,25 @@ describe("lib/use/useLookupContext.js", () => {
             warnSpy.mockRestore();
         });
 
-        scopedIt('logs "No consumers for this request"', async () => {
+        scopedIt("leaves a pk out of the cache when its only consumer cancels during a list request", async () => {
             listDeferred = makeDeferred();
-            const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
             const lookup = await withSetup(() => useLookupContext());
             const p1 = lookup.requestObject("app", "model", "1", [], []);
-            lookup.requestObject("app", "model", "2", [], []);
+            const p2 = lookup.requestObject("app", "model", "2", [], []);
             await vi.advanceTimersByTimeAsync(300);
             await p1.cancel();
 
             listDeferred.resolve(true);
             await flushPromises();
+            await expect(p2).resolves.toEqual({ id: "2", val: "ok" });
 
-            expect(warnSpy).toHaveBeenCalledWith(
-                expect.stringContaining("No consumers for this request"),
-                expect.any(String),
-                "1",
-                expect.any(Object),
-            );
-
-            warnSpy.mockRestore();
+            listDeferred = null;
+            const p3 = lookup.requestObject("app", "model", "1", [], []);
+            await vi.advanceTimersByTimeAsync(300);
+            await flushPromises();
+            await expect(p3).resolves.toEqual({ id: "1", val: "ok" });
+            expect(retrieveSpy).toHaveBeenCalledTimes(1);
         });
 
         scopedIt("logs error in runRequestBatch (async)", async () => {

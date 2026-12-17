@@ -642,6 +642,31 @@ describe("lib/use/useFormModel.js", () => {
                 },
             );
         }
+
+        // Model info reports a ListField of ChoiceField with its child's type and choices, and with `many`.
+        for (const typeModel of ["CharField", null]) {
+            scopedIt(
+                `renders a ListField of ChoiceField over typeModel ${typeModel} with the ChoiceField multi-select`,
+                async () => {
+                    const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+                    const state = await buildRelationForm({
+                        name: "groups",
+                        typeSerializer: "ChoiceField",
+                        typeModel,
+                        many: true,
+                        choices: [
+                            { label: "A", value: "a" },
+                            { label: "B", value: "b" },
+                        ],
+                        readOnly: false,
+                    });
+
+                    expect(state.widgetComponents.groups).toBe(availableWidgets.WidgetCombobox);
+                    expect(state.widgetProps.groups).toMatchObject({ multiple: true });
+                },
+            );
+        }
     });
     describe("fields and expands locked for one write action", () => {
         /**
@@ -1046,6 +1071,20 @@ describe("lib/use/useFormModel.js", () => {
             });
         });
 
+        scopedIt("edits a slug relation with WidgetCombobox, which reads the field choices endpoint", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildCountryForm("update", slugDetail({ searchable: false }));
+
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetCombobox);
+            expect(state.widgetProps.country).toMatchObject({
+                fieldApp: "foo",
+                fieldModel: "bar",
+                fieldName: "country",
+                searchable: false,
+            });
+        });
+
         scopedIt("renders a slug relation that model config makes read-only with WidgetModelReadOnly", async () => {
             const { availableWidgets } = await import("@vueda/utils/formLookups.js");
 
@@ -1119,6 +1158,23 @@ describe("lib/use/useFormModel.js", () => {
                 expect(state.widgetProps.country).toMatchObject({ app: "geo", model: "country", readOnly: true });
             },
         );
+
+        // Model info reports a to-many slug relation as ManyRelatedField, as it does a to-many primary key relation.
+        // The field choices endpoint keys each option by the field's own key, so the options hold slugs.
+        scopedIt("edits a to-many relation with a multiple WidgetCombobox in field choices mode", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildCountryForm("update", manyToManyDetail({ searchable: true }));
+
+            expect(state.widgetComponents.country).toBe(availableWidgets.WidgetCombobox);
+            expect(state.widgetProps.country).toMatchObject({
+                multiple: true,
+                fieldApp: "foo",
+                fieldModel: "bar",
+                fieldName: "country",
+                searchable: true,
+            });
+        });
 
         describe("relation that the server marks read-only", () => {
             scopedIt("passes the related model for a slug relation that the server marks read-only", async () => {
@@ -1573,6 +1629,71 @@ describe("lib/use/useFormModel.js", () => {
             await flushPromises();
 
             expect(state.widgetProps.submitted.options).toEqual(props.fieldDetails.submitted.displayChoices);
+        });
+        describe("boolean toggle value words", () => {
+            const submittedDetail = (overrides = {}) => ({
+                name: "submitted",
+                typeSerializer: "BooleanField",
+                typeModel: "BooleanField",
+                many: false,
+                choices: false,
+                readOnly: false,
+                ...overrides,
+            });
+            const displayChoices = [
+                { value: true, label: "Submitted" },
+                { value: false, label: "-" },
+            ];
+            const buildSubmitted = async (detail) => {
+                const { useFormModel } = await import("@vueda/use/useFormModel.js");
+                const props = makeBaseProps({ fields: ["submitted"], fieldDetails: { submitted: detail } });
+                const state = await withSetup(() => useFormModel(props));
+                modelConfig.config.fieldDetails = props.fieldDetails;
+                await flushPromises();
+                return state;
+            };
+
+            scopedIt("gives the editable toggle the same displayChoices options as the read-only widget", async () => {
+                const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+                const editable = await buildSubmitted(submittedDetail({ displayChoices }));
+                const readOnly = await buildSubmitted(submittedDetail({ displayChoices, readOnly: true }));
+
+                expect(editable.widgetComponents.submitted).toBe(availableWidgets.WidgetToggle);
+                expect(editable.widgetProps.submitted.options).toEqual(displayChoices);
+                expect(readOnly.widgetProps.submitted.options).toEqual(displayChoices);
+            });
+
+            scopedIt("leaves options false for an editable toggle without displayChoices", async () => {
+                const state = await buildSubmitted(submittedDetail());
+                expect(state.widgetProps.submitted.options).toBe(false);
+            });
+
+            scopedIt("does not pass displayChoices to an editable widget of another type", async () => {
+                const state = await buildSubmitted(
+                    submittedDetail({ typeSerializer: "CharField", typeModel: "CharField", displayChoices }),
+                );
+                expect(state.widgetProps.submitted.options).toBe(false);
+            });
+
+            scopedIt("passes the words and the off switch that a project mapping sets", async () => {
+                const { defaultFieldMappings, mergeDefaultFieldMappings } =
+                    await import("@vueda/utils/fieldMappings.js");
+                mergeDefaultFieldMappings({
+                    BooleanField: { BooleanField: { widgetProps: { trueLabel: "On", falseLabel: "Off" } } },
+                });
+                try {
+                    const words = await buildSubmitted(submittedDetail());
+                    expect(words.widgetProps.submitted).toMatchObject({ trueLabel: "On", falseLabel: "Off" });
+
+                    mergeDefaultFieldMappings({
+                        BooleanField: { BooleanField: { widgetProps: { showValueLabel: false } } },
+                    });
+                    const off = await buildSubmitted(submittedDetail());
+                    expect(off.widgetProps.submitted).toMatchObject({ showValueLabel: false });
+                } finally {
+                    delete defaultFieldMappings.BooleanField.BooleanField.widgetProps;
+                }
+            });
         });
         scopedIt("maps ChoiceField BooleanField choices to radio widget", async () => {
             const { useFormModel } = await import("@vueda/use/useFormModel.js");

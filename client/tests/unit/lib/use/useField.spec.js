@@ -907,9 +907,8 @@ describe("lib/use/useField.js", () => {
                     expect(field.state.required).toBe(false);
                     expect(field.state.valueRequiredViolation).toBe(false);
                 });
-                // todo: check this test, name seems off.
                 scopedIt(
-                    "should computed as if shouldRequireFn was defaultValidateRequired when props.required and props.shouldRequireFn is null",
+                    "should default to required when props.required and props.shouldRequireFn are null",
                     async () => {
                         const { field, props } = mountFieldNoContext({
                             required: null,
@@ -1947,6 +1946,26 @@ describe("lib/use/useField.js", () => {
                 scopedIt("should not register when contextless", () => {
                     const { fc } = mountFieldInContext({}, { name: "testField", contextless: true });
                     expect(fc.registerShowsErrors).not.toHaveBeenCalled();
+                });
+
+                scopedIt("should report that it renders its shell by default", () => {
+                    const fc = getFormContextMock(vue);
+                    mockedProvide(FormContextSymbol, fc);
+                    const field = useField(vue.readonly(getDefaultProps(vue, "testField")), emit);
+                    expect(field.state.rendersShell).toBe(true);
+                });
+
+                scopedIt("should read the caller's rendersShell option reactively", () => {
+                    const hidden = vue.ref(true);
+                    const fc = getFormContextMock(vue);
+                    mockedProvide(FormContextSymbol, fc);
+                    const field = useField(vue.readonly(getDefaultProps(vue, "testField")), emit, {
+                        rendersShell: () => !hidden.value,
+                    });
+
+                    expect(field.state.rendersShell).toBe(false);
+                    hidden.value = false;
+                    expect(field.state.rendersShell).toBe(true);
                 });
 
                 scopedIt("should unregister the old registration and register anew when name changes", async () => {

@@ -66,11 +66,11 @@ The mixin checks the view's serializer and each row of a nested relation whose s
 
 On `list` and `retrieve`, the server rejects unknown query parameters, as [Filtering and Ordering Semantics](./filtering-and-ordering-semantics.md#query-namespace-and-validation-boundary) describes ({@term Query Parameter Validation}).
 
-An invalid `f` or `e` name returns the same shape with `serverStack`, on a read and on a write. Each invalid name is its own key, such as `"amount": ["Invalid field.  Valid fields are ..."]`. One response reports the invalid names from both parameters. A write checks the names before it validates the body, so it saves nothing. [Field and Expand Semantics](./field-and-expand-semantics.md#validation-of-f-and-e) describes which names each action accepts.
+An invalid `f` or `e` name returns the same shape with `serverStack`, on a read and on a write. So does an invalid `nw` name on a write. Each invalid name is its own key, such as `"amount": ["Invalid field.  Valid fields are ..."]`. One response reports the invalid names from both parameters. A write checks the names before it validates the body, so it saves nothing. [Field and Expand Semantics](./field-and-expand-semantics.md#validation-of-f-and-e) describes which names each action accepts.
 
 ### Other error statuses
 
-A `403` or `404` from a VUEDA view carries `{"detail": "..."}` plus `serverStack`. These statuses never carry validation feedback. For example, the choices endpoints answer `404` for an unknown model, field, or filter, and `403` when permission is denied, as {@api py:class:vueda.info.viewsets.ModelInfoChoicesViewSet} and {@api py:class:vueda.info.viewsets.ModelInfoFilterSetChoicesViewSet} describe. The client raises a {@api js:class:@arrai-innovations/vueda/stores/storeModelChoices#ModelChoicesError} for these statuses. That error never enters form state.
+A `403` or `404` from a VUEDA view carries `{"detail": "..."}` plus `serverStack`. These statuses never carry validation feedback. For example, the choices endpoints answer `403` to a user without `read` on the named model, whether or not the model, field, or filter exists. They answer a user with `read` with `404` for an unknown model, field, or filter, as {@api py:class:vueda.info.viewsets.ModelInfoChoicesViewSet} and {@api py:class:vueda.info.viewsets.ModelInfoFilterSetChoicesViewSet} describe. The client raises a {@api js:class:@arrai-innovations/vueda/stores/storeModelChoices#ModelChoicesError} for these statuses. That error never enters form state.
 
 ## Non-Field and Nested Path Semantics
 

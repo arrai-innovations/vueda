@@ -35,8 +35,11 @@ step links to the rules that it relies on.
 2. Write a test that fails without the change. Server tests live under
    `server/tests/unit/` and run with `just test-server <path>`. Client tests
    live under `client/tests/unit/` and run with `just test-client <path>`. A
-   path is relative to its package directory. Before you write a server test,
-   read [server/tests/README.md](server/tests/README.md). It explains which
+   client check that needs real layout, such as element sizes or scroll
+   positions, goes under `client/tests/browser/` and runs in headless Chromium
+   with `just test-client-browser <path>`. A path is relative to its package
+   directory. Before you write a server test, read
+   [server/tests/README.md](server/tests/README.md). It explains which
    database a test gets, how to test commands that write migrations, and which
    tests must not run in parallel.
 3. Make the change until the test passes. Run `just fix`, then `just check`.
@@ -493,7 +496,7 @@ a later day, change those dates to the merge date before it merges.
 
 After the release pull request merges, tag its merge commit and push the tags.
 Push a tag only for each package that releases. Push the docs tag only when the
-client releases.
+client releases. Push the template tag on every release.
 
 ```bash
 git fetch origin
@@ -501,10 +504,19 @@ MERGE=$(gh pr view <number> --json mergeCommit --jq .mergeCommit.oid)
 git tag client-v3.0.0-beta.2 "$MERGE"
 git tag server-v3.0.0b2 "$MERGE"
 git tag docs-v3.0.0-beta.2 "$MERGE"
-git push origin client-v3.0.0-beta.2 server-v3.0.0b2 docs-v3.0.0-beta.2
+git tag 3.0.0b2 "$MERGE"
+git push origin client-v3.0.0-beta.2 server-v3.0.0b2 docs-v3.0.0-beta.2 3.0.0b2
 ```
 
-Each tag starts its own CircleCI pipeline:
+The template tag is the server version with no prefix. Copier reads it as the
+version of the starter templates, and `copier update` moves a generated project
+to the newest one. When the server version already has a template tag, because
+only the client releases, add a `.postN` suffix: `3.0.0b2.post1`, then
+`3.0.0b2.post2`. See [Versions](templates/README.md#versions) in the templates
+README.
+
+Each package tag starts its own CircleCI pipeline. The template tag starts
+none.
 
 - A `client-v*` tag runs the client tests and checks the tag against
   `client/package.json`. It then publishes to npm and creates a GitHub release.
@@ -543,13 +555,14 @@ unavailable package mirror.
 
 When the fix needs a commit, check whether the package published. npm and PyPI
 refuse a second upload of a published version. If the package did not publish,
-merge the fix, then move that package's tag to the new merge commit and push it
-again:
+merge the fix. Then move that package's tag and the template tag to the new
+merge commit, and push them again:
 
 ```bash
-git push origin :refs/tags/server-v3.0.0b2
+git push origin :refs/tags/server-v3.0.0b2 :refs/tags/3.0.0b2
 git tag -f server-v3.0.0b2 <new merge commit>
-git push origin server-v3.0.0b2
+git tag -f 3.0.0b2 <new merge commit>
+git push origin server-v3.0.0b2 3.0.0b2
 ```
 
 If the package did publish, release the fix as a new version.

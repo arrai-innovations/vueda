@@ -1,5 +1,8 @@
+from rest_framework.response import Response
+
 from tests.inline import models
 from tests.inline import serializers
+from vueda.core.decorators import action
 from vueda.core.viewsets import VuedaViewSet
 
 
@@ -16,6 +19,16 @@ class InlineAddressViewSet(VuedaViewSet):
 class InlineTagViewSet(VuedaViewSet):
     queryset = models.InlineTag.objects.all()
     serializer_class = serializers.InlineTagSerializer
+
+
+class InlineAttachmentViewSet(VuedaViewSet):
+    queryset = models.InlineAttachment.objects.all()
+    serializer_class = serializers.InlineAttachmentSerializer
+
+
+class InlineParentAttachmentsViewSet(VuedaViewSet):
+    queryset = models.InlineParent.objects.all()
+    serializer_class = serializers.InlineParentAttachmentsSerializer
 
 
 class InlineParentLinesViewSet(VuedaViewSet):
@@ -71,3 +84,21 @@ class InlineParentDeclaredContactViewSet(VuedaViewSet):
 class InlineParentNotNullContactViewSet(VuedaViewSet):
     queryset = models.InlineParent.objects.all()
     serializer_class = serializers.InlineParentNotNullContactSerializer
+
+
+class InlineParentBulkViewSet(VuedaViewSet):
+    queryset = models.InlineParent.objects.all()
+    serializer_class = serializers.InlineParentBulkSerializer
+
+    @action(detail=False, methods=["post"])
+    def create_many(self, request):
+        """Create a list of parents with ``many=True``, as an integrator's own bulk endpoint would."""
+        serializer = self.get_serializer(data=request.data, many=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=201)
+
+
+class InlineLineParentViewSet(VuedaViewSet):
+    queryset = models.InlineLine.objects.all()
+    serializer_class = serializers.InlineLineParentSerializer

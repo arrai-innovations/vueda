@@ -176,10 +176,39 @@ class TestModelInfoGate(BaseTestUserMixin, BaseTestGroupMixin):
 
         assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
 
-    def test_an_unregistered_model_answers_404_before_the_permission_check(self, api_client):
-        response = self.get_detail(api_client, "none@domain.invalid", "store", "product")
+    @pytest.mark.parametrize(("app_label", "model_name"), [("store", "product"), ("store", "notarealmodel")])
+    def test_an_unregistered_or_unknown_model_answers_like_a_refused_one(
+        self, api_client, production_error_bodies, app_label, model_name
+    ):
+        refused = self.get_detail(api_client, "none@domain.invalid", "store", "distributor")
+        response = self.get_detail(api_client, "none@domain.invalid", app_label, model_name)
+
+        assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
+        assert response.json() == refused.json()
+
+    def test_an_anonymous_user_gets_the_same_refusal_for_an_unknown_model(self, api_client, production_error_bodies):
+        refused = api_client.get(reverse("info.model_info-detail", args=("store", "distributor")), format="json")
+        response = api_client.get(reverse("info.model_info-detail", args=("store", "notarealmodel")), format="json")
+
+        assert response.status_code == refused.status_code, response_body(response)
+        assert response.json() == refused.json()
+
+    def test_a_crud_codename_on_an_unregistered_model_answers_404(self, api_client, user_with_permissions):
+        api_client.force_authenticate(user=user_with_permissions("store.read_product"))
+        response = api_client.get(reverse("info.model_info-detail", args=("store", "product")), format="json")
 
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+        assert response.data["detail"] == 'Unable to find the content type "store.product".'
+
+    def test_a_superuser_gets_404_for_an_unknown_model(self, api_client, django_user_model):
+        superuser = django_user_model.objects.create_superuser(
+            email="superuser@domain.invalid", name="Superuser", password="testpass"
+        )
+        api_client.force_authenticate(user=superuser)
+        response = api_client.get(reverse("info.model_info-detail", args=("store", "notarealmodel")), format="json")
+
+        assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+        assert response.data["detail"] == 'Unable to find the content type "store.notarealmodel".'
 
     def test_an_anonymous_user_is_refused(self, api_client):
         response = api_client.get(reverse("info.model_info-detail", args=("store", "distributor")), format="json")

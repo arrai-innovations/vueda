@@ -45,7 +45,7 @@ patchTheme({
         close: {
             class: [
                 // Open state and positioning.
-                "data-[state=open]:bg-secondary absolute top-4 right-4",
+                "data-[state=open]:bg-muted absolute top-4 right-4",
 
                 // Shape, motion, and states.
                 "rounded-xs opacity-70 transition-opacity hover:opacity-100 focus-visible:focus-ring disabled:pointer-events-none",

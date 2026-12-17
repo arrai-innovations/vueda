@@ -169,19 +169,23 @@ class CustomerTestData(BaseTestUserMixin, BaseTestGroupMixin):
         create_test_data(self)
 
 
-class InvalidFieldTestData(BaseTestUserMixin):
+class InvalidFieldTestData(BaseTestUserMixin, BaseTestGroupMixin):
     """
-    One user, no group, and none of the store objects.
+    One user who holds ``read`` on the models that the tests address, and none of the store objects.
 
-    The invalid-field responses are raised while the choices queryset is being built, before any
-    permission is checked and without reading a row, so neither the group nor the test data is
-    needed to reach them.
+    The endpoint resolves the field after it checks ``read`` on the model, and it raises the
+    invalid-field response without reading a row, so the test data is not needed to reach it.
     """
+
+    groups_to_create: ClassVar[dict] = {
+        "Reader": (("store", "Product", "read"), ("store", "Distributor", "read")),
+    }
 
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
             "password": "testpass",
+            "groups": ["Reader"],
         },
     }
 
@@ -463,7 +467,7 @@ class TestModelInfoChoicesAdmin(BaseModelInfoChoices):
 
         monkeypatch.setattr(info_viewsets.ModelInfoChoicesBaseViewSet, "initial", counting_initial)
 
-        with django_assert_num_queries(8):
+        with django_assert_num_queries(9):
             response = authenticated_client.get(url, format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
@@ -472,7 +476,7 @@ class TestModelInfoChoicesAdmin(BaseModelInfoChoices):
 
 @pytest.mark.django_db
 class TestModelInfoChoicesInvalidField(BaseModelInfoChoices):
-    """The invalid-field responses, which are raised before permissions and before any row is read."""
+    """The invalid-field responses to a user with ``read`` on the model, which come before any row is read."""
 
     test_data_class = InvalidFieldTestData
     user_email = "test_admin@domain.invalid"
@@ -495,7 +499,7 @@ class TestModelInfoChoicesInvalidField(BaseModelInfoChoices):
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
         assert (
             response.data["detail"]
-            == "Invalid field 'name'. Valid fields with choices are special_care, tangible_type."
+            == "Invalid field 'name'. Valid fields with choices are distributor, special_care, tangible_type."
         )
 
     def test_info_choices_list_non_choice_field_on_model_with_no_choice_fields(self, authenticated_client):
@@ -534,7 +538,7 @@ class TestModelInfoChoicesInvalidField(BaseModelInfoChoices):
         assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
         assert (
             response.data["detail"]
-            == "Invalid field 'named'. Valid fields with choices are special_care, tangible_type."
+            == "Invalid field 'named'. Valid fields with choices are distributor, special_care, tangible_type."
         )
 
     def test_info_choices_list_invalid_field_on_model_with_no_choice_fields(self, authenticated_client):
@@ -739,31 +743,34 @@ def test_field_choices_query_count_does_not_grow_with_row_count_for_the_child_re
         ),
     ],
 )
-def test_field_choices_from_get_formatted_name_are_sorted_by_label(
+def test_field_choices_from_get_formatted_name_follow_queryset_order(
     client_with_permissions, serializer_class, viewset_class, url_args, permissions
 ):
-    """Choices whose labels come from ``get_formatted_name()`` are sorted by label, as the
-    ``F()``-annotated branches and the filter-choices endpoint already are. The carts are created in
-    reverse label order, so primary-key order and label order disagree."""
+    """Choices whose labels come from ``get_formatted_name()`` follow the model's ``Meta.ordering``,
+    which sorts carts by ``expected_delivery_time``. The delivery durations put the carts in an order
+    that differs from both their label order and their primary key order."""
     info.registration.get_empty_registry()
     try:
         info.register(serializer_class, viewset_class)
 
         api_client = client_with_permissions(*permissions)
 
-        for letter in ("c", "b", "a"):
+        for letter, delivery_days in (("c", 2), ("b", 3), ("a", 1)):
             user = get_user_model().objects.create(
                 email=f"{letter}-cart-owner@domain.invalid", name=f"Cart Owner {letter}", is_active=True
             )
-            store_models.Cart.objects.create(customer=store_models.Customer.objects.create(user=user))
+            store_models.Cart.objects.create(
+                customer=store_models.Customer.objects.create(user=user),
+                expected_delivery_time=datetime.timedelta(days=delivery_days),
+            )
 
         response = api_client.get(reverse("info.model_info_choices-list", args=url_args), format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert [result["label"] for result in response.data["results"]] == [
             "a-cart-owner@domain.invalid",
-            "b-cart-owner@domain.invalid",
             "c-cart-owner@domain.invalid",
+            "b-cart-owner@domain.invalid",
         ]
     finally:
         info.registration.get_empty_registry()

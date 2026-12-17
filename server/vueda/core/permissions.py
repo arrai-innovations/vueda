@@ -10,8 +10,14 @@ __all__ = (
     "filter_rows_for_user",
     "has_matching_state_grant",
     "has_row_dependent_authorization",
+    "holds_named_model_permission",
+    "linkable_rows",
+    "may_list_related_model",
+    "named_model",
     "permitted_extra_action_methods",
 )
+
+import copy
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -39,6 +45,43 @@ class HasListPermission(BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return bool(user and user.is_authenticated and user.has_perm("auth.list_permission"))
+
+
+def named_model(app_label, model):
+    """
+    Return the installed model class that ``app_label`` and ``model`` name, or ``None``.
+
+    ``model`` is the lowercase model name that the model's content type stores. A content type whose model the
+    project no longer installs gives ``None``. The lookup reads the content type cache, so a repeat call for the
+    same name runs no query.
+    """
+    # Local import, so this module can be imported before the app registry is ready.
+    from django.contrib.contenttypes.models import ContentType
+
+    try:
+        content_type = ContentType.objects.get_by_natural_key(app_label, model)
+    except ContentType.DoesNotExist:
+        return None
+    return content_type.model_class()
+
+
+def holds_named_model_permission(user, app_label, model, actions) -> bool:
+    """
+    Whether ``user`` holds the permission of each of ``actions`` on the model that ``app_label`` and ``model`` name.
+
+    ``PERMISSION_NAMES_MAPPING`` renames each action, as for every other permission check. The check compares
+    permission names, so it does not need the model to exist. For a model that does not exist, it is true for an
+    active superuser and for a user who still holds a permission of a deleted model.
+
+    An endpoint that names its model in the URL uses this check to answer an unknown model. A user who holds the
+    permission that the endpoint checks gets ``404``. Every other user gets the refusal that an existing model
+    gives them, so the response does not tell them which models exist.
+    """
+    # Local import, so importing this module does not depend on patch_django finishing first.
+    from vueda.core.patch_django import get_permission_names_mapping
+
+    mapping = get_permission_names_mapping()
+    return user.has_perms([f"{app_label}.{mapping.get(action, action)}_{model}" for action in actions])
 
 
 def has_matching_state_grant(model, user, required_permissions) -> bool:
@@ -361,11 +404,22 @@ class DynamicObjectPermissions(DjangoObjectPermissions):
 
     def has_permission(self, request, view) -> bool:
         """
-        Defer a model-level denial only when the view resolves a concrete object.
+        Refuse an unknown model, and defer a model-level denial only when the view resolves a concrete object.
 
-        A view says so through ``resolves_object``. Its ``get_object`` then checks that object,
-        which is where a matching state grant or deny settles the request.
+        An unknown model gets the refusal that an existing model gives a user without its permission. A user
+        who holds the permission that ``request.method`` needs on the named model gets ``404`` instead.
+
+        A view says that it resolves a concrete object through ``resolves_object``. Its ``get_object`` then
+        checks that object, which is where a matching state grant or deny settles the request.
         """
+        app_label = view.kwargs.get("app_label") or view.request.GET.get("app_label")
+        model_name = (view.kwargs.get("model") or view.request.GET.get("model") or "").replace("_", "")
+        if named_model(app_label, model_name) is None:
+            actions = self.crudl_perms_map.get(request.method, ())
+            if holds_named_model_permission(request.user, app_label, model_name, actions):
+                raise Http404("No ContentType matches the given query.")
+            return False
+
         model_permission = super().has_permission(request, view)
         if model_permission or not getattr(view, "resolves_object", lambda: False)():
             return model_permission
@@ -441,10 +495,10 @@ class BaseRowLevelPermissions:
         Use F(state_denied_annotation) / F(state_granted_annotation) in Q expressions.
 
         Returns:
-            None  - no workflow-specific opinion, preserve prior filtering
-            Q     - ANDed with the current queryset
-            True  - no additional restriction
-            False - empty queryset
+            - ``None``: no workflow-specific opinion, preserve prior filtering.
+            - ``Q``: ANDed with the current queryset.
+            - ``True``: no additional restriction.
+            - ``False``: empty queryset.
         """
         if user.is_superuser:
             return None
@@ -569,3 +623,94 @@ def filter_rows_for_user(queryset, user, perm_type="list"):
                 return queryset.none()
 
     return queryset
+
+
+def _list_request(request):
+    """
+    Return a copy of ``request`` that reads as a ``GET`` of a list route with no query parameters.
+
+    The copy keeps the user and the authenticators. A viewset's ``get_queryset()`` reads query parameters, such as
+    ``e``, from the request, so the copy holds none of the parent request's parameters.
+    """
+    from django.http import QueryDict
+    from rest_framework.request import Request
+
+    list_request = copy.copy(request)
+    list_request.method = "GET"
+    if isinstance(request, Request):
+        # A DRF request reads its query parameters and method from the Django request that it wraps.
+        django_request = copy.copy(request._request)
+        django_request.GET = QueryDict()
+        django_request.method = "GET"
+        list_request._request = django_request
+        list_request._full_data = {}
+    else:
+        list_request.query_params = QueryDict()
+    return list_request
+
+
+def _related_list_rule(model, request):
+    """
+    Return whether ``request.user`` may list ``model``, and the rows that its registered viewset lists for them.
+
+    ``model`` is the related model of a relation field. When ``model`` has no registered viewset, the rows are
+    ``None``, and ``linkable_rows`` narrows the field's own queryset instead. When the user may not list ``model``,
+    the rows are ``None`` as well, and the first value is ``False``. The answer is kept on ``request`` for each model,
+    so a request that links many rows of one model builds them once.
+    """
+    from vueda.info.registration import get_viewset_for_model
+
+    cache = request.__dict__.setdefault("_vueda_related_list_rules", {})
+    if model in cache:
+        return cache[model]
+
+    viewset_class = get_viewset_for_model(model)
+    if viewset_class is None:
+        mapping = settings.PERMISSION_NAMES_MAPPING
+        permission = f"{model._meta.app_label}.{mapping.get('list', 'list')}_{model._meta.model_name}"
+        rule = (request.user.has_perm(permission), None)
+    else:
+        list_request = _list_request(request)
+        view = viewset_class(request=list_request, args=(), kwargs={}, format_kwarg=None)
+        view.action = "list"
+        view.detail = False
+        if check_action_permission(view, list_request, None, "list"):
+            rule = (True, filter_rows_for_user(view.get_queryset(), request.user, perm_type="list"))
+        else:
+            rule = (False, None)
+    cache[model] = rule
+    return rule
+
+
+def may_list_related_model(model, request) -> bool:
+    """
+    Return whether ``request.user`` may list ``model``, the related model of a relation field.
+
+    When ``model`` has a registered viewset, the answer is the model-level check of that viewset's ``list`` route.
+    That check passes a user whom a workflow state grants the ``list`` permission. When ``model`` has no registered
+    viewset, the answer is ``has_perm`` for the model's ``list`` permission.
+    """
+    return _related_list_rule(model, request)[0]
+
+
+def linkable_rows(rows, request):
+    """
+    Return the rows of ``rows`` that ``request.user`` may link through a relation field.
+
+    ``rows`` is the queryset of a relation field, such as the result of the field's ``get_queryset()``. A user may
+    link the rows of ``rows`` that they may list on the related model:
+
+    - When the related model has a registered viewset, the result is the rows of ``rows`` whose primary key is among
+      the viewset's ``get_queryset()`` for a ``list`` request with no query parameters. ``filter_rows_for_user``
+      for ``list`` narrows the viewset's rows first.
+    - When the related model has no registered viewset, the result is ``rows`` narrowed by ``filter_rows_for_user``
+      for ``list``.
+
+    The result is empty when ``may_list_related_model`` refuses the user.
+    """
+    permitted, listed = _related_list_rule(rows.model, request)
+    if not permitted:
+        return rows.none()
+    if listed is None:
+        return filter_rows_for_user(rows, request.user, perm_type="list")
+    return rows.filter(pk__in=listed.order_by().values("pk"))

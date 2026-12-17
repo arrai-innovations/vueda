@@ -2,7 +2,8 @@
 import Button from "@vueda/controls/button/Button.vue";
 import { useLinkModelView } from "@vueda/use/useLinkModelView.js";
 import { resolveActionVariant } from "@vueda/utils/actionVariant.js";
-import { computed } from "vue";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
+import { computed, inject } from "vue";
 
 /**
  * Renders a VUEDA Button control that navigates to a named model view (such as read, update, or a
@@ -19,8 +20,10 @@ import { computed } from "vue";
  * Styling resolves in two modes. In action styling mode (any of `primary`, `tone`, or
  * `emphasis` is set) the button's look comes from the two-layer action mapping (see
  * `utils/actionVariant.js`): the action's intrinsic tone (a delete/destroy action is destructive)
- * crossed with the placement emphasis (`emphasis`, or `fill` when `primary`). Otherwise it renders
- * as the plain navigation affordance: primary fill for `button`, primary link for anchor links.
+ * crossed with the placement emphasis (`emphasis`, or `fill` when `primary`). A `button` inside an
+ * `ActionSet` with no `emphasis` prop also uses action styling mode, with the set's default
+ * emphasis. Otherwise it renders as the plain navigation affordance: primary fill for `button`,
+ * primary link for anchor links.
  */
 defineOptions({});
 
@@ -82,7 +85,8 @@ const props = defineProps({
         default: undefined,
     },
     /**
-     * Placement emphasis when not promoted; setting it switches the button into action styling mode.
+     * Placement emphasis when not promoted; setting it switches the button into action styling mode. Wins over the
+     * default that an enclosing `ActionSet` provides.
      * @type {'fill' | 'outline' | 'ghost' | 'link'}
      */
     emphasis: {
@@ -93,16 +97,22 @@ const props = defineProps({
 
 const linkModelView = useLinkModelView(props);
 
+/** @type {import('vue').ComputedRef<'fill' | 'outline'>|null} */
+const actionSetEmphasis = inject(ActionSetSymbol, null);
+// An ActionSet's default applies to buttons only, so an anchor link inside one
+// keeps its link styling.
+const emphasis = computed(() => props.emphasis ?? (props.button ? actionSetEmphasis?.value : undefined));
+
 // Action styling mode is opt-in so plain navigation links keep their primary
 // link styling, while action buttons route through the two-layer mapping.
-const actionMode = computed(() => props.primary || props.tone != null || props.emphasis != null);
+const actionMode = computed(() => props.primary || props.tone != null || emphasis.value != null);
 const resolvedVariant = computed(() =>
     resolveActionVariant({
         actionName: linkModelView.view.value,
         actionDetail: linkModelView.actionDetail.value,
         primary: props.primary,
         tone: props.tone,
-        emphasis: props.emphasis,
+        emphasis: emphasis.value,
     }),
 );
 </script>

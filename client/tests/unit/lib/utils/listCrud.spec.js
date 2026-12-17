@@ -174,6 +174,27 @@ describe("lib/utils/listCrud.js", () => {
         expect(setColumnTotals).toHaveBeenCalledExactlyOnceWith({ hours: 3 });
     });
 
+    scopedIt("allPagePaginatedListCrudAdaptor lists the URL that the target names", async () => {
+        const { allPagePaginatedListCrudAdaptor } = listCrud;
+        const target = { url: "/choices/store/product/category/" };
+        global.fetch = vi.fn().mockResolvedValue({ status: 200 });
+        getJsonOrText.mockResolvedValueOnce({ results: [{ label: "Chairs", value: "4" }], totalPages: 1 });
+        const pushObjects = vi.fn();
+        await allPagePaginatedListCrudAdaptor({
+            target,
+            params: { s: "chair" },
+            pushObjects,
+            clearObjects: vi.fn(),
+            isCancelled: { value: false },
+            setPaginateInfo: vi.fn(),
+            setColumnTotals: vi.fn(),
+        });
+        expect(getListUrl).not.toHaveBeenCalled();
+        expect(global.fetch.mock.calls[0][0]).toMatch(/^\/choices\/store\/product\/category\/\?/);
+        expect(global.fetch.mock.calls[0][0]).toContain("s=chair");
+        expect(pushObjects).toHaveBeenCalledExactlyOnceWith([{ label: "Chairs", value: "4" }]);
+    });
+
     scopedIt("allPagePaginatedListCrudAdaptor asks for column totals on the first page only", async () => {
         // The server aggregates over the whole filtered set, so every page would come back with the
         // same totals -- at the cost of a `SUM` per requested total, per page. Only the first

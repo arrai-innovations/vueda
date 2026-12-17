@@ -32,14 +32,9 @@
 							type="submit"
 						>
 							Update</button
-						><button
-							data-slot="button"
-							data-tone="destructive"
-							data-emphasis="outline"
-							class="vk-button-destructive-outline"
-						>
+						><button data-slot="button" data-tone="destructive" data-emphasis="fill" class="vk-button-destructive-fill">
 							Destroy</button
-						><button data-slot="button" data-tone="neutral" data-emphasis="outline" class="vk-button-neutral-outline">
+						><button data-slot="button" data-tone="neutral" data-emphasis="fill" class="vk-button-neutral-fill">
 							Retrieve
 						</button>
 					</div>
@@ -168,6 +163,7 @@
 												></path>
 											</svg></button
 										><select
+											aria-label="owner"
 											aria-hidden="true"
 											tabindex="-1"
 											style="
@@ -238,6 +234,7 @@
 												></path>
 											</svg></button
 										><select
+											aria-label="tier"
 											aria-hidden="true"
 											tabindex="-1"
 											style="
@@ -336,6 +333,8 @@
 												</button>
 											</div>
 											<input
+												aria-label="mrr"
+												aria-hidden="true"
 												data-hidden=""
 												tabindex="-1"
 												style="
@@ -403,6 +402,7 @@
 												></path>
 											</svg></button
 										><select
+											aria-label="currency"
 											aria-hidden="true"
 											tabindex="-1"
 											style="
@@ -444,18 +444,21 @@
 								<div data-slot="field-content" class="vk-field-content group/field-content">
 									<a name="taxExempt" class="absolute"></a>
 									<div data-qa="field-renderer-field-inner">
-										<button
-											data-slot="switch"
-											class="vk-switch peer"
-											data-qa="widget-toggle"
-											role="switch"
-											type="button"
-											aria-checked="false"
-											data-state="unchecked"
-											value="on"
-										>
-											<span data-state="unchecked" data-slot="switch-thumb" class="vk-switch-thumb"></span
+										<span class="inline-flex items-center gap-2" data-qa="widget-toggle-row"
+											><button
+												role="switch"
+												type="button"
+												aria-checked="false"
+												data-state="unchecked"
+												data-slot="switch"
+												class="vk-switch peer"
+												data-qa="widget-toggle"
+												value="on"
+											>
+												<span data-state="unchecked" data-slot="switch-thumb" class="vk-switch-thumb"></span></button
 											><input
+												aria-label="taxExempt"
+												aria-hidden="true"
 												data-hidden=""
 												tabindex="-1"
 												style="
@@ -476,8 +479,13 @@
 												name="taxExempt"
 												type="checkbox"
 												value="on"
-											/>
-										</button>
+											/><span
+												aria-hidden="true"
+												data-qa="widget-toggle-value-label"
+												class="vk-widget-toggle-value-label"
+												><span data-qa="boolean-display-value">No</span></span
+											></span
+										>
 									</div>
 								</div>
 							</div>

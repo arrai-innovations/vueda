@@ -30,6 +30,7 @@ from vueda.core import viewsets as core_viewsets
 from vueda.core.filters import SEARCH_LOOKUP_PREFIX
 from vueda.core.filters import TRIGRAM_SIMILAR_PREFIX
 from vueda.core.filters import TRIGRAM_WORD_SIMILAR_PREFIX
+from vueda.core.filters import VuedaOrderingFilter
 from vueda.core.filters import VuedaSearchFilterBackend
 
 
@@ -945,6 +946,46 @@ class TestMultiValuedSearchPkTieBreaker:
 
 
 @pytest.mark.django_db
+class TestRankOrderingTieBreakerAndOrderingParameter:
+    """A ranked search sorts by rank with the primary key breaking ties, whether or not it reaches
+    through a multi-valued relation. A view that runs no ordering backend ignores the ordering
+    parameter, because nothing applies it."""
+
+    @staticmethod
+    def search_products(search_field, *, ordering=None, filter_backends=None):
+        request = MagicMock()
+        request.query_params = {settings.REST_FRAMEWORK["SEARCH_PARAM"]: "chair"}
+        if ordering is not None:
+            request.query_params[settings.REST_FRAMEWORK["ORDERING_PARAM"]] = ordering
+        view = SimpleNamespace(search_fields=[search_field])
+        if filter_backends is not None:
+            view.filter_backends = filter_backends
+        queryset = store_models.Product.objects.order_by("name")
+        return VuedaSearchFilterBackend().filter_queryset(request, queryset, view)
+
+    @pytest.mark.parametrize(
+        "search_field", ["V:name", "V:special_care__field_that_contains_the_name"], ids=["own", "many"]
+    )
+    def test_rank_order_breaks_ties_by_pk(self, search_field):
+        assert self.search_products(search_field).query.order_by == ("-combined_rank", "pk")
+
+    @pytest.mark.parametrize(
+        "search_field", ["V:name", "V:special_care__field_that_contains_the_name"], ids=["own", "many"]
+    )
+    def test_view_without_an_ordering_backend_ignores_the_ordering_parameter(self, search_field):
+        result = self.search_products(search_field, ordering="name", filter_backends=[VuedaSearchFilterBackend])
+
+        assert result.query.order_by == ("-combined_rank", "pk")
+
+    def test_view_with_an_ordering_backend_keeps_the_requested_ordering(self):
+        result = self.search_products(
+            "V:name", ordering="name", filter_backends=[VuedaOrderingFilter, VuedaSearchFilterBackend]
+        )
+
+        assert result.query.order_by == ("name",)
+
+
+@pytest.mark.django_db
 class TestSearchKeepsQuerysetAggregates:
     """A ranked search leaves the aggregates already on the queryset unchanged.
 
@@ -1661,7 +1702,7 @@ class TestFilterLabelForAPathDjangoFilterCannotName:
     """django-filter builds a filter's label from the model fields its path names. A related
     `formatted_name` reached through a lookup expression, or a transform after it, names no model field,
     and django-filter would label such a filter `[invalid name]`. `model_filtering` falls back to the
-    filter's own name instead, made readable the way Django labels a form field with no label."""
+    filter's own name instead, with underscores read as spaces and the first letter a capital."""
 
     def test_a_filter_on_a_related_formatted_name_is_labelled_from_its_name(self):
         from vueda.info.serializers import ModelInfoSerializer
@@ -1672,7 +1713,7 @@ class TestFilterLabelForAPathDjangoFilterCannotName:
             filterset.filters["customer_formatted_name"], store_models.Cart, filter_name="customer_formatted_name"
         )
 
-        assert label == "Customer Formatted Name"
+        assert label == "Customer formatted name"
 
     def test_a_transform_after_a_related_formatted_name_is_labelled_from_its_name(self):
         from vueda.info.serializers import ModelInfoSerializer
@@ -1683,7 +1724,7 @@ class TestFilterLabelForAPathDjangoFilterCannotName:
             filterset.filters["customer_name_lower"], store_models.Cart, filter_name="customer_name_lower"
         )
 
-        assert label == "Customer Name Lower"
+        assert label == "Customer name lower"
 
     def test_a_dotted_public_name_reads_as_words(self):
         from vueda.info.serializers import ModelInfoSerializer
@@ -1694,7 +1735,7 @@ class TestFilterLabelForAPathDjangoFilterCannotName:
             filterset.filters["customer_formatted_name"], store_models.Cart, filter_name="customer.formatted_name"
         )
 
-        assert label == "Customer Formatted Name"
+        assert label == "Customer formatted name"
 
     def test_a_negated_filter_keeps_exclude_and_its_lookup_in_words(self):
         """django-filter would put `exclude` in front and the lookup in words after the field names.
@@ -1712,7 +1753,7 @@ class TestFilterLabelForAPathDjangoFilterCannotName:
             filter_, store_models.Cart, filter_name="customer_formatted_name"
         )
 
-        assert label == "Exclude Customer Formatted Name Contains"
+        assert label == "Exclude customer formatted name contains"
 
     def test_a_lookup_at_the_end_of_the_name_is_not_repeated(self):
         """A name such as `customer_formatted_name_icontains` already ends with its lookup, so the lookup
@@ -1727,7 +1768,7 @@ class TestFilterLabelForAPathDjangoFilterCannotName:
             filter_name="customer_formatted_name_icontains",
         )
 
-        assert label == "Customer Formatted Name Contains"
+        assert label == "Customer formatted name contains"
 
     def test_a_declared_label_is_used_as_written(self):
         from vueda.info.serializers import ModelInfoSerializer

@@ -49,8 +49,6 @@ const fieldSetTabularInline = useFieldSetTabularInline({
         "create-button-inline",
         "destroy-button",
         "destroy-checkbox",
-        // todo: implement action-button for non item actions
-        // "action-button",
         "item-action-button",
         "field-set-level-chores",
         "empty-state",
@@ -385,8 +383,10 @@ watch(
                             hide-label
                             :form-model="fieldSetTabularInline.formModel"
                             :form-model-name="fieldObj.name"
-                            :object-grid-field-slot-props="objectGridFieldSlotProps"
-                            v-bind="{ doCreate: fieldSetTabularInline.doCreate }"
+                            :object-grid-field-slot-props="{
+                                ...objectGridFieldSlotProps,
+                                doCreate: fieldSetTabularInline.doCreate,
+                            }"
                         >
                             <template
                                 v-for="slotName in fieldSetTabularInline.state.remainingSlotNames"

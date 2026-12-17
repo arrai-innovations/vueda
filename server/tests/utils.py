@@ -126,8 +126,6 @@ class BaseTestMigrations:
             else:
                 shutil.copytree(source_migrations_dir, target_migrations_dir)
 
-            # TODO: Test this change in django with all tests.  If it is fine, a pull request and
-            #   new test could get created for django, and then this wouldn't be a customization.
             with extend_sys_path(temp_dir):
                 new_module = os.path.basename(target_dir) + ".migrations"
                 original_migration_modules = settings.MIGRATION_MODULES
@@ -160,6 +158,8 @@ class FakeRequest:
         self.data = data
         self.method = method
         self.user = user
+        self.authenticators = ()
+        self.successful_authenticator = None
 
 
 class FakeView:

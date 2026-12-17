@@ -1,6 +1,6 @@
 import { mockLifecycle, mockProvideInject, scopedIt, testWatches } from "@tests/unit/utils.js";
 import { NON_FIELD_ERRORS_KEY } from "@vueda/utils/constants.js";
-import { ServerFeedbackError } from "@vueda/utils/errors.js";
+import { FormValidationError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { toFlatValuePath } from "@vueda/utils/formValuePath.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import flushPromises from "flush-promises";
@@ -1430,6 +1430,65 @@ describe("lib/use/useForm.js", () => {
                     await flushPromises();
                     expect(formContext.state.errors).toEqual({});
                     expect(formContext.state.messages).toEqual({});
+                });
+                describe("nested row errors", () => {
+                    const initialValues = () => ({
+                        rows: [
+                            { q: "a", children: [{ q: "x" }] },
+                            { q: "b", children: [{ q: "y" }, { q: "z" }] },
+                        ],
+                        meta: { 1: { q: "m" } },
+                    });
+
+                    for (const [shape, responseData] of [
+                        ["keyed by row index", { rows: { 1: { q: ["bad"] } } }],
+                        ["in a list", { rows: [{}, { q: ["bad"] }] }],
+                    ]) {
+                        scopedIt(`stores a row error ${shape} at the row's path`, async () => {
+                            const { formContext } = getForm({ initialValues: initialValues() });
+
+                            formContext.handleServerFormValidationError(new FormValidationError(responseData));
+                            await flushPromises();
+
+                            expect(formContext.state.errors).toEqual({ "rows[1].q": { server: ["bad"] } });
+                        });
+                    }
+
+                    for (const [shape, responseData] of [
+                        ["keyed by row index", { rows: { 1: { children: { 1: { q: ["bad"] } } } } }],
+                        ["in a list", { rows: [{}, { children: [{}, { q: ["bad"] }] }] }],
+                    ]) {
+                        scopedIt(`stores a nested row error ${shape} at the nested row's path`, async () => {
+                            const { formContext } = getForm({ initialValues: initialValues() });
+
+                            formContext.handleServerFormValidationError(new FormValidationError(responseData));
+                            await flushPromises();
+
+                            expect(formContext.state.errors).toEqual({
+                                "rows[1].children[1].q": { server: ["bad"] },
+                            });
+                        });
+                    }
+
+                    scopedIt(
+                        "keeps the paths of an error on the list and of a numeric key under an object",
+                        async () => {
+                            const { formContext } = getForm({ initialValues: initialValues() });
+
+                            formContext.handleServerFormValidationError(
+                                new FormValidationError({
+                                    rows: { non_field_errors: ["Too many rows"] },
+                                    meta: { 1: { q: ["bad"] } },
+                                }),
+                            );
+                            await flushPromises();
+
+                            expect(Object.keys(formContext.state.errors).sort()).toEqual([
+                                "meta.1.q",
+                                "rows.non_field_errors",
+                            ]);
+                        },
+                    );
                 });
                 scopedIt("should reactively update errors and messages from server", async () => {
                     const { formContext } = getForm({ initialValues: {} });

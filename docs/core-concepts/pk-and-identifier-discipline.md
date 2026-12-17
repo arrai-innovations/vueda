@@ -46,7 +46,7 @@ The `lookup` filter takes one query value for each lookup value, as in `?lookup=
 
 DRF's default detail route matches a URL segment that contains no `/` and no `.`. A lookup value that contains either character reaches no detail route, even though the client percent-encodes the value. Choose a lookup field whose values contain neither character.
 
-Values that a relation stores stay relation values. A foreign key in a form, a write payload, or a filter keeps the related row's primary key, or the slug of a slug relation. [Choice-Backed Fields and Lookup Models](../guides/choices-and-lookups.md) describes related fields.
+Values that a relation stores stay relation values. A foreign key in a form, a write payload, or a filter keeps the related row's primary key, or the slug of a slug relation. A value that a user picks in a form is stored as the option's string, such as `"7"` for primary key `7`. [Choice-Backed Fields and Lookup Models](../guides/choices-and-lookups.md) describes related fields.
 
 These system checks guard the contract:
 

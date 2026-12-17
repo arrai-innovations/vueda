@@ -1800,6 +1800,7 @@ class TestTimesheetViewSet(BaseTestModelViewSet):
             ("timesheet", "Timesheet", "create"),
             ("timesheet", "Timesheet", "update"),
             ("timesheet", "Timesheet", "delete"),
+            ("employee", "Employee", "list"),
         ],
     }
 
@@ -2410,6 +2411,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
             ("timesheet", "Timesheet", "create"),
             ("timesheet", "Timesheet", "update"),
             ("employee", "Employee", "update"),
+            ("employee", "Employee", "list"),
         ],
         "Customer Updater": [
             ("store", "Customer", "update"),
@@ -2722,7 +2724,10 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
             reverse(
                 "timesheet.timesheet-detail",
                 kwargs={"pk": t1.pk},
-                query={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "employee,foo"},
+                query={
+                    settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "employee,foo",
+                    settings.NESTED_WRITE_PARAM: "employee",
+                },
             ),
             data={
                 "employee": {"id": e1.pk, "user": user.pk, "employee_number": "abcd-12345"},
@@ -2791,6 +2796,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
                 query={
                     settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "period_start,period_end,employee",
                     settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "employee",
+                    settings.NESTED_WRITE_PARAM: "employee",
                 },
             ),
             data={
@@ -2820,6 +2826,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
                 query={
                     settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "user",
                     settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "user",
+                    settings.NESTED_WRITE_PARAM: "user",
                 },
             ),
             data={"user": {"id": user.pk, "email": user.email, "name": user.name}},
@@ -2869,6 +2876,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
                 query={
                     settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "cart,product_option",
                     settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "product_option",
+                    settings.NESTED_WRITE_PARAM: "product_option",
                 },
             ),
             data={
@@ -2921,7 +2929,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
             reverse(
                 "store.cartitem-detail",
                 kwargs={"pk": cart_item.pk},
-                query={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "product_option"},
+                query={settings.NESTED_WRITE_PARAM: "product_option"},
             ),
             data={
                 "quantity": 2,
@@ -2967,6 +2975,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
                 query={
                     settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "period_start,period_end,employee,invalid_field_name",
                     settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "employee",
+                    settings.NESTED_WRITE_PARAM: "employee",
                 },
             ),
             data={
@@ -3083,6 +3092,7 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
         query = {
             settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "id,period_start,employee.employee_number",
             settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "employee",
+            settings.NESTED_WRITE_PARAM: "employee",
         }
         data = {
             "employee": {"id": e1.pk, "user": user.pk, "employee_number": "abcd-1234"},

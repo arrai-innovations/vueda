@@ -3,8 +3,10 @@ import "@vueda/theme/vueda-tailwind/shell/DialogScrollContent.theme.js";
 import { useForwardPropsEmits } from "@vueda/use/useForwardPropsEmits.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
+import { ActionSetSymbol } from "@vueda/utils/symbols.js";
 import { reactiveOmit } from "@vueuse/core";
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal } from "reka-ui";
+import { provide } from "vue";
 
 /**
  * A scrollable Dialog content panel that renders in a portal with a scrollable overlay.
@@ -46,6 +48,10 @@ const delegatedProps = reactiveOmit(props, "iconOverride", "class", "themeOverri
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 const theme = useTheme("DialogScrollContent", props);
 const icon = useIcons("DialogScrollContent", props);
+
+// An overlay starts its own button context: buttons inside it do not take the default emphasis of an
+// ActionSet that encloses the trigger.
+provide(ActionSetSymbol, null);
 </script>
 
 <template>

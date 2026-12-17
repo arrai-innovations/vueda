@@ -49,7 +49,7 @@ def privileged_group():
 
 
 def send(actor, method, data, pk=None):
-    path = "/users/?e=groups"
+    path = "/users/?e=groups&nw=groups"
     request = getattr(APIRequestFactory(), method)(path, data, format="json")
     force_authenticate(request, user=actor)
     action = {"post": "create", "put": "update", "patch": "partial_update"}[method]

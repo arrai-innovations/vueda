@@ -35,7 +35,7 @@ Each section has its own source:
 - Constraints when they apply: `min_value`, `max_value`, `min_length`, `max_length`, `max_digits`, `decimal_places`.
 - `choices`: `false` for no choices, an inline list of `{label, value}` pairs for [static choices]{@term Choice-Backed Field}, or `true` for an editable relation.
 - `app_label` and `model` on a relation: the related model. Model info sends them for writable and read-only relations. The client uses them to load related rows from the related model's routes: to search them in the editable widget of a primary key relation, and to show a read-only label that links to its row. The [choices endpoint](#choices-endpoints) is addressed by the model that owns the field, not by these keys.
-- `display_choices`: read-only display labels for stored values. They do not change validation or the choices an editable widget offers.
+- `display_choices`: display labels for stored values. The client shows them in read views and list columns, and beside the form toggle of a boolean field without `choices`. They do not change validation or the choices that an editable widget offers.
 - [`pk: true`]{@term Pk Marker} on the primary key field. The client requires it for object identity.
 
 Models with a [composite primary key]{@term Composite Primary Key} follow [Composite Primary Keys](../guides/composite-primary-keys).
@@ -56,7 +56,7 @@ A `model_expands` descriptor whose `read_only` is `false` also carries `read_onl
 
 **[`model_permissions`]{@api rest:schema:ModelInfoPermission}** lists the codename and name of every [Django permission]{@api ext:django:django.contrib.auth.models.Permission} for the model's {@term Content Type}. The server does not filter it by the requesting user. When the canonical serializer subclasses `VuedaReadonlySerializer`, the list holds only the [mapped]{@term Permission Mapping} `read` and `list` permissions, because that serializer offers no writes. The narrowing affects this list only; the other permission rows stay in the database. The bundled client does not read this section. It is for consumers such as permission editors.
 
-A model appears as a top-level entry only when it is [registered]{@term Canonical Registration}. An unregistered model can still appear inside a registered parent's `model_expands`, with field metadata built from the parent's expandable serializer. Its relation fields still need the child model registered to load choices, because the choices endpoints return `404` for an unregistered model.
+A model appears as a top-level entry only when it is [registered]{@term Canonical Registration}. An unregistered model can still appear inside a registered parent's `model_expands`, with field metadata built from the parent's expandable serializer. Its relation fields still need the child model registered to load choices. The choices endpoints answer an unregistered model with `404` to a user with `read` on it, and with `403` to any other user.
 
 ## Customization Hooks
 
@@ -89,7 +89,7 @@ Relational choices are not inlined in model-info. Related tables can hold thousa
 - Field choices: {@api rest:endpoint:GET:/vueda.info/model_info_choices/{app_label}/{model}/{field}/}.
 - Filter choices: {@api rest:endpoint:GET:/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/}.
 
-Both check `read` on the model, plus `list` on the related model for a relation. Filter choices come only from the rows that the registered viewset's `list` view reads, as [Filter Choices and Permission Surfaces](./filtering-and-ordering-semantics#filter-choices-and-permission-surfaces) describes. The client requests one page of up to 200 options per field and shows only that page. Choice values are strings, including primary keys; [Primary Key and Identifier Discipline](./pk-and-identifier-discipline) describes that rule. [`ModelInfoChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoChoicesViewSet} and [`ModelInfoFilterSetChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoFilterSetChoicesViewSet} describe endpoint behavior, ordering, permissions, and filtering.
+Both check `read` on the model, plus `list` on the related model for a relation. Filter choices come only from the rows that the registered viewset's `list` view reads, as [Filter Choices and Permission Surfaces](./filtering-and-ordering-semantics#filter-choices-and-permission-surfaces) describes. The field choices endpoint also takes the search parameter `s`. A form's relation combobox loads every page of a field's options and sends `s` as the user types. Other widgets that read the choices endpoints, such as a filter's, request one page of up to 200 options and show only that page. Choice values are strings, including primary keys; [Primary Key and Identifier Discipline](./pk-and-identifier-discipline) describes that rule. [`ModelInfoChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoChoicesViewSet} and [`ModelInfoFilterSetChoicesViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoFilterSetChoicesViewSet} describe endpoint behavior, ordering, permissions, and filtering.
 
 ## Client Normalization
 
@@ -119,9 +119,9 @@ The server does not advertise a metadata version, and the client does not reques
 
 ## Failure Modes and Recovery
 
-**Any model-info failure redirects.** A model-info request for an unregistered model returns `404`. The client wraps that response, any other non-2xx response, and any network failure in a [`ModelInfoError`]{@api js:class:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfoError}. For any of these except a `403`, the route guard shows a "Model Not Found" toast. It then redirects to the configured [`actionRedirect`]{@api js:param:@arrai-innovations/vueda/router/makeCrud#makeCRUDRoutes:params.actionRedirect}.
+**Any model-info failure redirects.** A model-info request for a model that is not registered or does not exist returns `404` to a user who holds a CRUD permission on it, such as a superuser. The client wraps that response, any other non-2xx response, and any network failure in a [`ModelInfoError`]{@api js:class:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfoError}. For any of these except a `403`, the route guard shows a "Model Not Found" toast. It then redirects to the configured [`actionRedirect`]{@api js:param:@arrai-innovations/vueda/router/makeCrud#makeCRUDRoutes:params.actionRedirect}.
 
-**A refused model-info request reports a permission denial.** The server answers `403` when the user may perform no action on the model, as [Model Info Access](./permission-model#model-info-access) describes. The route guard shows a "Permission Denied" toast with the server's `detail` instead. It redirects to the same `actionRedirect`.
+**A refused model-info request reports a permission denial.** The server answers `403` when the user may perform no action on the model, as [Model Info Access](./permission-model#model-info-access) describes. It answers the same `403` for a model that is not registered or does not exist, unless the user holds a CRUD permission on it. A user who is not a superuser and mistypes a model name in a URL therefore sees a permission denial. The route guard shows a "Permission Denied" toast with the server's `detail` instead. It redirects to the same `actionRedirect`.
 
 **Workflow without a definition fails the whole response.** A model that enables `class Vueda.Workflow` but has no [workflow]{@term Workflow} definition makes every model-info request for it fail with [`WorkflowNotConfiguredError`]{@api py:class:vueda.workflow.exceptions.WorkflowNotConfiguredError}, returned as `500`.
 

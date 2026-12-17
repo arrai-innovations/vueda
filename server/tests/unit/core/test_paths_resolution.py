@@ -1,7 +1,7 @@
 """What the path resolvers in `vueda.core.paths` return, and the Django behavior they depend on.
 
-`query_path_field`, `query_path_multiplies_rows`, and `annotation_path_output_field` ask Django's own
-`Query.names_to_path` and `Query.resolve_ref` to resolve a path, rather than repeating Django's rules
+`query_path_field`, `query_path_multiplies_rows`, `annotation_path_output_field`, and `queryset_path_field`
+ask Django's own `Query.names_to_path` and `Query.resolve_ref` to resolve a path, rather than repeating Django's rules
 for relations, the `pk` alias, transforms, and annotations. Those are Django internals, so this file
 pins the results that VUEDA's ordering checks, ordering metadata, and column totals rely on. A Django
 version that changed them would fail here rather than in a check message or a metadata response.
@@ -31,6 +31,7 @@ from vueda.core.paths import has_public_ordering_name
 from vueda.core.paths import path_annotation_name
 from vueda.core.paths import query_path_field
 from vueda.core.paths import query_path_multiplies_rows
+from vueda.core.paths import queryset_path_field
 
 
 class TwoArgumentTransform(Transform):
@@ -176,6 +177,33 @@ class TestAnnotationPathOutputField:
 
         assert isinstance(annotation_path_output_field(query, "joined__year"), models.IntegerField)
         assert dict(query.alias_map) == joins_before
+
+
+class TestQuerysetPathField:
+    """The field that a path names on a queryset: an annotation first, then the model's fields."""
+
+    def test_a_model_path_resolves_through_relations(self):
+        queryset = CartItem.objects.all()
+
+        assert queryset_path_field(queryset, "cart__customer") is CartItem._meta.get_field(
+            "cart"
+        ).related_model._meta.get_field("customer")
+
+    def test_an_annotation_path_resolves_through_its_transforms(self):
+        queryset = ProductRelease.objects.annotate(launched=F("released"))
+
+        assert isinstance(queryset_path_field(queryset, "launched__year"), models.IntegerField)
+
+    @pytest.mark.parametrize("path", ["nmae", "cart__nmae"], ids=["first_name", "later_name"])
+    def test_a_misspelled_model_path_raises(self, path):
+        with pytest.raises(FieldDoesNotExist, match="nmae"):
+            queryset_path_field(CartItem.objects.all(), path)
+
+    def test_a_misspelled_name_after_an_annotation_raises(self):
+        queryset = ProductRelease.objects.annotate(launched=F("released"))
+
+        with pytest.raises(FieldDoesNotExist, match="nmae"):
+            queryset_path_field(queryset, "launched__nmae")
 
 
 class TestPathAnnotationName:

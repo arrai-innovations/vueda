@@ -14,6 +14,15 @@ patchTheme({
      * chosen field's form in place.
      */
     FilterMenu: {
+        /**
+         * Classes for the desktop popover surface, which FilterMenu passes to {@api theme-key:ResponsiveMenu.popover}.
+         * While a field's form is open (`drilledIn`), `w-80` gives the surface a fixed 20rem (320 px) width, the same
+         * width as {@api theme-key:FilterChip.popover}, and the filter field fills it. The field list keeps the width
+         * of its content. Below the `md` breakpoint the menu opens as a full-screen dialog and does not use this key.
+         */
+        popover: {
+            class: ({ drilledIn }) => (drilledIn ? ["w-80 max-w-[calc(100vw-2rem)]"] : []),
+        },
         /** Back row that returns from the drill-in form to the field list. */
         back: {
             class: [
