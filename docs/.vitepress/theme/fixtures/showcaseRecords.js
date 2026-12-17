@@ -27,6 +27,7 @@ import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";
 import { storeModelInfo } from "@vueda/stores/storeModelInfo.js";
 import { getAppModelDotName } from "@vueda/utils/case.js";
 import {
+    COLUMN_TOTALS_PARAM,
     DEFAULT_PAGE_SIZE,
     ORDERING_PARAM,
     PAGE_PARAM,
@@ -752,9 +753,17 @@ export const FIELD_TYPE_RECORDS = [
  * @param {string} [app] - App label to register under; defaults to the showcase app.
  * @param {{[view: string]: object}} [viewConfigs] - Per-view model config overrides.
  * @param {DemoModelAction[]} [actions] - Model actions to report in model info.
+ * @param {string[]} [columnTotals] - Total names to report in model info, each named after the
+ *   column it totals.
  * @returns {void}
  */
-export function seedCustomerModel(pinia, app = SHOWCASE_CUSTOMER.app, viewConfigs = null, actions = []) {
+export function seedCustomerModel(
+    pinia,
+    app = SHOWCASE_CUSTOMER.app,
+    viewConfigs = null,
+    actions = [],
+    columnTotals = [],
+) {
     const actionInfos = actions.map(({ name, method = "PUT" }) => ({
         name,
         description: `${name} ${app}.${SHOWCASE_CUSTOMER.model}`,
@@ -768,6 +777,7 @@ export function seedCustomerModel(pinia, app = SHOWCASE_CUSTOMER.app, viewConfig
         ...customerModelInfo,
         appLabel: app,
         actions: [...customerModelInfo.actions, ...actionInfos],
+        ...(columnTotals.length ? { columnTotals: { fields: [...columnTotals] } } : {}),
     };
     storeModelInfo(pinia).infos[getAppModelDotName({ app, model: SHOWCASE_CUSTOMER.model })] = info;
     if (viewConfigs) {
@@ -794,6 +804,9 @@ export function seedCustomerModel(pinia, app = SHOWCASE_CUSTOMER.app, viewConfig
  * @param {object[]} [options.actions] - Model actions to answer; see `modelRoutes`.
  * @param {{[view: string]: object}} [options.viewConfigs] - Per-view model config overrides, applied
  *   through `storeModelConfig.setConfig` the way an integrator narrows a view at bootstrap.
+ * @param {string[]} [options.columnTotals] - Numeric fields the list totals; see `modelRoutes`.
+ * @param {{[path: string]: string[]}} [options.writeWarnings] - Warnings that a create or update
+ *   answers with `409` until the client acknowledges them; see `modelRoutes`.
  * @returns {{ app: string, model: string, seed: Function, api: object[] }}
  */
 export function customerScenario({
@@ -806,12 +819,14 @@ export function customerScenario({
     validTransitions = [],
     actions = [],
     viewConfigs = null,
+    columnTotals = [],
+    writeWarnings = null,
 } = {}) {
     const model = SHOWCASE_CUSTOMER.model;
     return {
         app,
         model,
-        seed: (pinia) => seedCustomerModel(pinia, app, viewConfigs, actions),
+        seed: (pinia) => seedCustomerModel(pinia, app, viewConfigs, actions, columnTotals),
         api: modelRoutes({
             app,
             model,
@@ -822,6 +837,8 @@ export function customerScenario({
             availableActions,
             validTransitions,
             actions,
+            columnTotals,
+            writeWarnings,
         }),
     };
 }
@@ -937,6 +954,11 @@ export function fieldTypesScenario({
  * @param {DemoModelAction[]} [options.actions] - Model actions to answer, each at both of the
  *   URLs `useModelAction` uses: the detail url for one record and the list url for several.
  * @param {string} [options.pkKey="id"] - Primary key field on each row.
+ * @param {string[]} [options.columnTotals] - Numeric fields the list endpoint totals. A list
+ *   request gets the totals it names in `ct`, summed over the filtered rows of every page.
+ * @param {{[path: string]: string[]}} [options.writeWarnings] - Warnings keyed by field, with
+ *   `non_field_errors` for the whole object. When set, a create or update without the
+ *   `Acknowledge-Warnings` header answers `409` with these warnings instead of writing.
  * @returns {import('./demoApi.js').DemoRoute[]}
  */
 export function modelRoutes({
@@ -950,16 +972,27 @@ export function modelRoutes({
     validTransitions = [],
     actions = [],
     pkKey = "id",
+    columnTotals = [],
+    writeWarnings = null,
 }) {
     const scope = `${escapeForPattern(app.toLowerCase())}/${escapeForPattern(routePart(model))}`;
     const byPk = (pk) => records.find((record) => String(record[pkKey]) === String(pk));
     const serialize = (record) => withServerFields(record, availableActions, validTransitions);
+    // Answer a write the way the server's warning gate does, until the client sends the digest back.
+    const gate = (context, write) =>
+        writeWarnings && context.headers?.get("Acknowledge-Warnings") !== WARNINGS_DIGEST
+            ? demoResponse(409, { confirmation_required: true, digest: WARNINGS_DIGEST, warnings: writeWarnings })
+            : write();
     return [
         ...actions.flatMap((action) => actionRoutes({ scope, model, action, byPk })),
         {
             method: "GET",
             path: new RegExp(`^/routes/${scope}/$`),
-            handler: ({ query }) => paginate(applyQuery(records, query).map(serialize), query),
+            handler: ({ query }) => {
+                const rows = applyQuery(records, query);
+                const page = paginate(rows.map(serialize), query);
+                return columnTotals.length ? { ...page, columnTotals: sumColumns(rows, columnTotals, query) } : page;
+            },
         },
         {
             method: "GET",
@@ -992,24 +1025,33 @@ export function modelRoutes({
             // is invented from the row count.
             method: "POST",
             path: new RegExp(`^/routes/${scope}/$`),
-            handler: ({ body }) => demoResponse(201, serialize({ ...(body || {}), [pkKey]: records.length + 1 })),
+            handler: (context) =>
+                gate(context, () =>
+                    demoResponse(201, serialize({ ...(context.body || {}), [pkKey]: records.length + 1 })),
+                ),
         },
         {
             // Update and partial update answer with the record merged with what was sent, which is
             // what lets the view redirect onto a detail screen that shows the new values.
             method: "PUT",
             path: new RegExp(`^/routes/${scope}/(?<pk>[^/]+)/$`),
-            handler: ({ params, body }) => {
-                const record = byPk(params.pk);
-                return record ? serialize({ ...record, ...(body || {}) }) : notFound(model, params.pk);
+            handler: (context) => {
+                const record = byPk(context.params.pk);
+                if (!record) {
+                    return notFound(model, context.params.pk);
+                }
+                return gate(context, () => serialize({ ...record, ...(context.body || {}) }));
             },
         },
         {
             method: "PATCH",
             path: new RegExp(`^/routes/${scope}/(?<pk>[^/]+)/$`),
-            handler: ({ params, body }) => {
-                const record = byPk(params.pk);
-                return record ? serialize({ ...record, ...(body || {}) }) : notFound(model, params.pk);
+            handler: (context) => {
+                const record = byPk(context.params.pk);
+                if (!record) {
+                    return notFound(model, context.params.pk);
+                }
+                return gate(context, () => serialize({ ...record, ...(context.body || {}) }));
             },
         },
         {
@@ -1168,7 +1210,37 @@ function applyQuery(records, query) {
 }
 
 /** Query params the list endpoint interprets itself rather than treating as filters. */
-const RESERVED_PARAMS = new Set([PAGE_PARAM, PAGE_SIZE_PARAM, SEARCH_PARAM, ORDERING_PARAM, "f", "e"]);
+const RESERVED_PARAMS = new Set([
+    PAGE_PARAM,
+    PAGE_SIZE_PARAM,
+    SEARCH_PARAM,
+    ORDERING_PARAM,
+    COLUMN_TOTALS_PARAM,
+    "f",
+    "e",
+]);
+
+/** The digest that `modelRoutes` sends with its warnings and expects back. Any fixed string works offline. */
+const WARNINGS_DIGEST = "demo-warnings";
+
+/**
+ * Sum the totals that a list request names in `ct`, over all of its filtered rows, as the
+ * server does. A name that the list does not total is left out.
+ *
+ * @param {object[]} rows - The filtered rows of every page.
+ * @param {string[]} columnTotals - The fields the list totals.
+ * @param {URLSearchParams} query
+ * @returns {{[name: string]: number}}
+ */
+function sumColumns(rows, columnTotals, query) {
+    const requested = query
+        .getAll(COLUMN_TOTALS_PARAM)
+        .flatMap((value) => value.split(","))
+        .filter((name) => columnTotals.includes(name));
+    return Object.fromEntries(
+        requested.map((name) => [name, rows.reduce((sum, row) => sum + (Number(row[name]) || 0), 0)]),
+    );
+}
 
 /**
  * Slice rows into the DRF-shaped envelope the list adaptor expects. A missing `ps`

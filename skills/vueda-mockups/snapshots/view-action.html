@@ -1,0 +1,210 @@
+<div>
+	<div class="flex flex-col">
+		<div class="border-b-hairline">
+			<div class="flex flex-col">
+				<div class="vk-div">
+					<div class="flex flex-col gap-1 min-w-min">
+						<div class="vk-div-2">
+							<h1 class="vk-h1">Duplicate customer</h1>
+							<span class="vk-page-title-loading" data-qa="page-title-loading"></span>
+						</div>
+					</div>
+					<div class="vk-page-title-actions" data-qa="page-title-actions">
+						<button data-slot="button" data-tone="neutral" data-emphasis="outline" class="vk-button-neutral-outline">
+							Go Back
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div
+			has-input=""
+			require-modified="false"
+			transform-submit-data-fn="function transformSubmitData(values) {
+    return { reason: values.reason, copy_notes: !!values.copy_notes };
+}"
+			data-qa="view-action-root"
+		>
+			<div data-qa="action-form-root">
+				<div class="px-5 py-5 max-w-7xl" data-qa="action-form-content">
+					<div class="flex flex-col gap-1 md:gap-2 2xl:gap-4" data-qa="action-form-inner">
+						<div></div>
+						<form id="vueda-action-form-3">
+							<section
+								class="group/model-action-form flex flex-col gap-4"
+								data-tone="info"
+								data-qa="model-action-form-card"
+							>
+								<div class="flex items-start gap-3" data-qa="model-action-form-banner">
+									<div class="vk-model-action-form-banner-div" aria-hidden="true">
+										<svg
+											class="svg-inline--fa fa-circle-info"
+											data-prefix="fas"
+											data-icon="circle-info"
+											role="img"
+											viewBox="0 0 512 512"
+											aria-hidden="true"
+										>
+											<path
+												fill="currentColor"
+												d="M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM224 160a32 32 0 1 1 64 0 32 32 0 1 1 -64 0zm-8 64l48 0c13.3 0 24 10.7 24 24l0 88 8 0c13.3 0 24 10.7 24 24s-10.7 24-24 24l-80 0c-13.3 0-24-10.7-24-24s10.7-24 24-24l24 0 0-64-24 0c-13.3 0-24-10.7-24-24s10.7-24 24-24z"
+											></path>
+										</svg>
+									</div>
+									<div class="flex flex-col gap-1 min-w-0">
+										<div class="vk-view-destroy-banner-title" data-qa="model-action-form-banner-title">
+											Duplicate customer
+										</div>
+										<p class="vk-model-action-form-banner-desc" data-qa="model-action-form-banner-desc">
+											Review the selected records before continuing.
+										</p>
+									</div>
+								</div>
+								<div class="flex flex-col gap-3" data-qa="model-action-form-body">
+									<div
+										class="vk-action-form-selected-objects-neutral"
+										data-qa="action-form-selected-objects"
+										data-tone="neutral"
+									>
+										<div class="vk-action-form-selected-objects-div">
+											<span class="vk-sort-group-strip-span"> Selected customer</span
+											><span class="vk-action-form-selected-count" data-qa="action-form-selected-count"
+												>1 of 1 selected
+											</span>
+										</div>
+										<ul class="flex flex-row flex-wrap gap-2" data-qa="action-form-list">
+											<li class="vk-action-form-list-item" data-qa="action-form-list-item">
+												<div
+													role="group"
+													data-slot="field"
+													data-orientation="vertical"
+													class="vk-field-2 group/field"
+													data-qa="form-field"
+												>
+													<div data-slot="field-content" class="vk-field-content group/field-content">
+														<div data-qa="widget-read-only-root">
+															<div class="flex flex-col" data-qa="widget-read-only-inner">
+																<div class="text-[13px]/[1.5] text-foreground" data-qa="widget-read-only-value">
+																	<a
+																		data-slot="button"
+																		data-tone="primary"
+																		data-emphasis="link"
+																		class="vk-button-primary-link"
+																		disabled="false"
+																		href="/kitaction/customer/read/1"
+																		>Northwind Logistics
+																	</a>
+																</div>
+															</div>
+														</div>
+													</div>
+												</div>
+											</li>
+										</ul>
+									</div>
+									<div class="flex flex-col gap-1.5" data-qa="action-form-message">
+										<p class="vk-action-form-message-p">Duplicate?</p>
+									</div>
+									<div class="flex flex-col gap-3" data-qa="action-form-extra-fields">
+										<div
+											role="group"
+											data-slot="field"
+											data-orientation="vertical"
+											class="vk-field-2 group/field"
+											data-qa="form-field"
+											data-field="reason"
+										>
+											<label data-slot="field-label" class="vk-field-label group/field-label peer/field-label"
+												>Reason <span aria-hidden="true" class="text-destructive font-medium">*</span></label
+											>
+											<div data-slot="field-content" class="vk-field-content group/field-content">
+												<input
+													data-slot="input"
+													name="reason"
+													placeholder="Renewal quote for the same customer"
+													data-qa="widget-text-input"
+													class="vk-input"
+													aria-required="true"
+													aria-invalid="true"
+												/>
+												<p data-slot="field-description" class="vk-field-description">
+													Stored on the copy and shown in its history.
+												</p>
+												<div role="alert" data-slot="field-message" data-severity="error" class="vk-field-message">
+													This field is required.
+												</div>
+											</div>
+										</div>
+										<div
+											role="group"
+											data-slot="field"
+											data-orientation="vertical"
+											class="vk-field-2 group/field"
+											data-qa="form-field"
+											data-field="copy_notes"
+										>
+											<label data-slot="field-label" class="vk-field-label group/field-label peer/field-label"
+												>Copy internal notes
+											</label>
+											<div data-slot="field-content" class="vk-field-content group/field-content">
+												<button
+													data-slot="checkbox"
+													class="vk-checkbox peer"
+													aria-required="false"
+													data-qa="widget-checkbox"
+													role="checkbox"
+													type="button"
+													aria-checked="false"
+													data-state="unchecked"
+												></button
+												><input
+													aria-label="copy_notes"
+													aria-hidden="true"
+													data-hidden=""
+													tabindex="-1"
+													style="
+														position: absolute;
+														border: 0px;
+														width: 1px;
+														height: 1px;
+														padding: 0px;
+														margin: -1px;
+														overflow: hidden;
+														clip: rect(0px, 0px, 0px, 0px);
+														clip-path: inset(50%);
+														white-space: nowrap;
+														word-wrap: normal;
+														top: -1px;
+														left: -1px;
+													"
+													name="copy_notes"
+													type="checkbox"
+													value="on"
+												/>
+											</div>
+										</div>
+									</div>
+								</div>
+							</section>
+						</form>
+					</div>
+				</div>
+				<div class="vk-sticky-bar-inner-2" data-qa="sticky-bar-inner">
+					<div class="vk-action-form-buttons" data-qa="action-form-buttons">
+						<button
+							data-slot="button"
+							data-tone="primary"
+							data-emphasis="fill"
+							class="vk-button-primary-fill"
+							type="submit"
+							form="vueda-action-form-3"
+							disabled=""
+						>
+							Duplicate
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
