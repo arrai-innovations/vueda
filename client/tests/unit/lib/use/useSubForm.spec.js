@@ -183,7 +183,7 @@ describe("lib/use/useSubForm.js", () => {
 
     scopedIt("registers render failures under the prefixed path and unregisters by the parent's id", () => {
         const { subForm, fc } = mountSubForm();
-        const renderFailureHook = () => ({ path: "child.email", label: "Email", error: new Error("boom") });
+        const renderFailureHook = () => ({ label: "Email", error: new Error("boom") });
         const id = subForm.registerRenderFailure("email", renderFailureHook);
         expect(fc.registerRenderFailure).toHaveBeenCalledWith("child.email", renderFailureHook);
         expect(id).toBe("render-failure-registration-id");

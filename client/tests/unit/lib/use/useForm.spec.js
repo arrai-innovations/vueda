@@ -2213,9 +2213,8 @@ describe("lib/use/useForm.js", () => {
                     const { formContext } = getForm({});
                     const first = new Error("first");
                     const second = new Error("second");
-                    formContext.registerRenderFailure("a", () => ({ path: "a", label: "A", error: first }));
+                    formContext.registerRenderFailure("a", () => ({ label: "A", error: first }));
                     const id = formContext.registerRenderFailure("rows[1].b", () => ({
-                        path: "rows[1].b",
                         label: "B",
                         error: second,
                     }));
@@ -2234,11 +2233,7 @@ describe("lib/use/useForm.js", () => {
 
                 scopedIt("clears the aggregate when the last failure unregisters", async () => {
                     const { formContext } = getForm({});
-                    const id = formContext.registerRenderFailure("a", () => ({
-                        path: "a",
-                        label: "A",
-                        error: new Error("boom"),
-                    }));
+                    const id = formContext.registerRenderFailure("a", () => ({ label: "A", error: new Error("boom") }));
                     await flushPromises();
                     formContext.unregisterRenderFailure(id);
                     await flushPromises();

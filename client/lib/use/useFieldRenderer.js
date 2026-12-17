@@ -218,7 +218,6 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext, formConte
                     unregisterRenderFailure();
                     if (isErrored) {
                         renderFailureId = unref(formContext).registerRenderFailure(path, () => ({
-                            path,
                             label: unref(renderFailureLabel),
                             error: unref(error),
                         }));

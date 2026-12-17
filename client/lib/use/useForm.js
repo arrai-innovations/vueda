@@ -653,6 +653,22 @@ function isErrorShownInPlace(state, path) {
 }
 
 /**
+ * The aggregate render failure state of a form, for `useForm` and `useSubForm` to put in their state.
+ *
+ * A group whose last hook threw aggregates to `false`, so neither value counts it as a failure.
+ * @param {() => {[path: string]: RenderFailure|false}} getRenderFailures - Returns the form's `renderFailures`.
+ * @returns {{renderErrored: import('vue').ComputedRef<boolean>, renderError: import('vue').ComputedRef<Error|null>}}
+ *  The values for `state.renderErrored` and `state.renderError`.
+ */
+export function renderFailureAggregates(getRenderFailures) {
+    const failures = computed(() => Object.values(getRenderFailures()).filter(Boolean));
+    return {
+        renderErrored: computed(() => failures.value.length > 0),
+        renderError: computed(() => failures.value[0]?.error ?? null),
+    };
+}
+
+/**
  * The form context object, providing methods to update form values, errors, messages,
  * touched state, modified state, and form-level behavior.
  *
@@ -735,8 +751,9 @@ function isErrorShownInPlace(state, path) {
  * @property {(path: string) => boolean} isErrorShownInPlace - Report whether the reader sees a path's errors where
  *  they belong. The path is a key of `state.errors`. `NON_FIELD_ERRORS_KEY` counts as shown, because `FormMessage`
  *  shows it. Any other path counts as shown when a rendered field reports that it displays its own error messages.
- * @property {(name: string, renderFailureHook: () => RenderFailure) => string} registerRenderFailure -
- *  Register a hook returning a failed field's render failure, grouped by field path; returns a registration id.
+ * @property {(name: string, renderFailureHook: () => Omit<RenderFailure, 'path'>) => string} registerRenderFailure -
+ *  Register a hook returning a failed field's label and error, grouped by field path; returns a registration id. The
+ *  form adds the field path as the entry's `path`.
  * @property {(id: string) => boolean} unregisterRenderFailure -
  *  Unregister a previously registered render failure hook by its registration id.
  */
@@ -833,8 +850,12 @@ export function useForm(props) {
     // instance for it does.
     const showsErrorsHookRegistry = useReactiveHookRegistry();
     // Aggregates to the last-registered surviving hook for a path, as `labels` does, so a field
-    // replaced under the same path reports the incoming instance's failure.
-    const renderFailureHookRegistry = useReactiveHookRegistry((values) => values[values.length - 1]);
+    // replaced under the same path reports the incoming instance's failure. The entry's `path` is
+    // the group key, so it matches the key whether a `useSubForm` prefixed it or not.
+    const renderFailureHookRegistry = useReactiveHookRegistry((values, path) => {
+        const failure = values[values.length - 1];
+        return failure ? { ...failure, path } : failure;
+    });
 
     /** @type {FormContextState} */
     const state = reactive({
@@ -902,8 +923,7 @@ export function useForm(props) {
         labels: labelHookRegistry.computedAggregates,
         showsErrors: showsErrorsHookRegistry.computedAggregates,
         renderFailures: renderFailureHookRegistry.computedAggregates,
-        renderErrored: computed(() => Object.values(state.renderFailures).some(Boolean)),
-        renderError: computed(() => Object.values(state.renderFailures).find(Boolean)?.error ?? null),
+        ...renderFailureAggregates(() => state.renderFailures),
     });
     const dependencyRegistry = useFieldDependencyValuesRegistry(state.values);
     state.dependencyValues = dependencyRegistry.dependencyValues;

@@ -5,6 +5,7 @@ import FieldSetTabularInline from "@vueda/form/field-set/FieldSetTabularInline.v
 import FilterForm from "@vueda/form/filter/FilterForm.vue";
 import FormModel from "@vueda/form/form-model/FormModel.vue";
 import { useForm } from "@vueda/use/useForm.js";
+import { useSubForm } from "@vueda/use/useSubForm.js";
 import { FilterModelSymbol } from "@vueda/utils/symbols.js";
 import { defineComponent, h, provide, reactive, ref } from "vue";
 
@@ -169,12 +170,20 @@ describe("FieldRenderer render failures in the form context", () => {
                     h("div", slots.default?.()),
         });
 
-        async function mountFilterForm(applyFilter) {
+        // `subFormPath` puts a `useSubForm` at that path between the form and the filter form.
+        async function mountFilterForm(applyFilter, { subFormPath = null } = {}) {
             let form;
+            let subForm;
+            const SubFormHost = defineComponent({
+                setup(_p, { slots }) {
+                    subForm = useSubForm({ parentPath: subFormPath });
+                    return () => slots.default();
+                },
+            });
             const wrapper = mount(
                 defineComponent({
                     setup() {
-                        form = useForm(reactive({ initialValues: {} }));
+                        form = useForm(reactive({ initialValues: subFormPath ? { [subFormPath]: {} } : {} }));
                         provide(
                             FilterModelSymbol,
                             reactive({
@@ -186,12 +195,14 @@ describe("FieldRenderer render failures in the form context", () => {
                                 widgetProps: {},
                             }),
                         );
-                        return () => h(FilterForm, { filterName: "status", filterLabel: "Status", applyFilter });
+                        const filterForm = () =>
+                            h(FilterForm, { filterName: "status", filterLabel: "Status", applyFilter });
+                        return () => (subFormPath ? h(SubFormHost, null, { default: filterForm }) : filterForm());
                     },
                 }),
             );
             await settle();
-            return { wrapper, form };
+            return { wrapper, form, subForm };
         }
 
         // A filter form is a read surface, so a failed field reports without changing whether it applies.
@@ -209,6 +220,22 @@ describe("FieldRenderer render failures in the form context", () => {
             expect(apply.attributes("disabled")).toBeUndefined();
             await wrapper.get("form").trigger("submit");
             expect(applyFilter).toHaveBeenCalled();
+        });
+
+        // The entry's `path` is the key it is filed under, so it names the same field as `errors` and `showsErrors`.
+        scopedIt("reports a failed field inside a sub-form with its prefixed path", async () => {
+            const { form, subForm } = await mountFilterForm(vi.fn(), { subFormPath: "child" });
+            const expected = {
+                "child.status": {
+                    path: "child.status",
+                    label: "Status",
+                    error: expect.objectContaining({ message: "widget blew up" }),
+                },
+            };
+            expect(form.state.renderFailures).toEqual(expected);
+            expect(subForm.state.renderFailures).toEqual(expected);
+            expect(subForm.state.renderErrored).toBe(true);
+            expect(subForm.state.renderError).toBe(form.state.renderError);
         });
     });
 });

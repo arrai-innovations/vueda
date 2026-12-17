@@ -4,6 +4,7 @@
  *  scoped to an optional parent path.
  */
 import { del, flattenPathsWithValues, keyDiff } from "@arrai-innovations/reactive-helpers";
+import { renderFailureAggregates } from "@vueda/use/useForm.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import get from "lodash-es/get.js";
 import set from "lodash-es/set.js";
@@ -70,8 +71,7 @@ export function useSubForm({ parentPath }) {
         labels: {},
         showsErrors: {},
         renderFailures: {},
-        renderErrored: computed(() => Object.values(state.renderFailures).some(Boolean)),
-        renderError: computed(() => Object.values(state.renderFailures).find(Boolean)?.error ?? null),
+        ...renderFailureAggregates(() => state.renderFailures),
     });
 
     for (const nestedValues of ["values", "initialValues"]) {
