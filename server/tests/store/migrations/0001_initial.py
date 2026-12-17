@@ -13,6 +13,8 @@ from django.contrib.auth.management import create_permissions
 from django.db import migrations
 from django.db import models
 
+import vueda.workflow.models
+
 
 def make_sure_permissions_exist(apps, schema_editor):
     app = django_apps.get_app_config("store")
@@ -32,6 +34,8 @@ class Migration(migrations.Migration):
         ("employee", "0001_initial"),
         ("contenttypes", "0002_remove_content_type_name"),
         ("pghistory", "0007_auto_20250421_0444"),
+        # The object_stream trigger writes to the outbox table, so later writes to customer orders need it to exist.
+        ("object_streams", "0003_delivery_cursor"),
     ]
 
     operations = [
@@ -1194,6 +1198,72 @@ class Migration(migrations.Migration):
                 "abstract": False,
             },
         ),
+        migrations.CreateModel(
+            name="Parcel",
+            fields=[
+                (
+                    "id",
+                    models.AutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("reference", models.CharField(max_length=255)),
+            ],
+            options={
+                "abstract": False,
+                "default_permissions": ("create", "read", "update", "delete", "list"),
+            },
+            bases=(models.Model, vueda.workflow.models.WorkflowModelMethods),
+        ),
+        migrations.CreateModel(
+            name="ParcelEvent",
+            fields=[
+                ("pgh_id", models.AutoField(primary_key=True, serialize=False)),
+                ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
+                ("pgh_label", models.TextField(help_text="The event label.")),
+                ("id", models.IntegerField()),
+                ("reference", models.CharField(max_length=255)),
+            ],
+            options={
+                "abstract": False,
+            },
+        ),
+        migrations.CreateModel(
+            name="ParcelLabel",
+            fields=[
+                (
+                    "id",
+                    models.AutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("tracking_number", models.CharField(max_length=255)),
+            ],
+        ),
+        migrations.CreateModel(
+            name="OrderConfirmation",
+            fields=[
+                (
+                    "id",
+                    models.AutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("subject", models.CharField(max_length=255)),
+            ],
+            options={
+                "abstract": False,
+            },
+        ),
         migrations.AddField(
             model_name="cartevent",
             name="customer",
@@ -1300,6 +1370,11 @@ class Migration(migrations.Migration):
                 related_query_name="+",
                 to=settings.AUTH_USER_MODEL,
             ),
+        ),
+        migrations.AlterField(
+            model_name="customerorder",
+            name="order_number",
+            field=models.DecimalField(decimal_places=0, max_digits=7, unique=True),
         ),
         migrations.AddField(
             model_name="customerorderevent",
@@ -1667,6 +1742,36 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AddField(
+            model_name="parcelevent",
+            name="pgh_context",
+            field=models.ForeignKey(
+                db_constraint=False,
+                null=True,
+                on_delete=django.db.models.deletion.DO_NOTHING,
+                related_name="+",
+                to="pghistory.context",
+            ),
+        ),
+        migrations.AddField(
+            model_name="parcelevent",
+            name="pgh_obj",
+            field=models.ForeignKey(
+                db_constraint=False,
+                on_delete=django.db.models.deletion.DO_NOTHING,
+                related_name="events",
+                to="store.parcel",
+            ),
+        ),
+        migrations.AddField(
+            model_name="parcellabel",
+            name="parcel",
+            field=models.OneToOneField(
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="label",
+                to="store.parcel",
+            ),
+        ),
+        migrations.AddField(
             model_name="productcompositepkevent",
             name="pgh_context",
             field=models.ForeignKey(
@@ -1983,6 +2088,21 @@ class Migration(migrations.Migration):
                     hash="e56379da69d469749161d62fc5526c5c5c6237f5",
                     operation="DELETE",
                     pgid="pgtrigger_delete_delete_21594",
+                    table="store_customerorder",
+                    when="AFTER",
+                ),
+            ),
+        ),
+        pgtrigger.migrations.AddTrigger(
+            model_name="customerorder",
+            trigger=pgtrigger.compiler.Trigger(
+                name="object_stream",
+                sql=pgtrigger.compiler.UpsertTriggerSql(
+                    declare="DECLARE subject_row JSONB; subject_type INTEGER; subject_op TEXT; changed JSONB; event_id BIGINT;",
+                    func="\n    IF (TG_OP = 'DELETE') THEN\n        subject_row := to_jsonb(OLD);\n        subject_op := 'deleted';\n    ELSIF (TG_OP = 'INSERT') THEN\n        subject_row := to_jsonb(NEW);\n        subject_op := 'created';\n    ELSE\n        subject_row := to_jsonb(NEW);\n        subject_op := 'updated';\n    END IF;\n\n    SELECT id INTO subject_type\n    FROM django_content_type\n    WHERE app_label = 'store' AND model = 'customerorder';\n\n    IF subject_type IS NULL THEN\n        RETURN NULL;\n    END IF;\n\n    IF (TG_OP = 'UPDATE') THEN\n        SELECT coalesce(jsonb_agg(field_name ORDER BY field_name), '[]'::jsonb)\n        INTO changed\n        FROM jsonb_object_keys(to_jsonb(NEW)) AS field_name\n        WHERE to_jsonb(NEW) -> field_name IS DISTINCT FROM to_jsonb(OLD) -> field_name;\n    ELSE\n        changed := '[]'::jsonb;\n    END IF;\n\n    INSERT INTO object_streams_objectstreamevent (\n        subject_content_type_id,\n        subject_object_id,\n        source_content_type_id,\n        source_object_id,\n        source_history_content_type_id,\n        source_history_id,\n        facet,\n        op,\n        changed_fields,\n        before,\n        after,\n        metadata,\n        created_at\n    ) VALUES (\n        subject_type,\n        subject_row ->> 'id',\n        subject_type,\n        subject_row ->> 'id',\n        NULL,\n        '',\n        'object',\n        subject_op,\n        changed,\n        NULL,\n        NULL,\n        jsonb_build_object('transaction_id', pg_current_xact_id()::text),\n        now()\n    ) RETURNING id INTO event_id;\n\n    PERFORM pg_notify(\n        coalesce(current_setting('object_streams.notify_channel', true), 'object_streams_events'),\n        event_id::text\n    );\n\n    RETURN NULL;\n",
+                    hash="dc73f76a27f0d447392b419c8c9dbb1974b2deff",
+                    operation="INSERT OR UPDATE OR DELETE",
+                    pgid="pgtrigger_object_stream_91d6e",
                     table="store_customerorder",
                     when="AFTER",
                 ),
@@ -2952,6 +3072,63 @@ class Migration(migrations.Migration):
                     operation="UPDATE OR DELETE",
                     pgid="pgtrigger_append_only_ec625",
                     table="store_tangibletypeevent",
+                    when="BEFORE",
+                ),
+            ),
+        ),
+        pgtrigger.migrations.AddTrigger(
+            model_name="parcel",
+            trigger=pgtrigger.compiler.Trigger(
+                name="insert_insert",
+                sql=pgtrigger.compiler.UpsertTriggerSql(
+                    func='INSERT INTO "store_parcelevent" ("id", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "reference") VALUES (NEW."id", _pgh_attach_context(), clock_timestamp(), \'insert\', NEW."id", NEW."reference"); RETURN NULL;',
+                    hash="13e9ebd0648de3b5f6e62d7d24a68c5ab8dd83c6",
+                    operation="INSERT",
+                    pgid="pgtrigger_insert_insert_e38de",
+                    table="store_parcel",
+                    when="AFTER",
+                ),
+            ),
+        ),
+        pgtrigger.migrations.AddTrigger(
+            model_name="parcel",
+            trigger=pgtrigger.compiler.Trigger(
+                name="update_update",
+                sql=pgtrigger.compiler.UpsertTriggerSql(
+                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    func='INSERT INTO "store_parcelevent" ("id", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "reference") VALUES (NEW."id", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."reference"); RETURN NULL;',
+                    hash="943f2ec4ffcb74e72b6aa44d4be0427e1f622b6f",
+                    operation="UPDATE",
+                    pgid="pgtrigger_update_update_9947b",
+                    table="store_parcel",
+                    when="AFTER",
+                ),
+            ),
+        ),
+        pgtrigger.migrations.AddTrigger(
+            model_name="parcel",
+            trigger=pgtrigger.compiler.Trigger(
+                name="delete_delete",
+                sql=pgtrigger.compiler.UpsertTriggerSql(
+                    func='INSERT INTO "store_parcelevent" ("id", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "reference") VALUES (OLD."id", _pgh_attach_context(), clock_timestamp(), \'delete\', OLD."id", OLD."reference"); RETURN NULL;',
+                    hash="6185d01cc01049c938db9100a0d80f48e2a2f0c2",
+                    operation="DELETE",
+                    pgid="pgtrigger_delete_delete_b4bbd",
+                    table="store_parcel",
+                    when="AFTER",
+                ),
+            ),
+        ),
+        pgtrigger.migrations.AddTrigger(
+            model_name="parcelevent",
+            trigger=pgtrigger.compiler.Trigger(
+                name="append_only",
+                sql=pgtrigger.compiler.UpsertTriggerSql(
+                    func="RAISE EXCEPTION 'pgtrigger: Cannot update or delete rows from % table', TG_TABLE_NAME;",
+                    hash="dce6e2b55dc169394e7bff266209f11e1f1a13e7",
+                    operation="UPDATE OR DELETE",
+                    pgid="pgtrigger_append_only_89cfb",
+                    table="store_parcelevent",
                     when="BEFORE",
                 ),
             ),

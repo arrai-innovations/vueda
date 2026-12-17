@@ -21,7 +21,7 @@ from vueda.core.audit import audited_action
 from vueda.core.audit import tagged_writes
 
 
-history_change_reason = "Workflow Migration - 0010_workflow_migrations_2026_10_29"
+history_change_reason = "Workflow Migration - 0009_workflow_migrations_2026_10_29"
 migration_app_label = "store"
 changed_data = [
     {
@@ -1283,7 +1283,7 @@ class Migration(migrations.Migration):
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("vueda_workflow", "0009_remove_historicalobjectstate_history_relation_and_more"),
-        ("store", "0009_parcel_parcellabel"),
+        ("store", "0008_customerordershipment"),
     ]
 
     operations = [

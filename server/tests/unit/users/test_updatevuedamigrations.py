@@ -1437,7 +1437,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 store_dir,
                 "0012_workflow_migrations_2026_06_29",
                 "workflow_copied_2026_06.py.txt",
-                (("store", "0011_customerorder_object_stream"), WORKFLOW_SCHEMA),
+                (("store", "0009_workflow_migrations_2026_10_29"), WORKFLOW_SCHEMA),
             )
             packaged = write_old_migration(
                 erring_dir,
@@ -1576,7 +1576,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 store_dir,
                 "0012_workflow_migrations_2026_06_29",
                 "workflow_copied_2026_06.py.txt",
-                (("store", "0011_customerorder_object_stream"), WORKFLOW_SCHEMA),
+                (("store", "0009_workflow_migrations_2026_10_29"), WORKFLOW_SCHEMA),
             )
             packaged = write_workflow_migration(
                 erring_dir, "0003_workflow_migrations_2026_06_29", "[{'model_name': 'state', 'changes': {}}]"
@@ -1709,7 +1709,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 erring_dir,
                 "0003_workflow_migrations_2026_06_29",
                 "workflow_copied_2026_06.py.txt",
-                (("store", "0011_customerorder_object_stream"), WORKFLOW_SCHEMA),
+                (("store", "0009_workflow_migrations_2026_10_29"), WORKFLOW_SCHEMA),
             )
             linked = Path(store_dir) / "0012_workflow_migrations_2026_06_29.py"
             linked.symlink_to(packaged)
@@ -1750,7 +1750,7 @@ class TestUpdateVuedaMigrations(BaseTestMigrations):
                 store_dir,
                 "0012_workflow_migrations_2026_06_29",
                 "workflow_copied_2026_06.py.txt",
-                (("store", "0011_customerorder_object_stream"), WORKFLOW_SCHEMA),
+                (("store", "0009_workflow_migrations_2026_10_29"), WORKFLOW_SCHEMA),
             )
             broken = Path(erring_dir) / "0003_workflow_migrations_2026_06_29.py"
             broken.write_text(
