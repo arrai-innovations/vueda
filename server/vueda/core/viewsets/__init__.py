@@ -51,6 +51,7 @@ from rest_framework import viewsets
 from rest_framework import viewsets as drf_viewsets
 from rest_framework.exceptions import NotAuthenticated
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.relations import ManyRelatedField
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 from rest_framework.serializers import ListSerializer
@@ -929,6 +930,23 @@ def resolve_relation_path(model, source):
     return source.replace(".", "__"), current_model, is_to_one
 
 
+def _plain_to_many_prefetch(field, model):
+    """
+    Return the prefetch lookups that load the rows of the plain to-many relation ``field`` for every row at once.
+
+    ``field`` is a ``ManyRelatedField``, which renders a list of related keys or slugs from ``<relation>.all()``. The
+    result holds one ``Prefetch`` without a queryset when the field's ``source`` resolves to a relation chain of
+    ``model`` that holds many rows. Otherwise, the result is empty, and the field reads its rows one query per row.
+    """
+    resolved = resolve_relation_path(model, field.source)
+    if resolved is None:
+        return ()
+    orm_path, _related_model, is_to_one = resolved
+    if is_to_one:
+        return ()
+    return (Prefetch(orm_path),)
+
+
 def build_prefetch_plan(serializer, model):
     """
     Derive the ``select_related``/``prefetch_related`` paths needed for ``serializer``'s resolved
@@ -984,6 +1002,13 @@ def build_prefetch_plan(serializer, model):
     A to-many relation always loads through a ``Prefetch`` whose queryset starts from the related
     model's default manager and annotates ``formatted_name`` and ``object_revision``.
 
+    A plain to-many relation field, a ``ManyRelatedField`` such as a many-to-many field or a reverse
+    foreign key that returns a list of keys, loads through a ``Prefetch`` without a queryset. The
+    plan covers such a field at the top level and inside every expanded object. It skips a
+    write-only field, which a response does not return, and a field whose ``source`` does not
+    resolve to a relation chain that holds many rows. A prefetch that the viewset's queryset lists
+    for the same relation loads it instead.
+
     The child serializer's own paths join the plan prefixed with the relation's path, for a to-one
     and a to-many relation alike. A nested ``Prefetch`` keeps its queryset under the prefixed path.
     The plan holds each path as its own entry, so the child's paths stay in the plan when a different
@@ -1009,6 +1034,10 @@ def build_prefetch_plan(serializer, model):
     prefetch_related = []
 
     for field in serializer.fields.values():
+        if isinstance(field, ManyRelatedField):
+            if not field.write_only:
+                prefetch_related.extend(_plain_to_many_prefetch(field, model))
+            continue
         child = field.child if isinstance(field, ListSerializer) else field
         if not isinstance(child, BaseSerializer) or isinstance(child, GenericForeignKeySerializer):
             continue
