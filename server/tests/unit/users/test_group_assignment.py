@@ -27,6 +27,8 @@ USER_PERMISSIONS = (
     f"{User._meta.app_label}.read_{User._meta.model_name}",
 )
 GROUP_PERMISSION = "auth.delete_group"
+CREATE_PERMISSION = f"{User._meta.app_label}.create_{User._meta.model_name}"
+NEW_USER = {"email": "new@domain.invalid", "name": "New", "password": "a-Long-password-91"}
 
 
 class UserViewSet(VuedaViewSet):
@@ -48,8 +50,8 @@ def privileged_group():
     return group
 
 
-def send(actor, method, data, pk=None):
-    path = "/users/?e=groups&nw=groups"
+def send(actor, method, data, pk=None, query="?e=groups&nw=groups"):
+    path = f"/users/{query}"
     request = getattr(APIRequestFactory(), method)(path, data, format="json")
     force_authenticate(request, user=actor)
     action = {"post": "create", "put": "update", "patch": "partial_update"}[method]
@@ -137,17 +139,42 @@ def test_a_superuser_may_change_any_group(privileged_group):
 
 
 def test_refuses_a_new_user_in_a_group_that_names_a_permission_the_actor_lacks(user_with_permissions, privileged_group):
-    actor = user_with_permissions(f"{User._meta.app_label}.create_{User._meta.model_name}", *USER_PERMISSIONS)
+    actor = user_with_permissions(CREATE_PERMISSION, *USER_PERMISSIONS)
 
-    response = send(
-        actor,
-        "post",
-        {"email": "new@domain.invalid", "name": "New", "password": "a-Long-password-91", "groups": ["Privileged"]},
-    )
+    response = send(actor, "post", {**NEW_USER, "groups": ["Privileged"]})
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "groups" in response.data
     assert not User.objects.filter(email="new@domain.invalid").exists()
+
+
+def test_creates_a_user_in_the_groups_that_the_actor_may_assign(user_with_permissions, privileged_group):
+    Group.objects.create(name="Unrequested")
+    actor = user_with_permissions(CREATE_PERMISSION, *USER_PERMISSIONS, GROUP_PERMISSION)
+
+    response = send(actor, "post", {**NEW_USER, "groups": [privileged_group.name]})
+
+    assert response.status_code == status.HTTP_201_CREATED, response.data
+    assert group_names(User.objects.get(email="new@domain.invalid")) == {"Privileged"}
+
+
+def test_creates_a_user_in_no_group_from_an_empty_list(user_with_permissions):
+    actor = user_with_permissions(CREATE_PERMISSION, *USER_PERMISSIONS)
+
+    response = send(actor, "post", {**NEW_USER, "groups": []})
+
+    assert response.status_code == status.HTTP_201_CREATED, response.data
+    assert group_names(User.objects.get(email="new@domain.invalid")) == set()
+
+
+def test_creates_a_user_without_groups_in_the_body(user_with_permissions):
+    actor = user_with_permissions(CREATE_PERMISSION, *USER_PERMISSIONS)
+
+    # `nw=groups` makes `groups` required on a create, so this request names no relation.
+    response = send(actor, "post", NEW_USER, query="")
+
+    assert response.status_code == status.HTTP_201_CREATED, response.data
+    assert group_names(User.objects.get(email="new@domain.invalid")) == set()
 
 
 def state_group(name, grant_or_deny, permissions=()):
