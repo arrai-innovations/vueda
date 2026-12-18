@@ -34,6 +34,7 @@ from typing import ClassVar
 import drf_writable_nested
 import rest_flex_fields2.serializers as flex_serializers
 from django.conf import settings
+from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.fields import GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
@@ -74,6 +75,7 @@ from vueda.core.serializers.fields import TemplatedTextField
 from vueda.core.serializers.fields import TemplateTagsDataField
 from vueda.core.serializers.fields import VuedaPrimaryKeyRelatedField
 from vueda.core.serializers.fields import VuedaSlugRelatedField
+from vueda.core.serializers.fields import relation_links_any_row
 from vueda.core.utils import EXCLUDE_FIELDS_SETTING
 from vueda.core.utils import action_setting_name
 from vueda.core.utils import unwrap_expandable_field
@@ -602,7 +604,82 @@ class FlexFieldsWriteableNestedSerializerMixin(
         self._link_rule_data = data if isinstance(data, Mapping) else {}
         self._saved_nested_rows_cache = {}
         with self._validate_nested_links():
-            return super().to_internal_value(data)
+            validated = super().to_internal_value(data)
+        self._check_generic_foreign_key_links(validated)
+        return validated
+
+    def _check_generic_foreign_key_links(self, validated):
+        """
+        Refuse a generic foreign key that ``validated`` points at a row that the user may not link.
+
+        The rule for related rows that a write links applies to each ``GenericForeignKey`` of the serializer's model
+        whose content type field or object id field the serializer writes. The pair takes each field from
+        ``validated``. When ``validated`` does not hold a field, the pair takes it from the saved row that
+        ``_find_link_rule_row`` returned. A pair that matches the saved row's pair passes, as an unchanged value of
+        any relation does. So does a pair whose content type field declares ``links_any_row=True``, and every pair
+        when the rule has no requesting user.
+
+        The target must be a row that ``linkable_rows`` keeps among the target model's rows. A target that the
+        user may not list, a target that does not exist, and an object id that the target model's primary key
+        cannot hold fail with the same error under the object id field. A content type without a model class fails
+        under the content type field.
+        """
+        model = getattr(getattr(self, "Meta", None), "model", None)
+        if model is None or not isinstance(validated, Mapping):
+            return
+        request = self._link_rule_request()
+        if request is None:
+            return
+        for generic_key in model._meta.private_fields:
+            if isinstance(generic_key, GenericForeignKey):
+                self._check_generic_foreign_key_link(generic_key, validated, request)
+
+    def _check_generic_foreign_key_link(self, generic_key, validated, request):
+        """Apply the rule that ``_check_generic_foreign_key_links`` describes to one ``GenericForeignKey``."""
+        ct_name, fk_name = generic_key.ct_field, generic_key.fk_field
+        written = {field.source: field for field in self._writable_fields if field.source in (ct_name, fk_name)}
+        if not written:
+            return
+        declared_ct_field = next((field for field in self.fields.values() if field.source == ct_name), None)
+        if declared_ct_field is not None and relation_links_any_row(declared_ct_field):
+            return
+
+        saved = self._link_rule_row if isinstance(self._link_rule_row, models.Model) else None
+        ct_attname = generic_key.model._meta.get_field(ct_name).attname
+        saved_ct_id = getattr(saved, ct_attname, None)
+        saved_object_id = getattr(saved, fk_name, None)
+
+        if ct_name in validated:
+            content_type = validated[ct_name]
+            ct_id = getattr(content_type, "pk", None)
+        else:
+            ct_id = saved_ct_id
+            content_type = ContentType.objects.get_for_id(ct_id) if ct_id is not None else None
+        object_id = validated.get(fk_name, saved_object_id)
+
+        if content_type is None or object_id is None:
+            # An empty half sets no link. A create whose missing half arrives at save time is not checked here.
+            return
+        if saved is not None and ct_id == saved_ct_id and str(object_id) == str(saved_object_id):
+            return
+
+        fk_field = written.get(fk_name)
+        error_key = (fk_field or written[ct_name]).field_name
+        target_model = content_type.model_class()
+        if target_model is None:
+            ct_field = written.get(ct_name)
+            raise serializers.ValidationError(
+                {(ct_field or fk_field).field_name: [f"Content type {ct_id} names no model in this project."]},
+                code="invalid",
+            )
+        try:
+            target_pk = target_model._meta.pk.to_python(object_id)
+        except (DjangoValidationError, TypeError, ValueError):
+            target_pk = None
+        rows = linkable_rows(target_model._default_manager.all(), request)
+        if target_pk is None or not rows.filter(pk=target_pk).exists():
+            message = serializers.PrimaryKeyRelatedField.default_error_messages["does_not_exist"]
+            raise serializers.ValidationError({error_key: [message.format(pk_value=object_id)]}, code="does_not_exist")
 
     def _link_rule_request(self):
         """

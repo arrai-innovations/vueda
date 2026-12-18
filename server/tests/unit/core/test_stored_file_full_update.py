@@ -65,6 +65,8 @@ class TestAttachmentRoute:
         response = client.put(attachment_url(attachment), {"name": "Proof", "parent": parent.pk}, format="json")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        # The missing file is the only reason that the save fails. The test settings add serverStack to each error.
+        assert set(response.data) - {"serverStack"} == {"file"}, response_body(response)
         assert response.data["file"] == [REQUIRED]
 
     def test_put_with_null_fails(self, client_with_permissions, parent):
@@ -76,6 +78,8 @@ class TestAttachmentRoute:
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        # The null file is the only reason that the save fails. The test settings add serverStack to each error.
+        assert set(response.data) - {"serverStack"} == {"file"}, response_body(response)
         assert response.data["file"] == [NULL]
         assert stored_file(attachment) == STORED
 
@@ -89,16 +93,18 @@ class TestAttachmentRoute:
         assert stored_file(attachment) == STORED
 
     def test_create_without_file_fails(self, client_with_permissions, parent):
-        client = client_with_permissions("inline.create_inlineattachment")
+        client = client_with_permissions("inline.create_inlineattachment", "inline.list_inlineparent")
 
         response = client.post(attachment_url(), {"name": "Proof", "parent": parent.pk}, format="json")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        # The missing file is the only reason that the save fails. The test settings add serverStack to each error.
+        assert set(response.data) - {"serverStack"} == {"file"}, response_body(response)
         assert response.data["file"] == [REQUIRED]
         assert not models.InlineAttachment.objects.exists()
 
     def test_create_with_file_saves_it(self, client_with_permissions, parent):
-        client = client_with_permissions("inline.create_inlineattachment")
+        client = client_with_permissions("inline.create_inlineattachment", "inline.list_inlineparent")
         upload = SimpleUploadedFile("proof.pdf", b"proof bytes", "application/pdf")
 
         response = client.post(attachment_url(), {"name": "Proof", "parent": parent.pk, "file": upload})

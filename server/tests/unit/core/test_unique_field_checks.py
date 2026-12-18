@@ -80,7 +80,7 @@ def test_create_that_sends_null_saves_while_another_row_holds_null(client_with_p
 
 def test_create_with_a_value_that_another_row_holds_answers_400(client_with_permissions, address):
     models.InlineParent.objects.create(name="Existing", address=address)
-    client = client_with_permissions(CREATE_PARENT)
+    client = client_with_permissions(CREATE_PARENT, "inline.list_inlineaddress")
 
     response = client.post(LIST_URL, {"name": "New", "address": address.pk}, format="json")
 
@@ -92,7 +92,7 @@ def test_create_with_a_value_that_another_row_holds_answers_400(client_with_perm
 def test_update_with_a_value_that_another_row_holds_answers_400(client_with_permissions, address):
     models.InlineParent.objects.create(name="Existing", address=address)
     parent = models.InlineParent.objects.create(name="Old")
-    client = client_with_permissions(UPDATE_PARENT)
+    client = client_with_permissions(UPDATE_PARENT, "inline.list_inlineaddress")
 
     response = client.put(detail_url(parent), {"name": "New", "address": address.pk}, format="json")
 

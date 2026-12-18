@@ -80,6 +80,21 @@ Through a field declared with `links_any_row=True`, a user can learn about rows 
 
 The field choices endpoint offers the same rows for the same user and field, so a form's options match what a save accepts. It answers `403` to a user who fails the `list` check. For a field declared with `links_any_row=True`, the endpoint still offers only the rows that the user may list. The setting changes which rows a write accepts, not which rows a user may see, so a form for that field offers fewer rows than a save accepts. [Choice-Backed Fields and Lookup Models](../guides/choices-and-lookups) describes the endpoint.
 
+A {@api ext:django:django.contrib.contenttypes.fields.GenericForeignKey} points at a row through two model fields: a content type and an object id. `VuedaSerializer` applies the rule to the row that the pair names, whenever the serializer writes either field. When the serializer does not write a field, or the body leaves it out, the check takes that field's value from the saved row. A `PATCH` of the object id alone therefore checks the new target. The target must be among the rows that `linkable_rows` keeps for the target model. The check has these effects and limits:
+
+- Each of these fails with the same `400`, so the response does not reveal whether a row exists:
+    - A target that the user may not list.
+    - A target that does not exist.
+    - An object id that the target model's primary key cannot hold.
+- The error is under the object id field. When the serializer writes only the content type, the error is under the content type field.
+- A content type that names no installed model fails with a `400` under the content type field.
+- A pair that the saved row already holds passes, as an unchanged value of any relation does. A nested row's pair passes when it matches the saved row that the nested row updates.
+- The check follows the field names that the `GenericForeignKey` declares, whatever field class the serializer uses for them. That includes a declared {@api py:class:vueda.core.fields.serializers.ContentTypeField}.
+- A content type field declared with `links_any_row=True` lets a write point at any row of the target model. `ContentTypeField` takes the setting too.
+- On a create, a view can supply the field that the serializer does not write when it saves the row, such as in `perform_create`. Validation cannot see that value, so the rule does not check that create.
+
+When `VuedaSerializer` builds the content type field from the model, the field is a VUEDA relation field. A write that sets the content type then also needs `list` on `contenttypes.ContentType`.
+
 ## Model Info Access
 
 [`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet} answers a signed-in user who may act on the model that the {@term Model Info} describes. The user must pass at least one action of the model's viewset, so that its `model_actions` is not empty. An action counts when it is one of these:
