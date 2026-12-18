@@ -2,6 +2,7 @@
 
 import uuid
 
+import django.db.models.deletion
 from django.db import migrations
 from django.db import models
 
@@ -110,5 +111,56 @@ class Migration(migrations.Migration):
                 "abstract": False,
                 "default_permissions": ("create", "read", "update", "delete", "list"),
             },
+        ),
+        migrations.CreateModel(
+            name="LookupKeyGadget",
+            fields=[
+                (
+                    "id",
+                    models.AutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "formatted_name",
+                    models.GeneratedField(
+                        db_persist=True,
+                        expression=models.F("name"),
+                        output_field=models.CharField(),
+                    ),
+                ),
+                ("is_active", models.BooleanField(default=True, verbose_name="active")),
+                ("sage_id", models.CharField(max_length=50, unique=True)),
+                ("name", models.CharField(max_length=255)),
+            ],
+            options={
+                "abstract": False,
+                "default_permissions": ("create", "read", "update", "delete", "list"),
+            },
+        ),
+        migrations.CreateModel(
+            name="InheritedKeyGadget",
+            fields=[
+                (
+                    "integerkeygadget_ptr",
+                    models.OneToOneField(
+                        auto_created=True,
+                        on_delete=django.db.models.deletion.CASCADE,
+                        parent_link=True,
+                        primary_key=True,
+                        serialize=False,
+                        to="bulk_actions.integerkeygadget",
+                    ),
+                ),
+                ("colour", models.CharField(max_length=50)),
+            ],
+            options={
+                "abstract": False,
+                "default_permissions": ("create", "read", "update", "delete", "list"),
+            },
+            bases=("bulk_actions.integerkeygadget",),
         ),
     ]
