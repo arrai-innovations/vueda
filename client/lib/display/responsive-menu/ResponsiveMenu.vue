@@ -14,19 +14,21 @@ import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { breakpointsVueda } from "@vueda/utils/breakpoints.js";
 import { useBreakpoints } from "@vueuse/core";
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 
 /**
  * Responsive menu shell for a toolbar control: a teleported trigger button
- * (leading icon, label, caret) that opens its slotted content as a popover on
- * desktop and a full-screen dialog on mobile. Shared by the sort add-menu
- * ({@api vue:component:SortControl}) and the filter add-menu
- * ({@api vue:component:FilterMenu}) so both pick their surface by viewport the
- * same way. Presentational: the host supplies the menu body via the default
- * slot and owns what the menu does; this component owns only the trigger,
- * open/close state, and the popover/dialog choice. `keepOpenOverNestedPopper`
- * is applied so a nested popper (a Select or date picker inside the body) does
- * not dismiss the menu.
+ * (leading icon, label, and a caret that the `indicator` slot can replace)
+ * that opens its slotted content as a popover on desktop and a full-screen
+ * dialog on mobile. Shared by the sort add-menu
+ * ({@api vue:component:SortControl}), the filter add-menu
+ * ({@api vue:component:FilterMenu}), and the bulk actions menu
+ * ({@api vue:component:BulkActionsMenu}), so all of them pick their surface by
+ * viewport the same way. Presentational: the host supplies the menu body via
+ * the default slot and owns what the menu does; this component owns only the
+ * trigger, open/close state, and the popover/dialog choice.
+ * `keepOpenOverNestedPopper` is applied so a nested popper (a Select or date
+ * picker inside the body) does not dismiss the menu.
  */
 defineOptions({});
 
@@ -84,6 +86,12 @@ const heading = computed(() => props.title ?? props.label);
 
 const theme = useTheme("ResponsiveMenu", props);
 const icons = useIcons("ResponsiveMenu", props);
+
+const trigger = useTemplateRef("trigger");
+defineExpose({
+    /** Returns the trigger button element, or `null` while it is not rendered. */
+    triggerElement: () => trigger.value?.$el ?? null,
+});
 </script>
 
 <template>
@@ -91,7 +99,7 @@ const icons = useIcons("ResponsiveMenu", props);
     <Popover v-if="!isMobile" v-model:open="open">
         <Teleport :to="triggerTarget" :disabled="!triggerTarget">
             <PopoverTrigger as-child>
-                <Button size="sm" emphasis="outline" aria-haspopup="dialog" :data-qa="triggerQa">
+                <Button ref="trigger" size="sm" emphasis="outline" aria-haspopup="dialog" :data-qa="triggerQa">
                     <component
                         :is="icons(props.icon).component"
                         v-if="props.icon && icons(props.icon)"
@@ -99,12 +107,15 @@ const icons = useIcons("ResponsiveMenu", props);
                         aria-hidden="true"
                     />
                     {{ label }}
-                    <component
-                        :is="icons('caretDown').component"
-                        v-if="icons('caretDown')"
-                        v-bind="icons('caretDown').props"
-                        aria-hidden="true"
-                    />
+                    <!-- @slot Content at the end of the trigger, after the label. Defaults to the caret. -->
+                    <slot name="indicator">
+                        <component
+                            :is="icons('caretDown').component"
+                            v-if="icons('caretDown')"
+                            v-bind="icons('caretDown').props"
+                            aria-hidden="true"
+                        />
+                    </slot>
                 </Button>
             </PopoverTrigger>
         </Teleport>
@@ -121,7 +132,14 @@ const icons = useIcons("ResponsiveMenu", props);
     <Dialog v-else v-model:open="open">
         <Teleport :to="triggerTarget" :disabled="!triggerTarget">
             <DialogTrigger as-child>
-                <Button size="sm" emphasis="outline" aria-haspopup="dialog" :data-qa="triggerQa" @click="open = true">
+                <Button
+                    ref="trigger"
+                    size="sm"
+                    emphasis="outline"
+                    aria-haspopup="dialog"
+                    :data-qa="triggerQa"
+                    @click="open = true"
+                >
                     <component
                         :is="icons(props.icon).component"
                         v-if="props.icon && icons(props.icon)"
@@ -129,12 +147,15 @@ const icons = useIcons("ResponsiveMenu", props);
                         aria-hidden="true"
                     />
                     {{ label }}
-                    <component
-                        :is="icons('caretDown').component"
-                        v-if="icons('caretDown')"
-                        v-bind="icons('caretDown').props"
-                        aria-hidden="true"
-                    />
+                    <!-- @slot Content at the end of the trigger, after the label. Defaults to the caret. -->
+                    <slot name="indicator">
+                        <component
+                            :is="icons('caretDown').component"
+                            v-if="icons('caretDown')"
+                            v-bind="icons('caretDown').props"
+                            aria-hidden="true"
+                        />
+                    </slot>
                 </Button>
             </DialogTrigger>
         </Teleport>

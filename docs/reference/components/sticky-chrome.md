@@ -118,7 +118,7 @@ A bar that appears only in a certain state (a bulk-action strip gated on a row s
 
 In the **top zone** the box appears above the content being read, so it pushes the whole view down: selecting the first row shoves the grid by the bar's height. In the **bottom zone** the box grows the document at the bottom, below the reading position, so the same change reads as a small scrollbar adjustment instead of a shove (unless the user is already scrolled to the very end).
 
-So gate a conditional bar with `v-if` and place it in the bottom zone with `reveal="always"`. `ViewList`'s bulk-action bar does exactly this, stacking just above the pagination footer. A boolean `reveal` that keeps the bar mounted and slides it out of view also avoids the jump, but it permanently reserves the bar's height even when nothing is selected, which the density canon would rather spend on data.
+So gate a conditional bar with `v-if` and place it in the bottom zone with `reveal="always"`. `ViewList`'s bulk-action bar in the table layout does exactly this, stacking just above the pagination footer. A boolean `reveal` that keeps the bar mounted and slides it out of view also avoids the jump, but it permanently reserves the bar's height even when nothing is selected, which the density canon would rather spend on data.
 :::
 
 ## StickyBar

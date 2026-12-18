@@ -294,6 +294,10 @@ const VIEW_NAME = "list";
  * @property {Set<string>} targetlessActions - Action names that require no selected objects.
  * @property {Set<string>} availableTransitions - Workflow transition codes available to the current user.
  * @property {Set<string>} primaryActions - Targetless action names promoted to the filled hero CTA.
+ * @property {boolean} settled - True once both sources of `bulkActions` and `availableTransitions` have finished
+ *  loading: the model config and user that decide the permitted actions, and the workflow transitions request. False
+ *  while either is loading. It is also false before the workflow transitions request starts. A shell that waits for
+ *  it shows the full set of selection actions at once.
  * @property {{[actionName: string]: object}} buttonSlotProps - Ready-to-spread slot props for each action button; keyed
  *  by action name. Does not include a `class` property — shells supply their own.
  * @property {import('vue').Ref<(string|number)[]>} selectedObjects - Array of the selected rows' lookup values
@@ -1415,6 +1419,10 @@ export function useViewList(options) {
         const actionDetails = modelConfig.config?.actionDetails || {};
         return new Set(actions.filter((name) => actionDetails[name]?.bulk));
     });
+    // The workflow transitions report `loading` as `undefined` until their first request, so only an explicit
+    // `false` counts. The permitted actions report loading from setup on, because `useModelConfig` starts its
+    // request there.
+    const actionsSettled = computed(() => filteredActions.loading === false && workflow.loading === false);
     // The list view's hero action: the one promoted to a filled CTA in the page
     // title. By convention that is `create`; a consumer can override the set via
     // the `primaryActions` prop. Intersected with the rendered targetless set so
@@ -1681,6 +1689,7 @@ export function useViewList(options) {
             targetlessActions,
             availableTransitions,
             primaryActions,
+            settled: actionsSettled,
             buttonSlotProps,
             selectedObjects,
             toggleSelectedObject,

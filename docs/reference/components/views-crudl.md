@@ -126,7 +126,7 @@ rows, and page through it; every control is the real one.
     <span>cell values: list columns render through the column adapters (text, date-time, and model link), which print the stored value. The label resolution in the read view above comes from {@api vue:component:WidgetReadOnly}, which the grid does not use, so <code>enterprise</code> stays <code>enterprise</code> here</span>
     <span>toolbar: the Filters and Sort triggers teleport into the under-actions bar while their popovers stay anchored to it. Each add menu lists only what is not applied yet, so a field leaves the menu once it has a chip</span>
     <span>constraints band: filter and sort chips share one band below the toolbar, primary-tinted for filters and neutral for sorts. Sorting is driven entirely from there; the column headers carry no sort affordance</span>
-    <span>selection: ticking a row reveals the bulk-actions strip, with the selection count and the model's bulk actions. It replaces the toolbar contents rather than stacking below it</span>
+    <span>selection: in the card layout, the toolbar's Actions menu lists the model's bulk actions, and ticking a row puts the selection count on its trigger. In the table layout, ticking a row opens the bulk-actions strip above the pagination footer</span>
     <span>pagination: the range read-out, the rows-per-page selector (its <code>All</code> entry loads every page in one pass), and the navigation cluster. The chosen page size is remembered per model</span>
     <span>theme keys: {@api theme-key:ViewList}, {@api theme-key:ObjectsGrid}, {@api theme-key:FilterChip} · source: <code>ViewList.vue</code></span>
   </footer>

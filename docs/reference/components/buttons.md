@@ -449,10 +449,11 @@ Size is a third, independent placement axis: `sm` in dense chrome (titles,
 toolbars, dialogs, bulk bars), `default` (32px) in form footers, `lg` for auth
 and full-page CTAs, `icon-sm` for pagination.
 
-`ViewList` supplies `size="sm"` for bulk and workflow actions through their shared
-slot props. Spread those props in a `bulk-action-button` or
-`workflow-action-button` replacement to retain the placement size; override
-`size` explicitly when your custom layout needs a different control height.
+`ViewList` supplies `size="sm"` for the bulk and workflow action buttons in its
+table layout's bulk actions bar through their shared slot props. Spread those
+props in a `bulk-action-button` or `workflow-action-button` replacement to
+retain the placement size; override `size` explicitly when your custom layout
+needs a different control height.
 
 The action button slots in `ViewList`, `ViewRead`, `ViewUpdate`, `ViewCreate`,
 and `DetailView` also receive the resolved `emphasis`. A replacement that

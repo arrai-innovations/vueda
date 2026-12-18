@@ -48,11 +48,13 @@ patchTheme({
         },
         /**
          * Left cluster of the under-actions bar: the add-filter trigger (teleported in from
-         * {@api theme-key:FilterGroup}) and the mobile sort affordance, opposite the right-aligned
-         * {@api theme-key:ViewList.listControlBar}.
+         * {@api theme-key:FilterGroup}), the Sort trigger, and in the card layout the
+         * {@api theme-key:BulkActionsMenu} trigger, opposite the right-aligned
+         * {@api theme-key:ViewList.listControlBar}. Wraps so the triggers fold onto a second row instead of
+         * overflowing a narrow screen.
          */
         filterControls: {
-            class: ["flex items-center gap-2"],
+            class: ["flex flex-wrap items-center gap-2"],
         },
         /**
          * Teleport landing zone for the FilterGroup add-filter trigger. `contents` so the teleported trigger
@@ -81,10 +83,11 @@ patchTheme({
             class: ["w-full flex items-center flex-wrap gap-3 px-5 py-3", "border-b-hairline bg-card text-foreground"],
         },
         /**
-         * Bulk-actions strip that surfaces once one or more rows are selected. 6 %-mix primary fill and 12 px / 500
-         * type so it reads as an active selection band, not a passive section. Sits in the sticky-stack bottom zone
-         * just above the {@api theme-key:PaginationFooter}; the top hairline separates it from the grid above,
-         * mirroring the pagination strip's rhythm so the chrome below the grid reads as a matched pair.
+         * Bulk-actions strip that surfaces in the table layout once one or more rows are selected. 6 %-mix primary
+         * fill and 12 px / 500 type so it reads as an active selection band, not a passive section. Sits in the
+         * sticky-stack bottom zone just above the {@api theme-key:PaginationFooter}; the top hairline separates it
+         * from the grid above, mirroring the pagination strip's rhythm so the chrome below the grid reads as a
+         * matched pair.
          */
         bulkActionsBar: {
             class: [
