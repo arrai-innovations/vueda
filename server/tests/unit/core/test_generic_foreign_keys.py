@@ -5,6 +5,8 @@ import pytest
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
+from rest_framework.request import Request
+from rest_framework.test import APIRequestFactory
 
 from tests.conftest import BaseTestAssertResponseMixin
 from tests.conftest import BaseTestGroupMixin
@@ -121,14 +123,17 @@ class TestViewSetContentObjectExpand(BaseTestAssertResponseMixin, BaseTestUserMi
             ),
         ]
 
-    def test_list_expand_returns_content_object_for_each_model(self, reader_client, notes, distributor, product):
+    @pytest.mark.parametrize("wildcard", ["*", "~all"])
+    def test_list_expand_returns_content_object_for_each_model(
+        self, reader_client, notes, distributor, product, wildcard
+    ):
         self.register_viewsets()
 
         response = reader_client.get(
             reverse("store.note-list"),
             data={
                 settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "content_object",
-                settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "id,text,formatted_name,content_object.*",
+                settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: f"id,text,formatted_name,content_object.{wildcard}",
             },
         )
 
@@ -412,6 +417,28 @@ class TestViewSetNoteStaticOmitContentObjectExpand(BaseTestAssertResponseMixin, 
             # Static FIELDS_PARAM ["id", "name"] narrows the result; available_actions is absent
             # because it was already in static_omit, so extra was empty (if extra: not taken).
             assert set(co.keys()) == {"id", "name", "app_label", "model", "formatted_name"}
+
+    def test_requested_fields_outside_the_list_leave_the_list(self, notes, product):
+        self.register_viewsets()
+        request = Request(APIRequestFactory().get("/"))
+        request.user = self.users["static_omit_note_reader@domain.invalid"]
+
+        serializer = store_serializers.NoteStaticOmitSerializer(
+            notes[1],
+            context={"request": request},
+            **{
+                settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["content_object"],
+                settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: ["id", "content_object.description"],
+            },
+        )
+
+        assert serializer.data["content_object"] == {
+            "id": product.pk,
+            "name": product.name,
+            "formatted_name": product.name,
+            "app_label": "store",
+            "model": "product",
+        }
 
     def test_unregistered_content_object_expands_to_null(self, reader_client, notes, product):
         # Register only Product; Distributor stays unregistered, so the

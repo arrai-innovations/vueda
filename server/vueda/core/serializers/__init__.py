@@ -78,6 +78,7 @@ from vueda.core.serializers.fields import VuedaSlugRelatedField
 from vueda.core.serializers.fields import relation_links_any_row
 from vueda.core.utils import EXCLUDE_FIELDS_SETTING
 from vueda.core.utils import action_setting_name
+from vueda.core.utils import fields_within_expand_list
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.revision import REVISION_ANNOTATION
 from vueda.history.revision import ObjectRevisionField
@@ -2224,23 +2225,14 @@ class GenericForeignKeySerializer(flex_serializers.FlexFieldsSerializerMixin, se
 
         # Apply request-time field/omit selections (stored by flex-fields on self._flex_options_all).
         # Runtime selections further restrict the static declaration — they cannot expand it:
-        # - fields: intersect with static (runtime can only narrow, not widen the allowed set)
+        # - fields: narrow within the static list (see fields_within_expand_list)
         # - omit: union with static (both sets of exclusions apply)
         runtime_fields = self._flex_options_all["fields"]
         runtime_omit = self._flex_options_all["omit"]
 
-        # runtime_fields will always be at least '*'.
-        static_fields = serializer_settings.get(fields_param, [])
-        if not static_fields:
-            serializer_settings[fields_param] = list(runtime_fields)
-        elif "*" in static_fields:
-            # Static allows all fields for this model; runtime narrows the set.
-            serializer_settings[fields_param] = list(runtime_fields)
-        elif "*" not in runtime_fields:
-            # Both sides are explicit: keep only fields the static declaration permits.
-            static_set = set(static_fields)
-            serializer_settings[fields_param] = [f for f in runtime_fields if f in static_set]
-        # else: runtime is a wildcard — the static restriction is already tighter; no change.
+        serializer_settings[fields_param] = list(
+            fields_within_expand_list(serializer_settings.get(fields_param), runtime_fields) or []
+        )
 
         # runtime_omits will always be at least 'available_actions' because of
         # 'VuedaExpandableFieldsSerializerMixin' > 'apply_flex_fields'.
