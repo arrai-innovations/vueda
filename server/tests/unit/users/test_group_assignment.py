@@ -50,7 +50,7 @@ def privileged_group():
     return group
 
 
-def send(actor, method, data, pk=None, query="?e=groups&nw=groups"):
+def send(actor, method, data, pk=None, query=""):
     path = f"/users/{query}"
     request = getattr(APIRequestFactory(), method)(path, data, format="json")
     force_authenticate(request, user=actor)
@@ -72,7 +72,7 @@ def test_refuses_to_add_a_group_that_names_a_permission_the_actor_lacks(
     actor = user_with_permissions(*USER_PERMISSIONS)
     target = actor if target_is_actor else user_with_permissions()
 
-    response = send(actor, "patch", {"groups": [privileged_group.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [privileged_group.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "Privileged" in str(response.data["groups"])
@@ -109,7 +109,7 @@ def test_adds_and_removes_a_group_whose_permissions_the_actor_holds(user_with_pe
     actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
     target = user_with_permissions()
 
-    added = send(actor, "patch", {"groups": [privileged_group.name]}, pk=target.pk)
+    added = send(actor, "patch", {"groups": [privileged_group.pk]}, pk=target.pk)
     assert added.status_code == status.HTTP_200_OK, added.data
     assert group_names(target) == {"Privileged"}
 
@@ -121,7 +121,7 @@ def test_adds_and_removes_a_group_whose_permissions_the_actor_holds(user_with_pe
 def test_resending_current_groups_succeeds_when_the_actor_may_not_change_them(user_with_permissions, denying_group):
     actor = user_with_permissions(*USER_PERMISSIONS, groups=[denying_group.name])
 
-    response = send(actor, "patch", {"name": "Renamed", "groups": [denying_group.name]}, pk=actor.pk)
+    response = send(actor, "patch", {"name": "Renamed", "groups": [denying_group.pk]}, pk=actor.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert User.objects.get(pk=actor.pk).name == "Renamed"
@@ -132,7 +132,7 @@ def test_a_superuser_may_change_any_group(privileged_group):
     actor = User.objects.create_superuser(email="root@domain.invalid", name="Root", password="unused-password")
     target = User.objects.create_user(email="target@domain.invalid", name="Target")
 
-    response = send(actor, "patch", {"groups": [privileged_group.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [privileged_group.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert group_names(target) == {"Privileged"}
@@ -141,7 +141,7 @@ def test_a_superuser_may_change_any_group(privileged_group):
 def test_refuses_a_new_user_in_a_group_that_names_a_permission_the_actor_lacks(user_with_permissions, privileged_group):
     actor = user_with_permissions(CREATE_PERMISSION, *USER_PERMISSIONS)
 
-    response = send(actor, "post", {**NEW_USER, "groups": ["Privileged"]})
+    response = send(actor, "post", {**NEW_USER, "groups": [privileged_group.pk]})
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "groups" in response.data
@@ -152,7 +152,7 @@ def test_creates_a_user_in_the_groups_that_the_actor_may_assign(user_with_permis
     Group.objects.create(name="Unrequested")
     actor = user_with_permissions(CREATE_PERMISSION, *USER_PERMISSIONS, GROUP_PERMISSION)
 
-    response = send(actor, "post", {**NEW_USER, "groups": [privileged_group.name]})
+    response = send(actor, "post", {**NEW_USER, "groups": [privileged_group.pk]})
 
     assert response.status_code == status.HTTP_201_CREATED, response.data
     assert group_names(User.objects.get(email="new@domain.invalid")) == {"Privileged"}
@@ -170,8 +170,7 @@ def test_creates_a_user_in_no_group_from_an_empty_list(user_with_permissions):
 def test_creates_a_user_without_groups_in_the_body(user_with_permissions):
     actor = user_with_permissions(CREATE_PERMISSION, *USER_PERMISSIONS)
 
-    # `nw=groups` makes `groups` required on a create, so this request names no relation.
-    response = send(actor, "post", NEW_USER, query="")
+    response = send(actor, "post", NEW_USER)
 
     assert response.status_code == status.HTTP_201_CREATED, response.data
     assert group_names(User.objects.get(email="new@domain.invalid")) == set()
@@ -206,7 +205,7 @@ def test_refuses_to_add_a_group_whose_state_rule_grants_a_permission_the_actor_l
     actor = user_with_permissions(*USER_PERMISSIONS)
     target = user_with_permissions()
 
-    response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [group.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert group_names(target) == set()
@@ -217,7 +216,7 @@ def test_adds_a_group_whose_state_rule_only_denies(user_with_permissions):
     actor = user_with_permissions(*USER_PERMISSIONS)
     target = user_with_permissions()
 
-    response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [group.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert group_names(target) == {"Restricting"}
@@ -228,7 +227,7 @@ def test_a_member_of_a_group_with_a_state_grant_may_add_another_user_to_it(user_
     actor = user_with_permissions(groups=[group.name])
     target = user_with_permissions()
 
-    response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [group.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert group_names(target) == {"Managers"}
@@ -239,7 +238,7 @@ def test_a_model_permission_covers_a_state_grant_of_the_same_permission(user_wit
     actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
     target = user_with_permissions()
 
-    response = send(actor, "patch", {"groups": [group.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [group.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
 
@@ -272,7 +271,7 @@ def test_a_user_under_a_denial_may_not_add_a_group_that_grants_the_denied_permis
     actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION, groups=[denying.name])
     target = user_with_permissions()
 
-    response = send(actor, "patch", {"groups": [granting.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [granting.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert group_names(target) == set()
@@ -284,7 +283,7 @@ def test_a_user_whose_grant_and_denial_share_a_state_may_not_add_the_granting_gr
     actor = user_with_permissions(*USER_PERMISSIONS, groups=[denying.name, granting.name])
     target = user_with_permissions()
 
-    response = send(actor, "patch", {"groups": [granting.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [granting.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert group_names(target) == set()
@@ -308,7 +307,72 @@ def test_removing_one_of_two_groups_with_the_same_denial_lifts_nothing(user_with
     actor = user_with_permissions(*USER_PERMISSIONS)
     target = user_with_permissions(groups=[first.name, second.name])
 
-    response = send(actor, "patch", {"groups": [second.name]}, pk=target.pk)
+    response = send(actor, "patch", {"groups": [second.pk]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert group_names(target) == {"Also restricting"}
+
+
+def test_refuses_to_add_a_group_by_a_nested_key_that_names_a_permission_the_actor_lacks(
+    user_with_permissions, privileged_group
+):
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [{"id": privileged_group.pk}]}, pk=target.pk, query="?nw=groups")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert "Privileged" in str(response.data["groups"])
+    assert group_names(target) == set()
+
+
+def test_refuses_to_remove_a_group_through_a_nested_write_when_the_actor_lacks_the_denied_permission(
+    user_with_permissions,
+):
+    group = state_group("Restricting", grant_or_deny=False)
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions(groups=[group.name])
+
+    response = send(actor, "patch", {"groups": []}, pk=target.pk, query="?nw=groups")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert "Restricting" in str(response.data["groups"])
+    assert group_names(target) == {"Restricting"}
+
+
+def test_adds_a_group_by_a_nested_key_whose_permissions_the_actor_holds(user_with_permissions, privileged_group):
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [{"id": privileged_group.pk}]}, pk=target.pk, query="?nw=groups")
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert group_names(target) == {"Privileged"}
+
+
+def test_a_nested_row_that_creates_a_group_needs_a_registered_group_viewset(user_with_permissions):
+    actor = user_with_permissions(*USER_PERMISSIONS)
+    target = user_with_permissions()
+
+    response = send(actor, "patch", {"groups": [{"name": "Created inline"}]}, pk=target.pk, query="?nw=groups")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert not Group.objects.filter(name="Created inline").exists()
+    assert group_names(target) == set()
+
+
+def test_a_nested_row_that_renames_a_group_needs_a_registered_group_viewset(user_with_permissions, privileged_group):
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
+    target = user_with_permissions()
+
+    response = send(
+        actor,
+        "patch",
+        {"groups": [{"id": privileged_group.pk, "name": "Renamed inline"}]},
+        pk=target.pk,
+        query="?nw=groups",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert Group.objects.get(pk=privileged_group.pk).name == "Privileged"
+    assert group_names(target) == set()

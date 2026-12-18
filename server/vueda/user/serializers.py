@@ -194,11 +194,22 @@ class WhoIsSerializer(VuedaSerializer):
         return required_flow(request.user)
 
 
+class GroupSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Group
+        fields = ["id", "name"]
+
+
 class UserSerializer(VuedaSerializer):
     """
     This is a public API, don't just change it without considering the impact.
 
     This is used to list, create, update, and delete users.
+
+    ``groups`` reads and writes group primary keys, as any other many-to-many relation does. ``e=groups`` expands each
+    group to its ``id`` and ``name``. The field declares ``links_any_row=True``, so a write may name any group,
+    including a group that the requesting user may not list. ``validate_groups`` decides which membership changes the
+    requesting user may make.
     """
 
     password_confirm = serializers.CharField(write_only=True, required=False)
@@ -219,16 +230,20 @@ class UserSerializer(VuedaSerializer):
             "date_joined",
             "is_active",
             "last_login",
+            "groups",
             "password_confirm",
             "send_welcome_email_on_create",
         ] + VuedaSerializer.Meta.fields
         read_only_fields = ["date_joined"]
-        extra_kwargs = {"password": {"write_only": True, "required": False}}
+        extra_kwargs = {
+            "password": {"write_only": True, "required": False},
+            # validate_groups decides each membership change, so the field does not narrow the groups to those that
+            # the requesting user may list. Narrowing would also keep each group that the user may not list when a
+            # write leaves it out, so such a group could never be removed.
+            "groups": {"links_any_row": True},
+        }
         expandable_fields = {
-            "groups": (
-                serializers.SlugRelatedField,
-                {"many": True, "queryset": Group.objects.all(), "slug_field": "name"},
-            ),
+            "groups": (GroupSerializer, {"many": True}),
         }
         expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
 
@@ -302,22 +317,26 @@ class UserSerializer(VuedaSerializer):
         A superuser may change any group. A group that the saved user belongs to and that ``groups`` keeps is not a
         change, so an update form can resend it. Without a requesting user, as in a management command, every
         change passes. A refused change raises a validation error under ``groups`` that names the refused groups.
+
+        The check applies to a primary key write and to a write that names ``groups`` in ``nw``. ``_groups_after``
+        describes how it reads the groups of each.
         """
         actor = getattr(self.context.get("request"), "user", None)
         if actor is None or actor.is_superuser:
             return groups
 
         current = set(self.instance.groups.all()) if isinstance(self.instance, User) and self.instance.pk else set()
-        changed = current.symmetric_difference(groups)
+        after = self._groups_after(groups)
+        changed = current.symmetric_difference(after)
         if not changed:
             return groups
         access = self._requester_access(actor)
-        denials_after = set().union(*(_state_rules(group, grant_or_deny=False) for group in groups))
+        denials_after = set().union(*(_state_rules(group, grant_or_deny=False) for group in after))
 
         def may_change(group):
             if not all(_covers(access, grant, denials_after) for grant in _group_grants(group)):
                 return False
-            if group in current and group not in groups:
+            if group in current and group not in after:
                 lifted = _state_rules(group, grant_or_deny=False) - denials_after
                 return all(_covers(access, denial, set()) for denial in lifted)
             return True
@@ -326,6 +345,25 @@ class UserSerializer(VuedaSerializer):
         if refused:
             raise VuedaValidationError(f"You may not add or remove these groups: {', '.join(refused)}.")
         return groups
+
+    def _groups_after(self, groups):
+        """
+        Return the existing groups that the saved user belongs to after the write, as a set of ``Group`` rows.
+
+        ``groups`` is the validated value of the ``groups`` field. A primary key write validates to ``Group`` rows.
+        A write that names ``groups`` in ``nw`` validates each row to the nested serializer's data, which holds no
+        primary key. The keys then come from the submitted rows. A submitted key that names no group has already
+        failed validation. A row without a key creates a group, which the registered ``Group`` viewset must allow.
+        The new group does not exist yet and grants nothing, so it is left out.
+        """
+        if all(isinstance(group, Group) for group in groups):
+            return set(groups)
+        entries = self._link_rule_data.get("groups")
+        if not isinstance(entries, list):
+            return set()
+        pks = {self._nested_entry_key(Group, entry) for entry in entries if isinstance(entry, Mapping)}
+        pks.discard(None)
+        return set(Group.objects.filter(pk__in=pks))
 
     def validate_password(self, value):
         try:
@@ -374,12 +412,6 @@ class UserSerializer(VuedaSerializer):
         if "password_confirm" in validated_data:
             validated_data.pop("password_confirm")
         return super().update(instance, validated_data)
-
-
-class GroupSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Group
-        fields = ["id", "name"]
 
 
 class ForgotPasswordSerializer(serializers.Serializer):
