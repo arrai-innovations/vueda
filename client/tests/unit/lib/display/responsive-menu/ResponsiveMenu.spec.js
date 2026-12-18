@@ -44,7 +44,16 @@ vi.mock("@vueda/shell/dialog/DialogContent.vue", () => ({ default: PassThroughSt
 vi.mock("@vueda/shell/dialog/DialogHeader.vue", () => ({ default: PassThroughStub("DialogHeaderStub") }));
 vi.mock("@vueda/shell/dialog/DialogTitle.vue", () => ({ default: PassThroughStub("DialogTitleStub") }));
 vi.mock("@vueda/shell/dialog/DialogTrigger.vue", () => ({ default: PassThroughStub("DialogTriggerStub") }));
-vi.mock("@vueda/use/useIcons.js", () => ({ ICON_OVERRIDE_PROPS: {}, useIcons: () => () => null }));
+const CaretStub = defineComponent({
+    name: "CaretStub",
+    setup() {
+        return () => h("i", { "data-qa": "caret" });
+    },
+});
+vi.mock("@vueda/use/useIcons.js", () => ({
+    ICON_OVERRIDE_PROPS: {},
+    useIcons: () => (name) => (name === "caretDown" ? { component: CaretStub, props: {} } : null),
+}));
 
 vi.mock("@vueuse/core", async (importOriginal) => {
     const actual = await importOriginal();
@@ -108,5 +117,27 @@ describe("lib/display/responsive-menu/ResponsiveMenu.vue", () => {
         expect(wrapper.findComponent({ name: "DialogStub" }).props("open")).toBe(false);
         await wrapper.find('[data-qa="sort-control-trigger"]').trigger("click");
         expect(wrapper.findComponent({ name: "DialogStub" }).props("open")).toBe(true);
+    });
+
+    for (const isMobile of [false, true]) {
+        scopedIt(`replaces the caret with the indicator slot in the ${isMobile ? "dialog" : "popover"} trigger`, () => {
+            isMobileState.value = isMobile;
+            const wrapper = mount(ResponsiveMenu, {
+                props: { label: "Actions", triggerQa: "actions-trigger" },
+                slots: { indicator: () => h("span", { "data-qa": "indicator" }, "3") },
+            });
+            expect(wrapper.get('[data-qa="actions-trigger"] [data-qa="indicator"]').text()).toBe("3");
+            expect(wrapper.find('[data-qa="caret"]').exists()).toBe(false);
+        });
+    }
+
+    scopedIt("ends the trigger with the caret by default", () => {
+        const wrapper = mountMenu();
+        expect(wrapper.find('[data-qa="sort-control-trigger"] [data-qa="caret"]').exists()).toBe(true);
+    });
+
+    scopedIt("returns the trigger element from its exposed triggerElement()", () => {
+        const wrapper = mountMenu();
+        expect(wrapper.vm.triggerElement()).toBe(wrapper.get('[data-qa="sort-control-trigger"]').element);
     });
 });

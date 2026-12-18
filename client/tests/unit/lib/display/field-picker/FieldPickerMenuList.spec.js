@@ -48,4 +48,60 @@ describe("lib/display/field-picker/FieldPickerMenuList.vue", () => {
         const empty = wrapper.get('[data-qa="sort-add-menu-empty"]');
         expect(empty.text()).toBe("All fields sorted.");
     });
+
+    scopedIt("omits the eyebrow while it is empty", () => {
+        const wrapper = mount(FieldPickerMenuList, { props: { items, qa: "sort-add-menu" } });
+        expect(wrapper.find(".eyebrow").exists()).toBe(false);
+    });
+
+    scopedIt("renders grouped rows under one heading per group, in first-seen order", () => {
+        const wrapper = mount(FieldPickerMenuList, {
+            props: {
+                qa: "actions",
+                items: [
+                    { value: "delete", label: "Delete", group: "Bulk actions" },
+                    { value: "approve", label: "Approve", group: "Workflow" },
+                    { value: "export", label: "Export", group: "Bulk actions" },
+                ],
+            },
+        });
+        const order = wrapper.findAll('[data-qa="actions-group"], [data-qa="actions-item"]').map((node) => node.text());
+        expect(order).toEqual(["Bulk actions", "Delete", "Export", "Workflow", "Approve"]);
+    });
+
+    scopedIt("labels each group with its heading", () => {
+        const wrapper = mount(FieldPickerMenuList, {
+            props: {
+                qa: "actions",
+                items: [
+                    { value: "delete", label: "Delete", group: "Bulk actions" },
+                    { value: "approve", label: "Approve", group: "Workflow" },
+                ],
+            },
+        });
+        const groups = wrapper.findAll('[role="group"]');
+        expect(groups.map((group) => group.find('[data-qa="actions-item"]').text())).toEqual(["Delete", "Approve"]);
+        const labels = groups.map((group) => wrapper.get(`#${group.attributes("aria-labelledby")}`).text());
+        expect(labels).toEqual(["Bulk actions", "Workflow"]);
+    });
+
+    scopedIt("renders no heading for rows without a group", () => {
+        const wrapper = mount(FieldPickerMenuList, { props: { items, qa: "sort-add-menu" } });
+        expect(wrapper.find('[data-qa="sort-add-menu-group"]').exists()).toBe(false);
+        expect(wrapper.find('[role="group"]').exists()).toBe(false);
+    });
+
+    scopedIt("marks a disabled row aria-disabled, keeps it focusable, and emits no pick for it", async () => {
+        const wrapper = mount(FieldPickerMenuList, {
+            props: { qa: "actions", items: [{ value: "delete", label: "Delete", disabled: true }, ...items] },
+        });
+        const [disabledRow, enabledRow] = wrapper.findAll('[data-qa="actions-item"]');
+        expect(disabledRow.attributes("aria-disabled")).toBe("true");
+        expect(disabledRow.attributes("disabled")).toBeUndefined();
+        expect(enabledRow.attributes("aria-disabled")).toBeUndefined();
+        await disabledRow.trigger("click");
+        expect(wrapper.emitted("pick")).toBeUndefined();
+        await enabledRow.trigger("click");
+        expect(wrapper.emitted("pick")[0][0]).toBe("a");
+    });
 });

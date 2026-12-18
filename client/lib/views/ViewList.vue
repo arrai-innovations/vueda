@@ -9,6 +9,7 @@ import SelectContent from "@vueda/controls/select/SelectContent.vue";
 import SelectItem from "@vueda/controls/select/SelectItem.vue";
 import SelectTrigger from "@vueda/controls/select/SelectTrigger.vue";
 import SelectValue from "@vueda/controls/select/SelectValue.vue";
+import BulkActionsMenu from "@vueda/display/bulk-actions/BulkActionsMenu.vue";
 import ConstraintsBar from "@vueda/display/constraints-bar/ConstraintsBar.vue";
 import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import ScopeGroup from "@vueda/display/scope/ScopeGroup.vue";
@@ -34,7 +35,19 @@ import { availableColumns } from "@vueda/utils/columnLookups.js";
 import { DEFAULT_PAGE_SIZE, DEFAULT_PAGE_SIZE_OPTIONS } from "@vueda/utils/constants.js";
 import { lookupFieldOf, lookupValueOf } from "@vueda/utils/lookupValues.js";
 import omit from "lodash-es/omit.js";
-import { computed, onMounted, reactive, readonly, ref, toRef, toRefs, useSlots } from "vue";
+import {
+    computed,
+    nextTick,
+    onMounted,
+    reactive,
+    readonly,
+    ref,
+    toRef,
+    toRefs,
+    useSlots,
+    useTemplateRef,
+    watch,
+} from "vue";
 import { useRoute } from "vue-router";
 
 /**
@@ -42,6 +55,10 @@ import { useRoute } from "vue-router";
  * for column hiding, filter groups, bulk actions, targetless actions, workflow transitions, column totals, and
  * switching between paginated and show-all display. Persists sort order, visible columns, and active filters
  * across page visits via the list preference store.
+ *
+ * Bulk actions and workflow transitions follow the grid's layout. The table layout shows them as buttons in a bar
+ * below the grid while rows are selected. The card layout lists them in a
+ * {@api vue:component:BulkActionsMenu} in the toolbar, after Sort.
  */
 
 defineOptions({
@@ -241,6 +258,49 @@ const hasSorts = computed(() => (sort.sorting.state.sorted?.length || 0) > 0);
 const hasSelectableActions = computed(() => actions.bulkActions.size > 0 || actions.availableTransitions.size > 0);
 const hideEmptySelectionCard = computed(() => !hasSelectableActions.value && !slots["field(selected_)"]);
 
+// The card layout offers the selection actions from the toolbar's BulkActionsMenu. The menu appears once
+// both sources of actions first settle for the current app and model, so it shows its full set from the
+// start. A later reload of either source, such as a user-store request during navigation, leaves it in place.
+const actionsLoaded = ref(false);
+watch(
+    () => actions.settled,
+    (settled) => {
+        if (settled) {
+            actionsLoaded.value = true;
+        }
+    },
+    { immediate: true },
+);
+watch([() => props.app, () => props.model], () => {
+    actionsLoaded.value = false;
+});
+const showBulkActionsMenu = computed(() => !sort.isTable && actionsLoaded.value && hasSelectableActions.value);
+const actionMenuEntries = (names) =>
+    [...names].map((name) => ({ value: name, label: actions.buttonSlotProps[name]?.label }));
+const bulkActionMenuEntries = computed(() => actionMenuEntries(actions.bulkActions));
+const transitionMenuEntries = computed(() => actionMenuEntries(actions.availableTransitions));
+const pickBulkAction = (name) => actions.buttonSlotProps[name]?.click();
+
+// A layout switch swaps the BulkActionsMenu for the bulk actions bar, or back. The selection lives in
+// `useViewList` and carries over, the menu closes as it unmounts, and focus that was on one control
+// moves to the one that replaces it. The watcher runs before the render, while the old control still
+// holds focus.
+const actionsMenu = useTemplateRef("actionsMenu");
+const bulkActionsBar = useTemplateRef("bulkActionsBar");
+watch(
+    () => sort.isTable,
+    async (isTable) => {
+        const focusWasOnMenu = Boolean(actionsMenu.value?.hasFocus());
+        const focusWasOnBar = Boolean(bulkActionsBar.value?.contains(document.activeElement));
+        await nextTick();
+        if (isTable && focusWasOnMenu) {
+            bulkActionsBar.value?.querySelector('[data-qa="view-list-action-buttons"] button')?.focus();
+        } else if (!isTable && focusWasOnBar) {
+            actionsMenu.value?.focus();
+        }
+    },
+);
+
 const targetlessActionButtonSlotName = useSlotNameResolver(["targetless-action-button", "button"]);
 const bulkActionButtonSlotName = useSlotNameResolver(["bulk-action-button", "button"]);
 const workflowActionButtonSlotName = useSlotNameResolver(["workflow-action-button", "button"]);
@@ -381,8 +441,13 @@ onMounted(() => {
             </action-set>
         </page-actions>
         <!-- Under-actions toolbar: teleports into the sticky-stack top zone (reveals on scroll up)
-             when a StickyStackProvider is present, otherwise renders inline here. -->
-        <sticky-chrome zone="top" reveal="scroll-up">
+             when a StickyStackProvider is present, otherwise renders inline here. In the card layout
+             it holds the BulkActionsMenu trigger and its selection count, so it stays revealed
+             while rows are selected. -->
+        <sticky-chrome
+            zone="top"
+            :reveal="!sort.isTable && actions.selectedObjects.length > 0 ? 'always' : 'scroll-up'"
+        >
             <div :class="theme('underActionsBar')" data-qa="view-list-under-actions">
                 <div :class="theme('filterControls')" data-qa="view-list-filter-controls">
                     <!-- FilterGroup's add-filter trigger teleports into this zone. -->
@@ -402,6 +467,14 @@ onMounted(() => {
                             <slot :name="slot" v-bind="slotProps || {}" />
                         </template>
                     </sort-control>
+                    <bulk-actions-menu
+                        v-if="showBulkActionsMenu"
+                        ref="actionsMenu"
+                        :bulk-actions="bulkActionMenuEntries"
+                        :transitions="transitionMenuEntries"
+                        :selected-count="actions.selectedObjects.length"
+                        @pick="pickBulkAction"
+                    />
                 </div>
                 <div :class="theme('listControlBar')">
                     <slot name="search" v-bind="themedSearchSlotProps">
@@ -631,13 +704,19 @@ onMounted(() => {
                 </slot>
             </template>
         </objects-grid>
-        <!-- Bulk-actions bar: teleports into the sticky-stack bottom zone (order -1, so it stacks
+        <!-- Bulk-actions bar, table layout only: the card layout offers these actions from the toolbar's
+             BulkActionsMenu. Teleports into the sticky-stack bottom zone (order -1, so it stacks
              just above the always-pinned pagination footer) when a StickyStackProvider is present,
              otherwise renders inline here below the grid. Living in the bottom zone means selecting
              the first row only grows the document at the bottom (a small scrollbar change) instead
              of shoving the grid down. -->
-        <sticky-chrome v-if="actions.selectedObjects.length > 0" zone="bottom" :order="-1" reveal="always">
-            <div :class="theme('bulkActionsBar')" data-qa="view-list-bulk-actions">
+        <sticky-chrome
+            v-if="sort.isTable && actions.selectedObjects.length > 0"
+            zone="bottom"
+            :order="-1"
+            reveal="always"
+        >
+            <div ref="bulkActionsBar" :class="theme('bulkActionsBar')" data-qa="view-list-bulk-actions">
                 <!-- Selection read-out: leads the strip with the live count of selected rows, so the
                      band reads as an active selection even before the eye reaches the action buttons. -->
                 <span :class="theme('selectionCount')" data-qa="view-list-selection-count">
@@ -654,7 +733,7 @@ onMounted(() => {
                 <div :class="theme('actionButtonGroupBar')" data-qa="view-list-action-buttons">
                     <action-set :has-primary="false">
                         <template v-for="actionName in actions.bulkActions" :key="actionName">
-                            <!-- @slot [bulk-action-button, button] Replaces an individual bulk action button. -->
+                            <!-- @slot [bulk-action-button, button] Replaces an individual bulk action button in the table layout's bulk actions bar. -->
                             <slot :name="bulkActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
                                 <link-model-view
                                     button
@@ -664,7 +743,7 @@ onMounted(() => {
                             </slot>
                         </template>
                         <template v-for="actionName in actions.availableTransitions" :key="actionName">
-                            <!-- @slot [workflow-action-button, button] Replaces an individual workflow/transition action button. -->
+                            <!-- @slot [workflow-action-button, button] Replaces an individual workflow/transition action button in the table layout's bulk actions bar. -->
                             <slot :name="workflowActionButtonSlotName.name" v-bind="themedButtonSlotProps[actionName]">
                                 <link-model-view
                                     button

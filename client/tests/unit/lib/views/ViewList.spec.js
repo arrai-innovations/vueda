@@ -127,12 +127,38 @@ const LinkModelViewStub = defineComponent({
     props: ["view", "emphasis", "primary"],
     setup(props) {
         return () =>
-            h("div", {
+            h("button", {
                 "data-qa": "link-model-view",
                 "data-view": props.view,
                 "data-emphasis": props.emphasis,
                 "data-primary": props.primary ? "" : undefined,
             });
+    },
+});
+const BulkActionsMenuStub = defineComponent({
+    name: "BulkActionsMenuStub",
+    props: ["bulkActions", "transitions", "selectedCount"],
+    emits: ["pick"],
+    setup(props, { expose }) {
+        const trigger = ref(null);
+        const open = ref(false);
+        expose({
+            focus: () => trigger.value?.focus(),
+            hasFocus: () => document.activeElement === trigger.value,
+        });
+        return () =>
+            h(
+                "button",
+                {
+                    ref: trigger,
+                    "data-qa": "bulk-actions-menu",
+                    "data-open": String(open.value),
+                    onClick: () => {
+                        open.value = !open.value;
+                    },
+                },
+                String(props.selectedCount),
+            );
     },
 });
 let objectsGridProps;
@@ -328,6 +354,7 @@ vi.mock("@vueda/form/form-model/FormMessage.vue", () => ({ default: FormMessageS
 vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", () => ({ default: LinkModelViewStub }));
 vi.mock("@vueda/objects-grid/ObjectsGrid.vue", () => ({ default: ObjectsGridStub }));
 vi.mock("@vueda/display/sort/SortControl.vue", () => ({ default: SortControlStub }));
+vi.mock("@vueda/display/bulk-actions/BulkActionsMenu.vue", () => ({ default: BulkActionsMenuStub }));
 vi.mock("@vueda/shell/page-title/PageActions.vue", () => ({ default: PageActionsStub }));
 vi.mock("@vueda/navigation/pagination/PaginationFooter.vue", () => ({ default: PaginationComponentStub }));
 vi.mock("@vueda/shell/sticky/StickyBar.vue", () => ({ default: StickyBarStub }));
@@ -2548,7 +2575,8 @@ describe("lib/views/ViewList.vue", () => {
 
     describe("Bulk selection read-out", () => {
         // A bulk action makes the `selected_` checkbox column render; toggling that checkbox
-        // drives actions.selectedObjects, which the bulk-actions strip and its count read.
+        // drives actions.selectedObjects, which the table layout's bulk-actions strip and its count
+        // read. These mount at the "xs" breakpoint, which is always table.
         const configureBulkAction = () => {
             modelConfig.config.actionDetails = { delete: { bulk: true } };
             mockedUseFilteredActions.mockReturnValue(vue.reactive({ actions: ["delete"] }));
@@ -2557,7 +2585,7 @@ describe("lib/views/ViewList.vue", () => {
         scopedIt("omits the selection strip when nothing is selected", async () => {
             mockedInject.mockReturnValueOnce({});
             configureBulkAction();
-            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model", tableBreakpoint: "xs" } });
             await vue.nextTick();
             expect(wrapper.find('[data-qa="view-list-bulk-actions"]').exists()).toBe(false);
             expect(wrapper.find('[data-qa="view-list-selection-count"]').exists()).toBe(false);
@@ -2567,7 +2595,7 @@ describe("lib/views/ViewList.vue", () => {
         scopedIt("renders bulk actions as neutral outlines", async () => {
             mockedInject.mockReturnValueOnce({});
             configureBulkAction();
-            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model", tableBreakpoint: "xs" } });
             await vue.nextTick();
             await wrapper.find('[data-qa="checkbox"]').trigger("change");
             await vue.nextTick();
@@ -2581,7 +2609,7 @@ describe("lib/views/ViewList.vue", () => {
             mockedInject.mockReturnValueOnce({});
             configureBulkAction();
             const wrapper = mount(ViewList, {
-                props: { app: "app", model: "model" },
+                props: { app: "app", model: "model", tableBreakpoint: "xs" },
                 slots: {
                     button: `<template #button="{ emphasis }">
                         <span data-qa="slot-button" :data-emphasis="emphasis" />
@@ -2599,7 +2627,7 @@ describe("lib/views/ViewList.vue", () => {
         scopedIt("shows the selected-row count once a row is selected", async () => {
             mockedInject.mockReturnValueOnce({});
             configureBulkAction();
-            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model", tableBreakpoint: "xs" } });
             await vue.nextTick();
             await wrapper.find('[data-qa="checkbox"]').trigger("change");
             await vue.nextTick();
@@ -2614,7 +2642,7 @@ describe("lib/views/ViewList.vue", () => {
             configureBulkAction();
             modelConfig.info = { pk: "id", lookupField: "sage_id" };
             columnSlotProps.selected_ = { pk: 1, obj: { id: 1, sage_id: "SAGE-1" } };
-            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model", tableBreakpoint: "xs" } });
             await vue.nextTick();
             const checkbox = wrapper.findComponent(CheckboxStub);
             await checkbox.trigger("change");
@@ -2646,7 +2674,7 @@ describe("lib/views/ViewList.vue", () => {
                         rowCount: 1,
                         rowIndex: 0,
                     };
-                    const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+                    const wrapper = mount(ViewList, { props: { app: "app", model: "model", tableBreakpoint: "xs" } });
                     await vue.nextTick();
                     const checkbox = wrapper.findComponent(CheckboxStub);
                     expect(checkbox.props()).toEqual({ id: "selected-row-1", modelValue: false, value: undefined });
@@ -2661,6 +2689,219 @@ describe("lib/views/ViewList.vue", () => {
                 },
             );
         }
+    });
+
+    describe("Card layout bulk actions menu", () => {
+        // jsdom matches no media query, so the default `lg` breakpoint mounts in card layout.
+        let filteredActionsState, workflowState;
+        const configureActions = ({ bulk = ["delete"], transitions = [{ code: "approve", name: "Approve" }] } = {}) => {
+            modelConfig.config.actionDetails = Object.fromEntries(bulk.map((name) => [name, { bulk: true }]));
+            columnSlotProps.selected_ = { pk: 1, obj: { id: 1 } };
+            filteredActionsState = vue.reactive({ actions: bulk, loading: false });
+            mockedUseFilteredActions.mockReturnValue(filteredActionsState);
+            workflowState = vue.reactive({
+                transitions,
+                loading: false,
+                error: null,
+                errored: false,
+                clearError: vi.fn(),
+            });
+            mockedUseWorkflowTransitions.mockReturnValue(vue.readonly(workflowState));
+        };
+        const menu = (wrapper) => wrapper.findComponent(BulkActionsMenuStub);
+        const selectRow = async (wrapper) => {
+            await wrapper.find('[data-qa="checkbox"]').trigger("change");
+            await vue.nextTick();
+        };
+        const toolbarChrome = (wrapper) =>
+            wrapper
+                .findAll('[data-qa="sticky-chrome"]')
+                .find((chrome) => chrome.find('[data-qa="view-list-under-actions"]').exists());
+
+        scopedIt("puts the menu after Sort in the toolbar", async () => {
+            mockedInject.mockReturnValueOnce({});
+            modelConfig.config.sortables = ["name"];
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            const controls = wrapper.get('[data-qa="view-list-filter-controls"]');
+            const order = controls.findAll("[data-qa]").map((node) => node.attributes("data-qa"));
+            expect(order.indexOf("bulk-actions-menu")).toBeGreaterThan(order.indexOf("sort-control"));
+            wrapper.unmount();
+        });
+
+        scopedIt("passes the labeled bulk actions and transitions, and the selection count", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(menu(wrapper).props()).toEqual({
+                bulkActions: [{ value: "delete", label: "Delete" }],
+                transitions: [{ value: "approve", label: "Approve" }],
+                selectedCount: 0,
+            });
+            await selectRow(wrapper);
+            expect(menu(wrapper).props("selectedCount")).toBe(1);
+            wrapper.unmount();
+        });
+
+        scopedIt("shows no menu for a list with neither bulk actions nor transitions", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions({ bulk: [], transitions: [] });
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(menu(wrapper).exists()).toBe(false);
+            wrapper.unmount();
+        });
+
+        scopedIt("shows the menu only once both sources of actions have settled", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            filteredActionsState.loading = undefined;
+            workflowState.loading = undefined;
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(wrapper.vm.actions.settled).toBe(false);
+            expect(menu(wrapper).exists()).toBe(false);
+
+            filteredActionsState.loading = false;
+            workflowState.loading = true;
+            await vue.nextTick();
+            expect(menu(wrapper).exists()).toBe(false);
+
+            workflowState.loading = false;
+            await vue.nextTick();
+            expect(wrapper.vm.actions.settled).toBe(true);
+            expect(menu(wrapper).exists()).toBe(true);
+            wrapper.unmount();
+        });
+
+        scopedIt("navigates with the selected rows when an action is picked", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            await selectRow(wrapper);
+            const { getCRUDForTo } = await import("@vueda/router/getCrud.js");
+            menu(wrapper).vm.$emit("pick", "approve");
+            await vue.nextTick();
+            await vue.nextTick();
+            expect(getCRUDForTo).toHaveBeenCalledWith(expect.objectContaining({ view: "approve", pk: [1] }));
+            expect(routerPush).toHaveBeenCalled();
+            wrapper.unmount();
+        });
+
+        scopedIt("renders no bulk actions bar, with or without a selection", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(wrapper.find('[data-qa="view-list-bulk-actions"]').exists()).toBe(false);
+            await selectRow(wrapper);
+            expect(wrapper.find('[data-qa="view-list-bulk-actions"]').exists()).toBe(false);
+            wrapper.unmount();
+        });
+
+        scopedIt("keeps the toolbar revealed while the selection is not empty", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(toolbarChrome(wrapper).attributes("data-reveal")).toBe("scroll-up");
+            await selectRow(wrapper);
+            expect(toolbarChrome(wrapper).attributes("data-reveal")).toBe("always");
+            await selectRow(wrapper);
+            expect(toolbarChrome(wrapper).attributes("data-reveal")).toBe("scroll-up");
+            wrapper.unmount();
+        });
+
+        scopedIt("leaves the table layout's toolbar on scroll-up reveal with a selection", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model", tableBreakpoint: "xs" } });
+            await vue.nextTick();
+            await selectRow(wrapper);
+            expect(toolbarChrome(wrapper).attributes("data-reveal")).toBe("scroll-up");
+            expect(menu(wrapper).exists()).toBe(false);
+            expect(wrapper.find('[data-qa="view-list-bulk-actions"]').exists()).toBe(true);
+            wrapper.unmount();
+        });
+
+        scopedIt("keeps the selection and moves focus across a layout switch", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" }, attachTo: document.body });
+            await vue.nextTick();
+            await selectRow(wrapper);
+            menu(wrapper).element.focus();
+
+            wrapper.findComponent(ObjectsGridStub).vm.$emit("update:isTable", true);
+            await vue.nextTick();
+            await vue.nextTick();
+            expect(wrapper.vm.actions.selectedObjects).toEqual([1]);
+            expect(menu(wrapper).exists()).toBe(false);
+            const firstBarButton = wrapper.get('[data-qa="view-list-action-buttons"] button');
+            expect(document.activeElement).toBe(firstBarButton.element);
+
+            wrapper.findComponent(ObjectsGridStub).vm.$emit("update:isTable", false);
+            await vue.nextTick();
+            await vue.nextTick();
+            expect(wrapper.vm.actions.selectedObjects).toEqual([1]);
+            expect(wrapper.find('[data-qa="view-list-bulk-actions"]').exists()).toBe(false);
+            expect(document.activeElement).toBe(menu(wrapper).element);
+            wrapper.unmount();
+        });
+
+        scopedIt("closes an open menu across a layout switch", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            await selectRow(wrapper);
+            await menu(wrapper).trigger("click");
+            expect(menu(wrapper).attributes("data-open")).toBe("true");
+
+            wrapper.findComponent(ObjectsGridStub).vm.$emit("update:isTable", true);
+            await vue.nextTick();
+            expect(menu(wrapper).exists()).toBe(false);
+
+            wrapper.findComponent(ObjectsGridStub).vm.$emit("update:isTable", false);
+            await vue.nextTick();
+            expect(menu(wrapper).attributes("data-open")).toBe("false");
+            wrapper.unmount();
+        });
+
+        scopedIt("keeps the menu while a source of actions loads again", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(menu(wrapper).exists()).toBe(true);
+
+            filteredActionsState.loading = true;
+            workflowState.loading = true;
+            await vue.nextTick();
+            expect(wrapper.vm.actions.settled).toBe(false);
+            expect(menu(wrapper).exists()).toBe(true);
+            wrapper.unmount();
+        });
+
+        scopedIt("waits for the actions to settle again after the model changes", async () => {
+            mockedInject.mockReturnValueOnce({});
+            configureActions();
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            expect(menu(wrapper).exists()).toBe(true);
+
+            workflowState.loading = true;
+            await wrapper.setProps({ model: "other" });
+            expect(menu(wrapper).exists()).toBe(false);
+
+            workflowState.loading = false;
+            await vue.nextTick();
+            expect(menu(wrapper).exists()).toBe(true);
+            wrapper.unmount();
+        });
     });
 
     describe("List request", () => {
