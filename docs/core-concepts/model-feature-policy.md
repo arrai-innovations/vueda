@@ -241,3 +241,5 @@ VUEDA sets `PGHISTORY_FIELD` so that every copied event column allows NULL. The 
 pghistory's triggers write each event from a row that the tracked table has just accepted. These events therefore meet the tracked model's rules of that moment. The event table itself accepts any value. Code that inserts event rows directly, such as a backfill from another history system, must check its own values.
 
 A type change that some old values cannot convert to still fails on the event table, as it does on the tracked table. When old values may not convert, add a new field with the new type and keep the old field. The old field's event column then keeps its recorded values.
+
+Removing a tracked field, or adding it to `exclude_fields`, removes its event column too. The migration's `DROP COLUMN` deletes every recorded value of that field, as pghistory does for any event model. Keep the field, or export its history first, when its recorded values matter.
