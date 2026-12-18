@@ -26,34 +26,34 @@ class Migration(migrations.Migration):
                     models.BooleanField(
                         default=False,
                         help_text="Designates that this user has all permissions without explicitly assigning them.",
+                        null=True,
                         verbose_name="superuser status",
                     ),
                 ),
-                ("is_active", models.BooleanField(default=True, verbose_name="active")),
+                (
+                    "is_active",
+                    models.BooleanField(default=True, null=True, verbose_name="active"),
+                ),
                 (
                     "email",
-                    models.EmailField(
+                    models.CharField(
                         db_collation="case_insensitive",
-                        max_length=254,
+                        null=True,
                         verbose_name="email address",
                     ),
                 ),
-                ("name", models.CharField(max_length=255, verbose_name="name")),
+                ("name", models.CharField(null=True, verbose_name="name")),
                 (
                     "date_joined",
-                    models.DateTimeField(default=django.utils.timezone.now, verbose_name="date joined"),
+                    models.DateTimeField(
+                        default=django.utils.timezone.now,
+                        null=True,
+                        verbose_name="date joined",
+                    ),
                 ),
                 (
                     "is_system",
-                    models.BooleanField(default=False, verbose_name="system"),
-                ),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True,
-                        expression=models.F("email"),
-                        output_field=models.CharField(),
-                    ),
+                    models.BooleanField(default=False, null=True, verbose_name="system"),
                 ),
             ],
             options={
@@ -79,9 +79,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition='WHEN (OLD."date_joined" IS DISTINCT FROM (NEW."date_joined") OR OLD."email" IS DISTINCT FROM (NEW."email") OR OLD."formatted_name" IS DISTINCT FROM (NEW."formatted_name") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."is_active" IS DISTINCT FROM (NEW."is_active") OR OLD."is_superuser" IS DISTINCT FROM (NEW."is_superuser") OR OLD."is_system" IS DISTINCT FROM (NEW."is_system") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
+                    condition='WHEN (OLD."date_joined" IS DISTINCT FROM (NEW."date_joined") OR OLD."email" IS DISTINCT FROM (NEW."email") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."is_active" IS DISTINCT FROM (NEW."is_active") OR OLD."is_superuser" IS DISTINCT FROM (NEW."is_superuser") OR OLD."is_system" IS DISTINCT FROM (NEW."is_system") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "users_userevent" ("date_joined", "email", "id", "is_active", "is_superuser", "is_system", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."date_joined", NEW."email", NEW."id", NEW."is_active", NEW."is_superuser", NEW."is_system", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="d8549d88e4ef4099bc9517d8d7523dd6c86a675e",
+                    hash="f462dc489661cda1005b0147f7023b7f7d7ede60",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_16e22",
                     table="users_user",

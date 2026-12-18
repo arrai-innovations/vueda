@@ -139,13 +139,7 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
+                ("name", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -158,15 +152,9 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("code", models.CharField(max_length=255)),
-                ("name", models.CharField(max_length=255)),
-                ("probe_note", models.CharField(blank=True, default="lookup", max_length=64)),
+                ("code", models.CharField(null=True)),
+                ("name", models.CharField(null=True)),
+                ("probe_note", models.CharField(blank=True, default="lookup", null=True)),
             ],
             options={
                 "abstract": False,
@@ -179,14 +167,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("probe_note", models.CharField(blank=True, default="from-a", max_length=64)),
+                ("name", models.CharField(null=True)),
+                ("probe_note", models.CharField(blank=True, default="from-a", null=True)),
             ],
             options={
                 "abstract": False,
@@ -199,14 +181,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("token", models.CharField(blank=True, max_length=255)),
+                ("name", models.CharField(null=True)),
+                ("token", models.CharField(blank=True, null=True)),
             ],
             options={
                 "abstract": False,
@@ -219,15 +195,9 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("secret", models.CharField(blank=True, max_length=255)),
-                ("probe_note", models.CharField(blank=True, default="tracked", max_length=64)),
+                ("name", models.CharField(null=True)),
+                ("secret", models.CharField(blank=True, null=True)),
+                ("probe_note", models.CharField(blank=True, default="tracked", null=True)),
             ],
             options={
                 "abstract": False,
@@ -357,9 +327,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "features_plainprobeevent" ("id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="f240894f2eac04440bb55bd5325781238a3e6b55",
+                    hash="bd8cab3139ed037c11e75fbc3ba10cb347104faf",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_dc43e",
                     table="features_plainprobe",
@@ -400,9 +370,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."code" IS DISTINCT FROM (NEW."code") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."probe_note" IS DISTINCT FROM (NEW."probe_note"))',
                     func='INSERT INTO "features_probelookupevent" ("code", "id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "probe_note") VALUES (NEW."code", NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."probe_note"); RETURN NULL;',
-                    hash="dc6a8aa88c4b3dbb93bff78c9d347bfb31604ae1",
+                    hash="397bb7f35f67e2d0bb2f0addedb085b8c2a0a140",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_e9bc4",
                     table="features_probelookup",
@@ -443,9 +413,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."probe_note" IS DISTINCT FROM (NEW."probe_note"))',
                     func='INSERT INTO "features_probemultievent" ("id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "probe_note") VALUES (NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."probe_note"); RETURN NULL;',
-                    hash="c5c76349af78c7b14934471c0c839fc9be48a2e5",
+                    hash="12518c3bf37d873ba4ea59ca49fe9c826f5ca5b7",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_c8462",
                     table="features_probemulti",
@@ -486,9 +456,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition='WHEN (OLD."formatted_name" IS DISTINCT FROM (NEW."formatted_name") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."token" IS DISTINCT FROM (NEW."token"))',
+                    condition='WHEN (OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."token" IS DISTINCT FROM (NEW."token"))',
                     func='INSERT INTO "features_probeoptedoutevent" ("id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "token") VALUES (NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."token"); RETURN NULL;',
-                    hash="9bd09b469f97d85900ac6b92679bbca08114adf3",
+                    hash="0176ffe087f84c05ba5c95f22c48587955e8954c",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_d88fe",
                     table="features_probeoptedout",
@@ -529,9 +499,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition='WHEN (OLD."formatted_name" IS DISTINCT FROM (NEW."formatted_name") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."probe_note" IS DISTINCT FROM (NEW."probe_note") OR OLD."secret" IS DISTINCT FROM (NEW."secret"))',
+                    condition='WHEN (OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."probe_note" IS DISTINCT FROM (NEW."probe_note") OR OLD."secret" IS DISTINCT FROM (NEW."secret"))',
                     func='INSERT INTO "features_probetrackedevent" ("id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "probe_note", "secret") VALUES (NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."probe_note", NEW."secret"); RETURN NULL;',
-                    hash="1be4f0df6f72afe181ddbd96b0dba491bf6f9b05",
+                    hash="10da186ee8e89e1a1a4181206a9f43f6c57f270b",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_d3995",
                     table="features_probetracked",

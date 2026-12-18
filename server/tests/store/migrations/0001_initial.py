@@ -769,7 +769,7 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("last_modified", models.DateTimeField(auto_now=True)),
+                ("last_modified", models.DateTimeField(auto_now=True, null=True)),
                 ("reserved_delivery_time", models.DateTimeField(null=True)),
                 ("reserved_until", models.TimeField(null=True)),
                 ("expected_delivery_time", models.DurationField(null=True)),
@@ -785,7 +785,7 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("quantity", models.IntegerField(db_default=0)),
+                ("quantity", models.IntegerField(db_default=0, null=True)),
             ],
             options={
                 "abstract": False,
@@ -810,24 +810,14 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("order_number", models.DecimalField(decimal_places=0, max_digits=7)),
-                ("when", models.DateTimeField(auto_now_add=True, verbose_name="Date / Time")),
+                ("order_number", models.DecimalField(null=True)),
+                ("when", models.DateTimeField(auto_now_add=True, null=True, verbose_name="Date / Time")),
                 (
                     "shipping_method",
                     models.CharField(
                         blank=True,
                         choices=[("free", "Free"), ("regular", "Regular"), ("express", "Express")],
-                        max_length=255,
-                    ),
-                ),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True,
-                        expression=django.db.models.functions.comparison.Cast(
-                            models.F("order_number"), output_field=models.CharField()
-                        ),
-                        output_field=models.CharField(),
+                        null=True,
                     ),
                 ),
             ],
@@ -842,14 +832,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("description", models.CharField(max_length=1024)),
+                ("name", models.CharField(null=True)),
+                ("description", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -862,16 +846,18 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("when", models.DateTimeField(auto_now_add=True, verbose_name="Date / Time")),
+                ("when", models.DateTimeField(auto_now_add=True, null=True, verbose_name="Date / Time")),
                 (
                     "quantity",
-                    models.IntegerField(db_default=0, validators=[django.core.validators.StepValueValidator(6)]),
+                    models.IntegerField(
+                        db_default=0, null=True, validators=[django.core.validators.StepValueValidator(6)]
+                    ),
                 ),
-                ("archived", models.BooleanField(db_default=False)),
-                ("is_added", models.BooleanField()),
-                ("cost", models.DecimalField(decimal_places=0, max_digits=12, null=True)),
-                ("price", models.DecimalField(decimal_places=2, max_digits=12, null=True)),
-                ("margin", models.DecimalField(decimal_places=2, max_digits=12, null=True)),
+                ("archived", models.BooleanField(db_default=False, null=True)),
+                ("is_added", models.BooleanField(null=True)),
+                ("cost", models.DecimalField(null=True)),
+                ("price", models.DecimalField(null=True)),
+                ("margin", models.DecimalField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -884,15 +870,9 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255, verbose_name="Reason")),
-                ("code", models.CharField(max_length=255)),
-                ("is_added_reason", models.BooleanField()),
+                ("name", models.CharField(null=True, verbose_name="Reason")),
+                ("code", models.CharField(null=True)),
+                ("is_added_reason", models.BooleanField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -905,13 +885,7 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
+                ("name", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -924,14 +898,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("amount", models.DecimalField(decimal_places=2, max_digits=12)),
+                ("name", models.CharField(null=True)),
+                ("amount", models.DecimalField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -944,9 +912,9 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("object_id", models.PositiveIntegerField()),
-                ("subject", models.CharField(max_length=255)),
-                ("text", models.TextField()),
+                ("object_id", models.IntegerField(null=True)),
+                ("subject", models.CharField(null=True)),
+                ("text", models.TextField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -959,14 +927,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("code", models.CharField(max_length=255)),
-                ("name", models.CharField(max_length=255)),
+                ("code", models.CharField(null=True)),
+                ("name", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -979,18 +941,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("order_number", models.DecimalField(decimal_places=0, max_digits=7)),
-                ("order_date", models.DateTimeField(auto_now_add=True)),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True,
-                        expression=django.db.models.functions.comparison.Cast(
-                            models.F("order_number"), output_field=models.CharField()
-                        ),
-                        output_field=models.CharField(),
-                    ),
-                ),
+                ("order_number", models.DecimalField(null=True)),
+                ("order_date", models.DateTimeField(auto_now_add=True, null=True)),
             ],
             options={
                 "abstract": False,
@@ -1007,6 +959,7 @@ class Migration(migrations.Migration):
                     "quantity",
                     models.IntegerField(
                         db_default=0,
+                        null=True,
                         validators=[
                             django.core.validators.MinValueValidator(0),
                             django.core.validators.MaxValueValidator(1000),
@@ -1025,14 +978,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("code", models.CharField(max_length=255)),
-                ("name", models.CharField(max_length=255)),
+                ("code", models.CharField(null=True)),
+                ("name", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -1045,13 +992,13 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("name", models.CharField(max_length=255)),
-                ("depth", models.DecimalField(decimal_places=4, max_digits=12)),
-                ("height", models.DecimalField(decimal_places=4, max_digits=12)),
-                ("width", models.DecimalField(decimal_places=4, max_digits=12)),
-                ("carrying_weight", models.DecimalField(decimal_places=4, max_digits=12)),
-                ("in_stock", models.BooleanField(db_default=False)),
-                ("number_in_stock", models.IntegerField(db_default=0)),
+                ("name", models.CharField(null=True)),
+                ("depth", models.DecimalField(null=True)),
+                ("height", models.DecimalField(null=True)),
+                ("width", models.DecimalField(null=True)),
+                ("carrying_weight", models.DecimalField(null=True)),
+                ("in_stock", models.BooleanField(db_default=False, null=True)),
+                ("number_in_stock", models.IntegerField(db_default=0, null=True)),
             ],
             options={
                 "abstract": False,
@@ -1064,13 +1011,7 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
+                ("name", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -1083,22 +1024,16 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("disabled", models.BooleanField(db_default=False)),
-                ("order_between", django.contrib.postgres.fields.ranges.IntegerRangeField()),
+                ("name", models.CharField(null=True)),
+                ("disabled", models.BooleanField(db_default=False, null=True)),
+                ("order_between", django.contrib.postgres.fields.ranges.IntegerRangeField(null=True)),
                 (
                     "last_ten_order_betweens",
                     django.contrib.postgres.fields.ArrayField(
                         base_field=django.contrib.postgres.fields.ranges.IntegerRangeField(), null=True
                     ),
                 ),
-                ("description", models.TextField(blank=True)),
+                ("description", models.TextField(blank=True, null=True)),
                 ("current_sale_date", django.contrib.postgres.fields.ranges.DateRangeField(null=True)),
                 (
                     "future_sale_dates",
@@ -1109,15 +1044,17 @@ class Migration(migrations.Migration):
                 (
                     "reviews",
                     django.contrib.postgres.fields.ArrayField(
-                        base_field=models.CharField(max_length=2048), blank=True, default=list
+                        base_field=models.CharField(), blank=True, default=list, null=True
                     ),
                 ),
                 (
                     "internal_comments",
-                    django.contrib.postgres.fields.ArrayField(base_field=models.TextField(), blank=True, default=list),
+                    django.contrib.postgres.fields.ArrayField(
+                        base_field=models.TextField(), blank=True, default=list, null=True
+                    ),
                 ),
                 ("last_ordered", models.DateField(null=True)),
-                ("quantity", models.IntegerField(db_default=0)),
+                ("quantity", models.IntegerField(db_default=0, null=True)),
                 (
                     "condition",
                     models.CharField(
@@ -1128,7 +1065,7 @@ class Migration(migrations.Migration):
                             ("refurbished", "Refurbished"),
                             ("used", "Used"),
                         ],
-                        max_length=20,
+                        null=True,
                     ),
                 ),
             ],
@@ -1143,18 +1080,12 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("sku", models.CharField(max_length=255, verbose_name="SKU")),
-                ("gtin", models.CharField(max_length=255, verbose_name="GTIN")),
-                ("price", models.DecimalField(decimal_places=2, max_digits=12, null=True)),
-                ("disabled", models.BooleanField(db_default=False)),
-                ("quantity_available", models.IntegerField(db_default=0)),
+                ("name", models.CharField(null=True)),
+                ("sku", models.CharField(null=True, verbose_name="SKU")),
+                ("gtin", models.CharField(null=True, verbose_name="GTIN")),
+                ("price", models.DecimalField(null=True)),
+                ("disabled", models.BooleanField(db_default=False, null=True)),
+                ("quantity_available", models.IntegerField(db_default=0, null=True)),
             ],
             options={
                 "abstract": False,
@@ -1167,8 +1098,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("code", models.CharField(max_length=255)),
-                ("field_that_contains_the_name", models.CharField(blank=True, max_length=255)),
+                ("code", models.CharField(null=True)),
+                ("field_that_contains_the_name", models.CharField(blank=True, null=True)),
             ],
             options={
                 "abstract": False,
@@ -1181,14 +1112,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("code", models.CharField(max_length=255)),
-                ("name", models.CharField(max_length=255)),
+                ("code", models.CharField(null=True)),
+                ("name", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -1199,6 +1124,7 @@ class Migration(migrations.Migration):
             name="customer",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1231,6 +1157,7 @@ class Migration(migrations.Migration):
             name="cart",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1263,6 +1190,7 @@ class Migration(migrations.Migration):
             name="product_option",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1295,6 +1223,7 @@ class Migration(migrations.Migration):
             name="user",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1306,6 +1235,7 @@ class Migration(migrations.Migration):
             name="customer",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1317,6 +1247,7 @@ class Migration(migrations.Migration):
             name="order_state",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1416,6 +1347,7 @@ class Migration(migrations.Migration):
             name="product_option",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1427,6 +1359,7 @@ class Migration(migrations.Migration):
             name="reason",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1480,6 +1413,7 @@ class Migration(migrations.Migration):
             name="invoice",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1512,6 +1446,7 @@ class Migration(migrations.Migration):
             name="content_type",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1586,6 +1521,7 @@ class Migration(migrations.Migration):
             name="customer_order",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1618,6 +1554,7 @@ class Migration(migrations.Migration):
             name="product_option",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1692,6 +1629,7 @@ class Migration(migrations.Migration):
             name="distributor",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1724,6 +1662,7 @@ class Migration(migrations.Migration):
             name="tangible_type",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1768,6 +1707,7 @@ class Migration(migrations.Migration):
             name="product",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -1964,9 +1904,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."customer_id" IS DISTINCT FROM (NEW."customer_id") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."order_number" IS DISTINCT FROM (NEW."order_number") OR OLD."order_state_id" IS DISTINCT FROM (NEW."order_state_id") OR OLD."shipping_method" IS DISTINCT FROM (NEW."shipping_method") OR OLD."when" IS DISTINCT FROM (NEW."when"))',
                     func='INSERT INTO "store_customerorderevent" ("customer_id", "id", "order_number", "order_state_id", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "shipping_method", "when") VALUES (NEW."customer_id", NEW."id", NEW."order_number", NEW."order_state_id", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."shipping_method", NEW."when"); RETURN NULL;',
-                    hash="70bd55c6389e415ac084bc62a9c93da90710828b",
+                    hash="470a09234cbfb390cf922ae636e86b62694b9fd6",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_edb42",
                     table="store_customerorder",
@@ -2007,9 +1947,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."description" IS DISTINCT FROM (NEW."description") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_distributorevent" ("description", "id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."description", NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="71dbb041feed466600fa028be3affe6451293fa8",
+                    hash="7ea5191826585f0de624472770d4a3d39194f1f2",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_9f631",
                     table="store_distributor",
@@ -2093,9 +2033,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."code" IS DISTINCT FROM (NEW."code") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."is_added_reason" IS DISTINCT FROM (NEW."is_added_reason") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_inventoryrecordreasonevent" ("code", "id", "is_added_reason", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."code", NEW."id", NEW."is_added_reason", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="3d1ad6887c52d0de5c2deff3719284fec233b63e",
+                    hash="a3c038ab27293066c7ffd5ef7cedd03a6d91273d",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_d3f62",
                     table="store_inventoryrecordreason",
@@ -2136,9 +2076,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_invoiceevent" ("id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="fd3d27eac0bccdaf8aeacb5c7054e86f53c037fd",
+                    hash="9ceec36b74fbaffec9a58b7015fe64027e955977",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_974be",
                     table="store_invoice",
@@ -2179,9 +2119,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."amount" IS DISTINCT FROM (NEW."amount") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."invoice_id" IS DISTINCT FROM (NEW."invoice_id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_invoicelineevent" ("amount", "id", "invoice_id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."amount", NEW."id", NEW."invoice_id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="9c58b630474f518ce0f8bba65200e8c589bee109",
+                    hash="3eb7f45c4b3382e1b7a8ec0226dae8ad83b24600",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_f478e",
                     table="store_invoiceline",
@@ -2265,9 +2205,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."code" IS DISTINCT FROM (NEW."code") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_optiontypeevent" ("code", "id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."code", NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="ed13abc0a28809071d924e4a0438fdbc51c3dd70",
+                    hash="ade911d4cfd0902a01471b60f04e7444d52f33e5",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_cc2a1",
                     table="store_optiontype",
@@ -2308,9 +2248,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."order_date" IS DISTINCT FROM (NEW."order_date") OR OLD."order_number" IS DISTINCT FROM (NEW."order_number"))',
                     func='INSERT INTO "store_ordercompositepkevent" ("id", "order_date", "order_number", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."id", NEW."order_date", NEW."order_number", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="15b6cc1c7786d2a782575cba8cb5dca622276c8c",
+                    hash="bf851e0d525fc1f471f41cd96af44c866590294f",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_517ef",
                     table="store_ordercompositepk",
@@ -2394,9 +2334,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."code" IS DISTINCT FROM (NEW."code") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_orderstateevent" ("code", "id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."code", NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="530e86ca04692ec180b437028d62b6aed40b9fba",
+                    hash="edd162012ff2ff2346475769cb2b0563fd380f0b",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_8a28b",
                     table="store_orderstate",
@@ -2480,9 +2420,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."condition" IS DISTINCT FROM (NEW."condition") OR OLD."current_sale_date" IS DISTINCT FROM (NEW."current_sale_date") OR OLD."description" IS DISTINCT FROM (NEW."description") OR OLD."disabled" IS DISTINCT FROM (NEW."disabled") OR OLD."distributor_id" IS DISTINCT FROM (NEW."distributor_id") OR OLD."future_sale_dates" IS DISTINCT FROM (NEW."future_sale_dates") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."internal_comments" IS DISTINCT FROM (NEW."internal_comments") OR OLD."last_ordered" IS DISTINCT FROM (NEW."last_ordered") OR OLD."last_ten_order_betweens" IS DISTINCT FROM (NEW."last_ten_order_betweens") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."order_between" IS DISTINCT FROM (NEW."order_between") OR OLD."quantity" IS DISTINCT FROM (NEW."quantity") OR OLD."reviews" IS DISTINCT FROM (NEW."reviews") OR OLD."tangible_type_id" IS DISTINCT FROM (NEW."tangible_type_id"))',
                     func='INSERT INTO "store_productevent" ("condition", "current_sale_date", "description", "disabled", "distributor_id", "future_sale_dates", "id", "internal_comments", "last_ordered", "last_ten_order_betweens", "name", "order_between", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "quantity", "reviews", "tangible_type_id") VALUES (NEW."condition", NEW."current_sale_date", NEW."description", NEW."disabled", NEW."distributor_id", NEW."future_sale_dates", NEW."id", NEW."internal_comments", NEW."last_ordered", NEW."last_ten_order_betweens", NEW."name", NEW."order_between", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."quantity", NEW."reviews", NEW."tangible_type_id"); RETURN NULL;',
-                    hash="02049afc4d2e026e97ab0b72fe5b318d86304f11",
+                    hash="94e683d2371f9415f73ee51c0d9a0bb8a48b2a9d",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_ff994",
                     table="store_product",
@@ -2523,9 +2463,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_productcompositepkevent" ("id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="750e311ff838a25e5bc0a03bdcd0d71943fd28a0",
+                    hash="e8b2680bc59162e37681b2bf69d9a1ae26781a53",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_5d403",
                     table="store_productcompositepk",
@@ -2566,9 +2506,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."disabled" IS DISTINCT FROM (NEW."disabled") OR OLD."gtin" IS DISTINCT FROM (NEW."gtin") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name") OR OLD."option_type_id" IS DISTINCT FROM (NEW."option_type_id") OR OLD."price" IS DISTINCT FROM (NEW."price") OR OLD."product_id" IS DISTINCT FROM (NEW."product_id") OR OLD."quantity_available" IS DISTINCT FROM (NEW."quantity_available") OR OLD."sku" IS DISTINCT FROM (NEW."sku"))',
                     func='INSERT INTO "store_productoptionevent" ("disabled", "gtin", "id", "name", "option_type_id", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "price", "product_id", "quantity_available", "sku") VALUES (NEW."disabled", NEW."gtin", NEW."id", NEW."name", NEW."option_type_id", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."price", NEW."product_id", NEW."quantity_available", NEW."sku"); RETURN NULL;',
-                    hash="05c5023a8bddeb45fabb4cbb8a540036bc21c5c2",
+                    hash="a01fcfd279683a381d4e4a1ba057cd4b0dfe2fd7",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_75e7d",
                     table="store_productoption",
@@ -2652,9 +2592,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."code" IS DISTINCT FROM (NEW."code") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "store_tangibletypeevent" ("code", "id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."code", NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="ecf3c1f22061367b292e19485da28b0303c8cafc",
+                    hash="2392761162cafc91b8f0f72a459def2edf8ae076",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_cd780",
                     table="store_tangibletype",

@@ -43,7 +43,7 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("reference", models.CharField(max_length=255)),
+                ("reference", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,

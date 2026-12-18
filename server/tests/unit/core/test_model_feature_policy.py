@@ -566,8 +566,8 @@ class TestHistoryPolicyValidation:
         assert [error.id for error in errors] == ["vueda_core.E013"]
         assert "does not have: ['nope']" in errors[0].hint
 
-    def test_excluding_a_field_a_generated_field_reads_is_reported(self):
-        """formatted_name is generated from name, so dropping name would leave its expression short."""
+    def test_excluding_a_field_a_generated_field_reads_is_allowed(self):
+        """formatted_name is generated from name. History leaves every generated field out, so name can go too."""
         with isolate_apps("tests.features"):
 
             class ExcludesAGeneratedSource(VuedaModel):
@@ -582,8 +582,7 @@ class TestHistoryPolicyValidation:
 
             errors = check_model_feature_declaration(ExcludesAGeneratedSource)
 
-        assert [error.id for error in errors] == ["vueda_core.E013"]
-        assert "formatted_name is a generated field reading ['name']" in errors[0].hint
+        assert errors == []
 
     def test_a_field_another_feature_contributes_is_tracked(self):
         """History runs last, so an event model carries the fields earlier contributors added."""
