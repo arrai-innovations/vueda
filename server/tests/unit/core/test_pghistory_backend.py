@@ -329,7 +329,8 @@ class TestPolicyArtifacts:
 
         user_model = apps.get_model("employee", "User")
 
-        assert _resolve_exclusions(user_model, ("email",)) == ["email", "password"]
+        # The floor also holds every generated field, such as the user's formatted_name.
+        assert _resolve_exclusions(user_model, ("email",)) == ["email", "password", "formatted_name"]
 
     def test_a_proxy_has_no_event_model_of_its_own(self):
         with pytest.raises(LookupError):

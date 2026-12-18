@@ -137,17 +137,7 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("employee_number", models.CharField(max_length=255)),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True,
-                        expression=django.db.models.functions.comparison.Cast(
-                            models.F("employee_number"), output_field=models.CharField()
-                        ),
-                        output_field=models.CharField(),
-                    ),
-                ),
+                ("employee_number", models.CharField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -166,23 +156,21 @@ class Migration(migrations.Migration):
                     models.BooleanField(
                         default=False,
                         help_text="Designates that this user has all permissions without explicitly assigning them.",
+                        null=True,
                         verbose_name="superuser status",
                     ),
                 ),
-                ("is_active", models.BooleanField(default=True, verbose_name="active")),
+                ("is_active", models.BooleanField(default=True, null=True, verbose_name="active")),
                 (
                     "email",
-                    models.EmailField(db_collation="case_insensitive", max_length=254, verbose_name="email address"),
+                    models.CharField(db_collation="case_insensitive", null=True, verbose_name="email address"),
                 ),
-                ("name", models.CharField(max_length=255, verbose_name="name")),
-                ("date_joined", models.DateTimeField(default=django.utils.timezone.now, verbose_name="date joined")),
-                ("is_system", models.BooleanField(default=False, verbose_name="system")),
+                ("name", models.CharField(null=True, verbose_name="name")),
                 (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("email"), output_field=models.CharField()
-                    ),
+                    "date_joined",
+                    models.DateTimeField(default=django.utils.timezone.now, null=True, verbose_name="date joined"),
                 ),
+                ("is_system", models.BooleanField(default=False, null=True, verbose_name="system")),
             ],
             options={
                 "abstract": False,
@@ -214,6 +202,7 @@ class Migration(migrations.Migration):
             name="user",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -260,9 +249,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."employee_number" IS DISTINCT FROM (NEW."employee_number") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."user_id" IS DISTINCT FROM (NEW."user_id"))',
                     func='INSERT INTO "employee_employeeevent" ("employee_number", "id", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "user_id") VALUES (NEW."employee_number", NEW."id", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."user_id"); RETURN NULL;',
-                    hash="12e1645482d4f62fa8d7cd8696d5e9e018104fe0",
+                    hash="70b334461fa6ff32106d4a6af2854df472c4108e",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_d11f3",
                     table="employee_employee",
@@ -303,9 +292,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition='WHEN (OLD."date_joined" IS DISTINCT FROM (NEW."date_joined") OR OLD."email" IS DISTINCT FROM (NEW."email") OR OLD."formatted_name" IS DISTINCT FROM (NEW."formatted_name") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."is_active" IS DISTINCT FROM (NEW."is_active") OR OLD."is_superuser" IS DISTINCT FROM (NEW."is_superuser") OR OLD."is_system" IS DISTINCT FROM (NEW."is_system") OR OLD."last_login" IS DISTINCT FROM (NEW."last_login") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
+                    condition='WHEN (OLD."date_joined" IS DISTINCT FROM (NEW."date_joined") OR OLD."email" IS DISTINCT FROM (NEW."email") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."is_active" IS DISTINCT FROM (NEW."is_active") OR OLD."is_superuser" IS DISTINCT FROM (NEW."is_superuser") OR OLD."is_system" IS DISTINCT FROM (NEW."is_system") OR OLD."last_login" IS DISTINCT FROM (NEW."last_login") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "employee_userevent" ("date_joined", "email", "id", "is_active", "is_superuser", "is_system", "last_login", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."date_joined", NEW."email", NEW."id", NEW."is_active", NEW."is_superuser", NEW."is_system", NEW."last_login", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="acf33fd56b58f77b5a8c6cf8a33049ac19df8191",
+                    hash="010e77485743eff10cc5c618fe842c420fad79cd",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_c300a",
                     table="employee_user",

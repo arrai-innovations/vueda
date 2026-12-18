@@ -199,10 +199,9 @@ A proxy model gets no contributor pass of its own, because its concrete model al
 
 ## History and Workflow
 
-{@term Model History} follows the [`History` section]{@api py:property:vueda.history.apps.HISTORY_SECTION}. `History.enabled` decides whether a model is tracked, and `History.exclude_fields` decides which of its columns reach the event model. History also leaves any field named `password` out of the event model, whatever `exclude_fields` says. The History section reports these cases as `vueda_core.E013`:
+{@term Model History} follows the [`History` section]{@api py:property:vueda.history.apps.HISTORY_SECTION}. `History.enabled` decides whether a model is tracked, and `History.exclude_fields` decides which of its columns reach the event model. History also leaves any field named `password` out of the event model, whatever `exclude_fields` says. It leaves out every {@api ext:django:django.db.models.GeneratedField} too. A generated value comes from the other columns of the same row. The History section reports these cases as `vueda_core.E013`:
 
 - `exclude_fields` names a field that the model does not have.
-- A {@api ext:django:django.db.models.GeneratedField} stays in while `exclude_fields` excludes a field that it reads. Exclude the generated field too.
 - A model with a {@term Composite Primary Key} keeps history enabled. pghistory cannot track such a model, so it must set `enabled = False`.
 
 Event rows accumulate for as long as a model is tracked. [Purge Model History Rows](../guides/purge-model-history) describes that storage and how to remove old rows.
@@ -222,3 +221,23 @@ A secondary serializer, such as a compact one nested in another model's payload,
 The policy declares participation, and a {@term Workflow} definition in the database supplies the states, transitions, and permissions. A `Workflow` row alone does not enable workflow on a model. For an enabled model without a definition, saving an object and every workflow request raise {@api py:class:vueda.workflow.exceptions.WorkflowNotConfiguredError}. The API returns it as HTTP 500. [Manage Workflows](../guides/manage-workflows#enabling-workflow-on-a-model-with-existing-rows) describes the checks that warn about a missing definition and how to add workflow to a model that already has rows. Code outside VUEDA reads a model's participation with {@api py:function:vueda.core.installed_apps.workflow_enabled}.
 
 The client reads the same flag as [`workflowEnabled`]{@api js:property:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfo.workflowEnabled} in the model's model info. [`storeWorkflow`]{@api js:function:@arrai-innovations/vueda/stores/storeWorkflow#storeWorkflow} sends a workflow request only for a model whose model info has `workflowEnabled: true`, and fetches that model info first when it is not cached. For any other model it returns an empty list without a workflow request. The flag controls which requests the client sends. The server still enforces workflow permissions and transition rules.
+
+### Event Columns
+
+Each event model copies the columns of the model that it tracks, with looser rules. Event tables are append-only, so a migration cannot rewrite old event rows to meet a stricter rule. Every copied event column accepts any value that its tracked column has ever accepted:
+
+- The column allows NULL.
+- A text column has no length limit. Its event field keeps the tracked field's class when that class keeps a length of `None` through a migration. Otherwise, its event field is a plain `CharField`, as for `EmailField`, `URLField`, and `SlugField`.
+- A `DecimalField` column is `numeric` without a precision limit. It keeps each value at its recorded scale.
+- A positive integer column has no `CHECK` constraint. Its event field is the plain integer field of the same size.
+- An `ArrayField` column has no size, and its elements follow the rules above.
+
+A migration can therefore make a tracked field stricter on a database that holds history. Examples are lowering a `max_length`, lowering `max_digits`, or making a nullable field `NOT NULL` with a default. The tracked table gets the new rule, and the event rows keep their recorded values.
+
+The copied primary key keeps its own rules. `pgh_obj` stays `NOT NULL`.
+
+VUEDA sets `PGHISTORY_FIELD` so that every copied event column allows NULL. The setting reaches every event model in the project, including one that a project builds by calling `pghistory.track` itself. To keep its `pgh_obj` `NOT NULL`, such a call passes `obj_field=pghistory.ObjForeignKey(null=False, related_name=...)`. The related name must be the one that pghistory would generate. For an event model that tracks every field, that name is `events`. Without it, the reverse accessor from the tracked model changes.
+
+pghistory's triggers write each event from a row that the tracked table has just accepted. These events therefore meet the tracked model's rules of that moment. The event table itself accepts any value. Code that inserts event rows directly, such as a backfill from another history system, must check its own values.
+
+A type change that some old values cannot convert to still fails on the event table, as it does on the tracked table. When old values may not convert, add a new field with the new type and keep the old field. The old field's event column then keeps its recorded values.
