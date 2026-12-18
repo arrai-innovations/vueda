@@ -106,12 +106,15 @@ const camelCaseObject = (obj, skipKeys = []) => {
  * @property {string|number} [nullValue] - Value representing null, if applicable.
  * @property {string[]} [suffixes] - Suffixes for query parameters, if applicable.
  * @property {Array<{code: string, message: string}>} [validators] - Array of validators applied to the field.
- * @property {string} [appLabel] - The application label for model-based choices.
- * @property {string} [model] - The model name for model-based choices.
+ * @property {string} [appLabel] - The application label of the related model, for model-based choices and for a
+ *  relation that the server marks read-only.
+ * @property {string} [model] - The model name of the related model, present with `appLabel`.
  * @property {boolean} [searchable] - Present with model-based choices. Whether the field choices endpoint searches the
  *  field's options.
- * @property {boolean} [opensRelatedRow] - Present with model-based choices. Whether the related model's `retrieve`
- *  route can open a row by the field's value, so a read-only label can link to that row.
+ * @property {boolean} [opensRelatedRow] - Present with `appLabel` on a relation. Whether the related model's
+ *  `retrieve` route can open a row by the field's value, so a read-only label can link to that row.
+ * @property {boolean} [labelsFromChoices] - Present with `appLabel` on a relation that the server marks read-only.
+ *  Whether the field choices endpoint labels the field's values, which holds for a primary key or slug relation.
  * @property {string} [description] - A description of the field (useful for actions).
  */
 

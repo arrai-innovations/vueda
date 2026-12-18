@@ -7,6 +7,7 @@ so each shape becomes a named component. The info viewsets declare the example l
 
 __all__ = (
     "CHOICES_TRUE_SCHEMA_DESCRIPTION",
+    "FIELD_RELATED_MODEL_SCHEMA_DESCRIPTION",
     "MODEL_INFO_CHOICES_403_EXAMPLES",
     "MODEL_INFO_CHOICES_404_EXAMPLES",
     "MODEL_INFO_CHOICES_EXAMPLES",
@@ -44,6 +45,12 @@ from vueda.core.serializers import WRITE_ACTIONS
 CHOICES_TRUE_SCHEMA_DESCRIPTION = (
     "If &quot;choices&quot; is true, this will be in the results, because you need it to get the choices "
     'with <a href="#tag/vueda.info/operation/vueda.info_model_info_choices_list">List field choices</a>.'
+)
+
+FIELD_RELATED_MODEL_SCHEMA_DESCRIPTION = (
+    "Names the related model. Present when &quot;choices&quot; is true, because you need it to get the choices "
+    'with <a href="#tag/vueda.info/operation/vueda.info_model_info_choices_list">List field choices</a>. Also '
+    "present on a relation field marked `read_only=True` that a model relation backs, with `labels_from_choices`."
 )
 
 CHOICE_ITEM_SCHEMA = {
@@ -144,8 +151,8 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     required = serializers.BooleanField(help_text="Whether a value is required on submit.")
     hidden = serializers.BooleanField(help_text="Whether the serializer field sets `style={'hidden': True}`.")
     choices = ChoicesField()
-    app_label = serializers.CharField(required=False, help_text=CHOICES_TRUE_SCHEMA_DESCRIPTION)
-    model = serializers.CharField(required=False, help_text=CHOICES_TRUE_SCHEMA_DESCRIPTION)
+    app_label = serializers.CharField(required=False, help_text=FIELD_RELATED_MODEL_SCHEMA_DESCRIPTION)
+    model = serializers.CharField(required=False, help_text=FIELD_RELATED_MODEL_SCHEMA_DESCRIPTION)
     searchable = serializers.BooleanField(
         required=False,
         help_text=(
@@ -158,10 +165,21 @@ class ModelInfoFieldSerializer(serializers.Serializer):
     opens_related_row = serializers.BooleanField(
         required=False,
         help_text=(
-            "Present when `choices` is true. True when the related model's `retrieve` route can open a row by the "
-            "field's value, so a client can link the value to that row. This needs a relation whose values are "
-            "primary keys, and a registered viewset on the related model that implements `retrieve` and looks "
+            "Present with `app_label` and `model`. True when the related model's `retrieve` route can open a row "
+            "by the field's value, so a client can link the value to that row. This needs a relation whose values "
+            "are primary keys, and a registered viewset on the related model that implements `retrieve` and looks "
             "rows up by primary key. The route still checks the user's permission."
+        ),
+    )
+    labels_from_choices = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "Present with `app_label` and `model` on a relation field marked `read_only=True`. True when "
+            '<a href="#tag/vueda.info/operation/vueda.info_model_info_choices_list">List field choices</a> '
+            "labels the field's values: it answers requests with the `value` query parameter, and returns no "
+            "options without it. That needs a relation whose values are keys of the related rows: a "
+            "`PrimaryKeyRelatedField`, a `SlugRelatedField`, or a many-related field of either. False for other "
+            "relations, such as a `StringRelatedField`."
         ),
     )
     list_default = serializers.BooleanField(
