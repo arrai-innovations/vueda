@@ -856,17 +856,20 @@ class TestToOneExpandAnnotatedFormattedName:
     def test_to_one_join_resolves_get_formatted_name_without_a_query_per_row(self):
         """Cart stores no `formatted_name` annotation, so a `cart` expand joins `cart`, together with
         the `customer__user` path that Cart's `formatted_name_select_related` declares for its
-        get_formatted_name()."""
+        get_formatted_name(). The expanded Cart also returns its plain `cart_items` keys, which load
+        in one query for every cart."""
         expected = self.create_cart_items(3)
         serializer = expanded_serializer(store_serializers.CartItemSerializer, "cart")
         select_related, prefetch_related = build_prefetch_plan(serializer, store_models.CartItem)
         queryset = apply_prefetch_plan(store_models.CartItem.objects.all(), select_related, prefetch_related)
 
+        joined_cart_item_query_and_cart_items_query = 2
+
         with CaptureQueriesContext(connection) as captured:
             actual = {item.pk: item.cart.get_formatted_name() for item in queryset}
 
         assert actual == expected
-        assert len(captured) == 1, [query["sql"] for query in captured]
+        assert len(captured) == joined_cart_item_query_and_cart_items_query, [query["sql"] for query in captured]
 
 
 @pytest.mark.django_db

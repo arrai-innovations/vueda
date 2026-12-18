@@ -51,7 +51,7 @@ The request method alone decides which fields the body must contain. A `create` 
 
 The `nw` query parameter names the relations whose body value holds nested objects. A relation that `nw` names accepts a nested object, or a list of nested objects for a relation with many rows. Every other relation accepts a primary key, or a list of primary keys.
 
-An expandable field that is not a serializer also reads its body value only when `nw` names it. `UserSerializer` declares `groups` only in `expandable_fields`, as a list of group names, so a user write sets `groups` with `nw=groups`. Without `nw`, the server rejects `groups` as an unknown field with a `400`.
+A name that a serializer declares only in `expandable_fields`, with a field class that is not a serializer, also reads its body value only when `nw` names it. Without `nw`, the server rejects the value as an unknown field with a `400`.
 
 `nw` and `e` do not depend on each other. A relation that only `nw` names comes back in the response as a primary key. A relation that only `e` names reads a primary key from the body. [Nested Write Compatibility](./nested-write-compatibility) describes the nested body and how the serializer handles it. [Which Relations Accept Nested Data](./nested-write-compatibility#which-relations-accept-nested-data) says when a relation that `nw` names is required, and when it accepts `null`.
 
