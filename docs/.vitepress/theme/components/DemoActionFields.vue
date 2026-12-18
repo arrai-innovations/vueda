@@ -55,7 +55,7 @@ function transformSubmitData(values) {
             >
                 <WidgetTextInput placeholder="Renewal quote for the same customer" :required="true" />
             </FormField>
-            <FormField label="Copy internal notes" name="copy_notes">
+            <FormField label="Copy internal notes" name="copy_notes" :required="false">
                 <WidgetCheckbox />
             </FormField>
         </template>

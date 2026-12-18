@@ -79,6 +79,8 @@
             "choices": false,
             "app_label": "employee",
             "model": "employee",
+            "opens_related_row": false,
+            "labels_from_choices": true,
             "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "reviewers": {
@@ -92,6 +94,8 @@
             "choices": false,
             "app_label": "employee",
             "model": "employee",
+            "opens_related_row": false,
+            "labels_from_choices": true,
             "type_serializer_ancestors": []
         },
         "timesheet_entries": {
@@ -105,6 +109,8 @@
             "choices": false,
             "app_label": "timesheet",
             "model": "timesheetentry",
+            "opens_related_row": false,
+            "labels_from_choices": true,
             "type_serializer_ancestors": []
         },
         "formatted_name": {
