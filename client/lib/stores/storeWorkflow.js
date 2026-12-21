@@ -15,7 +15,7 @@ import {
     FormValidationError,
 } from "@vueda/utils/errors.js";
 import { fetchHelper } from "@vueda/utils/fetchSupport.js";
-import { getUrl } from "@vueda/utils/urls.js";
+import { encodeLookupValue, getUrl } from "@vueda/utils/urls.js";
 import { defineStore } from "pinia";
 import { unref } from "vue";
 
@@ -220,11 +220,12 @@ const workflowUserPermittedTransitionsUrl = (result) => {
 };
 const objectHistoriesUrl = (result) => {
     const routeTemplate = getUrl("historyWorkflowStateHistory");
-    // Replace placeholders with actual values from the result object
+    // Replace placeholders with actual values from the result object. The primary key can hold characters that a
+    // URL path reserves, such as the quotes and comma of a composite key, so the path carries it percent-encoded.
     const urlWithVariables = routeTemplate
         .replace(":app", memoizedSnakeCase(result.app))
         .replace(":model", memoizedSnakeCase(result.model))
-        .replace(":pk", result.pk);
+        .replace(":pk", encodeLookupValue(result.pk));
     return `${httpOrHttpsHostname}${urlWithVariables}`;
 };
 const executeTransitionUrl = (result) => {
@@ -234,7 +235,8 @@ const executeTransitionUrl = (result) => {
         .replace(":app", memoizedSnakeCase(result.app))
         .replace(":model", memoizedSnakeCase(result.model));
     if (!Array.isArray(result.pk)) {
-        urlWithVariables = urlWithVariables + `${result.pk}/`;
+        // Percent-encoded, as in objectHistoriesUrl.
+        urlWithVariables = urlWithVariables + `${encodeLookupValue(result.pk)}/`;
     }
     return `${httpOrHttpsHostname}${urlWithVariables}`;
 };

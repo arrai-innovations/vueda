@@ -26,11 +26,10 @@ from contextlib import contextmanager
 import django
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.contrib.contenttypes.fields import GenericForeignKey
-from django.contrib.contenttypes.fields import GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
+from django.db.models import Exists
 from django.db.models import QuerySet
 from pghistory.models import Events
 from rest_framework.exceptions import PermissionDenied
@@ -42,12 +41,16 @@ from vueda.core.installed_apps import workflow_enabled
 from vueda.core.models import BaseModelMeta
 from vueda.core.models import Lookup
 from vueda.core.utils import get_system_user
+from vueda.core.utils import serialized_pk
 from vueda.history.apps import track_model
 from vueda.history.revision import object_revision
 from vueda.history.snapshots import last_recorded
 from vueda.workflow.exceptions import AlreadyInTargetStateError
 from vueda.workflow.exceptions import InvalidTransitionError
 from vueda.workflow.exceptions import WorkflowNotConfiguredError
+from vueda.workflow.relations import ObjectKeyField
+from vueda.workflow.relations import key_text_expression
+from vueda.workflow.relations import object_key_text
 
 
 User = get_user_model()
@@ -493,15 +496,15 @@ class TransitionSource(models.Model):
 class ObjectStateProxy(models.Model):
     """
     A view that adds workflow's content type as a calculated field on object state.
-    Used for the object_states_proxy GenericRelation that workflow adds to each workflow model
-    (reverse GenericForeignKey).
+    Used for the object_states_proxy relation (``ObjectStatesRelation``) that workflow adds to each workflow
+    model.
     """
 
     workflow = models.ForeignKey(
         "Workflow",
         on_delete=models.DO_NOTHING,
     )
-    object_id = models.PositiveIntegerField()
+    object_id = ObjectKeyField()
     state = models.ForeignKey(
         "State",
         on_delete=models.DO_NOTHING,
@@ -515,7 +518,6 @@ class ObjectStateProxy(models.Model):
         "ObjectState",
         on_delete=models.DO_NOTHING,
     )
-    object = GenericForeignKey("content_type", "object_id")
 
     class Meta(BaseModelMeta):
         managed = False
@@ -524,6 +526,18 @@ class ObjectStateProxy(models.Model):
 
     def __str__(self):
         return f"workflow: {self.workflow}, object:{self.object}, state:{self.state}"
+
+    @property
+    def object(self):
+        """Return the workflow object that this row belongs to.
+
+        The value is ``None`` when the object no longer exists. ``object_id`` holds the key as text, so the
+        key's own field turns it back into a key value first. A ``GenericForeignKey`` would skip that step,
+        and it does not support composite primary keys.
+        """
+        model = self.content_type.model_class()
+        key = model._meta.pk.to_python(self.object_id)
+        return model._base_manager.using(self._state.db).filter(pk=key).first()
 
 
 class ObjectState(models.Model):
@@ -535,15 +549,10 @@ class ObjectState(models.Model):
         "Workflow",
         on_delete=models.PROTECT,
     )
-    object_id = models.PositiveIntegerField()
+    object_id = models.TextField()
     state = models.ForeignKey(
         "State",
         on_delete=models.PROTECT,
-    )
-    object_state_proxy = GenericRelation(
-        ObjectStateProxy,
-        content_type_field="content_type",
-        object_id_field="object_id",
     )
     formatted_name_lookup_expression = "state__name"
 
@@ -627,19 +636,20 @@ def objects_without_object_state(model, workflow):
     """
     # manage_state_objects in vueda.workflow.migration_generation.operations runs the same query with a
     # migration's models. Change both together.
-    with_state = ObjectState.objects.filter(workflow=workflow).values("object_id")
-    return model._base_manager.exclude(pk__in=with_state)
+    with_state = ObjectState.objects.filter(workflow=workflow, object_id=key_text_expression(model, outer=True))
+    return model._base_manager.exclude(Exists(with_state))
 
 
 def _permitted_transition_ids(
     model: type["WorkflowModelMethods"],
     transitions: list[Transition],
-    state_by_object: dict[int, int],
+    state_by_object: dict[str, int],
     user: User,
 ) -> list[int]:
     """
     Return the ids of ``transitions`` that ``user`` may take on at least one of the objects in
-    ``state_by_object``, which maps an object id to the id of that object's current state.
+    ``state_by_object``, which maps an object's key, as its object state holds it, to the id of that
+    object's current state.
 
     The loop runs object by object rather than transition by transition, so each object's workflow,
     state, and state rules resolve once inside its own ``cached_workflow_state()`` block. A
@@ -653,8 +663,9 @@ def _permitted_transition_ids(
     permitted_ids = set()
     # ``state_by_object`` names these objects explicitly, so read them past any default manager
     # filtering, the same way the object state lookup that produced it does.
-    for instance in model._base_manager.filter(pk__in=list(state_by_object)):
-        state_id = state_by_object[instance.pk]
+    keys = [model._meta.pk.to_python(object_id) for object_id in state_by_object]
+    for instance in model._base_manager.filter(pk__in=keys):
+        state_id = state_by_object[serialized_pk(instance)]
         candidates = [
             transition
             for transition in transitions
@@ -689,7 +700,7 @@ class WorkflowModelMethods:
         workflow = self.workflow
         ObjectState.objects.create(
             workflow=workflow,
-            object_id=self.id,
+            object_id=object_key_text(type(self), self),
             state=workflow.initial_state.state,
         )
 
@@ -740,8 +751,12 @@ class WorkflowModelMethods:
         cache = self._workflow_state_cache
         if cache is not None and "object_state" in cache:
             return cache["object_state"]
-        osp = self.object_states_proxy.select_related("object_state__state").first()
-        object_state = osp and osp.object_state
+        # Read directly rather than through object_states_proxy, whose manager matches the key in Python form.
+        object_state = (
+            ObjectState.objects.select_related("state")
+            .filter(workflow__content_type=self.get_content_type(), object_id=object_key_text(type(self), self))
+            .first()
+        )
         if cache is not None:
             cache["object_state"] = object_state
         return object_state
@@ -791,15 +806,16 @@ class WorkflowModelMethods:
     @classmethod
     def available_transitions_for(
         cls,
-        objs: list["WorkflowModelMethods"] | list[int] | QuerySet["WorkflowModelMethods"],
+        objs: list["WorkflowModelMethods"] | list | QuerySet["WorkflowModelMethods"],
         user: User | None = None,
     ) -> QuerySet[Transition]:
         """
         Returns available transitions for a list of objects.
 
-        A transition is available when at least one of ``objs`` sits in one of its source states and
-        ``user`` may take it on that object. This matches the source-state filter, which admits a
-        transition leaving any of the objects' states rather than all of them.
+        ``objs`` holds instances or primary key values. A transition is available when at least one of
+        ``objs`` sits in one of its source states and ``user`` may take it on that object. This matches
+        the source-state filter, which admits a transition leaving any of the objects' states rather
+        than all of them.
 
         ``check_transition_permission`` resolves ``user.has_perms(perms, obj=...)``, so the answer
         depends on the object it receives. This classmethod therefore loads the concrete instances
@@ -813,7 +829,7 @@ class WorkflowModelMethods:
         state_by_object = dict(
             ObjectState.objects.filter(
                 workflow__content_type=cls.get_content_type(),
-                object_id__in=[getattr(obj, "pk", obj) for obj in objs],
+                object_id__in=[object_key_text(cls, obj) for obj in objs],
             ).values_list("object_id", "state")
         )
         transitions = (

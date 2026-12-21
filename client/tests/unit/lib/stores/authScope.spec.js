@@ -36,7 +36,8 @@ const urls = {
     workflowUserPermittedTransitions: "/workflow/permitted/:app/:model/",
     historyWorkflowStateHistory: "/workflow-state-history/:app/:model/:pk/",
 };
-vi.mock("@vueda/utils/urls.js", () => ({
+vi.mock("@vueda/utils/urls.js", async (importOriginal) => ({
+    encodeLookupValue: (await importOriginal()).encodeLookupValue,
     getUrl: vi.fn((name) => urls[name] ?? `/unhandled/${name}/`),
     getModelChoicesUrl: vi.fn(
         ({ app, model, field }) => `http://host${urls.infoModelInfoChoices}${app}/${model}/${field}/`,

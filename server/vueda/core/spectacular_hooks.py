@@ -34,14 +34,15 @@ def preprocessing_hooks(endpoints):
         # DRF's schema discovery drops the optional object id from this workflow route.
         # OpenAPI needs separate bulk and single-object paths, each with required path
         # parameters. Expand only the schema endpoints, leaving runtime routing alone.
-        optional_object_id = r"(?:/(?P<object_id>[^/.]+))?"
+        # The pattern matches the execute_transition url_path in vueda/workflow/viewsets.py. Change both together.
+        optional_object_id = r"(?:/(?P<object_id>[^/]+))?"
         if (
             getattr(callback, "actions", {}).get(method.lower()) == "execute_transition"
             and optional_object_id in path_regex
         ):
             filtered_endpoints.append((path, path_regex.replace(optional_object_id, ""), method, callback))
             object_path = path.rstrip("/") + "/{object_id}" + ("/" if path.endswith("/") else "")
-            object_regex = path_regex.replace(optional_object_id, r"/(?P<object_id>[^/.]+)")
+            object_regex = path_regex.replace(optional_object_id, r"/(?P<object_id>[^/]+)")
             filtered_endpoints.append((object_path, object_regex, method, callback))
             continue
 
