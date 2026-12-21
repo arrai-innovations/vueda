@@ -44,8 +44,6 @@ class _OrderCompositePKExpand(TypedDict):
     id: int
     order_number: str
     order_date: str
-    order_items_composite_pks: list[list[int]]
-    formatted_name: str
 
 
 class _OrderItemCompositePKInExpand(TypedDict):
@@ -157,7 +155,8 @@ class TestCompositeKey:
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert data["pk"] == json.dumps([str(x) for x in order_item_1.pk])
         assert data["formatted_name"] == product_1.name
-        assert [tuple(x) for x in data["order"]["order_items_composite_pks"]] == [tuple(order_item_1.pk)]
+        assert set(data["order"]) == {"id", "order_number", "order_date"}
+        assert data["order"]["order_number"] == order_1.order_number
 
     def test_object_data_no_expanded_fields(self, test_data, api_client):
         user = test_data.users["test_customer_1@domain.invalid"]

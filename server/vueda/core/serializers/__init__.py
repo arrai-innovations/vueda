@@ -78,6 +78,7 @@ from vueda.core.serializers.fields import VuedaSlugRelatedField
 from vueda.core.serializers.fields import relation_links_any_row
 from vueda.core.utils import EXCLUDE_FIELDS_SETTING
 from vueda.core.utils import action_setting_name
+from vueda.core.utils import expands_within_expand_list
 from vueda.core.utils import fields_within_expand_list
 from vueda.core.utils import unwrap_expandable_field
 from vueda.history.revision import REVISION_ANNOTATION
@@ -1134,9 +1135,29 @@ class FlexFieldsWriteableNestedSerializerMixin(
         has its own read-only switches: a ``VuedaReadonlySerializer``, or ``read_only`` in its expand options.
         A serializer can therefore list a reverse foreign key in ``Meta.read_only_fields`` and still write the
         relation's rows through its expand.
+
+        An expand whose options hold a field list (``f``) gets the fields that ``fields_within_expand_list``
+        keeps. A wildcard for the expand, such as ``owner.*``, means every field in the list. ``apply_flex_fields``
+        adds that wildcard when the request names no field of the expand. A field that the request names, such as
+        ``owner.name``, narrows the object within the list. ``expands_within_expand_list`` keeps the nested expands
+        within the list too, so ``e=owner.*`` expands only the relations in it. A ``GenericForeignKeySerializer``
+        applies its list itself, for each related model.
         """
+        field_serializer, expand_options = unwrap_expandable_field(self._expandable_fields[name])
+        if isinstance(field_serializer, str):
+            field_serializer = self._get_serializer_class_from_lazy_string(field_serializer)
+        own_fields = expand_options.get(FIELDS_PARAM)
+        if own_fields and not (
+            inspect.isclass(field_serializer) and issubclass(field_serializer, GenericForeignKeySerializer)
+        ):
+            nested_fields = {**nested_fields, name: fields_within_expand_list(own_fields, nested_fields.get(name))}
+            if name in nested_expand:
+                expandable_names = getattr(getattr(field_serializer, "Meta", None), "expandable_fields", {})
+                nested_expand = {
+                    **nested_expand,
+                    name: expands_within_expand_list(own_fields, nested_expand[name], expandable_names),
+                }
         field = super()._make_expanded_field_serializer(name, nested_expand, nested_fields, nested_omit)
-        _field_serializer, expand_options = unwrap_expandable_field(self._expandable_fields[name])
         model = getattr(getattr(self, "Meta", None), "model", None)
         if _expand_is_locked(model, name, expand_options, self.excluded_fields_for_action()):
             # DRF forbids a field that is both read-only and required, so drop `required` with it.
@@ -2231,7 +2252,7 @@ class GenericForeignKeySerializer(flex_serializers.FlexFieldsSerializerMixin, se
         runtime_omit = self._flex_options_all["omit"]
 
         serializer_settings[fields_param] = list(
-            fields_within_expand_list(serializer_settings.get(fields_param), runtime_fields) or []
+            fields_within_expand_list(serializer_settings.get(fields_param), runtime_fields)
         )
 
         # runtime_omits will always be at least 'available_actions' because of

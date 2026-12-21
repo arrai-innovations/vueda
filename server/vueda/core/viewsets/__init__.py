@@ -74,6 +74,7 @@ from vueda.core.serializers import ensure_flex_fields_applied
 from vueda.core.utils import PERMIT_EXPANDS_SETTING
 from vueda.core.utils import SERIALIZER_CLASS_SETTING
 from vueda.core.utils import action_setting_name
+from vueda.core.utils import names_in_expand_list
 from vueda.core.utils import serialized_pk
 from vueda.core.utils import sort_by_dot_count_alphabetically
 from vueda.core.utils import unwrap_expandable_field
@@ -629,17 +630,6 @@ def get_recursive_expands_and_fields(serializer, depth, max_depth):
             for value in WILDCARD_VALUES:
                 valid_wildcard_fields.add(value)
 
-            # VuedaModel and the Django models that vueda.info patches define _has_formatted_name_field.
-            # A plain Django model, such as one that a serializer expands, has no formatted name.
-            model = getattr(serializer.Meta, "model", None)
-            has_formatted_name_field = getattr(model, "_has_formatted_name_field", None)
-            if (
-                "formatted_name" not in valid_fields
-                and has_formatted_name_field is not None
-                and has_formatted_name_field()
-            ):
-                valid_fields.add("formatted_name")
-
             if hasattr(serializer.Meta, "expandable_fields"):
                 if permitted_expands is not None and not permitted_expands:
                     return (
@@ -652,7 +642,13 @@ def get_recursive_expands_and_fields(serializer, depth, max_depth):
                 for value in WILDCARD_VALUES:
                     valid_wildcard_expands.add(value)
 
+                # A serializer built with a field list, such as the nested serializer of an expand whose options
+                # hold `f`, expands only the relations in that list.
+                listed_names = names_in_expand_list(getattr(serializer, "_flex_options_base", {}).get("fields"))
+
                 for field_name, serializer_data in serializer.Meta.expandable_fields.items():
+                    if listed_names is not None and field_name not in listed_names:
+                        continue
                     if permitted_expands is not None and not any(
                         permitted == field_name or permitted.startswith(f"{field_name}.")
                         for permitted in permitted_expands

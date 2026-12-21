@@ -18,6 +18,18 @@ from vueda import info
 from vueda.core.serializers import _parse_model_targeted_field
 
 
+class NoteLazyGenericForeignKeySerializer(store_serializers.NoteSerializer):
+    """Names ``GenericForeignKeySerializer`` by its dotted path, with the field list of ``NoteSerializer``."""
+
+    class Meta(store_serializers.NoteSerializer.Meta):
+        expandable_fields: ClassVar[dict] = {
+            "content_object": (
+                "vueda.core.serializers.GenericForeignKeySerializer",
+                store_serializers.NoteSerializer.Meta.expandable_fields["content_object"][1],
+            ),
+        }
+
+
 class TestParseModelTargetedField:
     def test_well_formed_specifier(self):
         assert _parse_model_targeted_field("_store__distributor__description") == (
@@ -162,6 +174,24 @@ class TestViewSetContentObjectExpand(BaseTestAssertResponseMixin, BaseTestUserMi
         # _store__product__<field>.  description is not in this model so is unaffected.
         # quantity doesn't get returned, because the ProductSerializer doesn't define it as a field.
         assert expanded_data["store.product"] == {
+            "id": product.pk,
+            "name": product.name,
+            "description": product.description,
+            "formatted_name": product.name,
+            "app_label": "store",
+            "model": "product",
+        }
+
+    def test_lazy_serializer_path_applies_model_targeted_specifiers(self, notes, product):
+        self.register_viewsets()
+        request = Request(APIRequestFactory().get("/"))
+        request.user = self.users["note_reader@domain.invalid"]
+
+        serializer = NoteLazyGenericForeignKeySerializer(
+            notes[1], context={"request": request}, **{settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: ["content_object"]}
+        )
+
+        assert serializer.data["content_object"] == {
             "id": product.pk,
             "name": product.name,
             "description": product.description,

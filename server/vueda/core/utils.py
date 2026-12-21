@@ -199,6 +199,40 @@ def unwrap_expandable_field(field_data):
     return field_data, {}
 
 
+def names_in_expand_list(own_fields):
+    """
+    Return the first-level names in an expand's own field list, or ``None`` when the list allows every name.
+
+    ``own_fields`` is the ``f`` list in the expand's ``Meta.expandable_fields`` options. An expand without a list,
+    or with a wildcard in it, allows every name. A dotted name, such as ``group.name``, counts as ``group``.
+    """
+    wildcards = WILDCARD_VALUES or ()
+    if not own_fields or any(value in wildcards for value in own_fields):
+        return None
+    return {value.split(".", 1)[0] for value in own_fields}
+
+
+def expands_within_expand_list(own_fields, requested_expands, expandable_names):
+    """
+    Return the nested expands of an expanded object: the request's ``e`` names, kept within the expand's own field list.
+
+    ``own_fields`` is the ``f`` list in the expand's ``Meta.expandable_fields`` options. ``requested_expands`` holds
+    the request's names one level down, such as ``group`` for ``e=owner.group``. ``expandable_names`` holds the
+    relations that the expanded object's serializer can expand.
+
+    When the list allows every name, the request's names are returned unchanged. Otherwise, a wildcard means every
+    expandable relation in the list, and a relation outside the list is left out.
+    """
+    listed_names = names_in_expand_list(own_fields)
+    if listed_names is None:
+        return requested_expands
+    wildcards = WILDCARD_VALUES or ()
+    expands = [value for value in requested_expands if value.split(".", 1)[0] in listed_names]
+    if any(value in wildcards for value in requested_expands):
+        expands.extend(name for name in expandable_names if name in listed_names and name not in expands)
+    return expands
+
+
 def fields_within_expand_list(own_fields, requested_fields):
     """
     Return the fields of an expanded object: the request's ``f`` names, kept within the expand's own field list.
@@ -209,21 +243,20 @@ def fields_within_expand_list(own_fields, requested_fields):
 
     The rules, in order:
 
+    - Without request names, the whole list is returned. The result is empty when there is no own list.
     - Without an own list, or with a wildcard in it, the request's names are returned unchanged.
-    - Without request names, the whole list is returned.
     - A wildcard in the request means the whole list. The request's other names that the list holds are kept
       with it, such as ``group.name`` for an expand of ``group``.
     - Named fields narrow the object within the list. A name outside the list is left out.
-    - ``formatted_name`` is kept whenever the request names it, even when the list leaves it out.
     - When the request names no field in the list, the whole list is returned. An empty field list would mean
       every field.
     """
-    wildcards = WILDCARD_VALUES or ()
-    if not own_fields or any(value in wildcards for value in own_fields):
-        return requested_fields
     if not requested_fields:
-        return list(own_fields)
-    listed_names = {value.split(".", 1)[0] for value in own_fields} | {"formatted_name"}
+        return list(own_fields or [])
+    listed_names = names_in_expand_list(own_fields)
+    if listed_names is None:
+        return requested_fields
+    wildcards = WILDCARD_VALUES or ()
     named_fields = [
         value for value in requested_fields if value not in wildcards and value.split(".", 1)[0] in listed_names
     ]

@@ -125,6 +125,18 @@ Plain names and wildcards apply to every related model. For each object, the ser
 
 Field selection stays within the registered serializer's `Meta.fields`. A model field that the registered serializer does not list is never returned, whether a plain name or a specifier requests it.
 
+## Limit the fields of an expand
+
+To limit what an expanded object returns, pass an `f` list in the entry's options:
+
+```python
+expandable_fields = {
+    "category": (CategorySerializer, {"f": ["id", "name", "formatted_name"]}),
+}
+```
+
+A read then returns only those fields of `category`, and a request can narrow the object further within the list. A nested write through `nw` follows the same list: a nested object that holds a field outside it gets a `400`. Include `formatted_name`, because the client shows it as the label of an expanded object. To allow a nested expand, such as `e=category.parent`, add the relation's name to the list too. List first-level names only. To limit the fields of `parent`, set an `f` list in the `parent` entry of `CategorySerializer`. [Multi-level Field and Expand Data](../core-concepts/field-and-expand-semantics#multi-level-field-and-expand-data) describes how the list combines with `f` and `e`.
+
 ## Permit expands on `list`
 
 A `list` request may expand only the names in the viewset's `permit_list_expands`, which is empty until you set it. The client's default `expand` is empty, so a list sends no `e` until its config names an expand. To expand a relation on a list, permit it on the server and name it in the client's config. A list whose `expand` names a relation that the permit list lacks fails with a `400`. While the permit list is empty, each rejected name gets the message `Invalid expands. No expands are permitted.` Once it names expands, the message lists them.
@@ -184,7 +196,7 @@ class CartViewSet(VuedaViewSet):
     permit_list_expands = ["cart_items", "customer", "customer.user"]
 ```
 
-A dotted path that the permit list does not name gets a `400`, even when its first part is permitted. A dotted entry does not permit its first part alone: `e=customer` still needs `"customer"` in the list. An action with no permit list accepts any dotted path that follows declared expands, up to the depth that `MAXIMUM_EXPANSION_DEPTH` sets (4 by default).
+A dotted path that the permit list does not name gets a `400`, even when its first part is permitted. A dotted entry does not permit its first part alone: `e=customer` still needs `"customer"` in the list. An action with no permit list accepts any dotted path that follows declared expands, up to the depth that `MAXIMUM_EXPANSION_DEPTH` sets (4 by default). With or without a permit list, when an expand's entry has its own [`f` list](#limit-the-fields-of-an-expand), a nested expand must name a relation in that list.
 
 ## Select fields of an expanded object
 
