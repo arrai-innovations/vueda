@@ -2,7 +2,7 @@
 
 pghistory finds an object's events through foreign keys: the object's own event table, and every
 event table with a foreign key to the object's model. A record that names its object some other
-way, as workflow's ``ObjectState`` does with a workflow and a plain integer id, is invisible to that
+way, as workflow's ``ObjectState`` does with a workflow and the text of a primary key, is invisible to that
 lookup. The app that owns such a record registers a resolver here, so ``vueda.history`` can include
 the record's events without importing that app.
 """

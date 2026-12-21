@@ -268,10 +268,22 @@ describe("lib/stores/storeWorkflow.js", () => {
             await store.fetchObjectHistory("store", "CustomerOrder", "7");
 
             // server/vueda/history/urls.py serves
-            // `vueda.history/workflow-state-history/<app_label>/<model>/<int:object_id>/` inside the `routes/` path.
+            // `vueda.history/workflow-state-history/<app_label>/<model>/<str:object_id>/` inside the `routes/` path.
             const [url, options] = mockedFetchHelper.mock.calls[0];
             expect(new URL(url).pathname).toBe("/routes/vueda.history/workflow-state-history/store/customer_order/7/");
             expect(options).toEqual({ method: "GET" });
+        });
+
+        scopedIt("percent-encodes a composite primary key in the workflow-state-history route", async () => {
+            mockedFetchHelper.mockResolvedValue(history);
+            const store = storeWorkflow();
+
+            await store.fetchObjectHistory("app", "model", '["A 1", "42"]');
+
+            const [url] = mockedFetchHelper.mock.calls[0];
+            expect(new URL(url).pathname).toBe(
+                "/routes/vueda.history/workflow-state-history/app/model/%5B%22A%201%22%2C%20%2242%22%5D/",
+            );
         });
 
         scopedIt("rejects with the WorkflowError for an object without a workflow state, and caches it", async () => {
@@ -493,6 +505,21 @@ describe("lib/stores/storeWorkflow.js", () => {
         await expect(store.executeTransition("app", "model", "1", "close", router, mapping)).resolves.toEqual(response);
 
         expect(router.push).toHaveBeenCalledWith("/closed");
+    });
+
+    scopedIt("executeTransition percent-encodes the primary key of a single object", async () => {
+        mockedFetchHelper.mockResolvedValue({
+            new_state: { code: "closed", name: "Closed" },
+            new_transitions: [],
+        });
+        const store = storeWorkflow();
+
+        await store.executeTransition("app", "model", '["A 1", "42"]', "close");
+
+        const [url] = mockedFetchHelper.mock.calls[0];
+        expect(new URL(url).pathname).toBe(
+            "/routes/vueda.workflow/workflows/app/model/execute-transition/%5B%22A%201%22%2C%20%2242%22%5D/",
+        );
     });
 
     scopedIt("executeTransition adds Dry-Run header when performing dry run", async () => {

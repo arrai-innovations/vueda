@@ -11,10 +11,15 @@ from django.contrib.auth.management import create_permissions
 from django.db import migrations
 from django.db.migrations.state import ModelState
 from django.db.migrations.state import ProjectState
+from django.db.models import CompositePrimaryKey
 from django.db.models import Exists
+from django.db.models import F
+from django.db.models import Func
 from django.db.models import OuterRef
 from django.db.models import Q
 from django.db.models import Subquery
+from django.db.models import TextField
+from django.db.models.functions import Cast
 
 from vueda.core.audit import audited_action
 from vueda.core.audit import tagged_writes
@@ -1828,10 +1833,30 @@ def manage_state_objects(
 
     # vueda.workflow.models.objects_without_object_state runs the same query for the system check. This copy
     # stays separate, because migrations copy this function and must not import the current models.
-    with_state = workflow_obj_state_class.objects.filter(workflow=workflow).values("object_id")
-    missing = obj_class._base_manager.exclude(pk__in=with_state).values_list("pk", flat=True)
+    if workflow_obj_state_class._meta.get_field("object_id").get_internal_type() == "TextField":
+        # object_id holds the key as text. The key is cast to text, and never object_id to the key's type, because
+        # other workflows' keys share the column. vueda.workflow.relations writes the same text.
+        pk = obj_class._meta.pk
+        key_attnames = [field.attname for field in (pk.fields if isinstance(pk, CompositePrimaryKey) else (pk,))]
+
+        def key_text(ref):
+            parts = [Cast(ref(attname), TextField()) for attname in key_attnames]
+            if len(parts) == 1:
+                return parts[0]
+            return Cast(Func(*parts, function="json_build_array", output_field=TextField()), TextField())
+
+        with_state = workflow_obj_state_class.objects.filter(workflow=workflow, object_id=key_text(OuterRef))
+        # values_list names the expression itself, so no name of ours can clash with a field of the model.
+        missing = obj_class._base_manager.exclude(Exists(with_state)).values_list(key_text(F), flat=True)
+    else:
+        # A migration that runs before vueda_workflow's 0011_object_id_text reads an integer object_id.
+        with_state = workflow_obj_state_class.objects.filter(workflow=workflow).values("object_id")
+        missing = obj_class._base_manager.exclude(pk__in=with_state).values_list("pk", flat=True)
     workflow_obj_state_class.objects.bulk_create(
-        [workflow_obj_state_class(workflow=workflow, object_id=pk, state_id=initial_state.state_id) for pk in missing],
+        [
+            workflow_obj_state_class(workflow=workflow, object_id=object_id, state_id=initial_state.state_id)
+            for object_id in missing
+        ],
         batch_size=1000,
         # A save that created its own object state while this ran keeps it.
         ignore_conflicts=True,

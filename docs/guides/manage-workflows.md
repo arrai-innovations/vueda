@@ -260,6 +260,7 @@ A run that finds nothing in your project to update reports that and stops.
 Workflow migrations carry everything they need to run, so you do not need to update them after each VUEDA upgrade. Run the command in these cases:
 
 - The VUEDA release notes say that a fix to the embedded functions needs it.
+- Your migrations were generated before `vueda_workflow` migration `0011_object_id_text`, which stores each object's key as text. Their functions compare the model's key with that column in SQL, so they fail when they run after `0011`, as they can on a new database. The current functions work before and after it.
 - You have v3-generated migrations whose embedded functions reset object states with no events. Update them before applying them to a database upgraded from v2, as [How Object States Are Updated](#how-object-states-are-updated) describes.
 - You are squashing migrations.
 - A migration names a workflow by code alone: a workflow reference in its `changed_data` has `code` but no `historical_app_label`. That reference becomes ambiguous once another model takes over the workflow code. The command adds the app label and model that each code meant when the change was recorded. Run it once for your own apps and commit the result.

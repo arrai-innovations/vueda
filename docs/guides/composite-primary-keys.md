@@ -149,7 +149,7 @@ Put the key in the detail URL's pk segment as a JSON list, percent-encoded. Each
 GET /routes/myapp/orderline/%5B1,%2042%5D/
 ```
 
-{@api py:function:vueda.core.viewsets.VuedaViewSet.get_object} converts the segment to the key's column values before it looks up the row. A segment that is not a JSON list, or has the wrong number of values, answers `404`. A key with no matching row answers `404` too. A string value that contains `.` or `/` does not match the default detail route.
+{@api py:function:vueda.core.viewsets.VuedaViewSet.get_object} converts the segment to the key's column values before it looks up the row. A segment that is not a JSON list, or has the wrong number of values, answers `404`. A key with no matching row answers `404` too. A string value that contains `/` does not match the default detail route.
 
 To build the URL in Python, pass the key's JSON string to [Django: `reverse`]{@api ext:django:django.urls.reverse}. The key itself is a tuple, which `reverse` writes as `(1,%2042)`, and that URL answers `404`. The route name is the model's app label and model name, followed by `-detail`:
 
@@ -164,3 +164,30 @@ url = reverse("myapp.orderline-detail", args=[json.dumps(order_line.pk)])
 ## Act on Selected Rows
 
 When you select rows in a list, the route carries each selected key as its own `pk` query value, so a composite key reaches the view intact. Bulk delete, activate, and deactivate send the selected keys in a `pks` body. Each entry is the key's JSON array as a string, the same form that the detail URL takes. [`PrimaryKeyListSerializer`]{@api py:class:vueda.core.serializers.PrimaryKeyListSerializer} converts each entry to the key's column values. An entry that is not such a string answers `400`. So does an entry with the wrong number of values. [Primary Key and Identifier Discipline](../core-concepts/pk-and-identifier-discipline) describes how identifiers travel between views.
+
+## Enable Workflow
+
+A composite-key model enables workflow as any other model does. Add a `Workflow` section next to the `History` section:
+
+```python
+class OrderLine(VuedaModel):
+    ...
+
+    class Vueda:
+        class History:
+            enabled = False
+            reason = "pghistory cannot track a composite primary key."
+
+        class Workflow:
+            enabled = True
+```
+
+The model's history stays off, but each {@term Object State} keeps its own history, so the [workflow state history]{@api rest:endpoint:GET:/vueda.history/workflow-state-history/{app_label}/{model}/{object_id}/} still lists the states that a row has been in.
+
+The workflow endpoints name a row by the key's JSON array string, the same string that the serializer sends. Put it percent-encoded in the `object_id` segment, as in a detail URL. For the key `["1", "42"]`, the object state URL is:
+
+```text
+GET /routes/vueda.workflow/workflows/myapp/orderline/object-state/%5B%221%22%2C%20%2242%22%5D/
+```
+
+A bulk transition's `object_ids` holds one such string for each row. Each column of the key must store an integer, text, or a UUID. A column of another type, such as the date of an order, fails the `vueda_core.E013` system check. [Manage Workflows](./manage-workflows) covers the rest of the setup.

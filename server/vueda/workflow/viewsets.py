@@ -25,6 +25,7 @@ from vueda.core.open_api import conditional_extend_schema_view_decorator
 from vueda.core.open_api import conditional_open_api_response
 from vueda.core.permissions import named_model
 from vueda.core.schema import VuedaErrorSerializer
+from vueda.core.utils import get_object_by_key_or_404
 from vueda.core.utils import serialized_pk
 from vueda.history.revision import object_revision
 from vueda.workflow import schema as workflow_schema
@@ -136,7 +137,9 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
     def get_object(self):
         """Return the target object, checking its permissions, or the workflow the request names."""
         if "object_id" in self.request_kwargs:
-            instance = get_object_or_404(self.get_workflow().content_type.model_class(), pk=self.kwargs["object_id"])
+            instance = get_object_by_key_or_404(
+                self.get_workflow().content_type.model_class(), self.kwargs["object_id"]
+            )
             self.check_object_permissions(self.request, instance)
             return instance
         elif "app_label" in self.request_kwargs:
@@ -184,7 +187,7 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             ),
         },
     )
-    @action(detail=True, methods=["get"], url_path=r"object-state/(?P<object_id>[^/.]+)")
+    @action(detail=True, methods=["get"], url_path=r"object-state/(?P<object_id>[^/]+)")
     def object_state(self, request, app_label, model, object_id):
         # get_object has already checked this object's read permission, so reaching here means the
         # caller may read the object whose state this reports.
@@ -270,7 +273,7 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             ),
         },
     )
-    @action(detail=True, methods=["get"], url_path=r"object-transitions/(?P<object_id>[^/.]+)", pagination_class=None)
+    @action(detail=True, methods=["get"], url_path=r"object-transitions/(?P<object_id>[^/]+)", pagination_class=None)
     def object_transitions(self, request, app_label, model, object_id):
         # get_object has checked this object's read permission. The workflow's configured
         # permissions are then checked against that object, so a permission backend that scopes a
@@ -283,7 +286,8 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         detail=True,
         bulk=True,
         methods=["patch"],
-        url_path=r"execute-transition(?:/(?P<object_id>[^/.]+))?",
+        # preprocessing_hooks in vueda/core/spectacular_hooks.py matches this pattern as text. Change both together.
+        url_path=r"execute-transition(?:/(?P<object_id>[^/]+))?",
         **workflow_schema.EXECUTE_TRANSITION_ACTION_KWARGS,
     )
     def execute_transition(self, request, app_label, model, object_id=None):
@@ -393,7 +397,7 @@ class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         never reports which of its ids exist. Every configured permission class decides, so a
         permission the viewset adds beyond the workflow gates stays authoritative here too.
         """
-        instance = get_object_or_404(model_class, pk=object_id)
+        instance = get_object_by_key_or_404(model_class, object_id)
         self.check_object_permissions(self.request, instance)
         return instance
 

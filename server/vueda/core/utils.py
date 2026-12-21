@@ -75,6 +75,30 @@ def serialized_pk(instance) -> str:
     return instance._meta.pk.value_to_string(instance)
 
 
+def get_object_by_key_or_404(queryset, key):
+    """
+    Return the object of ``queryset`` whose primary key is ``key``, or raise ``Http404``.
+
+    ``queryset`` is a queryset or a model. ``key`` is the primary key as a URL or a request body names it,
+    which is often text, such as ``"4"``. A composite primary key is its JSON array string, such as
+    ``'["1", "42"]'``, or a list of its values. A key that does not convert to the type of the primary key
+    names no object, so it raises the same ``Http404`` as a key that names no row.
+    """
+    from django.core.exceptions import ValidationError
+    from django.http import Http404
+    from rest_framework.generics import get_object_or_404
+
+    if isinstance(queryset, type):
+        # A model class. Its ``model`` attribute can be a field of that name, so read the model from a queryset.
+        queryset = queryset._default_manager.all()
+    model = queryset.model
+    try:
+        pk = model._meta.pk.to_python(key)
+    except (TypeError, ValueError, ValidationError) as exc:
+        raise Http404 from exc
+    return get_object_or_404(queryset, pk=pk)
+
+
 def implemented_builtin_actions(viewset) -> tuple[str, ...]:
     """
     The built-in CRUD actions ``viewset`` (a class or an instance) implements, in

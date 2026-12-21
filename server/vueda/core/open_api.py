@@ -463,6 +463,9 @@ class VuedaBaseAutoSchema:
                 | "/vueda.workflow/workflows/{app_label}/{model}/execute-transition/{object_id}/"
             ):
                 self.view.queryset_model = OpenApiDocsGenerationObjectIdModel
+                # The workflow routes accept any key without a "/". Describe the pattern as DRF's default, as
+                # for the lookup value below, so the parameter reads its type from the model.
+                self.path_regex = self.path_regex.replace("(?P<object_id>[^/]+)", "(?P<object_id>[^/.]+)")
 
         # drf-spectacular reads the type of a lookup value from the model only when the route uses DRF's
         # default pattern. ObjectLookupViewSetMixin's default also accepts any value, so describe it as

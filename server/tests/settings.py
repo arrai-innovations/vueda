@@ -57,6 +57,7 @@ LOCAL_APPS = [
     "tests.product.apps.ProductConfig",
     "tests.store.apps.StoreConfig",
     "tests.timesheet.apps.TimesheetConfig",
+    "tests.workflow_keys.apps.WorkflowKeysConfig",
     "django_view_manager.utils",
 ]
 

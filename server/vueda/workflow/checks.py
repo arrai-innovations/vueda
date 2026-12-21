@@ -16,7 +16,8 @@ def check_workflow_definitions(app_configs=None, databases=None, **kwargs):
     ``vueda_workflow.W001`` names a model with no ``Workflow`` definition, and ``vueda_workflow.W003``
     one whose workflow has no initial state. ``vueda_workflow.W002`` names a model with objects that
     have no ``ObjectState`` row, which is what objects created by the previous release during a deploy
-    look like until ``backfillworkflowstates`` runs.
+    look like until ``backfillworkflowstates`` runs. W002 waits until ``object_id`` holds text, which
+    the migration ``0011_object_id_text`` does.
 
     Registered with the ``database`` tag, so it runs only when a command names databases, which
     ``migrate`` does. Both are warnings rather than errors for that reason: an error would stop the
@@ -42,6 +43,10 @@ def check_workflow_definitions(app_configs=None, databases=None, **kwargs):
     if Workflow._meta.db_table not in tables or ObjectState._meta.db_table not in tables:
         # Before workflow's own migrations run there is nothing to read, and nothing to report yet.
         return []
+
+    # Until vueda_workflow's 0011_object_id_text runs, object_id is an integer column, and the query that finds
+    # objects without a state compares it with text. migrate runs this check before it applies that migration.
+    object_id_is_text = _column_type(alias, ObjectState._meta.db_table, "object_id") == "TextField"
 
     # Keyed by label, because resolving each model's content type would create any that are missing.
     workflows = {
@@ -76,7 +81,11 @@ def check_workflow_definitions(app_configs=None, databases=None, **kwargs):
                     id="vueda_workflow.W003",
                 )
             )
-        elif model._meta.db_table in tables and objects_without_object_state(model, workflow).using(alias).exists():
+        elif (
+            object_id_is_text
+            and model._meta.db_table in tables
+            and objects_without_object_state(model, workflow).using(alias).exists()
+        ):
             warnings.append(
                 CheckWarning(
                     f"{model._meta.label} has objects without a workflow state.",
@@ -94,3 +103,13 @@ def check_workflow_definitions(app_configs=None, databases=None, **kwargs):
 
 def _models_of(app_configs):
     return [model for app_config in app_configs for model in app_config.get_models()]
+
+
+def _column_type(alias, table, column):
+    """Return the Django field type that the database's ``column`` of ``table`` reads as, such as ``"TextField"``."""
+    connection = connections[alias]
+    with connection.cursor() as cursor:
+        for description in connection.introspection.get_table_description(cursor, table):
+            if description.name == column:
+                return connection.introspection.get_field_type(description.type_code, description)
+    return None

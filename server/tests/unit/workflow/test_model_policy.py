@@ -102,6 +102,60 @@ class TestFieldConflicts:
         assert [error.id for error in errors] == ["vueda_core.E013"]
         assert "declares a field named 'workflow'" in errors[0].hint
 
+    def test_a_primary_key_field_of_another_type_is_reported(self):
+        with isolate_apps("tests.features"):
+
+            class DatedWorkflow(VuedaModel):
+                pk = models.CompositePrimaryKey("batch", "day")
+                batch = models.CharField(max_length=50)
+                day = models.DateField()
+
+                class Vueda:
+                    class History:
+                        enabled = False
+                        reason = "pghistory cannot track a composite primary key."
+
+                    class Workflow:
+                        enabled = True
+
+                class Meta:
+                    app_label = "features"
+
+            errors = check_model_feature_declaration(DatedWorkflow)
+
+        assert [error.id for error in errors] == ["vueda_core.E013"]
+        assert "primary key field 'day' of type DateField" in errors[0].hint
+
+    def test_a_primary_key_relation_to_a_model_loaded_later_is_judged_once_it_loads(self):
+        with isolate_apps("tests.features"):
+
+            class LaterLine(VuedaModel):
+                pk = models.CompositePrimaryKey("day", "line")
+                day = models.ForeignKey("LaterDay", on_delete=models.CASCADE)
+                line = models.IntegerField()
+
+                class Vueda:
+                    class History:
+                        enabled = False
+                        reason = "pghistory cannot track a composite primary key."
+
+                    class Workflow:
+                        enabled = True
+
+                class Meta:
+                    app_label = "features"
+
+            class LaterDay(models.Model):
+                date = models.DateField(primary_key=True)
+
+                class Meta:
+                    app_label = "features"
+
+            errors = check_model_feature_declaration(LaterLine)
+
+        assert [error.id for error in errors] == ["vueda_core.E013"]
+        assert "primary key field 'day' of type DateField" in errors[0].hint
+
     def test_the_same_field_on_a_model_without_workflow_is_allowed(self):
         with isolate_apps("tests.features"):
 

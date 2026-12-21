@@ -29,6 +29,7 @@ from tests.conftest import response_body
 from tests.employee.models import Employee
 from tests.employee.serializers import EmployeeSerializer
 from tests.store.models import CustomerOrder
+from tests.store.models import Note
 from tests.timesheet.models import Timesheet
 from tests.timesheet.models import TimesheetEntry
 from tests.timesheet.serializers import TimesheetLockedExpandsSerializer
@@ -37,8 +38,6 @@ from tests.timesheet.viewsets import TimesheetLockedExpandsViewSet
 from vueda.core.serializers import VuedaSerializer
 from vueda.core.serializers import _expand_is_locked
 from vueda.core.serializers import _model_field_is_editable
-from vueda.workflow.models import ObjectState
-from vueda.workflow.models import ObjectStateProxy
 
 
 EXPAND_PARAM = settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]
@@ -373,9 +372,10 @@ def test_expand_of_a_reverse_relation_is_locked_when_its_forward_field_is_editab
         (CustomerOrder, "shipment", True),
         # user_set is the accessor name. Its query name is user.
         (Group, "user_set", True),
-        # A GenericRelation holds another model's rows, like a reverse foreign key.
-        (ObjectState, "object_state_proxy", True),
-        (ObjectStateProxy, "object", False),
+        # A GenericRelation holds another model's rows, as a reverse foreign key does. Workflow adds
+        # object_states_proxy to each workflow model as a GenericRelation subclass.
+        (CustomerOrder, "object_states_proxy", True),
+        (Note, "content_object", False),
         (Timesheet, "not_a_field", True),
     ],
 )
