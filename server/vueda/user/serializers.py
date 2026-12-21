@@ -341,11 +341,25 @@ class UserSerializer(VuedaSerializer):
         return value
 
     def create(self, validated_data):
+        """
+        Create the user with ``User.objects.create_user()``, then save the user's relations.
+
+        ``create_user()`` cannot take a many-to-many value such as ``groups``, so the groups are set after the row
+        exists. A relation that the write names in ``nw`` saves as ``VuedaSerializer`` saves it on any create. The
+        user row and its relations save in one transaction, so a failure leaves no user behind.
+        """
         if "password_confirm" in validated_data:
             validated_data.pop("password_confirm")
         send_welcome_email_on_create = validated_data.pop("send_welcome_email_on_create", False)
+        relations, reverse_relations = self._extract_relations(validated_data)
+        many_to_many_names = {field.name for field in User._meta.many_to_many}
+        many_to_many = {name: validated_data.pop(name) for name in tuple(validated_data) if name in many_to_many_names}
         with transaction.atomic():
+            self.update_or_create_direct_relations(validated_data, relations)
             user = User.objects.create_user(**validated_data)
+            for name, rows in many_to_many.items():
+                getattr(user, name).set(rows)
+            self.update_or_create_reverse_relations(user, reverse_relations)
             if self._used_temp_password:
                 user.set_unusable_password()
                 user.save()
