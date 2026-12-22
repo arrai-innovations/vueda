@@ -143,6 +143,8 @@ export const defaultFieldMappings = {
             fieldProps: { validation: "numeric" },
             // Keep the typed fraction digits instead of snapping to whole numbers or rounding to three places.
             widgetProps: { stepSnapping: false, formatOptions: { maximumFractionDigits: 20, useGrouping: false } },
+            // The read-only entry keeps those props off the read-only widget.
+            readOnlyWidget: availableWidgets.WidgetReadOnly,
             default: true,
         },
     },

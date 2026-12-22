@@ -917,6 +917,16 @@ describe("lib/use/useFormModel.js", () => {
             expect(state.widgetProps.price.stepSnapping).toBe(false);
             expect(state.widgetProps.price.formatOptions).toEqual({ maximumFractionDigits: 20, useGrouping: false });
         });
+
+        scopedIt("keeps the number input's props off the read-only widget on a float field's read view", async () => {
+            const { availableWidgets } = await import("@vueda/utils/formLookups.js");
+
+            const state = await buildPriceForm("read", { typeSerializer: "FloatField", typeModel: "FloatField" });
+
+            expect(state.widgetComponents.price).toBe(availableWidgets.WidgetReadOnly);
+            expect(state.widgetProps.price).not.toHaveProperty("stepSnapping");
+            expect(state.widgetProps.price).not.toHaveProperty("formatOptions");
+        });
     });
 
     describe("email and URL fields over a model CharField or TextField", () => {
