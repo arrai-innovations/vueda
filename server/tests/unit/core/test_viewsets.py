@@ -2416,10 +2416,12 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
         "Customer Updater": [
             ("store", "Customer", "update"),
             ("employee", "User", "update"),
+            ("employee", "User", "list"),
         ],
         "CartItem Updater": [
             ("store", "CartItem", "update"),
             ("store", "ProductOption", "update"),
+            ("store", "ProductOption", "list"),
         ],
         "Timesheet Reader": [
             ("timesheet", "Timesheet", "read"),
