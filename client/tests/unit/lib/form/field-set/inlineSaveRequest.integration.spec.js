@@ -342,6 +342,27 @@ describe("lib/form/field-set/FieldSet*Inline*.vue", () => {
             }
         });
 
+        // The server sends a related object that the user may not list as its primary key.
+        scopedIt("a relation that holds only a primary key is sent as the key and left out of nw", async () => {
+            const saved = fixture.scenarios.find(
+                (candidate) => candidate.inline === "singular" && candidate.action === "edit the saved object",
+            );
+            const scenario = { ...saved, saved: { ...saved.saved, [saved.relation]: 77 } };
+            const { wrapper, view, requests } = await mountParentForm(scenario, layouts.singular[0]);
+            try {
+                await typeInto(wrapper, "name", "Renamed");
+                await view.objectForm.submit();
+                await flushPromises();
+
+                expect(requests).toHaveLength(1);
+                expect(requests[0].nw).toEqual([]);
+                expect(requests[0].body[saved.relation]).toBe(77);
+                expect(requests[0].body.name).toBe("Renamed");
+            } finally {
+                wrapper.unmount();
+            }
+        });
+
         scopedIt.each(cases)("$title", async (testCase) => {
             const { layout, ...scenario } = testCase;
             const { wrapper, view, requests } = await mountParentForm(scenario, layout);

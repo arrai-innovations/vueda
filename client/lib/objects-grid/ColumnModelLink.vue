@@ -11,7 +11,9 @@ import { computed } from "vue";
  * model info). An expanded object carries that value. A scalar value is a primary
  * key, which is the lookup value only when the lookup field is the primary key
  * field. The label renders as plain text when the link target or the lookup value
- * is unavailable, or when the viewer cannot open the linked view. Collapses the hand-written FK-link
+ * is unavailable, or when the viewer cannot open the linked view. A scalar also
+ * renders as plain text when model info reports `opensRelatedRow: false`, such as
+ * for a slug relation, because the scalar is then not a primary key. Collapses the hand-written FK-link
  * boilerplate (target/pk/label resolution + no-pk guard) that consuming list
  * views previously repeated per column.
  *
@@ -87,9 +89,13 @@ const targetModel = computed(() => props.field?.model ?? props.model);
 // lookup field. A scalar value is a primary key, which is the lookup value only when the lookup field is the
 // primary key field.
 const targetModelConfig = useModelConfig(targetApp, targetModel, "list");
-const targetPk = computed(() =>
-    Array.isArray(props.value) ? undefined : relatedLookupValueOf(targetModelConfig.info, props.value),
-);
+const targetPk = computed(() => {
+    const isScalar = props.value === null || typeof props.value !== "object";
+    if (Array.isArray(props.value) || (isScalar && props.field?.opensRelatedRow === false)) {
+        return undefined;
+    }
+    return relatedLookupValueOf(targetModelConfig.info, props.value);
+});
 
 const hasTarget = computed(() => !!(targetApp.value && targetModel.value));
 const hasPk = computed(() => targetPk.value != null && targetPk.value !== "" && !Array.isArray(props.value));

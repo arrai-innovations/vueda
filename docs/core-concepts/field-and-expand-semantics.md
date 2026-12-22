@@ -145,6 +145,34 @@ A permit list names each allowed path as the request writes it. `"customer"` per
 
 Model info does not report which expands each action permits. A list view whose `expand` names a relation therefore needs the same name in `permit_list_expands`, or its request returns a `400`.
 
+## Related Rows That an Expand Returns {#related-rows-that-an-expand-returns}
+
+A permit list decides which expands a request may name. It does not grant read access. An expand returns a related row's fields only when the user may list that row. The rule is the one for [related rows that a write links](./permission-model#related-rows-that-a-write-links). The user must pass the related model's model-scope check for `list`. The row must be one that the model's registered viewset lists, and it must pass the model's row-level and state rules for `list`.
+
+For a row that the user may not list, the response depends on the relation:
+
+| Expand                                              | Response                                      |
+| --------------------------------------------------- | --------------------------------------------- |
+| A to-one relation, or a generic foreign key         | The row's primary key, in place of the object |
+| A to-many relation                                  | The list without the row                      |
+| A to-many relation to a model the user may not list | An empty list                                 |
+
+These rules also apply:
+
+- Each level of a dotted expand, such as `customer.user`, applies the rule to its own model. A user who may list customers but not users gets the customer's fields, with the user's primary key under `user`.
+- The rule applies on `list` and `retrieve`, and to the response of a write that names `e`. It reads the related model's `list` permission on each of them, not `read`.
+- The rule starts from the related model's default manager. A row that the default manager filters out counts as a row that the user may not list.
+- The plain field of a relation, which a request gets without `e`, keeps every primary key.
+- When the relation's plain field is a slug field, a hidden row comes back as its slug, the value that the plain field holds. `VuedaSerializer` builds a slug field for a foreign key that sets `to_field`. A write accepts that value back. The response holds the primary key instead when the plain field is `write_only`, or when the slug is empty.
+- An unsaved object, such as a default that a property builds, has no row to check. It comes back in full to a user who passes the related model's model-scope check for `list`.
+- The rule covers the expands of a `VuedaSerializer`. It does not cover a nested serializer that a serializer declares as an ordinary field, or an expand whose class is a relation field, such as a `SlugRelatedField`. The response of each of these holds whatever the serializer declares.
+- A serializer in the middle of a dotted expand must be a `VuedaSerializer` too. When `customer` expands with a plain drf-flex-fields2 serializer, such as a `FlexFieldsModelSerializer`, the rule checks the customer but not the `user` under it.
+- An expand whose `source` crosses a relation, such as `source="customer.user"`, checks the row that it returns, not the customer on the way. The serializer that declares the source decides to show that row, as it does for an ordinary field with the same source.
+- The related model's registered viewset must build its `get_queryset()` without URL arguments or query parameters, as it must for the rows that a write links. A viewset that reads `self.kwargs["order_pk"]` there makes each expand of its model fail.
+- A serializer whose context holds no request with a user applies no rule. Code that renders one outside a request decides for itself which rows to include.
+
+On the client, code that reads an expanded relation must accept a primary key where it expects an object. {@api vue:component:FieldSetSingularStackedInline} does, and shows a notice in place of the object's fields.
+
 ## Validation of `f` and `e`
 
 On `list`, `retrieve`, `create`, `update`, and `partial_update`, [`validate_flex_expand_and_field_param`]{@api py:function:vueda.core.viewsets.NoExtraFieldsForViewSetMixin.validate_flex_expand_and_field_param} checks each `f` and `e` name against the action's serializer and the action's permit list. This is part of {@term Query Parameter Validation}. [Filtering and Ordering Semantics](./filtering-and-ordering-semantics.md#query-namespace-and-validation-boundary) describes how the server rejects unknown query parameter keys.
@@ -160,7 +188,7 @@ A request with any invalid name fails as a whole, and one response reports every
 
 ## Query Cost of List and Retrieve Expansion
 
-On `list` and `retrieve`, {@api py:function:vueda.core.viewsets.VuedaViewSet.get_queryset} adds `select_related` and `prefetch_related` for each relation that the request expands, after the permit list and depth limit apply. {@api py:function:vueda.core.viewsets.build_prefetch_plan} derives these from each field's `source`. An expanded to-one relation costs one join, and a to-many relation costs one prefetch query, whatever the row count. The join also covers the relations that the related model lists in `formatted_name_select_related`. A to-one relation whose model sets `formatted_name = None` and a `formatted_name_lookup_expression` costs one prefetch query instead of a join. A join cannot carry the `formatted_name` annotation for the related model, and the prefetch query annotates it. The prefetch query reads the related rows the way Django loads any related object, through the model's base manager, so a default manager that filters rows does not hide the related object. When the relation's `source` crosses other to-one relations first, those relations still load through a join.
+On `list` and `retrieve`, {@api py:function:vueda.core.viewsets.VuedaViewSet.get_queryset} adds `select_related` and `prefetch_related` for each relation that the request expands, after the permit list and depth limit apply. {@api py:function:vueda.core.viewsets.build_prefetch_plan} derives these from each field's `source`. An expanded to-one relation costs one join, and a to-many relation costs one prefetch query, whatever the row count. The join also covers the relations that the related model lists in `formatted_name_select_related`. A to-one relation whose model sets `formatted_name = None` and a `formatted_name_lookup_expression` costs one prefetch query instead of a join. A join cannot carry the `formatted_name` annotation for the related model, and the prefetch query annotates it. When the relation's `source` crosses other to-one relations first, those relations still load through a join.
 
 A viewset can prefetch a relation itself, in its `queryset` or `get_queryset`. When a request expands that relation, a viewset's own `Prefetch` with a queryset loads it, with any annotations that its queryset adds. A plain lookup such as `prefetch_related("customer")` has no queryset, so the expand's own prefetch loads the relation instead, with the `formatted_name` annotation.
 
@@ -178,4 +206,12 @@ The same split applies to the joins inside each `Prefetch` queryset that loads a
 
 A bare `select_related()` with no paths cannot be split. When the request expands a relation that loads through a join, the expand's joins replace the bare `select_related()`. Otherwise the bare `select_related()` stays, and its joins can replace a prefetched to-one relation. A join that a back reference moves never replaces a bare `select_related()`, on the viewset's queryset or on a `Prefetch` queryset. That join loads through a separate prefetch instead, which costs no query when the bare `select_related()` already joined the relation. Avoid a bare `select_related()` on a queryset that also prefetches a to-one relation. This also applies to a viewset's own `Prefetch` queryset.
 
-`f` and `om` do not change the plan, because they cannot remove an expanded relation. A generic foreign key expand is not planned; each related object loads when it is rendered. The payload still grows with the row count and the expansion depth, and a short `permit_list_expands` is what limits it on a `list`.
+`f` and `om` do not change the plan, because they cannot remove an expanded relation. A generic foreign key expand is not planned; each related object loads when it is rendered.
+
+The [rule for expanded rows](#related-rows-that-an-expand-returns) adds one query for each related model at each level of the expand, whatever the row count. It also runs the related viewset's `list` permission check once for each request. A generic foreign key can point at several models, and each one costs a query. These expands cost one query per row:
+
+- An expand whose `source` is a property or a method, because the server reads its rows only when it renders them.
+- An expand of a `VuedaSerializer` that sits under another kind of serializer in a list response.
+- An expand with a project's own list serializer, which overrides `to_representation`, when the user may not list some of the row's related rows.
+
+The payload still grows with the row count and the expansion depth, and a short `permit_list_expands` is what limits it on a `list`.

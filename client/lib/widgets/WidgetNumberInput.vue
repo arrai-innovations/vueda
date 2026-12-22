@@ -14,6 +14,11 @@ import { computed, inject } from "vue";
  * A numeric input widget that assembles NumberField sub-components
  * with increment and decrement buttons. Converts between string field values
  * and numeric display values. Optionally displays a unit label suffix.
+ *
+ * The widget writes the field value only when the number changes, so focusing and
+ * leaving the input keeps the value that the form loaded. The value passes through
+ * a JavaScript number, which holds about 15 significant digits. A decimal field
+ * uses `WidgetDecimalInput`, which keeps its value a string.
  */
 defineOptions({
     inheritAttrs: false,
@@ -44,7 +49,14 @@ const numericValue = computed({
         return Number.isNaN(num) ? undefined : num;
     },
     set: (v) => {
-        widgetContext.state.combinedValue = v === null || v === undefined ? null : String(v);
+        const current = numericValue.value;
+        const next = v === null || v === undefined || Number.isNaN(v) ? undefined : v;
+        // The number field emits on every blur. Leave the form value alone when its number has not changed, so
+        // that "1.50" does not become "1.5" and mark the field modified.
+        if (next === current) {
+            return;
+        }
+        widgetContext.state.combinedValue = next === undefined ? null : String(next);
     },
 });
 </script>

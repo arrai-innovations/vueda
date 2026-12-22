@@ -10,6 +10,7 @@ from rest_framework import status
 
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
+from tests.conftest import resolve_permissions
 from tests.conftest import response_body
 from tests.utils import FakeRequest
 from tests.utils import FakeView
@@ -28,10 +29,13 @@ def test_expanding_groups_works_after_patch(api_client):
     user = User.objects.create_user(email="expand-test@domain.invalid", name="Expand Test", password="testpass")
     group = Group.objects.create(name="Editors")
     user.groups.add(group)
+    user.user_permissions.add(*resolve_permissions(["auth.list_group"]))
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.usergroup-list"), {"e": "groups"})
     assert response.status_code == status.HTTP_200_OK, response_body(response)
+    row = next(row for row in response.data["results"] if row["id"] == user.pk)
+    assert [expanded["name"] for expanded in row["groups"]] == ["Editors"]
 
 
 @pytest.mark.django_db
@@ -43,6 +47,7 @@ def test_permission_formatted_name_patch(api_client):
     """
     User = get_user_model()  # noqa: N806
     user = User.objects.create_user(email="expand-perm@domain.invalid", name="Expand Perm", password="testpass")
+    user.user_permissions.add(*resolve_permissions(["auth.list_permission"]))
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.userpermission-list"), {"e": "user_permissions"})
@@ -58,6 +63,7 @@ def test_content_type_formatted_name_patch(api_client):
     """
     User = get_user_model()  # noqa: N806
     user = User.objects.create_user(email="expand-ct@domain.invalid", name="Expand CT", password="testpass")
+    user.user_permissions.add(*resolve_permissions(["contenttypes.list_contenttype"]))
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.permission-list"), {"e": "content_type"})
