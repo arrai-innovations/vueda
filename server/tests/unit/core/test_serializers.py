@@ -1365,6 +1365,16 @@ class TestSchemaExpandableFieldsAndFields:
                     "required": True,
                     "type": "CharField",
                 },
+                "groups": {
+                    "choices": True,
+                    "label": "Groups",
+                    "required": False,
+                    "app_label": "auth",
+                    "model": "group",
+                    "searchable": True,
+                    "opens_related_row": False,
+                    "type": "ManyRelatedField",
+                },
             },
         }
 

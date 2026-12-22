@@ -92,6 +92,7 @@ These dependencies changed:
 - **Nested writes.** A nested write to a forward foreign key, one-to-one, or many-to-many relation now runs the related model's viewset permissions. Register a canonical viewset for each related model that a nested write changes, and grant create or update on it. [Set Up Permissions for Related Rows](nested-writable-inlines.md#permissions-for-related-rows) lists the steps.
 - **Permission name mapping.** `PERMISSION_NAMES_MAPPING` accepts only two values: the default mapping, and the mapping to Django's names, `{"create": "add", "update": "change", "read": "view", "list": "view"}`. The check `vueda_core.E018` reports any other value. [Map Django and VUEDA Permission Names](permission-name-mapping.md) covers both values.
 - **File and image fields.** Model `FileField` and `ImageField` columns serialize as `{name, url}`. Declare a stock DRF `FileField` or `ImageField` on the serializer to keep a plain URL string for one field.
+- **User viewset.** `UserSerializer` returns `groups` in every user read, as a list of group primary keys. To keep group membership out of user reads, remove `groups` from `Meta.fields` in a `UserSerializer` subclass, and register the subclass.
 - **Unhandled exceptions.** VUEDA's exception handler now rolls back the request transaction when it answers an unhandled exception with `500`. Server v2 committed the writes that a custom view made before it raised. A custom view that must keep such a write must make it outside the request transaction.
 
 ### Run the Migrations
@@ -154,6 +155,7 @@ The VUEDA client handles these changes. Update any other client or integration t
 - `POST`, `PUT`, and `PATCH` check the names in `f` and `e` the same way that `retrieve` does. An unknown `f` name, or an unknown or unpermitted `e` name, answers `400`, and the write saves nothing. Server v2 saved the write and left the unknown `f` name out of the response.
 - An `e` path deeper than 4 levels answers `400`.
 - A write reads a relation's body value as nested objects only when the `nw` query parameter names the relation. Server v2 read nested objects for each relation that `e` named. On a write, `e` shapes only the response, and an object for a relation that `nw` does not name answers `400`. [Sparse Fields and Expand on Writes](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) describes `nw`.
+- A user read returns `groups` as group primary keys, and `e=groups` expands each group to its `id` and `name`. Server v2 returned `groups` only with `e=groups`, as group names. A user write sets `groups` as a list of primary keys.
 - Bulk activate and deactivate answer `400` for a key in `pks` that names no row, as bulk delete does. A row that the user may not change counts as missing. Server v2 skipped such keys and counted them in its success message.
 - Object responses include `available_actions` only when `f` names it.
 - `model_ordering` is an object with `default` and `fields`. `model_filtering` reports dotted names. Filter choices have no empty option, and their values are strings.
