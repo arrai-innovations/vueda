@@ -71,6 +71,12 @@ def registered(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def recently_reauthenticated(monkeypatch):
+    # Setting a password needs a recent reauthentication, which test_password_reauthentication.py covers.
+    monkeypatch.setattr("vueda.user.serializers.did_recently_authenticate", lambda request: True)
+
+
+@pytest.fixture(autouse=True)
 def no_validators(settings):
     settings.AUTH_PASSWORD_VALIDATORS = []
 
@@ -287,3 +293,18 @@ def test_a_welcome_email_form_with_a_large_uploaded_file_validates():
     assert "password" not in validated
     assert data["password"] == ""
     assert data["attachment"] is upload
+
+
+def test_a_nested_update_checks_the_password_against_the_saved_user(customer_editor, target, settings):
+    # The parent validates the nested row before the row has an instance, so the check reads the saved user it names.
+    settings.AUTH_PASSWORD_VALIDATORS = SIMILARITY
+    customer = Customer.objects.create(user=target)
+    password = target.email.replace("@", ".")
+
+    response = send_customer(
+        customer_editor, "patch", {"user": {"id": target.pk, "password": password}}, pk=customer.pk
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert "too similar to the email address" in str(response.data["user"]["password"])
+    assert User.objects.get(pk=target.pk).check_password(STRONG_PASSWORD)
