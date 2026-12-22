@@ -361,6 +361,20 @@ describe("lib/use/useActionForm.js", () => {
         });
     });
 
+    scopedIt("leaves the fields untouched on a dry run and marks every field touched on a submit", async () => {
+        const formContext = createFormContext();
+        const runAction = vi.fn(() => Promise.resolve("ok"));
+        const props = reactive({ runAction, readyToDryRun: true });
+        const actionForm = await withSetup(() => useActionForm(formContext, props));
+        await flushPromises();
+        expect(runAction).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true }));
+        expect(formContext.setAllTouched).not.toHaveBeenCalled();
+
+        await actionForm.handleConfirm();
+        expect(runAction).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: false }));
+        expect(formContext.setAllTouched).toHaveBeenCalledTimes(1);
+    });
+
     scopedIt("ignores an old completion while the new target's action is still pending", async () => {
         const resolvers = [];
         const promises = [];
