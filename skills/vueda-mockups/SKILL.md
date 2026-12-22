@@ -24,7 +24,7 @@ Paths are relative to this `SKILL.md`.
 | -------------------------- | ----------------------------------------------------------------------------------------------- |
 | `page.html`                | An empty page with the fonts, the stylesheet, and the body classes. Start every mockup from it. |
 | `snapshots/catalog.md`     | What each snapshot shows, and every field in it with its types and widget. Read this first.     |
-| `snapshots/view-*.html`    | Complete views of a Customer model, two of them in sections, and a Quote form with line rows.   |
+| `snapshots/view-*.html`    | Complete views of a Customer model and of a Quote with line rows. The catalog describes each.   |
 | `snapshots/fields-*.html`  | One field of each remaining type, as a list cell, a read-only value, and a form widget.         |
 | `assets/vueda-mockups.css` | The compiled theme stylesheet. Link or inline it; do not read it.                               |
 | `scripts/vueda_mockups.py` | Python helpers that build views, fields, widgets, and grids from the kit's parts.               |
@@ -82,8 +82,12 @@ every helper. These groups cover most screens:
 
 - Views: `form_view`, `read_view`, and `list_view`, each wrapped in `page`.
 - Fields: `field` for forms and `read_field` for read views.
-- Widgets: `text_input`, `number_input`, `textarea`, `select`, `toggle`,
-  `date`, `combobox`, `radio_group`, `checkbox`, and `read_only`.
+- Widgets: `text_input`, `number_input`, `decimal_input`, `textarea`,
+  `select`, `toggle`, `date`, `combobox`, `radio_group`, `checkbox`, and
+  `read_only`. An integer or float field uses `number_input`, which has
+  decrease and increase buttons. A decimal field, such as an amount of money,
+  uses `decimal_input`, a plain text input. Give its value the field's
+  decimal places, such as `"1.50"`.
 - Grids: `grid` for a list table, and `inline_rows` for related rows that a
   form edits in a table.
 - Layout: `section` for a titled group of fields, each with its width, as
@@ -105,7 +109,19 @@ not cover, copy it from a snapshot, as the next section describes.
    `view-list-cards.html` below 1024 px. One record uses `view-read.html`,
    `view-create.html`, `view-update.html`, or `view-destroy.html`. A form
    that edits related rows in a table, such as order lines, uses the lines
-   fieldset from `view-update-inline-rows.html`.
+   fieldset from `view-update-inline-rows.html`. A read view that shows those
+   rows uses `view-read-inline-rows.html`. Other screens have their own
+   snapshots:
+    - An action that the user confirms, with fields of its own, uses
+      `view-action.html`.
+    - The history of one record uses `view-history-list.html`.
+    - A list with a filter applied and a totals row uses
+      `view-list-table-totals.html`.
+    - A create or update that the server answers with warnings uses
+      `view-update-warnings.html`. VUEDA shows each warning under its field,
+      shows a warning about the whole record above the fields, and asks for
+      confirmation in a dialog. Copy all three, and do not draw the warnings
+      any other way.
 3. Plan the sections and widths of each create, update, and read form, as
    "Arrange forms" describes. The arranged forms take their sections from
    `view-update-sections.html` and `view-read-sections.html`.
@@ -282,6 +298,10 @@ VUEDA changes the snapshots when the kit is rebuilt.
   `na, eu`, instead of the selected labels. Type the intended labels into the
   trigger text. See
   [issue 596](https://github.com/arrai-innovations/vueda/issues/596).
+- The action form in `view-action.html` opens with "This field is required."
+  under its empty Reason field. VUEDA shows the error before the user types.
+  Remove the message and the field's `aria-invalid` unless the mockup shows a
+  submit with the field empty.
 - The date-and-time field (`publishedAt`) in `fields-update.html` shows empty
   date and time segments. Fill in the intended value, following the date
   field (`releaseDate`) above it. See

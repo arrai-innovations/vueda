@@ -19,6 +19,8 @@ mechanisms, because they have different runtime semantics:
 
 __all__ = (
     "primary_key_root_field",
+    "read_only_relation_labels_from_choices",
+    "read_only_relation_model",
     "resolve_lookup_expression",
     "resolve_serializer_field_model_field",
     "serializer_primary_key_field_name",
@@ -30,6 +32,7 @@ from django.core.exceptions import FieldDoesNotExist
 from django.db.models import F
 from django.db.models.sql import Query
 from django.utils.functional import cached_property
+from rest_framework import serializers
 
 from vueda.core.formatted_name import FORMATTED_NAME
 from vueda.core.serializers.fields import FormattedNameField
@@ -235,3 +238,47 @@ def serializer_primary_key_field_name(model, serializer_fields):
         if model_field is root_field:
             return field_name
     return None
+
+
+def read_only_relation_model(field, model_field):
+    """
+    Return the related model of a relation field that the serializer marks ``read_only=True``.
+
+    DRF allows no ``queryset`` on a read-only relation, so the related model comes from ``model_field``, the model
+    field behind the serializer field. Its ``related_model`` names the model on the other side of the relation
+    for forward fields (``ForeignKey``, ``ManyToManyField``, ``OneToOneField``) and for reverse relations
+    (``ManyToOneRel``, ``ManyToManyRel``, ``OneToOneRel``) alike. Model info reports this model for the field.
+
+    Returns ``None`` for a field that is not a read-only relation. It also returns ``None`` for a read-only relation
+    that no model relation backs, such as one whose ``source`` reads a property.
+
+    Args:
+        field: A serializer field.
+        model_field: The model field behind ``field``, from :func:`resolve_serializer_field_model_field`.
+    """
+    if not field.read_only or not isinstance(field, (serializers.RelatedField, serializers.ManyRelatedField)):
+        return None
+    return getattr(model_field, "related_model", None)
+
+
+def read_only_relation_labels_from_choices(field, model_field):
+    """
+    Return whether the field choices endpoint labels the values of a relation field marked ``read_only=True``.
+
+    The endpoint finds a related row by a key, so the relation must hold keys of the related rows: a
+    ``PrimaryKeyRelatedField`` holds primary keys, and a ``SlugRelatedField`` holds the values of its
+    ``slug_field``. A many-related field holds keys when its child relation is one of them. Other relations, such
+    as a ``StringRelatedField`` or a ``HyperlinkedRelatedField``, hold values that name no row. The relation also
+    needs the related model that :func:`read_only_relation_model` returns, whose rows supply the labels.
+
+    Model info reports the result as ``labels_from_choices``, and the endpoint answers ``value`` requests for the
+    field when it is true.
+
+    Args:
+        field: A serializer field.
+        model_field: The model field behind ``field``, from :func:`resolve_serializer_field_model_field`.
+    """
+    relation = getattr(field, "child_relation", field)
+    return read_only_relation_model(field, model_field) is not None and isinstance(
+        relation, (serializers.PrimaryKeyRelatedField, serializers.SlugRelatedField)
+    )

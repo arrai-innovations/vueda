@@ -46,6 +46,7 @@ from django.db import transaction
 from django.db.models import CompositePrimaryKey
 from django.db.models import FileField as ModelFileField
 from django.db.models import ImageField as ModelImageField
+from django.db.models import ProtectedError
 from django.db.models import RestrictedError
 from django.http import Http404
 from rest_flex_fields2.config import EXPAND_PARAM
@@ -76,6 +77,7 @@ from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.serializers.fields import TemplatedTextField
 from vueda.core.serializers.fields import TemplateTagsDataField
 from vueda.core.serializers.fields import VuedaPrimaryKeyRelatedField
+from vueda.core.serializers.fields import VuedaRelatedFieldMixin
 from vueda.core.serializers.fields import VuedaSlugRelatedField
 from vueda.core.serializers.fields import relation_links_any_row
 from vueda.core.utils import EXCLUDE_FIELDS_SETTING
@@ -473,6 +475,10 @@ class FlexFieldsWriteableNestedSerializerMixin(
         # The request's nested-write names (`settings.NESTED_WRITE_PARAM`), read once. An `expand` argument does not
         # replace them. It swaps its own relations in get_fields(), and the request's names swap theirs on top.
         self._requested_nested_writes = nested_write_names(self)
+        # What a create or update does to each related row, decided before anything is saved. Set while one runs.
+        self._write_plan = None
+        # The keys of the related rows that this serializer saved, by relation source.
+        self._saved_related_pks = {}
         # The entries of `fields` that _expand_fields_for_write() replaced, by name. None marks a name that had none.
         self._nested_write_replaced_fields = {}
 
@@ -761,8 +767,12 @@ class FlexFieldsWriteableNestedSerializerMixin(
           rows that a pk-only entry may name, as ``_nested_link_rows`` returns them.
         - A reverse relation matches the primary key only among the rows that belong to the parent's saved row.
 
-        An entry without a primary key matches no saved row. For a reverse one-to-one relation, the new row that the
-        save pass creates for the entry replaces the parent's current related row.
+        Only a row that the user may list matches, because the entry changes the row.
+
+        An entry that matches no saved row is validated as a new row. The save pass creates a row only for an entry
+        without a primary key, or with a key that the client may choose. It refuses any other key. For a reverse
+        one-to-one relation, the new row that the save pass creates for the entry replaces the parent's current
+        related row.
 
         The first entry of a relation reads the saved rows of every entry that the relation submits, in one query.
         The method returns ``None`` when the entry matches no saved row, so the save pass creates a new row.
@@ -777,10 +787,9 @@ class FlexFieldsWriteableNestedSerializerMixin(
         parent_row = self._link_rule_row
         if not shared and not isinstance(parent_row, models.Model):
             return None
-        pk = self._nested_entry_key(model, data)
-        if pk is None:
+        if self._nested_entry_key(model, data) is None:
             return None
-        key = str(pk)
+        key = self._get_related_pk(data, model)
 
         cache = self._saved_nested_rows_cache
         if bound.field_name not in cache:
@@ -788,6 +797,7 @@ class FlexFieldsWriteableNestedSerializerMixin(
                 rows = self._nested_link_rows(field)
             else:
                 rows = model.objects.filter(**self._get_reverse_relation_lookup(parent_row, related_field))
+            rows = self._listable(rows)
             entries = self._link_rule_data.get(bound.field_name)
             if bound is field or not isinstance(entries, list):
                 entries = [data]
@@ -835,6 +845,42 @@ class FlexFieldsWriteableNestedSerializerMixin(
                 pks = frozenset()
         cache[source] = pks
         return pks
+
+    def _listable(self, rows):
+        """
+        Return the rows of ``rows`` that the requesting user may list, which a nested write may change or remove.
+
+        ``linkable_rows`` decides them, as it does for the rows that a write links. Without a requesting user, the
+        method returns ``rows`` unchanged.
+        """
+        request = self._link_rule_request()
+        return rows if request is None else linkable_rows(rows, request)
+
+    @staticmethod
+    def _linked_rows(instance, source):
+        """
+        Return every row that the to-many relation ``source`` links on ``instance``.
+
+        A viewset's queryset can prefetch the relation through a filtered queryset, and the manager then returns only
+        the filtered rows. A copy of the instance without its prefetched rows reads the database.
+        """
+        unprefetched = copy.copy(instance)
+        unprefetched._prefetched_objects_cache = {}
+        return getattr(unprefetched, source).all()
+
+    def _may_change_row(self, field, row):
+        """
+        Return whether a nested entry of ``field`` may change ``row``, a shared row that the entry names.
+
+        The write plan holds the rows that each direct and many-to-many entry names, narrowed to those that the user
+        could list before anything was saved. A row that this serializer saved earlier in the request may change too.
+        """
+        bound = field.parent if isinstance(field.parent, serializers.ListSerializer) else field
+        plan = self._write_plan
+        if plan is None:
+            return self._listable(field.Meta.model._base_manager.filter(pk=row.pk)).exists()
+        listable = plan.shared.get(bound.source, frozenset())
+        return row.pk in listable or row.pk in self._saved_related_pks.get(bound.source, ())
 
     def _linkable(self, rows, source):
         """
@@ -884,14 +930,13 @@ class FlexFieldsWriteableNestedSerializerMixin(
                     child.run_validation = original
 
     def _validate_nested_link(self, field, validate, data=serializers.empty):
-        if self._is_nested_link(field, data):
-            self._resolve_nested_instance(field, data)
+        if self._is_nested_link(field, data) and self._resolve_nested_instance(field, data) is not None:
             return {}
         return validate(data)
 
     @staticmethod
     def _is_nested_link(field, data):
-        pk_names = {"pk", field.Meta.model._meta.pk.attname}
+        pk_names = FlexFieldsWriteableNestedSerializerMixin._primary_key_names(field.Meta.model)
         return isinstance(data, Mapping) and bool(data) and set(data) <= pk_names
 
     def _resolve_nested_instance(self, field, data):
@@ -902,17 +947,24 @@ class FlexFieldsWriteableNestedSerializerMixin(
         error as an unknown key. The method returns ``None`` for an entry without a primary key.
         """
         model = field.Meta.model
-        pk_name = model._meta.pk.attname
-        if "pk" not in data and pk_name not in data:
+        pk = self._get_related_pk(data, model)
+        if pk is None:
             return None
-        pk = data.get("pk", data.get(pk_name))
         try:
             instance = self._nested_link_rows(field).filter(pk=model._meta.pk.to_python(pk)).first()
         except (DjangoValidationError, ValueError, TypeError):
             instance = None
         if instance is None:
-            raise serializers.ValidationError({pk_name: [f"Object with pk={pk} does not exist."]})
+            if self._is_new_client_key(field, data, model, pk):
+                # The entry creates a row with a key that the client chooses, which no row has.
+                return None
+            raise self._unknown_key_error(model, pk)
         return instance
+
+    @staticmethod
+    def _unknown_key_error(model, pk):
+        """Return the error for a key that names no row, or a row that the user may not list."""
+        return serializers.ValidationError({model._meta.pk.attname: [f"Object with pk={pk} does not exist."]})
 
     def _nested_link_rows(self, field):
         """
@@ -982,12 +1034,22 @@ class FlexFieldsWriteableNestedSerializerMixin(
 
     def _save_nested_shared_row(self, field, data, save_kwargs):
         instance = self._resolve_nested_instance(field, data)
-        if self._is_nested_link(field, data) and not save_kwargs:
+        is_link = self._is_nested_link(field, data) and instance is not None
+        if is_link and not save_kwargs:
             return instance
+        # The parent may already link a row that the user may not list. The link may stay, but the row may not change.
+        if instance is not None and not self._may_change_row(field, instance):
+            if is_link:
+                return instance
+            model = field.Meta.model
+            raise self._unknown_key_error(model, self._get_related_pk(data, model))
         self._check_nested_write_permission(field, instance, data)
         serializer = self._get_serializer_for_field(field, instance=instance, data=data)
         serializer.is_valid(raise_exception=True)
-        return serializer.save(**save_kwargs)
+        saved = serializer.save(**save_kwargs)
+        bound = field.parent if isinstance(field.parent, serializers.ListSerializer) else field
+        self._note_saved_row(bound.source, saved.pk)
+        return saved
 
     def _reject_invalid_nested_writes(self, data):
         """
@@ -1173,40 +1235,232 @@ class FlexFieldsWriteableNestedSerializerMixin(
             except serializers.ValidationError as exc:
                 raise serializers.ValidationError({field_name: exc.detail}) from exc
 
+    def _plan_nested_write(self, instance, relations, reverse_relations):
+        """
+        Decide, before anything is saved, what the write does to each related row.
+
+        Django's admin works the same way: each inline loads the rows that the user may see, matches every submitted
+        row against them, and only then saves. Saving the parent, or another relation, can change which rows a rule
+        lets the user list. Deciding first keeps every step on the rows that the user could see when the request
+        arrived, which are the rows that a form shows.
+
+        The plan holds, for each reverse and many-to-many relation, the row that each entry updates and the rows that
+        the write removes. It also holds, for each direct and many-to-many relation, the rows that the entries name and
+        that the user may list. An entry that cannot be planned raises a validation error, so a refused write saves
+        nothing. ``instance`` is ``None`` for a create.
+        """
+        plan = SimpleNamespace(reverse={}, shared={})
+        for field_name, (field, source) in relations.items():
+            plan.shared[source] = self._listable_named_rows(field, [self.get_initial().get(field_name)])
+        for field_name, (related_field, field, source) in reverse_relations.items():
+            # A form body builds the nested rows again on each read, so every step uses this one copy.
+            entries = self.get_initial().get(field_name)
+            if related_field.many_to_many:
+                plan.shared[source] = self._listable_named_rows(field, entries or [])
+            plan.reverse[field_name] = self._plan_relation(instance, field_name, related_field, field, source, entries)
+        return plan
+
+    def _listable_named_rows(self, field, entries):
+        """Return the keys of the rows that ``entries`` name by primary key and that the user may list."""
+        model = field.Meta.model
+        keys = self._entry_pks(model, entries)
+        if not keys:
+            return frozenset()
+        rows = model._base_manager.filter(pk__in=tuple(keys))
+        return frozenset(self._listable(rows).order_by().values_list("pk", flat=True))
+
+    def _entry_pks(self, model, entries):
+        """Return the primary keys that ``entries`` carry, converted to the key type of ``model``."""
+        keys = set()
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            pk = self._get_related_pk(entry, model)
+            if pk is None:
+                continue
+            try:
+                value = model._meta.pk.to_python(pk)
+            except DjangoValidationError:
+                continue
+            keys.add(tuple(value) if isinstance(value, list) else value)
+        return keys
+
+    def _plan_relation(self, instance, field_name, related_field, field, source, entries):
+        """
+        Plan one reverse or many-to-many relation: the row that each entry updates, and the rows to remove.
+
+        The rows come from the parent's saved rows that the user may list. An entry whose key matches none of them
+        fails, with the same error for a row that the user may not list, a row of another parent, and a key that no row
+        has. An entry may still carry a key that no row has, when the child serializer lets a client choose the key.
+
+        Every saved row that the user may list and that no entry names is removed. A reverse one-to-one relation holds
+        one row, so an entry without a key replaces it. When the user may not list that row, the entry fails, because
+        the new row cannot take its place.
+        """
+        model = field.Meta.model
+        many_to_many = related_field.many_to_many
+        if instance is None:
+            rows = model._base_manager.none()
+        elif many_to_many:
+            rows = self._linked_rows(instance, source)
+        else:
+            rows = model.objects.filter(**self._get_reverse_relation_lookup(instance, related_field))
+        linked = frozenset(rows.order_by().values_list("pk", flat=True))
+        if linked and self._link_rule_request() is not None:
+            listable = frozenset(self._listable(rows).order_by().values_list("pk", flat=True))
+            # A row that this serializer saved earlier in the request may change again.
+            listable |= linked & frozenset(self._saved_related_pks.get(source, ()))
+        else:
+            listable = linked
+        relation = SimpleNamespace(
+            related_field=related_field,
+            field=field,
+            source=source,
+            entries=entries,
+            linked=linked,
+            rows={},
+            remove=(),
+        )
+        if entries is None:
+            # `null` for a reverse one-to-one relation removes its row.
+            relation.remove = tuple(listable)
+            return relation
+
+        single = related_field.one_to_one
+        items = [entries] if single else list(entries)
+        if many_to_many:
+            # The shared rows themselves are checked when each entry saves.
+            relation.remove = tuple(listable - self._entry_pks(model, items))
+            return relation
+
+        saved = self._saved_rows_by_pk(rows.filter(pk__in=tuple(listable)), field, items)
+        errors = []
+        for index, item in enumerate(items):
+            pk = self._get_related_pk(item, model) if isinstance(item, Mapping) else None
+            if pk is not None and pk in saved:
+                relation.rows[index] = saved[pk]
+                errors.append({})
+            elif pk is None or self._is_new_client_key(field, item, model, pk):
+                errors.append({})
+            else:
+                errors.append(self._unknown_key_error(model, pk).detail)
+        if any(errors):
+            raise serializers.ValidationError({field_name: errors[0] if single else errors})
+        if single and not relation.rows and linked - listable:
+            raise serializers.ValidationError({field_name: ["This related object cannot be saved."]})
+        matched = {row.pk for row in relation.rows.values()}
+        relation.remove = tuple(listable - matched)
+        return relation
+
+    def _remove_planned_rows(self, instance):
+        """Remove the rows that the plan leaves out, one relation at a time in reverse order, as the library does."""
+        for relation in reversed(self._write_plan.reverse.values()):
+            if relation.remove:
+                self.perform_nested_delete_or_update(
+                    list(relation.remove), relation.field.Meta.model, instance, relation.related_field, relation.source
+                )
+
     def update_or_create_reverse_relations(self, instance, reverse_relations):
         """
-        Save each reverse relation's rows, matching submitted pks only against the parent's rows.
+        Save the rows of each reverse and many-to-many relation, as the write plan decided them.
 
         drf-writable-nested looks up submitted child pks across the whole child table, then saves
         each match with its foreign key set to this parent. A pk that belongs to another parent's
         row would move that row here and update it, although the request was authorized only for
-        this parent. Each relation is saved on its own, so the lookup can be limited to rows that
-        already belong to this parent. A pk outside that set matches no row, and the library saves
-        that entry as a new row, as it does for any unknown pk.
+        this parent. The plan matches each entry only among this parent's rows that the user may
+        list, before anything was saved, and refuses any other key.
 
         Many-to-many entries may link shared rows by pk. Changes to those rows require the
         related model's permissions, while parent-owned reverse children keep their matching rules.
         """
-        for field_name, relation in reverse_relations.items():
-            if relation[0].many_to_many:
-                self._save_nested_many_to_many(instance, field_name, relation)
-                continue
-            self._reverse_relation_lookup = self._get_reverse_relation_lookup(instance, relation[0])
+        if self._write_plan is None:
+            # Called on its own, outside create() and update(), so it plans and removes nothing else.
+            self._write_plan = self._plan_nested_write(instance, {}, reverse_relations)
             try:
-                super().update_or_create_reverse_relations(instance, {field_name: relation})
+                return self.update_or_create_reverse_relations(instance, reverse_relations)
             finally:
-                self._reverse_relation_lookup = None
+                self._write_plan = None
+        for field_name in reverse_relations:
+            relation = self._write_plan.reverse[field_name]
+            if relation.entries is None:
+                continue
+            if relation.related_field.many_to_many:
+                self._save_nested_many_to_many(instance, field_name, relation)
+            else:
+                self._save_planned_reverse_rows(instance, field_name, relation)
+
+    def _save_planned_reverse_rows(self, instance, field_name, relation):
+        """Save each entry of a reverse relation over the row that the plan matched, or as a new row."""
+        related_field, field = relation.related_field, relation.field
+        single = related_field.one_to_one
+        items = [relation.entries] if single else relation.entries
+        save_kwargs = dict(self._get_save_kwargs(field_name))
+        if isinstance(related_field, GenericRelation):
+            save_kwargs.update(self._get_generic_lookup(instance, related_field))
+        else:
+            save_kwargs[related_field.name] = instance
+        # The plan holds the keys. The rows are read now, after the parent saved, because saving the parent can change
+        # its children, and a row that a removal deleted is saved as a new row, as drf-writable-nested does.
+        keys = tuple(row.pk for row in relation.rows.values())
+        fresh = {row.pk: row for row in field.Meta.model.objects.filter(pk__in=keys)} if keys else {}
+        rows = {index: fresh[row.pk] for index, row in relation.rows.items() if row.pk in fresh}
+        if single and not rows and not self._get_related_pk(relation.entries, field.Meta.model):
+            # Saving the parent can create its child, such as in a `post_save` receiver. The entry updates that child,
+            # as drf-writable-nested does. The plan removed every child that the user could list.
+            current = field.Meta.model.objects.filter(**self._get_reverse_relation_lookup(instance, related_field))
+            made_by_the_save = current.exclude(pk__in=tuple(relation.linked)).first()
+            if made_by_the_save is not None:
+                rows[0] = made_by_the_save
+        errors = []
+        for index, item in enumerate(items):
+            serializer = self._get_serializer_for_field(field, instance=rows.get(index), data=item)
+            try:
+                serializer.is_valid(raise_exception=True)
+                item["pk"] = serializer.save(**save_kwargs).pk
+                self._note_saved_row(relation.source, item["pk"])
+                errors.append({})
+            except serializers.ValidationError as exc:
+                errors.append(exc.detail)
+        if any(errors):
+            raise serializers.ValidationError({field_name: errors[0] if single else errors})
+
+    def _note_saved_row(self, source, pk):
+        """
+        Keep the key of a related row that this serializer created, changed, or linked through ``source``.
+
+        A view can save the serializer twice, and the second save may change these rows again although the user may
+        not list them. A row that another part of the save created, such as a ``post_save`` receiver, is not kept.
+        """
+        if source not in self._saved_related_pks:
+            self._saved_related_pks[source] = set()
+        self._saved_related_pks[source].add(pk)
+
+    @staticmethod
+    def _is_new_client_key(field, entry, model, pk):
+        """Return whether ``entry`` chooses a primary key through a writable field, and no row has that key."""
+        names = FlexFieldsWriteableNestedSerializerMixin._primary_key_names(model)
+        writable = any(
+            name in entry and not child.read_only and child.source in names for name, child in field.fields.items()
+        )
+        if not writable:
+            return False
+        try:
+            key = model._meta.pk.to_python(pk)
+        except DjangoValidationError:
+            return False
+        # A multi-table inheritance child shares its key with each parent table, and saving the child would update a
+        # parent row that has the key.
+        return not any(table._base_manager.filter(pk=key).exists() for table in (model, *model._meta.get_parent_list()))
 
     def _save_nested_many_to_many(self, instance, field_name, relation):
-        _related_field, field, field_source = relation
-        data = self.get_initial().get(field_name)
-        if data is None:
-            return
+        field, field_source = relation.field, relation.source
         instances, errors = [], []
-        for entry in data:
+        for entry in relation.entries:
             try:
                 related = self._save_nested_shared_row(field, entry, self._get_save_kwargs(field_name))
                 entry["pk"] = related.pk
+                if related.pk not in relation.linked:
+                    self._note_saved_row(field_source, related.pk)
                 instances.append(related)
                 errors.append({})
             except serializers.ValidationError as exc:
@@ -1217,7 +1471,12 @@ class FlexFieldsWriteableNestedSerializerMixin(
 
     def perform_nested_delete_or_update(self, pks_to_delete, model_class, instance, related_field, field_source):
         """
-        Remove the rows that a nested update leaves out, and report a restricted delete as a validation error.
+        Remove the rows that a nested update leaves out, and report a protected or restricted delete as a validation
+        error.
+
+        The write plan passes only rows that the user could list before anything was saved. A many-to-many row loses
+        its link, a row whose foreign key uses ``SET_NULL`` or ``SET_DEFAULT`` gets that value, and any other row is
+        deleted.
 
         drf-writable-nested turns a ``ProtectedError`` into a ``400``. A row that another model references with
         ``on_delete=RESTRICT`` raises ``RestrictedError`` instead, which the library does not catch, so the request
@@ -1227,6 +1486,8 @@ class FlexFieldsWriteableNestedSerializerMixin(
             return super().perform_nested_delete_or_update(
                 pks_to_delete, model_class, instance, related_field, field_source
             )
+        except ProtectedError as exc:
+            self.fail("cannot_delete_protected", instances=", ".join(str(protected) for protected in exc.args[1]))
         except RestrictedError as exc:
             self.fail(
                 "cannot_delete_protected",
@@ -1241,29 +1502,88 @@ class FlexFieldsWriteableNestedSerializerMixin(
             return None
         return {related_field.name: instance}
 
-    def _prefetch_related_instances(self, field, related_data):
-        """Fetch the existing rows the submitted pks name, within the parent's rows when a lookup is set."""
-        queryset = field.Meta.model.objects.all()
-        lookup = getattr(self, "_reverse_relation_lookup", None)
-        if lookup is not None:
-            queryset = queryset.filter(**lookup)
-        return self._saved_rows_by_pk(queryset, field, related_data)
+    def _keep_hidden_links(self, instance, validated_data):
+        """
+        Add to each plain list of related rows the linked rows that the user may not list.
+
+        DRF saves the list with the related manager's ``set()``, which unlinks every row that the list leaves out.
+        The rule follows the field's rule for rows that a write links. A plain DRF relation field and a field that
+        declares ``links_any_row=True`` link rows that the user may not list, so they unlink such rows too. A list that
+        server code passes to ``save()`` is not the user's, so it is saved as it is.
+        """
+        if self._link_rule_request() is None:
+            return
+        passed_to_save = getattr(self, "_save_kwargs", {})
+        for field in self._writable_fields:
+            relation = getattr(field, "child_relation", None)
+            if not isinstance(relation, VuedaRelatedFieldMixin) or relation_links_any_row(relation):
+                continue
+            if field.source in passed_to_save:
+                continue
+            manager = getattr(instance, field.source, None) if field.source in validated_data else None
+            if not hasattr(manager, "set"):
+                continue
+            linked = self._linked_rows(instance, field.source)
+            hidden = linked.exclude(pk__in=self._listable(linked).order_by().values("pk"))
+            # Code such as `validate()` can set plain keys, which Django's `set()` accepts.
+            kept = {getattr(row, "pk", row) for row in validated_data[field.source]}
+            validated_data[field.source] = [
+                *validated_data[field.source],
+                *(row for row in hidden if row.pk not in kept),
+            ]
 
     def _saved_rows_by_pk(self, rows, field, related_data):
         """
         Return the rows of ``rows`` that the nested entries ``related_data`` of ``field`` name by primary key.
 
-        The result maps each row's primary key, as a string, to the row. One query reads every row. An entry that
-        is not a mapping, or whose key is not a valid primary key of the model, names no row.
+        The result maps each submitted key, as a string, to its row, so another spelling of a key, such as an
+        uppercase UUID, finds the row too. One query reads every row. An entry that is not a mapping, or whose key is
+        not a valid primary key of the model, names no row.
         """
         pk_field = field.Meta.model._meta.pk
-        pks = []
+        pks = {}
         for pk in self._extract_related_pks(field, [entry for entry in related_data if isinstance(entry, Mapping)]):
             try:
-                pks.append(pk_field.to_python(pk))
+                value = pk_field.to_python(pk)
             except DjangoValidationError:
                 continue
-        return {str(row.pk): row for row in rows.filter(pk__in=pks)}
+            pks[pk] = tuple(value) if isinstance(value, list) else value
+        found = {row.pk: row for row in rows.filter(pk__in=tuple(pks.values()))}
+        return {pk: found[value] for pk, value in pks.items() if value in found}
+
+    @staticmethod
+    def _primary_key_names(model):
+        """
+        Return the names under which a nested entry can carry the primary key of ``model``.
+
+        drf-writable-nested reads ``pk`` and the key's column name. A key that is a relation has a field name of its
+        own, such as ``user`` for ``user_id``. A multi-table inheritance child keeps its key in the link to its parent,
+        such as ``line_ptr``, while DRF returns it under the root model's key name, such as ``id``.
+        """
+        pk_field = model._meta.pk
+        names = {"pk", pk_field.name, pk_field.attname}
+        while pk_field.is_relation and getattr(pk_field.remote_field, "parent_link", False):
+            pk_field = pk_field.target_field
+            names.add(pk_field.name)
+        return names
+
+    def _get_related_pk(self, data, model_class):
+        """
+        Return the primary key that a nested entry carries, as a string, or ``None``.
+
+        An entry can carry the key under any name that ``_primary_key_names`` returns. An entry that carries two
+        different keys fails, because one key would choose the row and the other would be saved into it.
+        """
+        keys = {
+            str(value)
+            for name in self._primary_key_names(model_class)
+            if (value := data.get(name)) not in (None, "") and not isinstance(value, (Mapping, list))
+        }
+        if len(keys) > 1:
+            raise serializers.ValidationError(
+                {model_class._meta.pk.attname: ["The row names more than one primary key."]}
+            )
+        return next(iter(keys), None)
 
     def _extract_relations(self, validated_data):
         # A read-only serializer validates any input, even a missing key, to `{}`, which the
@@ -1319,28 +1639,49 @@ class FlexFieldsWriteableNestedSerializerMixin(
             value = value[attr]
         return value
 
+    def create(self, validated_data):
+        """
+        Create the parent and its related rows from a plan that is made before anything is saved.
+
+        drf-writable-nested's ``create`` runs the same steps. ``UniqueFieldsMixin`` checks the unique fields first,
+        which this method does too, because it calls the model serializer's ``create`` directly.
+        """
+        self._validate_unique_fields(validated_data)
+        relations, reverse_relations = self._extract_relations(validated_data)
+        self._write_plan = self._plan_nested_write(None, relations, reverse_relations)
+        try:
+            self.update_or_create_direct_relations(validated_data, relations)
+            instance = super(drf_writable_nested.NestedUpdateMixin, self).create(validated_data)
+            self.update_or_create_reverse_relations(instance, reverse_relations)
+            return instance
+        finally:
+            self._write_plan = None
+
     def update(self, instance, validated_data):
+        """
+        Update the parent and its related rows from a plan that is made before anything is saved.
+
+        The steps follow Django's admin: plan every relation, save the direct relations, save the parent, remove the
+        rows that the plan leaves out, then save each relation's rows. drf-writable-nested saves before it removes, and
+        decides each step after the steps before it wrote.
+        """
         # UniqueFieldsMixin moves unique checks from field validation to create/update, and the
         # super() call below skips its update, so run the check here before anything is written.
         self._validate_unique_fields(validated_data)
         relations, reverse_relations = self._extract_relations(validated_data)
-
-        # Create or update direct relations (foreign key, one-to-one)
-        self.update_or_create_direct_relations(
-            validated_data,
-            relations,
-        )
-
-        # Update instance
-        instance = super(drf_writable_nested.NestedUpdateMixin, self).update(
-            instance,
-            validated_data,
-        )
-        # should delete first then create, otherwise new created ones will be removed
-        self.delete_reverse_relations_if_need(instance, reverse_relations)
-        self.update_or_create_reverse_relations(instance, reverse_relations)
-        instance.refresh_from_db()
-        return instance
+        self._write_plan = self._plan_nested_write(instance, relations, reverse_relations)
+        try:
+            self._keep_hidden_links(instance, validated_data)
+            self.update_or_create_direct_relations(validated_data, relations)
+            instance = super(drf_writable_nested.NestedUpdateMixin, self).update(instance, validated_data)
+            # Removing first keeps a form body's new rows: it builds the rows again on each read, so the keys that the
+            # save writes into one copy are missing from the next.
+            self._remove_planned_rows(instance)
+            self.update_or_create_reverse_relations(instance, reverse_relations)
+            instance.refresh_from_db()
+            return instance
+        finally:
+            self._write_plan = None
 
 
 class ExcludeFieldsSerializerMixin:

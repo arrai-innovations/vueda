@@ -46,6 +46,10 @@ name = "Permissions"
 path = "permissions"
 
 [[tool.towncrier.section]]
+name = "Routing and navigation"
+path = "routing"
+
+[[tool.towncrier.section]]
 name = "Auth and users"
 path = "auth"
 

@@ -13,6 +13,116 @@ Use this page for changes that affect client package consumers: public Vue compo
 
 <!-- towncrier release notes start -->
 
+## v3.0.0-beta.5 (2026-12-17)
+
+### Breaking Changes
+
+#### Forms and validation
+
+- **Inline saves use `nw`** ([#688](https://github.com/arrai-innovations/vueda/issues/688)):
+    - `useViewCreate` and `useViewUpdate` name nested relations in `NESTED_WRITE_PARAM` (`nw`) and omit `EXPAND_PARAM` (`e`). The saved object in `objectForm.state.object` and the object that `redirectAfter` receives contain no expanded relations.
+      _Upgrade the server to `3.0.0b5` and pass `NESTED_WRITE_PARAM` through custom CRUD handlers. Read expanded relations from the object that the update view retrieves._
+- **Options and labels for relation fields** ([#753](https://github.com/arrai-innovations/vueda/issues/753), [#729](https://github.com/arrai-innovations/vueda/issues/729)):
+    - `WidgetCombobox` and `WidgetModelReadOnly` use the [field choices endpoint](../../guides/choices-and-lookups.md) by default, so the related model needs no viewset. Users need `read` on the form's model and `list` on the related model to see labels. For an inline, the form's model is the row's model and its registered serializer must include the field.
+      _Compare selected keys as strings, such as `"7"`. Set `search_fields` on the serializer field and use its `get_queryset()` to narrow options based on the parameters that `getExtraParams` sends. For grouping, extra columns or custom ordering through the related viewset, set `relatedModelRoutes: true` in `widgetProps` only on primary key relations._
+- **Default fields in inline rows** ([#818](https://github.com/arrai-innovations/vueda/issues/818)):
+    - Inlines without dotted `displayFields` entries omit the primary key and fields that model info marks `hidden`. The form still submits the key of each saved row.
+      _To show an omitted field, list it with the other fields in `displayFields`, for example `["lines", "lines.id", "lines.variant"]`._
+
+#### Field types
+
+- **Field names and links for relation labels** ([#729](https://github.com/arrai-innovations/vueda/issues/729)):
+    - `storeModelChoices` and `useModelChoices` send field names unchanged, so `contact1` stays `contact1`. `WidgetModelReadOnly` links a label only when model info reports `opens_related_row`. A user without permission to list the related row sees its raw value.
+      _Use the exact name from model info, such as `state_province`. For [labels without a link](../../guides/choices-and-lookups.md#show-a-choice-backed-value-read-only), move `widget-read-only(<name>)link-item` overrides to the `text-item` slot._
+
+#### Routing and navigation
+
+- **Project view overrides move to `src/views/vueda`** ([#670](https://github.com/arrai-innovations/vueda/issues/670)):
+    - `ViewActionRouter` and `findProjectView` load overrides only from `@/views/vueda`. In development, a file there whose name matches no registered action or transition causes [a routing error](../../core-concepts/routing-and-view-resolution-model.md#development-check-of-view-file-names) on every route.
+      _Move each override into `src/views/vueda` and keep its name. Leave ordinary pages in `src/views`._
+
+#### Workflow
+
+- **Partial success in bulk transitions** ([#756](https://github.com/arrai-innovations/vueda/issues/756)):
+    - When the server returns `207`, `executeTransition` rejects with `PartialTransitionError`, a subclass of `FormValidationError`. Its `movedPks` lists the objects that moved, and its errors use the refused objects' primary keys. `ViewExecuteTransition` stays on the confirmation page and retries only the objects that did not move.
+      _Check for `PartialTransitionError` before treating `FormValidationError` as a failure of the whole batch._
+
+#### Components and theming
+
+- **Button colors and emphasis** ([#569](https://github.com/arrai-innovations/vueda/issues/569)):
+    - Neutral fill buttons use a stronger `--secondary` color, and dark mode sets `--secondary-foreground` to white. Chips, secondary badges, the close button in an open `SheetContent` and toast cancel buttons use `--muted`. Buttons in the `extra-buttons` slot of `ViewRead`, `ViewUpdate` and `DetailView` default to an outline.
+      _Update themes that used `--secondary` for chips or badges. Set `emphasis="fill"` on slot buttons that should stay solid, or `emphasis="outline"` or `"ghost"` on bare buttons that need less emphasis._
+
+### Features
+
+#### Forms and validation
+
+- **Form errors and fields that fail to render** ([#197](https://github.com/arrai-innovations/vueda/issues/197), [#715](https://github.com/arrai-innovations/vueda/issues/715)):
+    - In `ViewCreate` and `ViewUpdate`, `FormValidationSummary` lists save errors for which [`isErrorShownInPlace(path)`](../../guides/form-validation-and-errors.md) returns `false`. These forms and `ActionForm` also list fields that failed to render and still allow submission. When a field fails to render, the form context sets `state.renderErrored` to `true`, records each failure by path in `state.renderFailures` and exposes the first error in `state.renderError`.
+      _Include `FormValidationSummary` if you replace the default `form-level-chores` slot in `FormModel`. Update tests that expect raw field keys in `ActionForm` summaries._
+- **Mapping server feedback to inline rows** ([#773](https://github.com/arrai-innovations/vueda/issues/773), [#777](https://github.com/arrai-innovations/vueda/issues/777)):
+    - Custom submit handlers can call `recordSubmittedRows(values, ignored, submitFields)` when building the request, then use the result's `toCurrentPaths` to place feedback after rows change. `toListIndexPaths` converts paths such as `rows.1.q` to `rows[1].q` using the submitted body.
+      _Replace the deprecated `ignoredArrayItems` and `toDisplayedPaths` helpers in `utils/submittedPaths`._
+
+#### Field types
+
+- **Labels for custom widgets** ([#617](https://github.com/arrai-innovations/vueda/issues/617)):
+    - `useField` exposes `state.labelId` for controls such as editable HTML that use `aria-labelledby`. A custom field that renders its own label can pass `hasLabel` to `useField` and use `labelId` as the label's ID.
+- **Labels beside `WidgetToggle`** ([#815](https://github.com/arrai-innovations/vueda/issues/815)):
+    - Create and update forms show “Yes” or “No” beside the switch, or the matching `displayChoices` label. Filters keep the bare switch.
+      _Set `trueLabel` and `falseLabel` in the `BooleanField` mapping's `widgetProps` to change the words, or `showValueLabel: false` to hide them._
+- **Telephone inputs** ([#913](https://github.com/arrai-innovations/vueda/issues/913)):
+    - Forms render `PhoneNumberField` from django-phonenumber-field as `type="tel"` for both model and serializer fields.
+      _Remove any `CharField` and `PhoneNumberField` mapping that you added solely to make the input render._
+
+#### Components and theming
+
+- **`ActionSet` groups action buttons** ([#569](https://github.com/arrai-innovations/vueda/issues/569)):
+    - `Button` and `LinkModelView` use a neutral fill beside a primary action and an outline otherwise. An explicit `emphasis` wins. Action button slots receive the resolved `emphasis`, and slots that support a promoted action also receive `primary`.
+
+### Fixes
+
+#### Lists and querying
+
+- **Filter popover widths** ([#655](https://github.com/arrai-innovations/vueda/issues/655)):
+    - `FilterChip` and `FilterMenu` give filter controls 20rem of space when the screen allows it. Themes can set `FilterMenu.popover`, `ResponsiveMenu.popover` and `FilterFieldForm.selectTrigger`.
+      _Check overrides of `FilterChip.popover`, which now sets a fixed width._
+- **Table columns in `ObjectsGrid` and tabular inlines** ([#817](https://github.com/arrai-innovations/vueda/issues/817)):
+    - Columns fit their content, and a trailing cell takes the spare width. Text inputs in tabular inlines start at 144 px.
+      _To widen an inline column, set `tableFieldClasses` in the relation's `fieldProps`, for example `{ lines: { tableFieldClasses: { description: "w-64" } } }`._
+
+#### Forms and validation
+
+- **Stacked inline row actions** ([#345](https://github.com/arrai-innovations/vueda/issues/345)):
+    - `FieldSetStackedInlineRow` puts actions above the fields on narrow layouts and to their left on wide layouts.
+      _Move the divider in overrides of `FieldSetStackedInlineRow.actionBarOuter` to the bottom edge._
+- **Inline errors and warnings stay with their rows** ([#773](https://github.com/arrai-innovations/vueda/issues/773), [#777](https://github.com/arrai-innovations/vueda/issues/777)):
+    - Forms place nested errors from parent validation on the affected rows, even when the rows change during a save. They discard feedback for removed rows. If a user removes a submitted row during a save, a `409` prompts a fresh save so a retry cannot restore the row.
+- **Grid cell props in `FieldSetTabularInline`** ([#783](https://github.com/arrai-innovations/vueda/issues/783)):
+    - Fields and widgets receive grid cell values only for props that they declare.
+      _Declare `rowIndex`, `pk`, `isTableLayout` or `doCreate` as props if your component reads them from attributes._
+- **Stored files in inline rows** ([#918](https://github.com/arrai-innovations/vueda/issues/918)):
+    - An update form that loads a saved file in an inline row now starts unmodified. Replacing or removing the file still counts as a change.
+
+#### Field types
+
+- **Virtualized combobox options** ([#654](https://github.com/arrai-innovations/vueda/issues/654)):
+    - Wrapped labels fit their rows, and an ungrouped `WidgetCombobox` opens at the selected option. `ComboboxVirtualizer` uses `estimateSize` only until it measures an option.
+      _If your project depends directly on `reka-ui`, raise it to `^2.12.0` so that it shares VUEDA's copy._
+- **Labels for selections across multiple pages** ([#729](https://github.com/arrai-innovations/vueda/issues/729)):
+    - `storeModelChoices.fetchChoiceLabels` reads every page of labels, including when the number of selected values exceeds `MAX_PAGE_SIZE`.
+
+#### Routing and navigation
+
+- **Navigation follows `routeActions`** ([#793](https://github.com/arrai-innovations/vueda/issues/793)):
+    - The menu and `LinkModelView` omit model actions that `routeActions` excludes. A model disappears from the menu when none of its configured actions remain. Workflow transitions stay available.
+
+#### Setup and dependencies
+
+- **Vite reloads on the first visit to a view** ([#904](https://github.com/arrai-innovations/vueda/issues/904)):
+    - For npm installations, `vuedaViteConfig` excludes VUEDA from dependency pre-bundling and pre-bundles its startup dependencies. This prevents the dev server from reloading the page as each view opens.
+      _Remove `optimizeDeps` workarounds for these reloads, or set `manageInstalledOptimizeDeps: false` to manage the entries yourself._
+
 ## v3.0.0-beta.4 (2026-12-10)
 
 ### Breaking Changes

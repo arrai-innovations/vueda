@@ -39,7 +39,7 @@ Export your own `Historical*` tables before you apply those migrations, so that 
 Server v3 requires Python 3.12 to 3.14, Django 6.1, and Django REST framework 3.18 or later. It installs from the public PyPI index as `vueda`. Remove any private index and source binding for `vueda` from your `pyproject.toml`. The beta is a prerelease. A version range selects it, and every other package resolves to a final release:
 
 ```bash
-uv add "vueda>=3.0.0b4,<4" "psycopg[binary]"
+uv add "vueda>=3.0.0b5,<4" "psycopg[binary]"
 ```
 
 VUEDA requires psycopg 3, the PostgreSQL driver, and your project chooses its build:
@@ -140,6 +140,8 @@ Several v2 permission paths admitted requests that v3 refuses. Before you deploy
 - **Field choices for serializer-only fields** require `read` on the serializer's model. A related field also requires `list` on the related model. Server v2 served these choices to any caller, including anonymous ones.
 - **Filter choices** come only from rows that the user may list.
 - **Expanded relations** return a related row's fields only to a user who may list that row on the related model. A to-one expand of any other row returns its primary key in place of the object, and a to-many expand leaves the row out. Give `list` on each related model to the roles that read its fields through `e`. In your own client code, accept a primary key where an expanded object was. A registered viewset's `get_queryset()` must work without URL arguments or query parameters, because an expand of its model calls it. [Related Rows That an Expand Returns](../core-concepts/field-and-expand-semantics.md#related-rows-that-an-expand-returns) describes the rule.
+- **Nested writes** change, unlink, or remove only the related rows that the user may list on the related model. A row that the user may not list keeps its data and its link, and a body that names it answers `400`. A plain list of primary keys on a VUEDA relation field also keeps the links to such rows, and the request still answers `200`. Declare the field with `links_any_row=True` when a write should be able to remove them. Give `list` on each child model to the roles that edit its rows inside a parent. Without it, a save that sends the saved rows fails. `VuedaSerializer` no longer runs drf-writable-nested's `update_or_create_reverse_relations` or `delete_reverse_relations_if_need`, so move an override of either to `perform_nested_delete_or_update`. [Rows That the User May Not List](../core-concepts/nested-write-compatibility.md#rows-that-the-user-may-not-list) describes the rule.
+- **VDQ email attachments.** Check that each role that downloads attachments can read a linked queue item or sent item. [Attachment Downloads](../core-concepts/vdq-and-background-work.md#attachment-downloads) explains which permissions apply.
 - **Generic foreign key targets** must be rows that the user may list on the target model. A write that sets the content type or the object id of a `GenericForeignKey` fails with a `400` for any other target. Give `list` on each target model to the roles that set such a link. [Related Rows That a Write Links](../core-concepts/permission-model.md#related-rows-that-a-write-links) describes the rule and the `links_any_row` setting.
 - **`UserSerializer` updates and group changes.** Only a superuser may update a superuser. Any other user may update another user only when that user holds no permission that they lack. They may add or remove a group only when they hold every permission that the group or its workflow state rules name. Give a role that manages users the permissions of the users and groups that it manages.
 
@@ -149,6 +151,7 @@ The VUEDA client handles these changes. Update any other client or integration t
 
 - Ordering terms and filter names that cross a relation use dots: `?o=-customer.name`, not `customer__name`. An invalid ordering term answers `400`. [Public Filter Names](../core-concepts/filtering-and-ordering-semantics.md#public-filter-names) describes the names.
 - An unrecognized query parameter answers `400` on `list` and `retrieve`. Server v2 answered `500` on a filtered `list` and ignored the parameter elsewhere. `retrieve` accepts only `e`, `f`, and `om`.
+- A detail URL may carry a lookup value that contains a `.`. If your project adds format suffixes with DRF's `format_suffix_patterns`, a detail URL such as `/customer/4.json` answers `404`. [Lookup Field and Lookup Value](../core-concepts/pk-and-identifier-discipline.md#lookup-field-and-lookup-value) gives the alternatives.
 - `f` and `om` shape only the response on writes. A `POST` or `PUT` must include every required field. [Sparse Fields and Expand on Writes](../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) states the rule.
 - `POST`, `PUT`, and `PATCH` check the names in `f` and `e` the same way that `retrieve` does. An unknown `f` name, or an unknown or unpermitted `e` name, answers `400`, and the write saves nothing. Server v2 saved the write and left the unknown `f` name out of the response.
 - An `e` path deeper than 4 levels answers `400`.
@@ -157,7 +160,7 @@ The VUEDA client handles these changes. Update any other client or integration t
 - Object responses include `available_actions` only when `f` names it.
 - `model_ordering` is an object with `default` and `fields`. `model_filtering` reports dotted names. Filter choices have no empty option, and their values are strings.
 - Invalid `f` and `e` names come back as plain strings in the error list.
-- A nested write matches child primary keys only among the parent's own children. A v2 client that moved a child to another parent by sending its key under the new parent now creates a new row. To move a child, update its foreign key through the child's own endpoint.
+- A nested write matches child primary keys only among the parent's own children. A key that matches none of them answers `400`. A v2 client that moved a child to another parent by sending its key under the new parent now gets that error. To move a child, update its foreign key through the child's own endpoint.
 - `model_filtering` reports `AllValuesChoiceField` and `AllValuesMultipleChoiceField` as the `type_filter` of value-derived filters, where v2 reported `ChoiceField` and `MultipleChoiceField`.
 - `vueda.user/_allauth/` is no longer mounted. Recovery codes are at `vueda.user/2fa/recovery-codes/`.
 - The who-is response carries `auth_pending_flow` in place of `recently_logged_in`.
@@ -238,7 +241,8 @@ The widgets that wrapped PrimeVue controls have new names:
 | ----------------------------- | ---------------------------------------------- |
 | `CharField`                   | `WidgetTextInput`                              |
 | `TextField`                   | `WidgetTextTextarea`                           |
-| Number fields                 | `WidgetNumberInput`                            |
+| Integer and float fields      | `WidgetNumberInput`                            |
+| `DecimalField`                | `WidgetDecimalInput`                           |
 | `DateField`, `DateTimeField`  | `WidgetDateField`                              |
 | `TimeField`                   | `WidgetTimeField`                              |
 | Date ranges, `TimeRangeField` | `WidgetDateRangeField`, `WidgetTimeRangeField` |
@@ -337,6 +341,7 @@ v3 fixes these v2 defects. Each one may need a review of data or accounts that v
 - **Authenticator app removal.** All of a user's two-factor devices share one secret. Removing an authenticator app while another device remained left that secret unchanged. The removed app still produced codes that confirmed sign-in. v3 gives the secret a new value when a user adds or removes an authenticator app. The upgrade does not change existing secrets. Ask users who removed an app under v2 to add an authenticator app again, which replaces the secret. The same defect broke an app added after an email or SMS device. Its codes never worked, and it keeps failing until the user removes it and sets it up again.
 - **Rate limits.** Code sends and password changes had no limit. Forgot-password had only a one-minute cooldown for addresses with an account.
 - **Anymail webhooks.** On the Mailgun backend, the tracking endpoints of providers other than Mailgun accepted unauthenticated events.
+- **VDQ email attachments.** If your project mounted VDQ's URLs, any signed-in user could download any stored email attachment by ID. Review access logs for downloads from `vueda.vdq/attachments/<id>/` by users who could not read the linked emails. [GHSA-rc6x-jw9g-2f33](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-rc6x-jw9g-2f33) describes the exposure.
 - **User and group changes through `UserSerializer`.** A user who could update users could change a superuser's password or email, and add any group to any account, including their own. Review password, email, and group changes that a user who is not a superuser made to other accounts or to their own groups. [GHSA-8356-47pq-5ph8](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8356-47pq-5ph8) describes the problem.
 - **Group migrations** deleted a group, with its user memberships, when it lost its last permission.
 - **Client caches** kept the previous user's metadata, choices, and workflow data after a sign-out without a page reload. The server still checked every request.

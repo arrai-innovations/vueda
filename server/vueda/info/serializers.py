@@ -67,6 +67,8 @@ from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.utils import implemented_builtin_actions
+from vueda.info.field_resolution import read_only_relation_labels_from_choices
+from vueda.info.field_resolution import read_only_relation_model
 from vueda.info.field_resolution import resolve_serializer_field_model_field
 from vueda.info.field_resolution import serializer_primary_key_field_name
 from vueda.info.registration import get_lookup_field
@@ -687,12 +689,15 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 field_data["list_default"] = bool(field.style["list_default"])
             widget = getattr(field, "widget", None)
             if field.read_only and isinstance(field, (serializers.RelatedField, serializers.ManyRelatedField)):
-                # A read-only relation field has no queryset to list, so it reports the related model
-                # without choices.
-                ro_meta = self._get_readonly_relation_meta(model_field)
-                if ro_meta is not None:
-                    field_data["app_label"] = ro_meta.app_label
-                    field_data["model"] = ro_meta.model_name
+                # A read-only relation has no queryset to list, so it reports no choices. It reports the related
+                # model and the link value, and whether the field choices endpoint labels its values.
+                related_model = read_only_relation_model(field, model_field)
+                if related_model is not None:
+                    relation = getattr(field, "child_relation", field)
+                    field_data["app_label"] = related_model._meta.app_label
+                    field_data["model"] = related_model._meta.model_name
+                    field_data["opens_related_row"] = _opens_related_row(relation, related_model)
+                    field_data["labels_from_choices"] = read_only_relation_labels_from_choices(field, model_field)
             else:
                 # Static choices need no queryset, so a field reports them whether it is read-only or writable.
                 if _get_queryset_only_relation(field, model_field) is not None:
@@ -1508,29 +1513,6 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         elif hasattr(widget, "choices"):
             return widget.choices
         return False
-
-    @staticmethod
-    def _get_readonly_relation_meta(model_field) -> Options | None:
-        """
-        Resolve the related-model ``_meta`` for a read-only relation field.
-
-        A read-only relation field has no queryset, so the related model comes from the resolved
-        model field's ``related_model``. That attribute names the model on the other side of the
-        relation for forward fields (``ForeignKey``, ``ManyToManyField``, ``OneToOneField``) and for
-        reverse relations (``ManyToOneRel``, ``ManyToManyRel``, ``OneToOneRel``) alike.
-
-        Returns ``None`` when the field is not backed by a model relation.
-
-        Args:
-            model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
-
-        Returns:
-            The ``Options`` (_meta) of the related model, or ``None``.
-        """
-        related_model = getattr(model_field, "related_model", None)
-        if related_model is None:
-            return None
-        return related_model._meta
 
     @staticmethod
     def get_choices_meta(
