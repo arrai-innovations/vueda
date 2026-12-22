@@ -13,6 +13,129 @@ Use this page for changes that affect server package consumers: Django apps, set
 
 <!-- towncrier release notes start -->
 
+## v3.0.0b5 (2026-12-17)
+
+### Breaking Changes
+
+#### Forms and validation
+
+- **Nested writes respect the declared fields** ([#424](https://github.com/arrai-innovations/vueda/issues/424)):
+    - A nested `VuedaSerializer` rejects unknown keys with a `400` at the row's path. A row can still use `pk` to identify an existing record. When `expandable_fields` limits a nested serializer's fields, the write validates and saves only those fields.
+      _Remove extra keys from nested rows. Include each field that the client needs to write in the relation's field list._
+- **Use `nw` for nested writes and `e` for the response** ([#688](https://github.com/arrai-innovations/vueda/issues/688)):
+    - A write reads nested objects only for relations that `nw` (`NESTED_WRITE_PARAM`) names. It accepts top-level entries in `Meta.expandable_fields` that the action permits. Sending an object for another expandable relation returns `400`.
+      _Upgrade the client to `3.0.0-beta.5` or [name nested relations in `nw`](../../core-concepts/field-and-expand-semantics.md#sparse-fields-and-expand-on-writes) in your own requests. Use `nw=groups` when setting `UserSerializer.groups`. Keep only response expansions in `e`._
+- **Relation field types in model info** ([#753](https://github.com/arrai-innovations/vueda/issues/753)):
+    - `VuedaSerializer` builds undeclared relations as `VuedaPrimaryKeyRelatedField` or, for a foreign key with `to_field`, `VuedaSlugRelatedField`. Model info reports the VUEDA class in `type_serializer`.
+      _Code that matches `PrimaryKeyRelatedField` or `SlugRelatedField` should also check `type_serializer_ancestors`._
+- **Order and labels of relation options** ([#753](https://github.com/arrai-innovations/vueda/issues/753)):
+    - For labels from `get_formatted_name()`, the field choices endpoint follows the field's queryset order and breaks ties by primary key. If the model also has a `formatted_name` column, that column supplies the label.
+      _To order by label, set `formatted_name_lookup_expression` or order the field's queryset by the columns that make up the label._
+
+#### Model metadata and data loading
+
+- **OpenAPI error schemas and model info examples** ([#413](https://github.com/arrai-innovations/vueda/issues/413)):
+    - Model info and workflow endpoints share the `VuedaError` schema. `MODEL_INFO_DETAIL_EXAMPLES` in `vueda.info.schema` is now a list of `OpenApiExample` objects.
+      _Replace imports of `WorkflowErrorSerializer` with `VuedaErrorSerializer` from `vueda.core.schema`. Find examples by their `name` attribute._
+- **Custom OpenAPI request and response schemas** ([#413](https://github.com/arrai-innovations/vueda/issues/413)):
+    - The schema generator ignores `customize_schema_request_data` and `customize_schema_response_data` on serializers. The `vueda.core.open_api` module drops `get_components_by_ref`, `recursive_replace_refs` and `replace_refs_with_schema`.
+      _Declare schemas and examples on the view with drf-spectacular's `extend_schema` or `extend_schema_view`._
+- **Generated field and filter labels use sentence case** ([#911](https://github.com/arrai-innovations/vueda/issues/911)):
+    - Model info now generates labels such as “Last login” and “ID is in”. Explicit serializer and filter labels keep their spelling.
+      _Update tests, snapshots and code that match generated list headers, form labels or filter names._
+
+#### Permissions
+
+- **VDQ email attachment downloads** ([GHSA-rc6x-jw9g-2f33](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-rc6x-jw9g-2f33)):
+    - Any signed-in user could download any stored email attachment by ID. The server now requires read access to at least one linked queue item or sent item. A denied download returns the same `404` as a missing attachment.
+      _Review [download access](../../core-concepts/vdq-and-background-work.md#attachment-downloads) and [check for past exposure](../../guides/upgrade-from-v2.md#assess-v2-security-exposure)._
+- **Related rows that a write may link** ([#466](https://github.com/arrai-innovations/vueda/issues/466), [#780](https://github.com/arrai-innovations/vueda/issues/780)):
+    - Relation fields, nested writes that link existing rows and generic foreign keys now accept only rows that the user may list on the target model. Field choices apply the same rule within the field's queryset, including workflow grants of `list`. Existing links can stay unchanged.
+      _Give roles `list` on the models they need to link and check their row rules. Replace fields that `vueda_info.E020` reports with VUEDA relation fields. Use `links_any_row=True` on a relation field or `ContentTypeField` only where the [list restriction](../../core-concepts/permission-model.md#related-rows-that-a-write-links) should not apply._
+- **Unknown models on model info and workflow endpoints** ([#836](https://github.com/arrai-innovations/vueda/issues/836)):
+    - A user without the required permission gets the same `403` for an unknown model as for a forbidden one. This also covers unregistered models in model info and unknown fields or filters on choices endpoints. Users with the required model permission still get `404` for missing models.
+      _Handle `403` where you used `404` to detect missing models. See [Why Refused Requests Fail Differently](../../core-concepts/permission-model.md#why-refused-requests-fail-differently)._
+- **OpenAPI schema access** ([#837](https://github.com/arrai-innovations/vueda/issues/837)):
+    - With drf-spectacular installed, `get_defaults()` requires `auth.list_permission` for the debug schema at `vueda.info/schema/` and for a `SpectacularAPIView` that your project mounts.
+      _Grant that permission to schema readers. To [serve a public schema](../../guides/serve-the-openapi-schema.md#mount-the-schema-view-yourself), set `SPECTACULAR_SETTINGS["SERVE_PERMISSIONS"] = ["rest_framework.permissions.AllowAny"]` after applying the defaults._
+
+#### Routing and navigation
+
+- **Dots in detail URLs** ([#786](https://github.com/arrai-innovations/vueda/issues/786)):
+    - `VuedaViewSet` and `VuedaReadOnlyViewSet` accept lookup values such as `v1.2` or an email address. A detail URL such as `/customer/4.json` now looks up `4.json`.
+      _If you use `format_suffix_patterns`, select the format with the `Accept` header. On viewsets whose keys never contain dots, [set the lookup pattern](../../core-concepts/pk-and-identifier-discipline.md#lookup-field-and-lookup-value) to `lookup_value_regex = "[^/.]+"` to keep format suffixes._
+
+#### Workflow
+
+- **Migrations that `updatevuedamigrations` skips** ([#741](https://github.com/arrai-innovations/vueda/issues/741)):
+    - The command rewrites every generated migration except those that `VUEDA_MIGRATIONS_NOT_UPDATED` names. The setting accepts app labels and `app_label.migration_name` entries.
+      _Before upgrading, [exclude](../../guides/manage-workflows.md#migrations-the-command-must-not-rewrite) every workflow migration that v2 generated or that runs before `vueda_workflow.0008`, plus any other generated migrations you need to preserve._
+- **Transitions cannot target a source state** ([#754](https://github.com/arrai-innovations/vueda/issues/754)):
+    - The workflow editor and `makevuedamigrations` reject a transition whose target is also a source, including an ignored source.
+      _[Remove the matching source or change the target](../../guides/manage-workflows.md#transition-sources-and-targets) before generating migrations._
+- **Bulk transitions commit each object separately** ([#756](https://github.com/arrai-innovations/vueda/issues/756)):
+    - A failed write rolls back only that object's transition. A mixed result returns `207` with the outcome for each object in `objects`. A bulk `400` means that no object moved.
+      _[Check the bulk response](../../guides/transition-ux-and-redirects.md#read-a-bulk-response) for partial success. Use a custom action if all the objects must move in one transaction._
+
+#### Setup and dependencies
+
+- **Removal of `django-private-storage`** ([#556](https://github.com/arrai-innovations/vueda/issues/556)):
+    - The server drops the dependency, the `private_storage` app and the default `PRIVATE_STORAGE_ROOT` and `PRIVATE_STORAGE_AUTH_FUNCTION` settings. The previous defaults let any signed-in user download private files and stored them under `MEDIA_ROOT`.
+      _If you use `PrivateFileField`, [configure private storage](../../guides/upgrade-from-v2.md#update-settings) outside `MEDIA_ROOT`, install the package and register its app. Set an access rule or keep the library's `allow_superuser` default._
+
+### Features
+
+#### Forms and validation
+
+- **Search relation options** ([#753](https://github.com/arrai-innovations/vueda/issues/753)):
+    - The field choices endpoint accepts `s` and searches the field's `search_fields` or the related row's formatted name. Model info reports `searchable` for each relation field.
+      _If `manage.py check` reports `vueda_info.W003`, [configure search](../../guides/choices-and-lookups.md#search-a-relation-field-s-options) or set `used_without_search=True`. Correct any field paths that `vueda_info.E021` reports._
+
+#### Field types
+
+- **`opens_related_row` in model info** ([#729](https://github.com/arrai-innovations/vueda/issues/729)):
+    - Model info now tells clients when a writable relation field can link to a detail view. The field must hold primary keys in their original form, and the related model must have a registered viewset that supports retrieval by primary key.
+
+#### Model metadata and data loading
+
+- **OpenAPI examples for paginated lists** ([#413](https://github.com/arrai-innovations/vueda/issues/413)):
+    - A list action that uses `VUEDAPageNumberPagination` accepts a list of items as an example's `value`, including an empty list. VUEDA supplies the pagination fields and totals for those items.
+
+### Fixes
+
+#### Forms and validation
+
+- **Nested data in `many=True` writes** ([#698](https://github.com/arrai-innovations/vueda/issues/698)):
+    - Each row in a list write now saves the nested relations that `nw` names. A failure in any row rolls back the entire write.
+- **Optional unique fields** ([#912](https://github.com/arrai-innovations/vueda/issues/912)):
+    - A create or `PUT` through `VuedaSerializer` can omit a nullable unique field without a `500`. An explicit `null` also passes when another row holds `NULL`.
+
+#### Field types
+
+- **Required files on full updates** ([#917](https://github.com/arrai-innovations/vueda/issues/917)):
+    - A `PUT` that omits a required file or image keeps the stored file, including on nested rows that the body identifies by primary key. New rows and rows without a stored file still require one. An explicit `null` still fails.
+      _You can remove `required=False` and custom create checks that worked around this problem._
+
+#### Model metadata and data loading
+
+- **OpenAPI request bodies and response descriptions** ([#413](https://github.com/arrai-innovations/vueda/issues/413)):
+    - The schema describes the request fields for sign-in, reauthentication, two-factor authentication and the Twilio status callback. Operations that accept no body, including logout and recovery code retrieval, omit the empty JSON body. Responses retain their declared descriptions after the status phrase.
+- **Choices for a `ListField` of `ChoiceField` values** ([#701](https://github.com/arrai-innovations/vueda/issues/701)):
+    - Model info now lists the child's choices as `{label, value}` entries. Forms can show a multi-select `WidgetCombobox` and submit the selected values.
+
+#### VDQ
+
+- **Email origins with large primary keys** ([#778](https://github.com/arrai-innovations/vueda/issues/778)):
+    - `add_email` accepts an `origin` with an `AutoField` or `BigAutoField` value above 32767. Migration `vueda_vdq.0008` widens `QueueItem.object_id` and the corresponding history column.
+      _Allow time for PostgreSQL to rewrite both tables during the upgrade._
+- **Field selection for queue items and sent items** ([#948](https://github.com/arrai-innovations/vueda/issues/948)):
+    - Requests such as `f=id,anymail.subject&e=anymail` now return the selected fields without a `500`. Dotted paths in `f` limit the fields of expanded `anymail`, `sms`, `sender` and `receiver` objects. The field check also accepts plain Django models that project serializers expand.
+
+#### Setup and dependencies
+
+- **The `vueda` command on Windows** ([#892](https://github.com/arrai-innovations/vueda/issues/892)):
+    - Both `vueda` and `python -m vueda` start on Windows. Prompts in `vueda update` read single keys from the Windows console and report an error if input comes from a pipe.
+
 ## v3.0.0b4 (2026-12-10)
 
 ### Breaking Changes

@@ -465,6 +465,17 @@ describe("lib/views/ViewUpdate.vue", () => {
             expect(mockComposableResult.objectForm.submit).toHaveBeenCalledTimes(1);
         });
 
+        scopedIt("submits while a field has failed to render", async () => {
+            Object.assign(mockComposableResult.formContext.state, {
+                renderErrored: true,
+                renderFailures: { owner: { path: "owner", label: "Owner", error: new Error("widget blew up") } },
+            });
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+            await wrapper.get("form").trigger("submit");
+            expect(mockComposableResult.objectForm.submit).toHaveBeenCalledTimes(1);
+        });
+
         scopedIt("renders FormConfirmDialog with save-specific copy", async () => {
             const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
             const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });

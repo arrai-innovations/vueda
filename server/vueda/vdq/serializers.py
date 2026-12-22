@@ -16,6 +16,7 @@ import swapper
 from django.conf import settings
 from rest_framework import serializers
 
+from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers import VuedaSerializer
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.vdq.models import AnyMailQueueItem
@@ -25,10 +26,10 @@ from vueda.vdq.models import SentItem
 from vueda.vdq.models import SMSQueueItem
 
 
-class AnyMailQueueItemSerializer(serializers.ModelSerializer):
+class AnyMailQueueItemSerializer(VuedaReadonlySerializer):
     anymail_attachments = serializers.SerializerMethodField()
 
-    class Meta:
+    class Meta(VuedaReadonlySerializer.Meta):
         model = AnyMailQueueItem
         fields = [
             "queue_item",
@@ -61,8 +62,8 @@ class AnyMailQueueItemAttachmentSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(f"{settings.VDQ_URL}/attachments/{obj.pk}/")
 
 
-class SMSQueueItemSerializer(serializers.ModelSerializer):
-    class Meta:
+class SMSQueueItemSerializer(VuedaReadonlySerializer):
+    class Meta(VuedaReadonlySerializer.Meta):
         model = SMSQueueItem
         fields = [
             "id",
@@ -71,15 +72,15 @@ class SMSQueueItemSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class SenderSerializer(serializers.ModelSerializer):
-    class Meta:
+class SenderSerializer(VuedaReadonlySerializer):
+    class Meta(VuedaReadonlySerializer.Meta):
         model = swapper.load_model("vueda_vdq", "Sender")
         fields = ["id", "email", "name", "cell"]
         read_only_fields = fields
 
 
-class ReceiverSerializer(serializers.ModelSerializer):
-    class Meta:
+class ReceiverSerializer(VuedaReadonlySerializer):
+    class Meta(VuedaReadonlySerializer.Meta):
         model = swapper.load_model("vueda_vdq", "Receiver")
         fields = ["id", "email", "name", "cell"]
         read_only_fields = fields

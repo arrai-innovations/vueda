@@ -5,15 +5,23 @@ from types import ModuleType
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from tests.conftest import response_body
-from vueda.vdq.models import AnyMailQueueItem
+from vueda.core.permissions import BaseRowLevelPermissions
+from vueda.core.permissions import ObjectPermissions
 from vueda.vdq.models import AnyMailQueueItemAttachment
 from vueda.vdq.models import QueueItem
 from vueda.vdq.models import SMSQueueItem
+from vueda.vdq.viewsets import DefaultSendQueueViewSet
+from vueda.vdq.viewsets import DefaultSentItemViewSet
+from vueda.workflow.models import StatePermission
 
 
 @pytest.mark.django_db
@@ -202,24 +210,36 @@ def test_twilio_webhook_fetches_twilio_message_for_error_code(monkeypatch, api_c
     assert "30005 - Carrier rejected the message" in queue_item.result
 
 
-@pytest.mark.django_db
-def test_private_attachment_view_returns_file(settings, api_client, sender, receiver, tmp_path):
+@pytest.fixture
+def attachment(settings, queued_email_with_detail, tmp_path):
     settings.MEDIA_ROOT = tmp_path
-
-    queue_item = QueueItem.objects.create(sender=sender, receiver=receiver, method="email")
-    detail = AnyMailQueueItem.objects.create(queue_item=queue_item, subject="Subject", text="Body", html="")
     attachment = AnyMailQueueItemAttachment.objects.create(
         attachment=ContentFile(b"attachment-data", name="doc.txt"),
         filename="doc.txt",
         mimetype="text/plain",
         content_id_string="cid",
     )
-    detail.attachments.add(attachment)
+    queued_email_with_detail.anymail.attachments.add(attachment)
+    return attachment
 
-    user = get_user_model().objects.create_user(email="user@domain.invalid", password="pass", name="User")
-    api_client.force_authenticate(user=user)
 
-    response = api_client.get(reverse("private_attachment", kwargs={"pk": attachment.pk}))
+@pytest.fixture
+def attachment_url(attachment):
+    return reverse("private_attachment", kwargs={"pk": attachment.pk})
+
+
+@pytest.mark.parametrize(
+    ("permission", "done"),
+    [("read_queueitem", False), ("read_queueitem", True), ("read_sentitem", True)],
+)
+def test_private_attachment_view_returns_file(
+    client_with_permissions, attachment_url, queued_email_with_detail, permission, done
+):
+    if done:
+        queued_email_with_detail.fast_transition("cancel")
+    client = client_with_permissions(f"vueda_vdq.{permission}")
+
+    response = client.get(attachment_url)
 
     assert response.status_code == HTTPStatus.OK, response_body(response)
     assert response["Content-Type"] == "text/plain"
@@ -234,14 +254,160 @@ def test_private_attachment_view_requires_authentication(api_client):
     assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
 
 
-@pytest.mark.django_db
-def test_private_attachment_view_handles_missing_file(api_client):
-    user = get_user_model().objects.create_user(email="user2@domain.invalid", password="pass", name="User 2")
-    api_client.force_authenticate(user=user)
+@pytest.mark.parametrize(
+    ("permission", "done"),
+    [(None, False), ("list_queueitem", False), ("read_sentitem", False), ("list_sentitem", True), ("can_resend", True)],
+)
+def test_private_attachment_view_hides_denied_attachments(
+    client_with_permissions, attachment_url, attachment, queued_email_with_detail, permission, done
+):
+    if done:
+        queued_email_with_detail.fast_transition("cancel")
+    client = client_with_permissions(f"vueda_vdq.{permission}") if permission else client_with_permissions()
+    missing = client.get(reverse("private_attachment", kwargs={"pk": attachment.pk + 1}))
 
-    response = api_client.get(reverse("private_attachment", kwargs={"pk": 9999}))
+    response = client.get(attachment_url)
 
     assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+    assert missing.status_code == HTTPStatus.NOT_FOUND, response_body(missing)
+    assert response.data == missing.data
+
+
+def test_private_attachment_view_requires_a_link(client_with_permissions, attachment_url, attachment):
+    attachment.anymail_queue_items.clear()
+    client = client_with_permissions("vueda_vdq.read_queueitem")
+    response = client.get(attachment_url)
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+
+
+def test_private_attachment_view_after_cleanup(
+    settings, client_with_permissions, attachment_url, queued_email_with_detail
+):
+    settings.VDQ_MAX_FILES_AGE_IN_SECONDS = 0
+    queued_email_with_detail.fast_transition("cancel")
+    client = client_with_permissions("vueda_vdq.read_queueitem")
+    response = client.get(attachment_url)
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+
+
+def test_private_attachment_view_requires_read_access_to_a_linked_row(
+    monkeypatch, client_with_permissions, attachment_url, queued_email_with_detail, sender, other_receiver
+):
+    other = QueueItem.objects.create(sender=sender, receiver=other_receiver, method="email")
+
+    class OnlyOtherItem(BaseRowLevelPermissions):
+        @classmethod
+        def check_instance(cls, model, obj, perm, user, perm_type):
+            return obj.pk == other.pk
+
+    monkeypatch.setattr(QueueItem, "RowLevelPermissions", OnlyOtherItem, raising=False)
+    client = client_with_permissions("vueda_vdq.read_queueitem")
+    response = client.get(attachment_url)
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+
+    queued_email_with_detail.anymail.clone(other)
+    without_model_permission = client_with_permissions().get(attachment_url)
+    assert without_model_permission.status_code == HTTPStatus.NOT_FOUND, response_body(without_model_permission)
+    response = client.get(attachment_url)
+    assert response.status_code == HTTPStatus.OK, response_body(response)
+    response.close()
+
+
+def test_private_attachment_view_skips_linked_rows_on_model_denial(
+    monkeypatch, client_with_permissions, attachment_url, queued_email_with_detail, sender, other_receiver
+):
+    other = QueueItem.objects.create(sender=sender, receiver=other_receiver, method="email")
+    queued_email_with_detail.anymail.clone(other)
+    queued_email_with_detail.fast_transition("cancel")
+    other.fast_transition("cancel")
+    checks = []
+    has_permission = ObjectPermissions.has_permission
+
+    def track_check(self, request, view):
+        checks.append(type(view))
+        return has_permission(self, request, view)
+
+    monkeypatch.setattr(ObjectPermissions, "has_permission", track_check)
+    client = client_with_permissions()
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(attachment_url)
+
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+    assert checks == [DefaultSendQueueViewSet, DefaultSentItemViewSet]
+    link_table = AnyMailQueueItemAttachment.anymail_queue_items.through._meta.db_table
+    assert all(link_table not in query["sql"] for query in queries)
+
+
+def test_private_attachment_view_checks_custom_permissions_for_each_lookup(
+    monkeypatch, client_with_permissions, attachment_url, queued_email_with_detail, sender, other_receiver
+):
+    other = QueueItem.objects.create(sender=sender, receiver=other_receiver, method="email")
+    queued_email_with_detail.anymail.clone(other)
+    checked = set()
+
+    class RestrictedQueue(DefaultSendQueueViewSet):
+        def check_permissions(self, request):
+            super().check_permissions(request)
+            checked.add(self.get_lookup_value())
+            if self.get_lookup_value() == other.pk:
+                raise PermissionDenied
+
+        def get_queryset(self):
+            return super().get_queryset().filter(pk=other.pk)
+
+    monkeypatch.setattr("vueda.vdq.views.SendQueueViewSet", RestrictedQueue)
+    client = client_with_permissions("vueda_vdq.read_queueitem")
+    response = client.get(attachment_url)
+
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+    assert checked == {queued_email_with_detail.pk, other.pk}
+
+
+def test_private_attachment_view_respects_the_detail_queryset(monkeypatch, client_with_permissions, attachment_url):
+    class RestrictedQueue(DefaultSendQueueViewSet):
+        lookup_url_kwarg = "item_id"
+
+        def get_queryset(self):
+            assert self.action == "retrieve" and self.detail
+            assert self.get_lookup_value() is not None
+            assert not self.request.query_params
+            return super().get_queryset().none()
+
+    monkeypatch.setattr("vueda.vdq.views.SendQueueViewSet", RestrictedQueue)
+    client = client_with_permissions("vueda_vdq.read_queueitem")
+    response = client.get(attachment_url, {"e": "anymail"})
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+
+
+def test_private_attachment_view_requires_a_detail_action(monkeypatch, client_with_permissions, attachment_url):
+    class ListOnlyQueue(DefaultSendQueueViewSet):
+        retrieve = None
+
+    monkeypatch.setattr("vueda.vdq.views.SendQueueViewSet", ListOnlyQueue)
+    client = client_with_permissions("vueda_vdq.read_queueitem")
+    response = client.get(attachment_url)
+    assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
+
+
+@pytest.mark.parametrize("grant", [True, False])
+def test_private_attachment_view_applies_state_permissions(
+    client_with_permissions, attachment_url, queued_email_with_detail, grant
+):
+    group = Group.objects.create(name="Queue readers")
+    StatePermission.objects.create(
+        state=queued_email_with_detail.workflow_state,
+        permission=Permission.objects.get(
+            content_type=queued_email_with_detail.get_content_type(), codename="read_queueitem"
+        ),
+        group=group,
+        grant_or_deny=grant,
+    )
+    permissions = [] if grant else ["vueda_vdq.read_queueitem"]
+    client = client_with_permissions(*permissions, groups=[group.name])
+    response = client.get(attachment_url)
+    expected = HTTPStatus.OK if grant else HTTPStatus.NOT_FOUND
+    assert response.status_code == expected, response_body(response)
+    response.close()
 
 
 def _sending_sms_item(sms_sender, sms_receiver, message_sid=""):

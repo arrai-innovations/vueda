@@ -70,5 +70,5 @@ class TestModelFilteringNegatedFilter:
         assert response.status_code == HTTPStatus.OK, response_body(response)
         model_filtering = response.data["model_filtering"]
         assert "name_not" in model_filtering, response_body(response)
-        assert model_filtering["name_not"]["label"] == "Exclude Name", response_body(response)
+        assert model_filtering["name_not"]["label"] == "Exclude name", response_body(response)
         assert "name_disabled" not in model_filtering, response_body(response)

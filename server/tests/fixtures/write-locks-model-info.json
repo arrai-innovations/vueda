@@ -15,7 +15,7 @@
             "pk": true
         },
         "period_start": {
-            "label": "Period Start",
+            "label": "Period start",
             "type_serializer": "DateField",
             "type_model": "DateField",
             "many": false,
@@ -26,7 +26,7 @@
             "type_serializer_ancestors": []
         },
         "period_end": {
-            "label": "Period End",
+            "label": "Period end",
             "type_serializer": "DateField",
             "type_model": "DateField",
             "many": false,
@@ -49,6 +49,7 @@
             "app_label": "employee",
             "model": "employee",
             "searchable": true,
+            "opens_related_row": false,
             "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "supervisor": {
@@ -64,10 +65,11 @@
             "app_label": "employee",
             "model": "employee",
             "searchable": true,
+            "opens_related_row": false,
             "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "approved_by": {
-            "label": "Approved By",
+            "label": "Approved by",
             "type_serializer": "VuedaPrimaryKeyRelatedField",
             "type_model": "ForeignKey",
             "many": false,
@@ -77,6 +79,8 @@
             "choices": false,
             "app_label": "employee",
             "model": "employee",
+            "opens_related_row": false,
+            "labels_from_choices": true,
             "type_serializer_ancestors": ["PrimaryKeyRelatedField", "RelatedField"]
         },
         "reviewers": {
@@ -90,10 +94,12 @@
             "choices": false,
             "app_label": "employee",
             "model": "employee",
+            "opens_related_row": false,
+            "labels_from_choices": true,
             "type_serializer_ancestors": []
         },
         "timesheet_entries": {
-            "label": "Timesheet Entries",
+            "label": "Timesheet entries",
             "type_serializer": "ManyRelatedField",
             "type_model": "ForeignKey",
             "many": true,
@@ -103,10 +109,12 @@
             "choices": false,
             "app_label": "timesheet",
             "model": "timesheetentry",
+            "opens_related_row": false,
+            "labels_from_choices": true,
             "type_serializer_ancestors": []
         },
         "formatted_name": {
-            "label": "Formatted Name",
+            "label": "Formatted name",
             "type_serializer": "CharField",
             "type_model": "CharField",
             "many": false,
@@ -117,7 +125,7 @@
             "type_serializer_ancestors": []
         },
         "available_actions": {
-            "label": "Available Actions",
+            "label": "Available actions",
             "type_serializer": "CharField",
             "type_model": null,
             "many": true,
@@ -128,7 +136,7 @@
             "type_serializer_ancestors": []
         },
         "object_revision": {
-            "label": "Object Revision",
+            "label": "Object revision",
             "type_serializer": "ObjectRevisionField",
             "type_model": null,
             "many": false,

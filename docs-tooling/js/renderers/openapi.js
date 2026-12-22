@@ -50,15 +50,17 @@ function renderEndpoint(node, index, pathMap, filePath) {
         for (const response of responses) {
             lines.push(
                 renderHeading(3, `${renderCodeInline(response.name)} {#${openapiResponseAnchorForNode(response)}}`),
+                "",
             );
+            if (response.description) {
+                lines.push(escapeText(response.description), "");
+            }
             const responseSignature = response.signatures?.[0];
             if (responseSignature?.returns?.name) {
                 const target = responseSignature.returns.link
                     ? linkToPath(responseSignature.returns.name, pathMap.get(responseSignature.returns.link), filePath)
                     : renderCodeInline(responseSignature.returns.name);
-                lines.push("", `Returns ${target}`, "");
-            } else {
-                lines.push("");
+                lines.push(`Returns ${target}`, "");
             }
         }
     }

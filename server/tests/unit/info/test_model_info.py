@@ -1,4 +1,3 @@
-import json
 from http import HTTPStatus
 from typing import ClassVar
 
@@ -459,7 +458,7 @@ class BaseModelInfoDetail(BaseModelInfo):
     def test_info_detail(
         self,
         authenticated_client,
-        assert_matches_component,
+        assert_matches_documented_response,
         app_label,
         model_name,
         kwargs,
@@ -497,7 +496,7 @@ class BaseModelInfoDetail(BaseModelInfo):
         self.check_model_column_totals_data(response, kwargs["expected_column_totals"], app_label, model_name)
         self.check_model_permissions_data(response, kwargs["expected_permissions"], app_label, model_name)
         # The published schema documents every key this response carries.
-        assert_matches_component(json.loads(response.content), "ModelInfo")
+        assert_matches_documented_response(response, "/vueda.info/model_info/{app_label}/{model}/", "get")
 
 
 @pytest.mark.django_db
@@ -505,7 +504,7 @@ class TestModelInfoList(BaseModelInfo):
     test_data_class = CustomerTestData
     user_email = "test_customer_1@domain.invalid"
 
-    def test_info_list(self, authenticated_client):
+    def test_info_list(self, authenticated_client, assert_matches_documented_response):
         register_all_models()
 
         response = authenticated_client.get(reverse("info.model_info-list"), format="json")
@@ -518,6 +517,7 @@ class TestModelInfoList(BaseModelInfo):
             for result in EXPECTED_RESULTS
             if (result[0], result[1]) not in CUSTOMER_REFUSED_MODELS
         }
+        assert_matches_documented_response(response, "/vueda.info/model_info/", "get")
 
 
 @pytest.mark.django_db

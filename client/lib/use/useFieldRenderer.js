@@ -5,17 +5,33 @@
  */
 import { useError } from "@arrai-innovations/reactive-helpers";
 import { mergeTheme } from "@vueda/use/useTheme.js";
+import { getSentenceTitle } from "@vueda/utils/case.js";
+import { getDeclaredPropNames, whenComponentLoaded } from "@vueda/utils/componentProps.js";
 import { availableWidgets } from "@vueda/utils/formLookups.js";
 import { toFlatValuePath } from "@vueda/utils/formValuePath.js";
 import omit from "lodash-es/omit.js";
-import { computed, effectScope, markRaw, onErrorCaptured, shallowReadonly, toRaw, unref, watch } from "vue";
+import pick from "lodash-es/pick.js";
+import {
+    computed,
+    effectScope,
+    markRaw,
+    onErrorCaptured,
+    onScopeDispose,
+    shallowReadonly,
+    shallowRef,
+    toRaw,
+    triggerRef,
+    unref,
+    watch,
+} from "vue";
 
 /**
  * @typedef {object} FieldRendererProps
  * @property {string} formModelName - The fully-qualified name of the field in the form model.
  * @property {import('@vueda/use/useFormModel.js').UseFormModelState} formModel - The reactive form model instance.
  * @property {{ [key: string]: unknown }} [objectGridFieldSlotProps] - Slot props passed from an ObjectGrid when
- *  rendering inline.
+ *  rendering inline. The renderer reads `rowIndex` for the field's value path and `value` for its model value. It
+ *  passes another key to the field or the widget only when that component declares the key as a prop.
  * @property {{ [key: string]: unknown }} [fieldsetStackedInlineProps] - Slot props used for stacked inline rendering.
  * @property {{ [key: string]: unknown }} [fieldProps] - Field props that win over `formModel.fieldProps[formModelName]`
  *  and attrs. Their `themeOverride` merges with the form model's instead of replacing it. Their `readOnly` is ignored.
@@ -62,9 +78,11 @@ import { computed, effectScope, markRaw, onErrorCaptured, shallowReadonly, toRaw
  * @param {import('vue').Slots} slots - Raw `useSlots()` output, for detecting scoped slot names.
  * @param {FieldContext | null} [fieldSetContext] - The injected field context if inside a fieldset; used to compute
  *  full path names.
+ * @param {import('@vueda/use/useForm.js').FormContext | null} [formContext] - The injected form context, if any. While
+ *  the field fails to render, it reports the failure there under the field's form path.
  * @returns {import('vue').Readonly<FieldRendererRawInstance>} - The reactive field renderer instance.
  */
-export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
+export function useFieldRenderer(props, attrs, slots, fieldSetContext, formContext) {
     const es = effectScope();
     return es.run(() => {
         const relativeFieldName = computed(() =>
@@ -142,6 +160,31 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
             const field = `rendering the "${props.formModelName}" field`;
             return widgetName ? `${field} with ${widgetName}` : field;
         });
+        // An async field or widget declares no props until it loads. Recompute the cell context that
+        // each one receives once it has loaded, so a component that declares a cell key gets it.
+        const asyncLoaded = shallowRef(0);
+        watch(
+            resolution,
+            ({ field, widget }) => {
+                for (const component of [field, widget]) {
+                    whenComponentLoaded(component)?.then(() => triggerRef(asyncLoaded));
+                }
+            },
+            { immediate: true },
+        );
+        /**
+         * The keys of the grid cell context that a component declares as props. Undeclared keys would
+         * render as attributes on the component's root element.
+         *
+         * @param {import('vue').Component|null} component
+         * @returns {{ [key: string]: unknown }}
+         */
+        const cellContextFor = (component) => {
+            unref(asyncLoaded);
+            const cellContext = omit(props.objectGridFieldSlotProps, ["value"]);
+            const declared = getDeclaredPropNames(component);
+            return declared ? pick(cellContext, [...declared]) : cellContext;
+        };
         const fieldDetail = computed(() =>
             props.isFilter
                 ? props.formModel.filterableDetails[props.formModelName]
@@ -157,7 +200,7 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
         // model's entry and attrs. It cannot set `readOnly`, which the form model resolves from every
         // configuration layer. The keys that the renderer computes below still win over all of them.
         const fieldProps = computed(() => ({
-            ...omit(props.objectGridFieldSlotProps, ["value"]),
+            ...cellContextFor(unref(fieldComponent)),
             ...omit(props.formModel.fieldProps[props.formModelName], ["themeOverride"]),
             ...omit(attrs, ["class"]),
             ...omit(props.fieldProps, ["themeOverride", "readOnly"]),
@@ -173,7 +216,7 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
             ),
         }));
         const widgetProps = computed(() => ({
-            ...omit(props.objectGridFieldSlotProps, ["value"]),
+            ...cellContextFor(unref(widgetComponent)),
             ...omit(props.formModel.widgetProps[props.formModelName], ["themeOverride"]),
             ...omit(attrs, ["class"]),
             ...props.widgetProps,
@@ -184,6 +227,36 @@ export function useFieldRenderer(props, attrs, slots, fieldSetContext) {
                 props.themeOverride,
             ),
         }));
+        // A failed field never mounts its field component, so `useField` registers no label for it.
+        // Read the label from the same configuration that field component would have received.
+        const renderFailureLabel = computed(
+            () => unref(fieldProps)?.label || unref(fieldDetail)?.label || getSentenceTitle(props.formModelName),
+        );
+        // Report the failure to the form while the field is failed, so the form can name the fields
+        // that did not render. A path change, such as a row moving up after a removal, moves the entry.
+        let renderFailureId = null;
+        const unregisterRenderFailure = () => {
+            if (renderFailureId) {
+                unref(formContext)?.unregisterRenderFailure(renderFailureId);
+                renderFailureId = null;
+            }
+        };
+        if (unref(formContext)) {
+            watch(
+                [errored, fieldValuePath],
+                ([isErrored, path]) => {
+                    unregisterRenderFailure();
+                    if (isErrored) {
+                        renderFailureId = unref(formContext).registerRenderFailure(path, () => ({
+                            label: unref(renderFailureLabel),
+                            error: unref(error),
+                        }));
+                    }
+                },
+                { immediate: true },
+            );
+            onScopeDispose(unregisterRenderFailure);
+        }
         const slotsForPassing = computed(() => unref(remainingSlots).map((slotName) => [slotName, slots[slotName]]));
         return shallowReadonly({
             fieldComponent,

@@ -42,14 +42,32 @@ from vueda.core.formatted_name import FORMATTED_NAME
 from vueda.core.formatted_name import annotate_formatted_name
 from vueda.core.formatted_name import formatted_name_is_python_only
 from vueda.core.formatted_name import formatted_name_of
+from vueda.core.open_api import conditional_extend_schema_func
+from vueda.core.open_api import conditional_extend_schema_view_decorator
+from vueda.core.open_api import conditional_open_api_response
 from vueda.core.permissions import filter_rows_for_user
 from vueda.core.permissions import holds_named_model_permission
+from vueda.core.permissions import linkable_rows
 from vueda.core.permissions import may_list_related_model
+from vueda.core.schema import VuedaErrorSerializer
 from vueda.core.serializers.fields import relation_options_queryset
 from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.viewsets import FlexFieldsMixin
+from vueda.info.field_resolution import read_only_relation_labels_from_choices
+from vueda.info.field_resolution import read_only_relation_model
+from vueda.info.field_resolution import resolve_serializer_field_model_field
 from vueda.info.registration import get_registered_content_types
 from vueda.info.registration import get_registration
+from vueda.info.schema import MODEL_INFO_CHOICES_403_EXAMPLES
+from vueda.info.schema import MODEL_INFO_CHOICES_404_EXAMPLES
+from vueda.info.schema import MODEL_INFO_CHOICES_EXAMPLES
+from vueda.info.schema import MODEL_INFO_DETAIL_403_EXAMPLES
+from vueda.info.schema import MODEL_INFO_DETAIL_404_EXAMPLES
+from vueda.info.schema import MODEL_INFO_DETAIL_EXAMPLES
+from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_403_EXAMPLES
+from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_404_EXAMPLES
+from vueda.info.schema import MODEL_INFO_FILTER_CHOICES_EXAMPLES
+from vueda.info.schema import MODEL_INFO_LIST_EXAMPLES
 from vueda.info.serializers import MODEL_INFO_CODENAME_ACTIONS
 from vueda.info.serializers import ModelInfoChoicesSerializer
 from vueda.info.serializers import ModelInfoFilterSetChoicesSerializer
@@ -83,6 +101,20 @@ class ModelInfoPermission(BasePermission):
         return model_info_is_permitted(obj, request, view)
 
 
+@conditional_extend_schema_view_decorator(
+    list=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(ModelInfoSerializer(many=True), examples=MODEL_INFO_LIST_EXAMPLES),
+        },
+    ),
+    retrieve=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(ModelInfoSerializer, examples=MODEL_INFO_DETAIL_EXAMPLES),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_DETAIL_403_EXAMPLES),
+            404: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_DETAIL_404_EXAMPLES),
+        },
+    ),
+)
 class ModelInfoViewSet(FlexFieldsMixin, ReadOnlyModelViewSet):
     """
     This viewset is for providing metadata about models, including fields, actions, and permissions
@@ -314,6 +346,17 @@ class ModelInfoChoicesBaseViewSet(FlexFieldsMixin, mixins.ListModelMixin, Generi
             return content_types
 
 
+@conditional_extend_schema_view_decorator(
+    list=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(
+                ModelInfoChoicesSerializer(many=True), examples=MODEL_INFO_CHOICES_EXAMPLES
+            ),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_CHOICES_403_EXAMPLES),
+            404: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_CHOICES_404_EXAMPLES),
+        },
+    ),
+)
 class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
     """
     List the choices of one field on a model's canonical serializer.
@@ -322,7 +365,8 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
     404. The permissions depend on what backs the field:
 
     - A model field needs ``read`` on the model.
-    - A model relation needs ``read`` on the model and ``list`` on the related model.
+    - A model relation needs ``read`` on the model and ``list`` on the related model. So does a primary key
+      or slug relation field marked ``read_only=True`` that a model relation backs.
     - A serializer-only field, which is neither, needs ``read`` on the model. When it has a
       ``queryset``, it also needs ``list`` on that queryset's model.
 
@@ -340,6 +384,14 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
     through the same field accepts the same rows. The value is the primary key as a string,
     or the ``slug_field`` value for a ``SlugRelatedField``. A many-related field keys its options by
     its child relation's key. The label is the related row's formatted name.
+
+    A ``PrimaryKeyRelatedField`` or ``SlugRelatedField`` marked ``read_only=True`` has no queryset, because DRF
+    allows none on such a field. A many-related field whose child relation is one of them has none either. Model
+    info reports ``"labels_from_choices": true`` for such a field. The options of such a field are the rows of the
+    related model that the model field behind it names, narrowed by ``linkable_rows`` to the rows that the user may
+    list on that model. They are keyed the same way, by the ``slug_field`` or the primary key. Such a field never
+    edits, so the endpoint answers it only with the ``value`` query parameter, which labels the values that a read
+    view shows. A request without ``value`` returns an empty list.
 
     The database sorts the options and pages them, so only the rows of the requested page are read.
     The order depends on where the related model's formatted name comes from:
@@ -382,6 +434,7 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
         self.choices_search_queryset = None
         self.choices_key_names = None
         self.choices_key_is_attribute = False
+        self.choices_read_only_relation = False
         super().__init__(*args, **kwargs)
 
     def get_search_queryset(self):
@@ -389,9 +442,10 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
         Return the field's options with their formatted name, for a search through a multi-valued
         relation.
 
-        The options are the rows that the field's ``get_queryset()`` returns. ``VuedaSearchFilterBackend``
-        matches such a search inside a subquery built from this queryset. The subquery then sees every
-        column that the field's queryset annotates and every row that the field offers.
+        The options are the rows that the field's ``get_queryset()`` returns. For a relation field marked
+        ``read_only=True``, they are the rows that ``get_read_only_relation_rows`` returns.
+        ``VuedaSearchFilterBackend`` matches such a search inside a subquery built from this queryset. The
+        subquery then sees every column that the queryset annotates and every row that the field offers.
         """
         return self.choices_search_queryset
 
@@ -447,8 +501,21 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
         if "read" in settings.PERMISSION_NAMES_MAPPING:
             permission_read_name = settings.PERMISSION_NAMES_MAPPING["read"]
 
+        model_class = serializer.Meta.model
+        model_field, _unresolved_path = resolve_serializer_field_model_field(
+            model_class, self.choices_field, self.choices_field_instance
+        )
+
         # If we add field level permissions at some point, then we will want to check them here.
-        if self.choices_field in field_info.fields_and_pk:
+        if read_only_relation_labels_from_choices(self.choices_field_instance, model_field):
+            related_model = read_only_relation_model(self.choices_field_instance, model_field)
+            meta = model_class._meta
+            self.choices_permissions = (f"{meta.app_label}.{permission_read_name}_{meta.model_name}",)
+            self.choices_related_model = related_model
+            self.choices_queryset_model = related_model
+            self.choices_read_only_relation = True
+
+        elif self.choices_field in field_info.fields_and_pk:
             model_class = serializer.Meta.model
             meta = model_class._meta
             self.choices_permissions = (f"{meta.app_label}.{permission_read_name}_{meta.model_name}",)
@@ -478,12 +545,25 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
                 self.choices_related_model = related_queryset.model
             self.choices_queryset_model = related_queryset.model if related_queryset is not None else model_class
 
+    def get_read_only_relation_rows(self):
+        """
+        Return the related rows that label a relation field marked ``read_only=True``, with their formatted name.
+
+        Such a field has no queryset, so the rows start from the related model's default manager.
+        ``linkable_rows`` keeps the rows that the user may list on the related model: the rows of its registered
+        viewset's ``list`` route, or the rows that its row rules allow when it has no viewset. A label never shows
+        a row that the related routes hide.
+        """
+        rows = self.choices_related_model._default_manager.all()
+        return annotate_formatted_name(linkable_rows(rows, self.request))
+
     def get_requested_values(self):
         """
         Return the values that the ``value`` query parameter asks for, as a set of strings.
 
         The parameter can repeat, as in ``?value=CT&value=ON``. The method returns ``None`` when the
-        request has no ``value`` parameter, so the endpoint lists every option.
+        request has no ``value`` parameter. The endpoint then lists every option of the field. For a
+        relation field marked ``read_only=True``, it lists none.
         """
         if "value" not in self.request.query_params:
             return None
@@ -627,6 +707,10 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
         the queryset before any row is read. A key that names a model attribute is the exception, as
         ``filter_related_queryset`` describes.
 
+        For a relation field marked ``read_only=True``, the rows come from ``get_read_only_relation_rows``
+        instead. They are filtered, sorted, and turned into dictionaries in the same way. A request
+        without the ``value`` query parameter gets an empty result for such a field.
+
         For a field with static choices, the result is a ``ChoicesQueryset`` of ``{label, value}``
         dictionaries, sorted by label.
         """
@@ -640,9 +724,14 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
         # A many-related field holds its relation in child_relation, which keys each option.
         relation = getattr(field, "child_relation", field)
 
-        # A relation's get_queryset can return None, and then the relation offers no rows. Its
-        # choices are empty, so the static branch below answers with an empty list.
-        queryset = relation_options_queryset(relation) if hasattr(relation, "get_queryset") else None
+        if self.choices_read_only_relation:
+            queryset = self.get_read_only_relation_rows()
+        elif hasattr(relation, "get_queryset"):
+            # A relation's get_queryset can return None, and then the relation offers no rows. Its
+            # choices are empty, so the static branch below answers with an empty list.
+            queryset = relation_options_queryset(relation)
+        else:
+            queryset = None
         if queryset is not None:
             self.choices_search_queryset = queryset
             self.search_fields = relation_search_fields(relation, queryset.model)
@@ -650,6 +739,9 @@ class ModelInfoChoicesViewSet(ModelInfoChoicesBaseViewSet):
             key_field = getattr(relation, "slug_field", "pk")
             if values is not None:
                 queryset = self.filter_related_queryset(queryset, key_field, values)
+            elif self.choices_read_only_relation:
+                # A read-only relation never edits, so it lists no options. It labels only the values it is asked for.
+                queryset = queryset.none()
 
             self.choices_key_names = key_names = key_field.split(LOOKUP_SEP)
             self.choices_key_is_attribute = self.key_is_attribute(queryset, key_names)
@@ -735,6 +827,17 @@ class FilterChoicesQueryset(collections.abc.Sequence):
         return len(self.choices)
 
 
+@conditional_extend_schema_view_decorator(
+    list=conditional_extend_schema_func(
+        responses={
+            200: conditional_open_api_response(
+                ModelInfoFilterSetChoicesSerializer(many=True), examples=MODEL_INFO_FILTER_CHOICES_EXAMPLES
+            ),
+            403: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_FILTER_CHOICES_403_EXAMPLES),
+            404: conditional_open_api_response(VuedaErrorSerializer, examples=MODEL_INFO_FILTER_CHOICES_404_EXAMPLES),
+        },
+    ),
+)
 class ModelInfoFilterSetChoicesViewSet(ModelInfoChoicesBaseViewSet):
     """
     List the choices of one filter in the ``filterset_class`` of a model's canonical viewset.

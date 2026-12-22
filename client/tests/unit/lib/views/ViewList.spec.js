@@ -1837,7 +1837,7 @@ describe("lib/views/ViewList.vue", () => {
             modelConfig.config.filterables = ["category", "id"];
             modelConfig.config.filterableDetails = {
                 category: { typeFilter: "ChoiceField", label: "Category" },
-                id: { typeFilter: "DecimalInField", hidden: true, label: "Id Is In", lookupExprs: ["in"] },
+                id: { typeFilter: "DecimalInField", hidden: true, label: "ID is in", lookupExprs: ["in"] },
             };
             route.query = { id: ["1", "2"] };
             const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
@@ -3136,7 +3136,7 @@ describe("lib/views/ViewList.vue", () => {
             modelConfig.config.filterableDetails.id = {
                 typeFilter: "DecimalInField",
                 hidden: true,
-                label: "Id Is In",
+                label: "ID is in",
                 lookupExprs: ["in"],
             };
             route.params = { action: "list" };
@@ -3153,7 +3153,7 @@ describe("lib/views/ViewList.vue", () => {
             modelConfig.config.filterableDetails.id = {
                 typeFilter: "DecimalInField",
                 hidden: true,
-                label: "Id Is In",
+                label: "ID is in",
                 lookupExprs: ["in"],
             };
             route.params = { action: "list" };
@@ -3161,7 +3161,7 @@ describe("lib/views/ViewList.vue", () => {
             const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
             await vue.nextTick();
 
-            expect(scopeLabels(wrapper)).toEqual(["Id Is In · 10"]);
+            expect(scopeLabels(wrapper)).toEqual(["ID is in · 10"]);
             wrapper.unmount();
         });
 
@@ -3323,7 +3323,7 @@ describe("lib/views/ViewList.vue", () => {
             modelConfig.config.filterableDetails.id = {
                 typeFilter: "DecimalInField",
                 hidden: true,
-                label: "Id Is In",
+                label: "ID is in",
                 lookupExprs: ["in"],
             };
             route.params = { action: "list" };
@@ -3337,7 +3337,7 @@ describe("lib/views/ViewList.vue", () => {
             });
             await vue.nextTick();
 
-            expect(scopeLabels(wrapper)).toEqual(["Id Is In · 2 values", "tenant · north"]);
+            expect(scopeLabels(wrapper)).toEqual(["ID is in · 2 values", "tenant · north"]);
             wrapper.unmount();
         });
 
@@ -4020,7 +4020,7 @@ describe("lib/views/ViewList.vue", () => {
 
                 await loadMetadata({
                     category: { typeFilter: "ChoiceField", label: "Category" },
-                    id: { typeFilter: "DecimalInField", hidden: true, label: "Id Is In", lookupExprs: ["in"] },
+                    id: { typeFilter: "DecimalInField", hidden: true, label: "ID is in", lookupExprs: ["in"] },
                 });
                 await vue.nextTick();
 
@@ -4046,10 +4046,10 @@ describe("lib/views/ViewList.vue", () => {
                 expect(routerPush).not.toHaveBeenCalled();
 
                 await loadMetadata({
-                    id: { typeFilter: "DecimalInField", hidden: true, label: "Id Is In", lookupExprs: ["in"] },
+                    id: { typeFilter: "DecimalInField", hidden: true, label: "ID is in", lookupExprs: ["in"] },
                 });
 
-                expect(scopeLabels(wrapper)).toEqual(["Id Is In · 2 values"]);
+                expect(scopeLabels(wrapper)).toEqual(["ID is in · 2 values"]);
                 expect(wrapper.vm.list.listState.params.id).toBe("1,2");
                 expect(bandOpen(wrapper)).toBe("true");
                 wrapper.unmount();
@@ -4072,12 +4072,12 @@ describe("lib/views/ViewList.vue", () => {
                 expect(bandOpen(wrapper)).toBe("false");
 
                 await loadMetadata({
-                    id: { typeFilter: "DecimalInField", hidden: true, label: "Id Is In", lookupExprs: ["in"] },
+                    id: { typeFilter: "DecimalInField", hidden: true, label: "ID is in", lookupExprs: ["in"] },
                     created: { typeFilter: "DateRangeField", suffixes: ["after", "before"], label: "Created" },
                 });
 
                 expect(wrapper.vm.scope.scopes.map(({ label, keys }) => ({ label, keys }))).toEqual([
-                    { label: "Id Is In · 2 values", keys: ["id"] },
+                    { label: "ID is in · 2 values", keys: ["id"] },
                     { label: "Created · 2024-01-01", keys: ["created_after", "created_before"] },
                 ]);
                 wrapper.unmount();

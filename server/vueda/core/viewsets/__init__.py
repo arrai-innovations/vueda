@@ -629,10 +629,14 @@ def get_recursive_expands_and_fields(serializer, depth, max_depth):
             for value in WILDCARD_VALUES:
                 valid_wildcard_fields.add(value)
 
+            # VuedaModel and the Django models that vueda.info patches define _has_formatted_name_field.
+            # A plain Django model, such as one that a serializer expands, has no formatted name.
+            model = getattr(serializer.Meta, "model", None)
+            has_formatted_name_field = getattr(model, "_has_formatted_name_field", None)
             if (
                 "formatted_name" not in valid_fields
-                and hasattr(serializer.Meta, "model")
-                and serializer.Meta.model._has_formatted_name_field()
+                and has_formatted_name_field is not None
+                and has_formatted_name_field()
             ):
                 valid_fields.add("formatted_name")
 
@@ -1755,7 +1759,17 @@ class ObjectLookupViewSetMixin:
     DRF routes detail URLs by ``lookup_field`` and names the URL keyword ``lookup_url_kwarg``,
     which defaults to ``lookup_field``. A detail action therefore receives the lookup value under
     that keyword, and a bulk request on the list route receives no keyword at all.
+
+    A lookup value may contain a ``.``, such as ``v1.2`` or an email address. DRF's default pattern
+    stops at a ``.``, so that a format suffix such as ``.json`` can follow the value. A value that
+    contains a ``/`` matches no detail route. A viewset that sets its own ``lookup_value_regex`` or
+    ``lookup_value_converter`` keeps it.
     """
+
+    lookup_value_regex = "[^/]+"
+    # SimpleRouter(use_regex_path=False) reads this attribute first. Without it, that router would
+    # use the regex above as the name of a path converter.
+    lookup_value_converter = "str"
 
     def get_lookup_value(self):
         """Return the lookup value in the request URL. The value is ``None`` on a route without one."""

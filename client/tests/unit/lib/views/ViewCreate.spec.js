@@ -372,6 +372,21 @@ describe("lib/views/ViewCreate.vue", () => {
             await wrapper.get("form").trigger("submit");
             expect(objectForm.submit).toHaveBeenCalledTimes(1);
         });
+
+        scopedIt("submits while a field has failed to render", async () => {
+            mockedInject.mockReturnValueOnce({});
+            mockedUseForm.mockReturnValue({
+                state: vue.reactive({
+                    values: {},
+                    anyModified: false,
+                    renderErrored: true,
+                    renderFailures: { owner: { path: "owner", label: "Owner", error: new Error("widget blew up") } },
+                }),
+            });
+            const wrapper = mount(ViewCreate, { props: { app: "app", model: "model" } });
+            await wrapper.get("form").trigger("submit");
+            expect(objectForm.submit).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe("Warning confirmation dialog", () => {

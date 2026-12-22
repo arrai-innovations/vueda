@@ -30,10 +30,9 @@ from django.db.models import Model
 from django.db.models import QuerySet
 from django.db.models.constants import LOOKUP_SEP
 from django.db.models.options import Options
-from django.forms.utils import pretty_name
 from django.forms.widgets import Widget
-from django.http import Http404
 from django.utils.functional import cached_property
+from django.utils.text import capfirst
 from django.utils.translation import gettext
 from django_filters.fields import ChoiceIterator
 from django_filters.filters import AllValuesFilter
@@ -42,15 +41,11 @@ from django_filters.filters import Filter
 from rest_flex_fields2.serializers import FlexFieldsSerializerMixin
 from rest_framework import serializers
 from rest_framework import viewsets  # noqa F401
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import _UnvalidatedField
 
 from vueda.core.formatted_name import FORMATTED_NAME
 from vueda.core.installed_apps import workflow_enabled
 from vueda.core.open_api import conditional_extend_schema_field_decorator
-from vueda.core.open_api import error_example_description
-from vueda.core.open_api import error_example_value
-from vueda.core.open_api import route_path
 from vueda.core.ordering import expand_ordering_pk
 from vueda.core.ordering import ordering_fields_entry_name
 from vueda.core.ordering import ordering_path_field
@@ -72,13 +67,16 @@ from vueda.core.serializers import VuedaReadonlySerializer
 from vueda.core.serializers.fields import FormattedNameField
 from vueda.core.serializers.fields import relation_search_fields
 from vueda.core.utils import implemented_builtin_actions
+from vueda.info.field_resolution import read_only_relation_labels_from_choices
+from vueda.info.field_resolution import read_only_relation_model
 from vueda.info.field_resolution import resolve_serializer_field_model_field
 from vueda.info.field_resolution import serializer_primary_key_field_name
 from vueda.info.registration import get_lookup_field
 from vueda.info.registration import get_registration
 from vueda.info.registration import get_serializer_for_model
+from vueda.info.registration import get_viewset_for_model
+from vueda.info.registration import viewset_lookup_field
 from vueda.info.registration import viewset_lookup_url_kwarg
-from vueda.info.schema import MODEL_INFO_DETAIL_EXAMPLES
 from vueda.info.schema import ModelInfoActionSerializer
 from vueda.info.schema import ModelInfoColumnTotalsSerializer
 from vueda.info.schema import ModelInfoExpandSerializer
@@ -86,6 +84,23 @@ from vueda.info.schema import ModelInfoFieldSerializer
 from vueda.info.schema import ModelInfoFilterSerializer
 from vueda.info.schema import ModelInfoOrderingSerializer
 from vueda.info.schema import ModelInfoPermissionSerializer
+
+
+def generated_label(text) -> str:
+    """
+    Put a label that model info generates in sentence case.
+
+    The first letter becomes a capital, and the rest of the text keeps its casing. Words built from code names are
+    lower case already, and a verbose name that a project wrote keeps its own capitals, so "ID is in" and "SKU code"
+    stay as they are. Field labels and filter labels both go through this function, so the two follow one rule.
+
+    Args:
+        text: The label text.
+
+    Returns:
+        The label in sentence case.
+    """
+    return capfirst(str(text))
 
 
 def routed_viewset_instance(viewset_class, request):
@@ -327,6 +342,35 @@ def _get_queryset_only_relation(
     ):
         return relation
     return None
+
+
+def _opens_related_row(relation: serializers.RelatedField, related_model: type[Model]) -> bool:
+    """
+    Return whether the related model's routes can open a row by a value of ``relation``.
+
+    That is true when all three conditions hold:
+
+    - The relation's values are primary keys. A ``SlugRelatedField`` holds another field's values. A
+      ``PrimaryKeyRelatedField`` with a ``pk_field`` holds the form that the ``pk_field`` gives each key, which the
+      route may not accept.
+    - The related model has a registered viewset that implements ``retrieve``.
+    - That viewset addresses rows by primary key. A primary key cannot supply the value for any other
+      ``lookup_field``.
+
+    The result does not depend on the requesting user. The ``retrieve`` route still checks the user's permission.
+
+    Args:
+        relation: A relation field. For a ``ManyRelatedField``, pass its ``child_relation``.
+        related_model: The model whose rows the relation's values name.
+    """
+    if not isinstance(relation, serializers.PrimaryKeyRelatedField) or relation.pk_field is not None:
+        return False
+    viewset = get_viewset_for_model(related_model)
+    return (
+        viewset is not None
+        and "retrieve" in implemented_builtin_actions(viewset)
+        and viewset_lookup_field(viewset, related_model) == related_model._meta.pk.name
+    )
 
 
 class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerializerMixin, serializers.ModelSerializer):
@@ -611,7 +655,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 if isinstance(child_field, _UnvalidatedField):
                     many = False
 
-            effective_label = field.label or field_name.replace("_", " ").title()
+            effective_label = field.label or generated_label(field_name.replace("_", " "))
 
             if isinstance(field, CompositePrimaryKeyField):
                 model_field = serializer.Meta.model._meta.get_field(field_name)
@@ -645,12 +689,15 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 field_data["list_default"] = bool(field.style["list_default"])
             widget = getattr(field, "widget", None)
             if field.read_only and isinstance(field, (serializers.RelatedField, serializers.ManyRelatedField)):
-                # A read-only relation field has no queryset to list, so it reports the related model
-                # without choices.
-                ro_meta = self._get_readonly_relation_meta(model_field)
-                if ro_meta is not None:
-                    field_data["app_label"] = ro_meta.app_label
-                    field_data["model"] = ro_meta.model_name
+                # A read-only relation has no queryset to list, so it reports no choices. It reports the related
+                # model and the link value, and whether the field choices endpoint labels its values.
+                related_model = read_only_relation_model(field, model_field)
+                if related_model is not None:
+                    relation = getattr(field, "child_relation", field)
+                    field_data["app_label"] = related_model._meta.app_label
+                    field_data["model"] = related_model._meta.model_name
+                    field_data["opens_related_row"] = _opens_related_row(relation, related_model)
+                    field_data["labels_from_choices"] = read_only_relation_labels_from_choices(field, model_field)
             else:
                 # Static choices need no queryset, so a field reports them whether it is read-only or writable.
                 if _get_queryset_only_relation(field, model_field) is not None:
@@ -1360,15 +1407,14 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
     @staticmethod
     def get_model_filtering_fallback_label(filter_obj: Filter, filter_name: str) -> str:
         """
-        A title cased label built from ``filter_name``, for a filter whose path django-filter can't name.
+        A label in sentence case built from ``filter_name``, for a filter whose path django-filter can't name.
 
         It is built the way ``django_filters.utils.label_for_filter`` builds one, with the filter's
         name in place of the verbose field names: ``exclude`` first for a negated filter, then the name
-        made readable the way Django labels a form field that declares no label
-        (``django.forms.utils.pretty_name``), then the lookup expression in words. A lookup expression
-        that the name already ends with is taken off the name first, so
-        ``customer_formatted_name_icontains`` reads ``Customer Formatted Name Contains`` rather than
-        repeating the lookup. A dot in a public filter name reads as a space.
+        with its underscores read as spaces, then the lookup expression in words. Only the first letter
+        of the label is a capital. A lookup expression that the name already ends with is taken off the
+        name first, so ``customer_formatted_name_icontains`` reads ``Customer formatted name contains``
+        and does not repeat the lookup. A dot in a public filter name reads as a space.
 
         Args:
             filter_obj: The filter to label.
@@ -1384,17 +1430,17 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         # A lookup expression list belongs to a `LookupChoiceFilter`, whose label names no lookup.
         if isinstance(lookup_expr, str) and lookup_expr:
             name = name.removesuffix(f"_{lookup_expr.replace(LOOKUP_SEP, '_')}")
-            words += [pretty_name(name), django_filters.utils.verbose_lookup_expr(lookup_expr)]
+            words += [name.replace("_", " "), django_filters.utils.verbose_lookup_expr(lookup_expr)]
         else:
-            words.append(pretty_name(name))
+            words.append(name.replace("_", " "))
 
-        return " ".join(str(word) for word in words if word).title()
+        return generated_label(" ".join(str(word) for word in words if word))
 
     @staticmethod
     def get_model_filtering_label(filter_obj, model, declared_label=None, filter_name=None):
         """
-        The filter's declared label, or a title cased label generated from its field name and lookup
-        expression when it doesn't declare one.
+        The filter's declared label, as written. When the filter declares no label, a label in sentence
+        case generated from its field name and lookup expression.
 
         ``declared_label`` has to come from the filter as declared on the filterset *class*, not from
         the bound copy a filterset instance holds. ``Filter.label`` is a property that generates a
@@ -1404,12 +1450,15 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         declared or generated.
 
         django-filter builds a label from the verbose names of the model fields that the path names.
-        A path it can't follow, such as a related ``formatted_name`` reached through a lookup
-        expression or a path that ends in a transform, gives it nothing to name, and it labels the
-        filter ``[invalid name]``. The label falls back to ``filter_name`` instead, made readable the
-        way Django labels a form field that declares no label (``django.forms.utils.pretty_name``):
-        ``customer_name`` becomes ``Customer Name``. A dotted public name reads the same way, so
-        ``customer.formatted_name`` becomes ``Customer Formatted Name``.
+        Only the first letter of the label becomes a capital, so a verbose name keeps its own casing:
+        the ``id`` field's ``in`` filter reads ``ID is in``.
+
+        A path that django-filter can't follow, such as a related ``formatted_name`` reached through a
+        lookup expression or a path that ends in a transform, gives it nothing to name, and it labels the
+        filter ``[invalid name]``. The label falls back to ``filter_name`` instead, with its underscores
+        read as spaces and its first letter a capital: ``customer_name`` becomes ``Customer name``. A
+        dotted public name reads the same way, so ``customer.formatted_name`` becomes
+        ``Customer formatted name``.
         """
         label = declared_label
         if label is None:
@@ -1420,9 +1469,9 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
             if filter_name and django_filters.utils.verbose_field_name(model, field_name) == INVALID_FILTER_FIELD_NAME:
                 label = ModelInfoSerializer.get_model_filtering_fallback_label(filter_obj, filter_name)
             else:
-                label = django_filters.utils.label_for_filter(
-                    model, field_name, filter_obj.lookup_expr, filter_obj.exclude
-                ).title()
+                label = generated_label(
+                    django_filters.utils.label_for_filter(model, field_name, filter_obj.lookup_expr, filter_obj.exclude)
+                )
         return label
 
     @staticmethod
@@ -1464,29 +1513,6 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         elif hasattr(widget, "choices"):
             return widget.choices
         return False
-
-    @staticmethod
-    def _get_readonly_relation_meta(model_field) -> Options | None:
-        """
-        Resolve the related-model ``_meta`` for a read-only relation field.
-
-        A read-only relation field has no queryset, so the related model comes from the resolved
-        model field's ``related_model``. That attribute names the model on the other side of the
-        relation for forward fields (``ForeignKey``, ``ManyToManyField``, ``OneToOneField``) and for
-        reverse relations (``ManyToOneRel``, ``ManyToManyRel``, ``OneToOneRel``) alike.
-
-        Returns ``None`` when the field is not backed by a model relation.
-
-        Args:
-            model_field: The resolved model field, from ``resolve_serializer_field_model_field``.
-
-        Returns:
-            The ``Options`` (_meta) of the related model, or ``None``.
-        """
-        related_model = getattr(model_field, "related_model", None)
-        if related_model is None:
-            return None
-        return related_model._meta
 
     @staticmethod
     def get_choices_meta(
@@ -1562,8 +1588,10 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
         Returns:
             Returns a tuple, with the first value being the choices list or True if the choices are model-based,
             or False if there are no choices. The second value is the metadata for the model-based choices: the
-            related model's ``app_label`` and ``model``, and ``searchable``. ``searchable`` is true when the field
-            choices endpoint searches the field's options, as ``relation_search_fields`` decides.
+            related model's ``app_label`` and ``model``, ``searchable``, and ``opens_related_row``. ``searchable`` is
+            true when the field choices endpoint searches the field's options, as ``relation_search_fields``
+            decides. ``opens_related_row`` is true when the related model's routes can open a row by the field's
+            value, as ``_opens_related_row`` decides.
         """
         choices = self.get_choices_data(field, widget)
         meta = self.get_choices_meta(field, choices, model_field=model_field)
@@ -1573,6 +1601,7 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
                 "app_label": meta.app_label,
                 "model": meta.model_name,
                 "searchable": bool(relation_search_fields(relation, meta.model)),
+                "opens_related_row": _opens_related_row(relation, meta.model),
             }
         if choices is True:
             # This shouldn't have happened; if true was returned from `get_choices_data`,
@@ -1929,225 +1958,6 @@ class ModelInfoSerializer(VuedaExpandableFieldsSerializerMixin, FlexFieldsSerial
 
         return parameters
 
-    def customize_schema_request_data(self, request_data):  # pragma: no cover
-        match route_path(self.context["request"].path):
-            case "/vueda.info/model_info/" | "/vueda.info/model_info/{app_label}/{model}/":
-                request_data["content"] = {}  # This prevents a message of 'Schema not provided' for the body.
-
-        return request_data
-
-    def customize_schema_response_data(self, auto_schema, response_data):  # pragma: no cover
-
-        request = self.context["request"]
-
-        for status_code, data in tuple(response_data.items()):  # tuple because we may add items.
-            match (request.method, route_path(request.path), status_code):
-                # List models
-                case ("GET", "/vueda.info/model_info/", "200"):
-                    data["content"]["application/json"]["examples"] = {
-                        "ListModelInfoExample": {
-                            "summary": "With Results",
-                            "description": "uri: /routes/vueda.info/model_info/",
-                            "value": {
-                                "results": [
-                                    {
-                                        "id": 1,
-                                        "app_label": "store",
-                                        "model": "distributor",
-                                        "verbose_name": "distributor",
-                                        "verbose_name_plural": "distributors",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 2,
-                                        "app_label": "store",
-                                        "model": "optiontype",
-                                        "verbose_name": "option type",
-                                        "verbose_name_plural": "option types",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 6,
-                                        "app_label": "store",
-                                        "model": "customer",
-                                        "verbose_name": "customer",
-                                        "verbose_name_plural": "customers",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 7,
-                                        "app_label": "store",
-                                        "model": "cart",
-                                        "verbose_name": "cart",
-                                        "verbose_name_plural": "carts",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 8,
-                                        "app_label": "store",
-                                        "model": "customerorder",
-                                        "verbose_name": "customer order",
-                                        "verbose_name_plural": "customer orders",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 11,
-                                        "app_label": "store",
-                                        "model": "inventoryrecordreason",
-                                        "verbose_name": "inventory entry reason",
-                                        "verbose_name_plural": "inventory entry reasons",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 13,
-                                        "app_label": "store",
-                                        "model": "product",
-                                        "verbose_name": "product",
-                                        "verbose_name_plural": "products",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 15,
-                                        "app_label": "store",
-                                        "model": "productoption",
-                                        "verbose_name": "product option",
-                                        "verbose_name_plural": "product options",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 16,
-                                        "app_label": "store",
-                                        "model": "orderitem",
-                                        "verbose_name": "ORDER item",
-                                        "verbose_name_plural": "ORDER items",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 17,
-                                        "app_label": "store",
-                                        "model": "inventoryrecord",
-                                        "verbose_name": "inventory entry",
-                                        "verbose_name_plural": "inventory entries",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 19,
-                                        "app_label": "store",
-                                        "model": "cartitem",
-                                        "verbose_name": "cart item",
-                                        "verbose_name_plural": "cart items",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                    {
-                                        "id": 24,
-                                        "app_label": "store",
-                                        "model": "packingbox",
-                                        "verbose_name": "Packing Box",
-                                        "verbose_name_plural": "Packing Boxes",
-                                        "workflow_enabled": False,
-                                        "lookup_field": None,
-                                    },
-                                ],
-                                "perPage": settings.MAX_PAGE_SIZE,
-                                "totalPages": 1,
-                                "totalRecords": 12,
-                                "columnTotals": {},
-                            },
-                        },
-                        "ListModelInfoNoResultsExample": {
-                            "summary": "No Results",
-                            "description": "uri: /routes/vueda.info/model_info/",
-                            "value": {
-                                "results": [],
-                                "perPage": settings.MAX_PAGE_SIZE,
-                                "totalPages": 1,
-                                "totalRecords": 0,
-                                "columnTotals": {},
-                            },
-                        },
-                    }
-
-                # Get model
-                case ("GET", "/vueda.info/model_info/{app_label}/{model}/", "200"):
-                    data["content"]["application/json"]["examples"] = MODEL_INFO_DETAIL_EXAMPLES
-
-                    response_data["403"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "GetModelPermissionDeniedExample": {
-                                        "summary": "Permission denied",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info&ZeroWidthSpace;/store/customer/"
-                                        ),
-                                        "value": error_example_value(PermissionDenied()),
-                                    },
-                                },
-                            }
-                        }
-                    }
-
-                    response_data["404"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "InvalidGetModelInfoContentTypeExample": {
-                                        "summary": "Invalid content type",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info/store/pets/"
-                                        ),
-                                        "value": error_example_value(
-                                            Http404('Unable to find the content type "store.pets".')
-                                        ),
-                                    },
-                                },
-                            }
-                        }
-                    }
-
 
 class ModelInfoChoicesSerializer(
     VuedaExpandableFieldsSerializerMixin, FlexFieldsSerializerMixin, serializers.Serializer
@@ -2165,262 +1975,12 @@ class ModelInfoChoicesSerializer(
         fields = ["label", "value"]  # value is the pk
         expandable_fields = {}
 
-    def customize_schema_request_data(self, request_data):  # pragma: no cover
-        match route_path(self.context["request"].path):
-            case "/vueda.info/model_info_choices/{app_label}/{model}/{field}/":
-                request_data["content"] = {}  # This prevents a message of 'Schema not provided' for the body.
 
-        return request_data
-
-    def customize_schema_response_data(self, auto_schema, response_data):  # pragma: no cover
-        request = self.context["request"]
-
-        for status_code, data in tuple(response_data.items()):  # tuple because we may add items.
-            match (request.method, route_path(request.path), status_code):
-                # List field choices
-                case ("GET", "/vueda.info/model_info_choices/{app_label}/{model}/{field}/", "200"):
-                    data["content"]["application/json"]["examples"] = {
-                        "ListModelInfoChoicesWithResultsExample": {
-                            "summary": "With Results",
-                            "description": (
-                                "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
-                                "/store/product/tangible_type/"
-                            ),
-                            "value": {
-                                "results": [
-                                    {"label": "Digital", "value": "1"},
-                                    {"label": "Physical", "value": "2"},
-                                ],
-                                "perPage": settings.MAX_PAGE_SIZE,
-                                "totalPages": 1,
-                                "totalRecords": 2,
-                                "columnTotals": {},
-                            },
-                        },
-                        "ListModelInfoChoicesNoResultsExample": {
-                            "summary": "No Results",
-                            "description": (
-                                "uri: /routes/vueda.info/model_info_choices&ZeroWidthSpace;"
-                                "/store/product/tangible_type/"
-                            ),
-                            "value": {
-                                "results": [],
-                                "perPage": settings.MAX_PAGE_SIZE,
-                                "totalPages": 1,
-                                "totalRecords": 0,
-                                "columnTotals": {},
-                            },
-                        },
-                    }
-
-                    response_data["403"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "ListModelInfoChoicesPermissionDeniedExample": {
-                                        "summary": "Permission denied",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
-                                            "/store/product/tangible_type/"
-                                        ),
-                                        "value": error_example_value(PermissionDenied()),
-                                    },
-                                },
-                            }
-                        }
-                    }
-
-                    response_data["404"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "InvalidListModelInfoChoicesContentTypeExample": {
-                                        "summary": "Invalid content type",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
-                                            "/store/pets/tangible_type/"
-                                        ),
-                                        "value": error_example_value(
-                                            Http404('Unable to find the content type "store.pets".')
-                                        ),
-                                    },
-                                    "InvalidListModelInfoChoicesFieldExample": {
-                                        "summary": "Invalid field",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info_choices&ZeroWidthSpace;"
-                                            "/store/customer/tangible_type/"
-                                        ),
-                                        "value": error_example_value(
-                                            Http404(
-                                                "Invalid field 'tangible_type'. Valid fields with choices are user."
-                                            )
-                                        ),
-                                    },
-                                },
-                            }
-                        }
-                    }
-
-
+# Its own class, with the same fields, so that the OpenAPI document names the filterset choices response
+# apart from the field choices response.
 class ModelInfoFilterSetChoicesSerializer(ModelInfoChoicesSerializer):
-    def customize_schema_request_data(self, request_data):  # pragma: no cover
-        match route_path(self.context["request"].path):
-            case "/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/":
-                request_data["content"] = {}  # This prevents a message of 'Schema not provided' for the body.
+    """
+    A serializer for the options of one filterset filter, as the filterset choices endpoint lists them.
 
-        return request_data
-
-    def customize_schema_response_data(self, auto_schema, response_data):  # pragma: no cover
-        request = self.context["request"]
-
-        for status_code, data in tuple(response_data.items()):  # tuple because we may add items.
-            match (request.method, route_path(request.path), status_code):
-                # List filterset field choices
-                case ("GET", "/vueda.info/model_info_filter_choices/{app_label}/{model}/{field}/", "200"):
-                    data["content"]["application/json"]["examples"] = {
-                        "ListModelInfoFilterChoicesWithResultsExample": {
-                            "summary": "With Results",
-                            "description": (
-                                "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
-                                "/store/product/tangible_type/"
-                            ),
-                            "value": {
-                                "results": [
-                                    {"label": "Digital", "value": "1"},
-                                    {"label": "Physical", "value": "2"},
-                                ],
-                                "perPage": settings.MAX_PAGE_SIZE,
-                                "totalPages": 1,
-                                "totalRecords": 2,
-                                "columnTotals": {},
-                            },
-                        },
-                        "ListModelInfoFilterChoicesNoResultsExample": {
-                            "summary": "No Results",
-                            "description": (
-                                "uri: /routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
-                                "/store/product/tangible_type/"
-                            ),
-                            "value": {
-                                "results": [],
-                                "perPage": settings.MAX_PAGE_SIZE,
-                                "totalPages": 1,
-                                "totalRecords": 0,
-                                "columnTotals": {},
-                            },
-                        },
-                    }
-
-                    response_data["403"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "ListModelInfoFilterChoicesPermissionDeniedExample": {
-                                        "summary": "Permission denied",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
-                                            "/store/product/tangible_type/"
-                                        ),
-                                        "value": error_example_value(PermissionDenied()),
-                                    },
-                                },
-                            }
-                        }
-                    }
-
-                    response_data["404"] = {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "detail",
-                                        "serverStack",
-                                    ],
-                                    "properties": {
-                                        "detail": {
-                                            "type": "string",
-                                        },
-                                        "serverStack": {
-                                            "type": "string",
-                                        },
-                                    },
-                                    "readOnly": True,
-                                },
-                                "examples": {
-                                    "InvalidListModelInfoFilterChoicesContentTypeExample": {
-                                        "summary": "Invalid content type",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
-                                            "/store/pets/tangible_type/"
-                                        ),
-                                        "value": error_example_value(
-                                            Http404('Unable to find the content type "store.pets".')
-                                        ),
-                                    },
-                                    "InvalidListModelInfoFilterChoicesFieldExample": {
-                                        "summary": "Invalid field",
-                                        "description": error_example_description(
-                                            "/routes/vueda.info/model_info_filter_choices&ZeroWidthSpace;"
-                                            "/store/product/invalid_filter/"
-                                        ),
-                                        "value": error_example_value(
-                                            Http404(
-                                                "Invalid filter 'invalid_filter'. Valid filters are condition, "
-                                                "disabled, distributor, id, last_ordered, lookup, name, "
-                                                "name_icontains, quantity, special_care, tangible_type."
-                                            )
-                                        ),
-                                    },
-                                },
-                            }
-                        }
-                    }
+    This is a read-only serializer.
+    """

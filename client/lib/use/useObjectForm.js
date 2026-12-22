@@ -11,7 +11,7 @@ import { sentenceCase } from "@vueda/utils/case.js";
 import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
-import { ignoredArrayItems, toDisplayedPaths, toListIndexPaths } from "@vueda/utils/submittedPaths.js";
+import { recordSubmittedRows, toListIndexPaths } from "@vueda/utils/submittedPaths.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import omit from "lodash-es/omit.js";
 import pick from "lodash-es/pick.js";
@@ -272,7 +272,17 @@ export const defaultOnSubmitAnyError = async ({ state, formContext, toast }) => 
 export const defaultOnSubmissionError = async ({ state, error, formContext, toast }) => {
     if (error instanceof ServerFeedbackError && !(error instanceof ConfirmationRequiredError)) {
         formContext.handleServerFormValidationError(error);
-        const plural = Object.keys(error.errors).length > 1 ? "s" : "";
+        const count = Object.keys(error.errors).length;
+        if (count === 0) {
+            // `useObjectForm` drops the errors for rows that the user removed during the save. When it dropped every
+            // error, no field shows one.
+            toast.warning("Save Validation Failed", {
+                description: "The server reported errors only for rows that are no longer in the form. Save again.",
+                duration: 15000,
+            });
+            return true;
+        }
+        const plural = count > 1 ? "s" : "";
         // The non-field error alert and the validation summary, with their anchors, render only once the errors do.
         await nextTick();
         // Scroll to the first error's own anchor only when the reader can see that error there. Otherwise the
@@ -322,14 +332,27 @@ export const defaultOnSubmissionError = async ({ state, error, formContext, toas
  * @returns {Promise<boolean>} - True if the user confirmed and the save should be retried.
  */
 export const defaultOnSubmissionWarningsRequireConfirmation = async ({ error, formContext, confirmation }) => {
-    // Clear the previous round's warnings (the controller still holds them) before rendering the new
-    // set, so a re-prompt with a changed warning set does not leave stale messages on fields that are
-    // no longer warned about. clearServerErrors only removes the server-coded entry, leaving any local
-    // validation messages intact.
-    Object.keys(confirmation.messages ?? {}).forEach((name) => formContext.clearServerErrors(name));
-    formContext.handleServerFormValidationError(error);
+    showConfirmationWarnings({ error, formContext, confirmation });
     return await confirmation.request(error.messages, { bulk: error.bulk });
 };
+
+/**
+ * Shows a 409's warnings in the form in place of the previous prompt's warnings.
+ *
+ * The confirmation controller still holds the previous prompt's warnings. Clearing them first keeps a changed warning
+ * set from leaving stale messages on fields that the server no longer warns about. `clearServerErrors` removes only
+ * the server's entry, so local validation messages stay.
+ *
+ * @param {object} options
+ * @param {ConfirmationRequiredError} options.error - The 409 whose warnings the form shows.
+ * @param {FormContext} options.formContext - The form that shows the warnings.
+ * @param {import('@vueda/use/useConfirmationController.js').ConfirmationController} options.confirmation - The
+ *  confirmation controller that holds the previous prompt's warnings.
+ */
+function showConfirmationWarnings({ error, formContext, confirmation }) {
+    Object.keys(confirmation.messages ?? {}).forEach((name) => formContext.clearServerErrors(name));
+    formContext.handleServerFormValidationError(error);
+}
 
 /**
  * Whether a value is one that `RedirectAfterResult` lists, after the hook awaits it.
@@ -657,9 +680,22 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
     // (server 409: valid but unacknowledged warnings) it asks the confirmation hook and, if the user
     // confirms, retries once with the warnings digest acknowledged. A changed warning set yields a
     // new digest and re-prompts, so this terminates on either a clean save, a real error, or a cancel.
-    // `ignoredItems` lists the array items that the request left out, as the form held them when it built
-    // the request. The retry sends the same body, so it passes the same list.
-    const performAndHandle = async (createOrUpdate, args, isUpdate, generation, ignoredItems) => {
+    // `submittedRows` records the row behind each list index in the request body. The retry sends the same body, so
+    // it passes the same record.
+    // Ends a save whose warnings the user cannot confirm, because a confirmed retry would resend rows that the user
+    // removed during the save. When `error` is given, its warnings replace the previous prompt's warnings in the form.
+    const stopForRemovedRows = (error) => {
+        if (error) {
+            showConfirmationWarnings({ error, formContext, confirmation });
+        }
+        state.submitErrored = true;
+        toast.warning("Rows Changed During Save", {
+            description: "A row was removed while the save ran, so the save stopped. Review the form and save again.",
+            duration: 15000,
+        });
+    };
+
+    const performAndHandle = async (createOrUpdate, args, isUpdate, generation, submittedRows) => {
         request = createOrUpdate(args);
         await request;
         if (generation !== targetGeneration) {
@@ -683,13 +719,14 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             return;
         }
         const error = instanceObject.state.error;
-        // The server names a list item by its index in the submitted list, sometimes as an object key such as
-        // `rows.1.q`. Each index first takes the `[n]` form, checked against the submitted body. The form shows the
-        // ignored items too, so each index then moves past the ignored items before any hook reads the feedback.
-        // A bulk 409 keys its warnings by object id and has no list indexes to map.
+        // The server names a row by its index in the submitted list, sometimes as an object key such as `rows.1.q`.
+        // Each index first takes the `[n]` form, checked against the submitted body. The form also shows the ignored
+        // rows, and the user can remove rows during the save, so each index then moves to the submitted row's current
+        // index before any hook reads the feedback. Feedback for a removed row is dropped. A bulk 409 keys its warnings
+        // by object id and has no list indexes to map.
         if (error instanceof ServerFeedbackError && !error.bulk) {
-            error.errors = toDisplayedPaths(toListIndexPaths(error.errors, args.object), ignoredItems);
-            error.messages = toDisplayedPaths(toListIndexPaths(error.messages, args.object), ignoredItems);
+            error.errors = submittedRows.toCurrentPaths(toListIndexPaths(error.errors, args.object));
+            error.messages = submittedRows.toCurrentPaths(toListIndexPaths(error.messages, args.object));
         }
         // Only enter the confirmation flow when we have a digest to acknowledge with. A 409 without
         // one (e.g. a project with a custom EXCEPTION_HANDLER that drops it) would otherwise retry
@@ -697,6 +734,12 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
         if (error instanceof ConfirmationRequiredError && error.digest != null) {
             // Not a failure: clear it so a later genuine error is not masked, then ask the user.
             instanceObject.clearError();
+            // A confirmed retry resends the same body, which would save the rows that the user removed. Show the
+            // warnings on the remaining rows and let the user save again instead.
+            if (submittedRows.anyRemoved()) {
+                stopForRemovedRows(error);
+                return;
+            }
             const confirmed = await returnObject.onSubmissionWarningsRequireConfirmation({
                 error,
                 formContext,
@@ -707,13 +750,15 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             if (generation !== targetGeneration) {
                 return;
             }
-            if (confirmed) {
+            if (confirmed && submittedRows.anyRemoved()) {
+                stopForRemovedRows();
+            } else if (confirmed) {
                 await performAndHandle(
                     createOrUpdate,
                     { ...args, acknowledgeWarnings: error.digest },
                     isUpdate,
                     generation,
-                    ignoredItems,
+                    submittedRows,
                 );
             } else {
                 state.submitErrored = true;
@@ -777,7 +822,11 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             const isUpdate = !!instanceObject.state.pk;
             const createOrUpdate = isUpdate ? instanceObject.update : instanceObject.create;
             const formValues = objectFormSubmitValues(formContext, props.submitFields);
-            const ignoredItems = ignoredArrayItems(formContext.state.ignored);
+            const submittedRows = recordSubmittedRows(
+                formContext.state.values,
+                formContext.state.ignored,
+                props.submitFields,
+            );
             const { pk } = instanceObject.state;
             // The request URL carries the instance's `pk`, the lookup value that the route names. The body carries
             // the form values and, when the caller passes it, the primary key, last, so the body names the object that
@@ -787,7 +836,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             const args = isUpdate
                 ? { object: { ...formValues, ...primaryKeyEntry }, pk }
                 : { object: { ...formValues } };
-            await performAndHandle(createOrUpdate, args, isUpdate, generation, ignoredItems);
+            await performAndHandle(createOrUpdate, args, isUpdate, generation, submittedRows);
         } catch (e) {
             // errors here are outside the normal course for expected errors
             if (generation === targetGeneration) {

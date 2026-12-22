@@ -49,6 +49,13 @@ export const defaultFieldMappings = {
             widget: availableWidgets.WidgetTextTextarea,
             fieldProps: { validation: "text" },
         },
+        // django-phonenumber-field's model field. Its serializer field subclasses CharField, so a field declared
+        // with that serializer field also reaches this entry through its serializer ancestors.
+        PhoneNumberField: {
+            widget: availableWidgets.WidgetTextInput,
+            fieldProps: { validation: "text" },
+            widgetProps: { type: "tel" },
+        },
     },
     CompositePrimaryKeyField: {
         CompositePrimaryKey: {
@@ -224,8 +231,14 @@ export const defaultFieldMappings = {
         },
     },
     ManyRelatedField: {
+        // A reverse foreign key, which a form shows read-only unless the view expands it as an inline. It has no edit
+        // widget, because the server does not replace its rows from a list of primary keys.
+        ForeignKey: {
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
+        },
         ManyToManyField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             widgetProps: { multiple: true },
             fieldProps: {
                 shouldRequireFn: (value) => {
@@ -240,6 +253,7 @@ export const defaultFieldMappings = {
         },
         ManyRelatedField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             widgetProps: { multiple: true },
             fieldProps: {
                 shouldRequireFn: (value) => {
@@ -275,13 +289,16 @@ export const defaultFieldMappings = {
     PrimaryKeyRelatedField: {
         ForeignKey: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             default: true,
         },
         OneToOneField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
         },
         RelatedField: {
             widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             widgetProps: { multiple: true },
         },
     },
@@ -291,6 +308,11 @@ export const defaultFieldMappings = {
             readOnlyWidget: availableWidgets.WidgetModelReadOnly,
             fieldProps: { validation: "text" },
             default: true,
+        },
+        OneToOneField: {
+            widget: availableWidgets.WidgetCombobox,
+            readOnlyWidget: availableWidgets.WidgetModelReadOnly,
+            fieldProps: { validation: "text" },
         },
     },
     SerializerField: {

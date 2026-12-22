@@ -3,7 +3,8 @@
  *
  * Seeded metadata and endpoints for a quote whose `lines` relation the update view
  * edits as a tabular inline: one table row per line. One line's quantity is over the
- * field's maximum, so the form opens with a validation error inside a table row.
+ * field's maximum, so the form opens with a validation error inside a table row. The
+ * read view shows a second quote's rows read-only.
  */
 import { modelRoutes } from "./showcaseRecords.js";
 import { storeModelConfig } from "@vueda/stores/storeModelConfig.js";
@@ -119,7 +120,10 @@ export function quoteModelInfo(app) {
     };
 }
 
-/** The quote that the update view opens. The second line's quantity is over the maximum. */
+/**
+ * The quotes. The update view opens the first, whose second line's quantity is over the
+ * maximum. The read view opens the second, whose lines are all valid.
+ */
 export const QUOTE_RECORDS = [
     {
         id: 1,
@@ -130,10 +134,18 @@ export const QUOTE_RECORDS = [
             { id: 13, description: "Back print, 11 x 11 in", quantity: 120, unitPrice: "6.55" },
         ],
     },
+    {
+        id: 2,
+        reference: "Q-1043",
+        lines: [
+            { id: 21, description: "Left chest logo, 3 x 3 in", quantity: 200, unitPrice: "1.85" },
+            { id: 22, description: "Back print, 11 x 11 in", quantity: 200, unitPrice: "6.55" },
+        ],
+    },
 ];
 
 /**
- * Build the matched `seed` / `api` pair for the quote update view.
+ * Build the matched `seed` / `api` pair for the quote update and read views.
  *
  * @param {object} [options]
  * @param {string} [options.app] - App label the demo mounts under.
@@ -145,15 +157,17 @@ export function quoteScenario({ app = "showcasequote" } = {}) {
         model: MODEL,
         seed: (pinia) => {
             storeModelInfo(pinia).infos[getAppModelDotName({ app, model: MODEL })] = quoteModelInfo(app);
+            // Open the rows on load. jsdom matches no media query, so the table layout needs the
+            // smallest breakpoint.
+            const linesConfig = () => ({
+                displayFields: ["reference", "lines"],
+                expand: ["lines"],
+                fieldComponents: { lines: "FieldSetTabularInline" },
+                fieldProps: { lines: { hiddenByDefault: "never", tableBreakpoint: "xs" } },
+            });
             storeModelConfig(pinia).setConfig({ app, model: MODEL }, null, {
-                update: {
-                    displayFields: ["reference", "lines"],
-                    expand: ["lines"],
-                    fieldComponents: { lines: "FieldSetTabularInline" },
-                    // Open the rows on load. jsdom matches no media query, so the table layout
-                    // needs the smallest breakpoint.
-                    fieldProps: { lines: { hiddenByDefault: "never", tableBreakpoint: "xs" } },
-                },
+                read: linesConfig(),
+                update: linesConfig(),
             });
         },
         api: modelRoutes({

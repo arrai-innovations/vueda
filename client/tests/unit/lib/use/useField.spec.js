@@ -1185,6 +1185,32 @@ describe("lib/use/useField.js", () => {
                         field.state.valueIsInitial = "some value";
                     }, "valueIsInitial");
                 });
+                scopedIt("leaves out an unchanged ignored path inside the value, contextless", async () => {
+                    const storedFile = { name: "proof.pdf", url: "/media/proof.pdf" };
+                    const { field, props } = mountFieldNoContext({
+                        name: "rows",
+                        modelValue: [{ id: 1, name: "Proof", file: storedFile }],
+                    });
+                    field.ignore("rows[0].file");
+                    await flushPromises();
+                    expect(field.state.valueIsInitial).toBe(true);
+                    expect(field.state.modified).toBe(false);
+
+                    props.modelValue = [{ id: 1, name: "Changed", file: storedFile }];
+                    await flushPromises();
+                    expect(field.state.valueIsInitial).toBe(false);
+                    expect(field.state.modified).toBe(true);
+                });
+                scopedIt("counts an ignored array item as a change, contextless", async () => {
+                    const { field } = mountFieldNoContext({
+                        name: "rows",
+                        modelValue: [{ id: 1 }, { id: 2 }],
+                    });
+                    field.ignore("rows[1]");
+                    await flushPromises();
+                    expect(field.state.valueIsInitial).toBe(false);
+                    expect(field.state.modified).toBe(true);
+                });
             });
             describe("initialValueUnset", () => {
                 scopedIt("should not allow updates", async () => {

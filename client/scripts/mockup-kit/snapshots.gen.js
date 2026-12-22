@@ -171,6 +171,40 @@ function checkSections(root, sections) {
     }
 }
 
+/** Warnings that the warning confirmation snapshot's update answers with, before it writes. */
+const CUSTOMER_WRITE_WARNINGS = {
+    mrr: ["This MRR is below the enterprise tier's minimum of 20,000.00."],
+    non_field_errors: ["Billing sends the changed amount on the next invoice."],
+};
+
+/**
+ * Change a customer's MRR and submit the update form, so the server's answer to
+ * the write shows. The form submits nothing until a field changes.
+ *
+ * @param {Element} root - The rendered page.
+ * @returns {Promise<void>}
+ */
+async function submitLowerMrr(root) {
+    const input = root.querySelector('a[name="mrr"]')?.closest('[data-slot="field"]')?.querySelector("input");
+    const form = root.querySelector("form[id]");
+    if (!input || !form) {
+        throw new Error("The update form has no MRR input to change.");
+    }
+    input.focus();
+    input.value = "16500.00";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    // Leave the field before submitting, as a click on the submit button does. A blur clears a
+    // field's server messages, so a blur after the answer would remove the warning.
+    input.blur();
+    await settle(root);
+    form.requestSubmit();
+}
+
+// The catalog finds a model's snapshots by its model info object, so the quote
+// snapshots share one.
+const QUOTE_MODEL_INFO = quoteModelInfo("kitinlinerows");
+
 /** Frame width for snapshots of the narrow card layout. */
 const NARROW_WIDTH = 420;
 const WIDE_WIDTH = 1280;
@@ -179,6 +213,11 @@ const WIDE_WIDTH = 1280;
  * One snapshot. Each takes its own app label, because the demo API matches
  * routes globally in registration order. `title` describes the snapshot in
  * the catalog and the gallery.
+ *
+ * Optional keys: `query` is the route query that the view opens with.
+ * `interact` runs on the settled page before the capture, for a state that
+ * needs input, such as a submitted form. `extraFields` names the fields in an
+ * action form's `extra-fields` slot, in page order.
  */
 const SNAPSHOTS = [
     {
@@ -265,7 +304,7 @@ const SNAPSHOTS = [
     {
         file: "view-update-inline-rows.html",
         title: "Update form with inline rows, one row showing a validation error",
-        modelInfo: quoteModelInfo("kitinlinerows"),
+        modelInfo: QUOTE_MODEL_INFO,
         view: () => import("@vueda/views/ViewUpdate.vue"),
         scenario: quoteScenario({ app: "kitinlinerows" }),
         action: "update",
@@ -301,6 +340,58 @@ const SNAPSHOTS = [
         scenario: fieldTypesScenario({ app: "kitfieldsupdate", viewConfigs: FIELD_TYPE_VIEW_CONFIGS }),
         action: "update",
         pk: String(FIELD_TYPE_RECORDS[0].id),
+    },
+    // Add new snapshots at the end. Class names go to utility strings in the order that the
+    // strings first appear, so a snapshot inserted earlier renames classes in the ones after it.
+    {
+        file: "view-update-warnings.html",
+        title: "Customer update form after the server answered with warnings, confirmation dialog open",
+        modelInfo: customerModelInfo,
+        view: () => import("@vueda/views/ViewUpdate.vue"),
+        scenario: customerScenario({ app: "kitupdatewarnings", writeWarnings: CUSTOMER_WRITE_WARNINGS }),
+        action: "update",
+        pk: "1",
+        interact: submitLowerMrr,
+    },
+    {
+        file: "view-action.html",
+        title: "Action confirmation for one customer, with input fields",
+        modelInfo: customerModelInfo,
+        // A docs wrapper that renders ViewAction with fields in its `extra-fields` slot.
+        view: () => import("../../../docs/.vitepress/theme/components/DemoActionFields.vue"),
+        scenario: customerScenario({ app: "kitaction", actions: [{ name: "duplicate" }] }),
+        action: "duplicate",
+        pk: "1",
+        extraFields: ["reason", "copy_notes"],
+    },
+    {
+        file: "view-history-list.html",
+        title: "History of one customer",
+        modelInfo: customerModelInfo,
+        view: () => import("@vueda/views/ViewHistoryList.vue"),
+        scenario: customerScenario({ app: "kithistory" }),
+        action: "history_list",
+        pk: "1",
+        viewProps: { tableBreakpoint: "xs" },
+    },
+    {
+        file: "view-list-table-totals.html",
+        title: "Customer list, table layout, filtered, with column totals",
+        modelInfo: customerModelInfo,
+        view: () => import("@vueda/views/ViewList.vue"),
+        scenario: customerScenario({ app: "kitlisttotals", columnTotals: ["mrr"] }),
+        action: "list",
+        query: { tier: "enterprise" },
+        viewProps: { tableBreakpoint: "xs" },
+    },
+    {
+        file: "view-read-inline-rows.html",
+        title: "Read view with related rows",
+        modelInfo: QUOTE_MODEL_INFO,
+        view: () => import("@vueda/views/ViewRead.vue"),
+        scenario: quoteScenario({ app: "kitreadinlinerows" }),
+        action: "read",
+        pk: "2",
     },
 ];
 
@@ -456,6 +547,26 @@ function markFields(root) {
     }
 }
 
+/** The container of the fields that a page passes to an action form. */
+const EXTRA_FIELDS = '[data-qa="action-form-extra-fields"]';
+
+/**
+ * Mark the fields in an action form's `extra-fields` slot with their names, in
+ * page order. These fields have no model info and render no anchor for
+ * `markFields` to read, so the snapshot entry names them.
+ *
+ * @param {Element} root - The rendered subtree; modified in place.
+ * @param {string[]} names - The field names, in the order that the fields render.
+ * @returns {void}
+ */
+function markExtraFields(root, names) {
+    const fields = [...root.querySelectorAll(`${EXTRA_FIELDS} [data-slot="field"]:not([data-field])`)];
+    if (fields.length !== names.length) {
+        throw new Error(`Expected ${names.length} extra fields (${names.join(", ")}), found ${fields.length}.`);
+    }
+    fields.forEach((field, index) => field.setAttribute("data-field", names[index]));
+}
+
 /**
  * Describe the widget that a field renders, by the `data-qa` of its root.
  *
@@ -478,7 +589,7 @@ function tableCell(value) {
  * Write the catalog: what each snapshot shows, and for every field, its types
  * and the widget that it renders in each snapshot that contains it.
  *
- * @param {{ file: string, title: string, action: string, modelInfo: object, snapshot: Element }[]} captured
+ * @param {{ file: string, title: string, action: string, modelInfo: object, snapshot: Element, extraFields?: string[] }[]} captured
  * @returns {string}
  */
 function catalog(captured) {
@@ -532,6 +643,34 @@ function catalog(captured) {
             );
         }
     }
+
+    const withExtraFields = captured.filter(({ extraFields }) => extraFields?.length);
+    if (withExtraFields.length) {
+        lines.push(
+            "",
+            "## Fields without model info",
+            "",
+            "A page passes these fields to the view in a slot, so no model describes them.",
+            "Each field's element carries `data-field` with the field name.",
+            "",
+            "| Snapshot | Field | Label | Required | Widget |",
+            "| --- | --- | --- | --- | --- |",
+        );
+        for (const { file, snapshot, extraFields } of withExtraFields) {
+            for (const name of extraFields) {
+                const field = snapshot.querySelector(`${EXTRA_FIELDS} [data-slot="field"][data-field="${name}"]`);
+                // The label holds the label text and, for a required field, a hidden marker.
+                const label = field.querySelector('[data-slot="field-label"]')?.cloneNode(true);
+                const marker = label?.querySelector('[aria-hidden="true"]');
+                const required = !!marker;
+                marker?.remove();
+                const labelText = label?.textContent.trim() ?? "";
+                lines.push(
+                    `| \`${file}\` | \`${name}\` | ${tableCell(labelText)} | ${required ? "yes" : "no"} | \`${widgetOf(field)}\` |`,
+                );
+            }
+        }
+    }
     return `${lines.join("\n")}\n`;
 }
 
@@ -571,7 +710,7 @@ function requireEnv(name) {
 
 describe("mockup kit snapshots", () => {
     /**
-     * @type {{ file: string, title: string, action: string, width: number, modelInfo: object, snapshot: Element }[]}
+     * @type {{ file: string, title: string, action: string, width: number, modelInfo: object, snapshot: Element, extraFields?: string[] }[]}
      */
     const captured = [];
 
@@ -592,6 +731,9 @@ describe("mockup kit snapshots", () => {
             pk,
             viewProps = {},
             sections,
+            query,
+            interact,
+            extraFields,
         } = entry;
         const unregister = registerDemoRoutes(scenario.api);
         const headBefore = new Set(document.head.children);
@@ -618,17 +760,25 @@ describe("mockup kit snapshots", () => {
                     action,
                     ...(routePk === undefined ? {} : { pk: routePk }),
                 },
+                ...(query ? { query } : {}),
             },
             seed: scenario.seed,
             chrome: DemoPageChrome,
         });
         try {
             await settle(document.body);
+            if (interact) {
+                await interact(document.body);
+                await settle(document.body);
+            }
             persistFormState(document.body);
             const snapshot = document.body.cloneNode(true);
             stripRuntimeDetail(snapshot);
             replaceFixtureImages(snapshot);
             markFields(snapshot);
+            if (extraFields) {
+                markExtraFields(snapshot, extraFields);
+            }
             if (sections) {
                 checkSections(snapshot, sections);
             }
@@ -640,7 +790,7 @@ describe("mockup kit snapshots", () => {
                     node.tagName === "STYLE" && !headBefore.has(node) && !node.textContent.includes("--fa-font-solid"),
             );
             snapshot.prepend(...runtimeStyles.map((node) => node.cloneNode(true)));
-            captured.push({ file, title, action, width, modelInfo, snapshot });
+            captured.push({ file, title, action, width, modelInfo, snapshot, extraFields });
         } finally {
             app.unmount();
             unregister();

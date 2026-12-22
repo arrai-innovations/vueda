@@ -150,11 +150,15 @@ Done states decide which endpoint lists an item, which items the resend endpoint
 
 **Attachment cleanup.** With `VDQ_MAX_FILES_AGE_IN_SECONDS = 0`, an item that enters a done state deletes the file of each of its attachments whose linked items are all done. The attachment row stays. A {@term Dry Run} transition deletes nothing. With any other value, or with the setting unset, VDQ keeps attachment files.
 
-## Failure Modes and Known Limitations
+## Attachment Downloads
 
-::: warning
-{@api py:class:vueda.vdq.views.PrivateAttachmentView} serves {@api rest:endpoint:GET:/vueda.vdq/attachments/{id}/} to any signed-in user. It does not check the user's access to the attachment's queue items, so any signed-in user can download any attachment by its ID. Attachment IDs are sequential integers. This is server behavior, and hiding download links in the UI does not change it.
-:::
+{@api py:class:vueda.vdq.views.PrivateAttachmentView} serves {@api rest:endpoint:GET:/vueda.vdq/attachments/{id}/} only to a signed-in user who can read a linked queue item or sent item. When several items share the file, the user needs access to at least one of them.
+
+VDQ checks the querysets and permissions of the configured detail viewsets, including row and workflow state rules. By default, `vueda_vdq.read_queueitem` covers items in any state. `vueda_vdq.read_sentitem` covers only done items. Neither list permission nor resend permission grants download access on its own.
+
+The endpoint returns `404` when the user cannot read any linked item, the attachment does not exist, or cleanup has deleted the file.
+
+## Failure Modes and Known Limitations
 
 **Lock contention.** A step that waits for a row lock can hold its Celery worker for about 15 seconds: three waits of up to 5 seconds. When `on_retry` or `on_failure` cannot lock the row in 3 attempts, the item can stay in `sending`. After a failed `on_retry`, the retried task finds the item in `sending`, which is not a source for `send`, and drops itself. `sending` is a source for neither `retry` nor `cancel`, so an item stuck there stays in the active queue. If the provider accepted the message, a later status update can still find the item by its key and move it out of `sending`.
 

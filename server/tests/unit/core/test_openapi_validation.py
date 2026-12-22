@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from http import HTTPStatus
 from pathlib import Path
 
 import pytest
@@ -77,3 +78,33 @@ def test_docs_schema_describes_model_info_sections_under_any_mount(mounted_schem
         "model_permissions",
     } <= set(schema["components"]["schemas"]["ModelInfo"]["properties"])
     assert response["examples"]
+
+
+def test_every_response_description_starts_with_its_status_phrase(openapi_document):
+    failures = []
+    for path, operations in openapi_document["paths"].items():
+        for method, operation in operations.items():
+            if not isinstance(operation, dict):
+                continue
+            for status, response in operation.get("responses", {}).items():
+                try:
+                    phrase = HTTPStatus(int(status)).phrase
+                except ValueError:  # The schema keeps the description of a code that HTTPStatus does not name.
+                    continue
+                if response["description"] != phrase and not response["description"].startswith(f"{phrase}\n\n"):
+                    failures.append(f"{method.upper()} {path} {status}: {response['description']!r}")
+    assert not failures, "\n".join(failures)
+
+
+def test_a_declared_response_description_follows_the_status_phrase(openapi_document):
+    responses = openapi_document["paths"]["/vueda.workflow/workflows/{app_label}/{model}/execute-transition/"]["patch"][
+        "responses"
+    ]
+
+    assert responses["200"]["description"] == (
+        "OK\n\nThe target state, and each object's state and result, keyed by object id."
+    )
+    assert responses["400"]["description"].startswith(
+        "Bad Request\n\nNothing was written. Either an object was refused before any write, or no object moved."
+    )
+    assert responses["403"]["description"] == "Forbidden"

@@ -316,7 +316,13 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
                 const labelsBooleanValue = !detailObject.choices && isSerializerType(detailObject, "BooleanField");
                 if (detailObject.displayChoices && (readOnly || labelsBooleanValue)) {
                     baseProps.options = detailObject.displayChoices;
-                } else if (detailObject.choices === true) {
+                } else if (
+                    detailObject.choices === true ||
+                    (detailObject.choices === false && detailObject.labelsFromChoices === true)
+                ) {
+                    // A field with `choices: true` reads its options and labels from the field choices endpoint. A
+                    // relation that the server marks read-only reports `labelsFromChoices` when the endpoint labels
+                    // its values.
                     if (isExpandedField) {
                         const { expandDetail, expandFieldName } = field;
                         baseProps.fieldApp = expandDetail.appLabel;
@@ -331,17 +337,13 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
                         baseProps.model = detailObject.model;
                         baseProps.fieldName = fieldName;
                     }
-                    if (detailObject.searchable !== undefined) {
+                    if (readOnly) {
+                        baseProps.opensRelatedRow = detailObject.opensRelatedRow === true;
+                    } else if (detailObject.searchable !== undefined) {
                         baseProps.searchable = detailObject.searchable;
                     }
                 } else {
                     baseProps.options = detailObject.choices;
-                    if (readOnly && detailObject.appLabel && detailObject.model) {
-                        // The server names the related model of a relation field that it marks read-only. The
-                        // read-only widget looks up each value in that model and shows its label as a link.
-                        baseProps.app = detailObject.appLabel;
-                        baseProps.model = detailObject.model;
-                    }
                 }
                 baseProps.themeOverride = fieldLevelThemeOverride;
                 baseProps.readOnly = readOnly;

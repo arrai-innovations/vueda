@@ -2915,7 +2915,8 @@ def _plain_relation_field_error(serializer_class, label, field):
     if not isinstance(relation, RelatedField) or isinstance(relation, VuedaRelatedFieldMixin):
         return None
     if isinstance(relation, ContentTypeField):
-        # The content type of a generic foreign key gets its own rule, which this check does not cover.
+        # The serializer applies the rule for linked rows to the row that a generic foreign key points at, so the
+        # content type field needs no rule of its own.
         return None
     return Error(
         f"{label} is a {type(relation).__name__}, which links any row of its queryset.",

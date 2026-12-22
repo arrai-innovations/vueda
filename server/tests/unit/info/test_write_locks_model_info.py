@@ -47,6 +47,8 @@ FIELD_KEYS = (
     "app_label",
     "model",
     "searchable",
+    "opens_related_row",
+    "labels_from_choices",
     "type_serializer_ancestors",
     "pk",
 )
