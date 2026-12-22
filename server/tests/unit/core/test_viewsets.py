@@ -58,14 +58,18 @@ from vueda.user.serializers import UserSerializer
 class StoreTestData(BaseTestUserMixin, BaseTestGroupMixin):
     """
     The store objects the flex-fields viewset tests below retrieve, and the customer who is allowed
-    to retrieve them. Only `read` is granted, because every test here is a GET of a single record:
-    `ObjectPermissions` maps that to `read_<model>`.
+    to retrieve them. Every test here is a GET of a single record, which `ObjectPermissions` maps to
+    `read_<model>`. The `list` permissions let an expand return the fields of the related rows.
     """
 
     groups_to_create: ClassVar[dict] = {
         "Customer": [
             ("store", "CustomerOrder", "read"),
             ("store", "Product", "read"),
+            ("store", "Product", "list"),
+            ("store", "ProductOption", "list"),
+            ("store", "OrderItem", "list"),
+            ("store", "Distributor", "list"),
         ],
     }
 
@@ -417,7 +421,7 @@ class TestCartFormattedNameSelectRelatedQueryCount:
         manager in its place for the duration of this test.
         """
         use_plain_default_manager(store_models.Cart, monkeypatch)
-        api_client = query_count_client("store.list_customer")
+        api_client = query_count_client("store.list_customer", "store.list_cart")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_with_carts"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_set"}
 
@@ -567,7 +571,7 @@ class TestToOneExpandAnnotatedFormattedName:
 
     def test_list_returns_expanded_formatted_name(self, query_count_client, settings):
         """No other path on the CustomerOrder queryset joins `customer`."""
-        api_client = query_count_client("store.list_customerorder")
+        api_client = query_count_client("store.list_customerorder", "store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
 
@@ -588,7 +592,7 @@ class TestToOneExpandAnnotatedFormattedName:
     def test_list_returns_expanded_formatted_name_when_queryset_joins_the_relation(self, query_count_client, settings):
         """Cart's `formatted_name_select_related` joins `customer__user` onto the Cart queryset, so
         the queryset caches `customer` before the Prefetch for `customer` runs."""
-        api_client = query_count_client("store.list_cart")
+        api_client = query_count_client("store.list_cart", "store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_cart_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
 
@@ -617,7 +621,7 @@ class TestToOneExpandAnnotatedFormattedName:
         Django points each cart back at the customer that `cart_set` loaded it for, so
         `cart_set.customer` renders the Customer rows of the list query, and `user` joins onto that
         query."""
-        api_client = query_count_client("store.list_customer")
+        api_client = query_count_client("store.list_customer", "store.list_cart")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_with_annotated_carts"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_set,cart_set.customer"}
 
@@ -642,9 +646,16 @@ class TestToOneExpandAnnotatedFormattedName:
 
         assert len(set(counts.values())) == 1, f"nested to-one expand query count grows with row count: {counts}"
 
-    def test_list_returns_a_nested_expand_under_the_expanded_relation(self, query_count_client, settings):
-        """`customer.user` loads through a join on the `customer` Prefetch queryset."""
-        api_client = query_count_client("store.list_customerorder")
+    @pytest.mark.parametrize("may_list_users", [False, True])
+    def test_list_returns_a_nested_expand_under_the_expanded_relation(
+        self, query_count_client, settings, may_list_users
+    ):
+        """`customer.user` loads through a join on the `customer` Prefetch queryset. A user who may not list users
+        gets the user's primary key, so the email is absent."""
+        permissions = ["store.list_customerorder", "store.list_customer"]
+        if may_list_users:
+            permissions.append("employee.list_user")
+        api_client = query_count_client(*permissions)
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer,customer.user"}
 
@@ -656,17 +667,20 @@ class TestToOneExpandAnnotatedFormattedName:
                 response = api_client.get(reverse("store.customerorder-list"), data=query, format="json")
 
             assert response.status_code == HTTPStatus.OK, response_body(response)
-            actual = {
-                row["id"]: (row["customer"]["formatted_name"], row["customer"]["user"]["email"])
-                for row in response.data["results"]
-            }
-            assert actual == {pk: (email, email) for pk, email in expected.items()}
+            user_pks = dict(get_user_model().objects.values_list("email", "pk"))
+            for row in response.data["results"]:
+                email = expected[row["id"]]
+                assert row["customer"]["formatted_name"] == email
+                if may_list_users:
+                    assert row["customer"]["user"]["email"] == email
+                else:
+                    assert row["customer"]["user"] == user_pks[email]
             counts[row_count] = len(captured)
 
         assert len(set(counts.values())) == 1, f"nested expand query count grows with row count: {counts}"
 
     def test_retrieve_returns_expanded_formatted_name(self, client_with_permissions, settings):
-        api_client = client_with_permissions("store.read_customerorder")
+        api_client = client_with_permissions("store.read_customerorder", "store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
         ((order_pk, email),) = self.create_orders(1).items()
@@ -676,12 +690,12 @@ class TestToOneExpandAnnotatedFormattedName:
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert response.data["customer"]["formatted_name"] == email
 
-    def test_list_returns_a_customer_that_the_default_manager_hides(
+    def test_list_returns_the_key_of_a_customer_that_the_default_manager_hides(
         self, client_with_permissions, settings, monkeypatch
     ):
-        """Django loads a related object through the base manager, so a default manager that filters
-        rows leaves the expanded customer in the response."""
-        api_client = client_with_permissions("store.list_customerorder")
+        """Django loads a related object through the base manager. The rule for expanded rows reads the default
+        manager, so the customer that it hides comes back as a primary key, as a to-many expand leaves it out."""
+        api_client = client_with_permissions("store.list_customerorder", "store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_annotated_customer"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "customer"}
         expected = self.create_orders(2)
@@ -699,8 +713,12 @@ class TestToOneExpandAnnotatedFormattedName:
         response = api_client.get(reverse("store.customerorder-list"), data=query, format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
-        actual = {row["id"]: (row["customer"] or {}).get("formatted_name") for row in response.data["results"]}
-        assert actual == expected
+        hidden_order_pk = next(iter(expected))
+        customers = {row["id"]: row["customer"] for row in response.data["results"]}
+        assert customers.pop(hidden_order_pk) == hidden_customer_pk
+        assert {pk: customer["formatted_name"] for pk, customer in customers.items()} == {
+            pk: email for pk, email in expected.items() if pk != hidden_order_pk
+        }
 
     @pytest.mark.parametrize("own_lookup", ["customer", "customer__user"])
     def test_a_bare_string_prefetch_loads_through_the_plans_prefetch(self, own_lookup):
@@ -875,7 +893,7 @@ def test_to_one_expand_keeps_the_viewsets_own_prefetch(client_with_permissions, 
     annotation when a request expands the relation. OrderState stores `formatted_name` as a column,
     so the plan for an `order_state` expand is a `select_related` join, and no `formatted_name`
     annotation is involved."""
-    api_client = client_with_permissions("store.list_customerorder")
+    api_client = client_with_permissions("store.list_customerorder", "store.list_orderstate")
     settings.ROOT_URLCONF = "tests.unit.core.urls_customer_order_prefetched_order_state"
     query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "order_state"}
 
@@ -1121,7 +1139,7 @@ class TestNestedExpandUnderAnotherPrefetch:
     def test_nested_expand_loads_after_the_viewsets_prefetch(self, query_count_client, settings):
         """The viewset's own Prefetch loads `cart_items` with its filter, ordering, and annotation.
         `cart_items.product_option` loads after it, at one query for the request."""
-        api_client = query_count_client("store.list_cart")
+        api_client = query_count_client("store.list_cart", "store.list_cartitem", "store.list_productoption")
         settings.ROOT_URLCONF = "tests.unit.core.urls_cart_prefetched_items"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_items,cart_items.product_option"}
 
@@ -1166,7 +1184,7 @@ class TestNestedExpandUnderAnotherPrefetch:
         The order of the two names in the serializer's fields follows string hashing, because
         rest_flex_fields2 intersects the expand names with the permit list as sets. Running the test
         with each name as the nested one covers both orders under every hash seed."""
-        api_client = query_count_client("store.list_cart")
+        api_client = query_count_client("store.list_cart", "store.list_cartitem", "store.list_productoption")
         settings.ROOT_URLCONF = urlconf
         plain_name = "cart_items" if nested_name == "items" else "items"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: f"{plain_name},{nested_name},{nested_name}.product_option"}
@@ -1200,7 +1218,7 @@ class TestNestedExpandUnderAnotherPrefetch:
         `customer__user`. The join is split at `customer`. Django points each cart back at the
         customer that `cart_set` loaded it for, so each cart's `customer` is a Customer row of the
         list query, with its `formatted_name` annotation, and `user` joins onto that query."""
-        api_client = query_count_client("store.list_customer")
+        api_client = query_count_client("store.list_customer", "store.list_cart")
         settings.ROOT_URLCONF = "tests.unit.core.urls_customer_prefetched_annotated_carts"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart_set,cart_set.customer"}
 
@@ -1226,7 +1244,7 @@ class TestNestedExpandUnderAnotherPrefetch:
         """The viewset's own Prefetch for the to-one `cart` comes from Cart's manager, which joins
         `customer__user`. The join is split at `customer`, so the expand's own prefetch loads each
         cart's `customer` with its `formatted_name` annotation."""
-        api_client = query_count_client("store.list_cartitem")
+        api_client = query_count_client("store.list_cartitem", "store.list_cart", "store.list_customer")
         settings.ROOT_URLCONF = "tests.unit.core.urls_cart_item_prefetched_annotated_cart"
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "cart,cart.customer"}
 
@@ -2145,6 +2163,7 @@ class TestTimesheetWithAliasedSupervisorViewSet(BaseTestAssertResponseMixin, Bas
             "name": "Test User",
             "password": "testpass",
             "groups": [],
+            "permissions": ["employee.list_employee"],
         },
     }
 
@@ -2172,6 +2191,10 @@ class TestTimesheetWithAliasedSupervisorViewSet(BaseTestAssertResponseMixin, Bas
         # (nonexistent) "manager" attribute.
         url = reverse("timesheet.timesheetmanager-list")
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "manager"}
+
+        # The rule for expanded rows checks the user's permissions once there is a row to expand. Django loads them
+        # with two queries at the first check and keeps them on the user, so load them before counting.
+        self.users["test_user@domain.invalid"].get_all_permissions()
 
         counts = {}
         for row_count in (2, 10):
@@ -2207,6 +2230,7 @@ class TestTimesheetWithPrefetchedEntriesViewSet(BaseTestAssertResponseMixin, Bas
             "name": "Test User",
             "password": "testpass",
             "groups": [],
+            "permissions": ["timesheet.list_timesheetentry"],
         },
     }
 
@@ -2250,6 +2274,7 @@ class TestTimesheetWithAliasedEntriesViewSet(BaseTestAssertResponseMixin, BaseTe
             "name": "Test User",
             "password": "testpass",
             "groups": [],
+            "permissions": ["timesheet.list_timesheetentry"],
         },
     }
 
@@ -2272,6 +2297,10 @@ class TestTimesheetWithAliasedEntriesViewSet(BaseTestAssertResponseMixin, BaseTe
     def test_list_with_to_many_expand_query_count_does_not_grow_with_row_count(self, authenticated_client):
         url = reverse("timesheet.timesheetaliasedentries-list")
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "entries"}
+
+        # The rule for expanded rows checks the user's permissions once there is a row to expand. Django loads them
+        # with two queries at the first check and keeps them on the user, so load them before counting.
+        self.users["test_user@domain.invalid"].get_all_permissions()
 
         counts = {}
         for row_count in (2, 10):
@@ -2321,6 +2350,7 @@ class TestTimesheetWithDeeperPrefetchedEntriesViewSet(BaseTestAssertResponseMixi
             "name": "Test User",
             "password": "testpass",
             "groups": [],
+            "permissions": ["timesheet.list_timesheetentry"],
         },
     }
 
@@ -2365,6 +2395,7 @@ class TestTimesheetWithToAttrPrefetchedEntriesViewSet(BaseTestAssertResponseMixi
             "name": "Test User",
             "password": "testpass",
             "groups": [],
+            "permissions": ["timesheet.list_timesheetentry"],
         },
     }
 
@@ -2387,6 +2418,10 @@ class TestTimesheetWithToAttrPrefetchedEntriesViewSet(BaseTestAssertResponseMixi
     def test_list_with_expand_query_count_does_not_grow_with_row_count(self, authenticated_client):
         url = reverse("timesheet.timesheettoattrprefetched-list")
         query = {settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "entries"}
+
+        # The rule for expanded rows checks the user's permissions once there is a row to expand. Django loads them
+        # with two queries at the first check and keeps them on the user, so load them before counting.
+        self.users["test_user@domain.invalid"].get_all_permissions()
 
         counts = {}
         for row_count in (2, 10):
@@ -3250,6 +3285,7 @@ class TestNoExtraFieldsFormattedNameLookupExpression(
         "Order Updater": [
             ("store", "OrderCompositePK", "update"),
             ("store", "OrderItemCompositePK", "update"),
+            ("store", "OrderItemCompositePK", "list"),
         ]
     }
 

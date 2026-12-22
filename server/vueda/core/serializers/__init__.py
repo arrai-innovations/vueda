@@ -69,6 +69,8 @@ from vueda.core.installed_apps import workflow_enabled
 from vueda.core.open_api import conditional_extend_schema_field_decorator
 from vueda.core.paths import PUBLIC_PATH_SEP
 from vueda.core.permissions import linkable_rows
+from vueda.core.serializers.expanded_rows import expanded_rows_for
+from vueda.core.serializers.expanded_rows import readable_fields
 from vueda.core.serializers.fields import AvailableActionsField
 from vueda.core.serializers.fields import CompositePrimaryKeyField
 from vueda.core.serializers.fields import FormattedNameField
@@ -545,11 +547,23 @@ class FlexFieldsWriteableNestedSerializerMixin(
         serialized (for prefetch planning). Both call sites must agree on when application is
         safe and on the ``_flex_fields_rep_applied`` double-application guard, so that logic
         lives in one place rather than two copies that could drift.
+
+        An expand returns a related row's fields only to a user who may list that row. ``expanded_rows_for``
+        applies that rule while this serializer and its nested serializers render.
         """
+        self._apply_request_fields()
+        with expanded_rows_for(self, self._link_rule_request(), [instance]):
+            return super().to_representation(instance)
+
+    def _apply_request_fields(self):
+        """Resolve ``fields`` for the response when this serializer is the view's own."""
         if "view" in self.context and isinstance(self, self.context["view"].get_serializer_class()):
             self._restore_nested_write_fields()
             ensure_flex_fields_applied(self)
-        return super().to_representation(instance)
+
+    @property
+    def _readable_fields(self):
+        return readable_fields(self, super()._readable_fields)
 
     def _restore_nested_write_fields(self):
         """
@@ -2177,7 +2191,17 @@ class VuedaListSerializer(serializers.ListSerializer):
             instances.append(self.child.create(attrs))
         return instances
 
-    def to_representation(self, data):
+    @property
+    def renders_lists(self):
+        """Whether ``to_representation`` renders a list of rows. A subclass that overrides it may need a queryset."""
+        return type(self).to_representation is VuedaListSerializer.to_representation
+
+    def resolve_rows(self, data):
+        """
+        Return the rows of ``data`` with the annotations that the child serializer reads.
+
+        ``data`` is a relation's manager, a queryset, or a list of rows.
+        """
         child_model = getattr(getattr(self.child, "Meta", None), "model", None)
         if child_model:
             # A relation arrives as its manager. Resolve it the way the parent does, because a
@@ -2196,7 +2220,18 @@ class VuedaListSerializer(serializers.ListSerializer):
                         data = annotate_formatted_name(data)
                     if REVISION_ANNOTATION not in existing:
                         data = annotate_object_revision(data)
-        return super().to_representation(data)
+        return data
+
+    def to_representation(self, data):
+        data = self.resolve_rows(data)
+        if self.parent is not None or not isinstance(self.child, FlexFieldsWriteableNestedSerializerMixin):
+            return super().to_representation(data)
+        # The outermost list decides the expanded rows of every row at once, so the query count stays the same for
+        # any number of rows.
+        self.child._apply_request_fields()
+        rows = list(data)
+        with expanded_rows_for(self, self.child._link_rule_request(), rows, rendered=self.child):
+            return super().to_representation(rows)
 
 
 class WorkflowFieldsSerializerMixin:
@@ -2528,6 +2563,10 @@ class GenericForeignKeySerializer(flex_serializers.FlexFieldsSerializerMixin, se
     def get_fields(self):
         # Fields are dynamic — resolved from the related instance in to_representation.
         return {}
+
+    def renders_nothing(self, instance):
+        """Return whether the model of ``instance`` has no registered serializer, so the expand is ``None``."""
+        return get_serializer_for_model(type(instance)) is None
 
     def to_representation(self, instance):
         if instance is None:

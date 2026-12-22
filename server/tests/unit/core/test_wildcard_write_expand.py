@@ -46,8 +46,8 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
             "name": "Test User",
             "password": "testpass",
             "groups": [],
-            # The tests link employees to timesheets.
-            "permissions": ["employee.list_employee"],
+            # The tests link employees to timesheets, and expand them and their users.
+            "permissions": ["employee.list_employee", "employee.list_user"],
         },
     }
 

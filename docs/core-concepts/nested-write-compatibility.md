@@ -46,7 +46,7 @@ A nested write follows the order of Django's admin, which saves a parent with it
 
 An entry that the plan refuses fails before anything is saved. The later steps follow the plan. The plan keeps the keys of the rows that each entry updates, and each row is read when it saves, so a change that saving the parent makes to its children stays.
 
-The mixin runs these steps itself, so drf-writable-nested's `update_or_create_reverse_relations` and `delete_reverse_relations_if_need` no longer run for a `VuedaSerializer`. To change how the write removes a row, such as to deactivate it instead, override [`perform_nested_delete_or_update`]{@api py:function:vueda.core.serializers.FlexFieldsWriteableNestedSerializerMixin.perform_nested_delete_or_update}, which receives the keys that the plan removes.
+The mixin removes rows from the plan, so a `VuedaSerializer` never calls drf-writable-nested's `delete_reverse_relations_if_need`. To change how the write removes a row, such as to deactivate it instead, override [`perform_nested_delete_or_update`]{@api py:function:vueda.core.serializers.FlexFieldsWriteableNestedSerializerMixin.perform_nested_delete_or_update}, which receives the keys that the plan removes.
 
 A create then writes rows in this order:
 

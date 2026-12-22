@@ -95,14 +95,15 @@ Call {@api py:function:vueda.vdq.schedulers.add_email} or {@api py:function:vued
 
 Grant these permissions to the groups of the users who operate the queue. [Manage Groups and Generate Group Migrations](./manage-groups.md) shows how. Test with a user whose groups grant them; a superuser skips the checks that other users meet.
 
-| Task                              | Permissions                                                                                                    |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| List queued and in-progress items | `vueda_vdq.list_queueitem`                                                                                     |
-| Read one queue item               | `vueda_vdq.read_queueitem`                                                                                     |
-| List and read sent items          | `vueda_vdq.list_sentitem`, `vueda_vdq.read_sentitem`                                                           |
-| Retry an item                     | `vueda_workflow.read_workflow`, `vueda_vdq.read_queueitem`, `vueda_vdq.list_queueitem`, `vueda_vdq.can_retry`  |
-| Cancel an item                    | `vueda_workflow.read_workflow`, `vueda_vdq.read_queueitem`, `vueda_vdq.list_queueitem`, `vueda_vdq.can_cancel` |
-| Resend a sent item                | `vueda_vdq.can_resend`                                                                                         |
+| Task                              | Permissions                                                                                                          |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| List queued and in-progress items | `vueda_vdq.list_queueitem`                                                                                           |
+| Read one queue item               | `vueda_vdq.read_queueitem`                                                                                           |
+| List and read sent items          | `vueda_vdq.list_sentitem`, `vueda_vdq.read_sentitem`                                                                 |
+| Expand an item's details          | `vueda_vdq.list_anymailqueueitem`, `vueda_vdq.list_smsqueueitem`, `vueda_vdq.list_sender`, `vueda_vdq.list_receiver` |
+| Retry an item                     | `vueda_workflow.read_workflow`, `vueda_vdq.read_queueitem`, `vueda_vdq.list_queueitem`, `vueda_vdq.can_retry`        |
+| Cancel an item                    | `vueda_workflow.read_workflow`, `vueda_vdq.read_queueitem`, `vueda_vdq.list_queueitem`, `vueda_vdq.can_cancel`       |
+| Resend a sent item                | `vueda_vdq.can_resend`                                                                                               |
 
 For retry and cancel, `vueda_vdq.list_queueitem` is the queue item workflow's {@term Workflow Permission}. `vueda_vdq.can_retry` and `vueda_vdq.can_cancel` are the {@term Transition Permission} rows of the `retry` and `cancel` transitions. Resend checks `vueda_vdq.can_resend` alone.
 
@@ -117,7 +118,7 @@ Each item includes:
 - `retry_delay`: seconds until the next automatic retry of a `delayed` item.
 - `valid_transitions`: the transitions that the requesting user can run from the current state, such as `retry` or `cancel`.
 
-Add `e=anymail` or `e=sms` to the request to {@term Expand} the message detail, and add `e=sender,receiver` to expand the sender and receiver.
+Add `e=anymail` or `e=sms` to the request to {@term Expand} the message detail, and add `e=sender,receiver` to expand the sender and receiver. Each expand needs the `list` permission of its own model. Without it, the response holds the primary key in place of the detail.
 
 The [sent item endpoint]{@api rest:endpoint:GET:/vueda.vdq/sentitem/} at `/routes/vueda.vdq/sentitem/` lists only items in a done state: `cancelled`, `succeeded`, or `unconfirmed`. Fetching an item that is not done from `/routes/vueda.vdq/sentitem/<id>/` returns `404`.
 
