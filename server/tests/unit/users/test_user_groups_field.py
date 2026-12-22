@@ -3,6 +3,7 @@
 """
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from rest_framework import status
@@ -92,3 +93,23 @@ def test_field_choices_refuse_a_user_who_may_not_list_groups(client_with_permiss
     )
 
     assert response.status_code == status.HTTP_403_FORBIDDEN, response.data
+
+
+def test_model_info_describes_groups_as_a_many_to_many_field_with_choices(client_with_permissions):
+    client = client_with_permissions(READ_PERMISSION)
+
+    response = client.get(
+        reverse("info.model_info-detail", args=(User._meta.app_label, User._meta.model_name)),
+        data={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "model_fields"},
+    )
+
+    assert response.status_code == status.HTTP_200_OK, response.data
+    groups = response.data["model_fields"]["groups"]
+    assert {key: groups[key] for key in ("app_label", "model", "many", "choices", "read_only", "type_serializer")} == {
+        "app_label": "auth",
+        "model": "group",
+        "many": True,
+        "choices": True,
+        "read_only": False,
+        "type_serializer": "ManyRelatedField",
+    }

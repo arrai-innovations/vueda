@@ -5,6 +5,7 @@ relation field, because such a field links any row of its queryset. The check co
 """
 
 import pytest
+from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from rest_framework import serializers
 
@@ -15,6 +16,7 @@ from vueda.core.serializers import VuedaPrimaryKeyRelatedField
 from vueda.core.serializers import VuedaSerializer
 from vueda.core.serializers.fields import VuedaRelatedFieldMixin
 from vueda.info.checks import check_relation_field_classes
+from vueda.user.serializers import UserSerializer
 
 
 class CartSerializer(VuedaSerializer):
@@ -109,6 +111,10 @@ class SerializerExpandCartSerializer(CartSerializer):
         expandable_fields = {"customer": CustomerSerializer}
 
 
+class PlainGroupsUserSerializer(UserSerializer):
+    groups = serializers.SlugRelatedField(many=True, queryset=Group.objects.all(), slug_field="name")
+
+
 @pytest.fixture(autouse=True)
 def empty_registry():
     info.registration.get_empty_registry()
@@ -184,3 +190,21 @@ def test_passes_an_expand_that_links_only_listable_rows(serializer_class):
     info.register_serializer(serializer_class)
 
     assert check_relation_field_classes(None) == []
+
+
+def test_passes_the_groups_of_user_serializer():
+    # The test settings do not register UserSerializer, so manage.py check never inspects it in this suite.
+    info.register_serializer(UserSerializer)
+
+    assert check_relation_field_classes(None) == []
+
+
+def test_reports_plain_groups_on_a_user_serializer_subclass():
+    # The check builds UserSerializer outside a request, so the test above passes because groups is a VUEDA field,
+    # not because the check skipped the serializer.
+    info.register_serializer(PlainGroupsUserSerializer)
+
+    errors = check_relation_field_classes(None)
+
+    assert [error.id for error in errors] == ["vueda_info.E020"]
+    assert errors[0].msg.startswith("PlainGroupsUserSerializer.groups is a ")

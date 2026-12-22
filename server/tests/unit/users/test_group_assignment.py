@@ -106,6 +106,7 @@ def test_a_user_under_a_denial_may_not_remove_its_group_from_their_own_account(u
 
 
 def test_adds_and_removes_a_group_whose_permissions_the_actor_holds(user_with_permissions, privileged_group):
+    # The actor does not hold auth.list_group. The groups field links any group, so validate_groups alone decides.
     actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
     target = user_with_permissions()
 
@@ -348,6 +349,26 @@ def test_adds_a_group_by_a_nested_key_whose_permissions_the_actor_holds(user_wit
 
     assert response.status_code == status.HTTP_200_OK, response.data
     assert group_names(target) == {"Privileged"}
+
+
+@pytest.mark.parametrize(
+    ("groups", "query", "message"),
+    [
+        pytest.param([999999], "", 'Invalid pk "999999" - object does not exist.', id="primary-key"),
+        # A nonzero key, so the row reads as naming a group rather than as a new row without a key.
+        pytest.param([{"id": 999999}], "?nw=groups", "Object with pk=999999 does not exist.", id="nested-key"),
+    ],
+)
+def test_a_key_that_names_no_group_answers_400(user_with_permissions, groups, query, message):
+    actor = user_with_permissions(*USER_PERMISSIONS, GROUP_PERMISSION)
+    target = user_with_permissions()
+    assert not Group.objects.filter(pk=999999).exists()
+
+    response = send(actor, "patch", {"groups": groups}, pk=target.pk, query=query)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert message in str(response.data["groups"])
+    assert group_names(target) == set()
 
 
 def test_a_nested_row_that_creates_a_group_needs_a_registered_group_viewset(user_with_permissions):
