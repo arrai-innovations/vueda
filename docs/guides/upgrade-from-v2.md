@@ -239,7 +239,8 @@ The widgets that wrapped PrimeVue controls have new names:
 | ----------------------------- | ---------------------------------------------- |
 | `CharField`                   | `WidgetTextInput`                              |
 | `TextField`                   | `WidgetTextTextarea`                           |
-| Number fields                 | `WidgetNumberInput`                            |
+| Integer and float fields      | `WidgetNumberInput`                            |
+| `DecimalField`                | `WidgetDecimalInput`                           |
 | `DateField`, `DateTimeField`  | `WidgetDateField`                              |
 | `TimeField`                   | `WidgetTimeField`                              |
 | Date ranges, `TimeRangeField` | `WidgetDateRangeField`, `WidgetTimeRangeField` |

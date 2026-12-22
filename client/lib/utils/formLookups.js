@@ -50,6 +50,9 @@ export const availableWidgets = {
     WidgetDateRangeField: markRaw(
         defineAsyncComponent(async () => (await import("@vueda/widgets/WidgetDateRangeField.vue")).default),
     ),
+    WidgetDecimalInput: markRaw(
+        defineAsyncComponent(async () => (await import("@vueda/widgets/WidgetDecimalInput.vue")).default),
+    ),
     WidgetDuration: markRaw(
         defineAsyncComponent(async () => (await import("@vueda/widgets/WidgetDuration.vue")).default),
     ),

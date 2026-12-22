@@ -91,7 +91,12 @@ const getWidgetProps = (field) => {
     } else if (field.many) {
         baseProps = getTypeMapping(manyFieldMappings, resolved)?.widgetProps;
     }
-    return { ...defaultMapping?.widgetProps, ...(baseProps ?? {}) };
+    const widgetProps = { ...defaultMapping?.widgetProps, ...(baseProps ?? {}) };
+    // The decimal input shows and pads values to the field's own number of fraction digits.
+    if (field.decimalPlaces !== undefined && getWidgetComponent(field) === availableWidgets.WidgetDecimalInput) {
+        widgetProps.decimalPlaces = field.decimalPlaces;
+    }
+    return widgetProps;
 };
 
 /**
