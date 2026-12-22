@@ -1,6 +1,11 @@
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
 import { DETAIL_VIEW_CRUD_NAME, NON_FIELD_ERRORS_KEY, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
-import { ConfirmationRequiredError, FormValidationError, ServerFeedbackError } from "@vueda/utils/errors.js";
+import {
+    ConfirmationRequiredError,
+    FetchError,
+    FormValidationError,
+    ServerFeedbackError,
+} from "@vueda/utils/errors.js";
 import flushPromises from "flush-promises";
 import { reactive, ref } from "vue";
 
@@ -16,10 +21,15 @@ const toastMock = {
     info: vi.fn(),
     loading: vi.fn(),
     message: vi.fn(),
+    dismiss: vi.fn(),
 };
 vi.mock("@arrai-innovations/vue-sonner", () => ({ toast: toastMock }));
 
+const mockUserStore = { loggedIn: true, authPendingFlow: null, fetchCurrentUser: vi.fn() };
+vi.mock("@vueda/stores/storeUser.js", () => ({ storeUser: () => mockUserStore }));
+
 const routerPush = vi.fn();
+const routerHasRoute = vi.fn(() => true);
 // an update that stays on the page reads the current route, so the mock router has one. it is not a detail route, so
 //  the route sync after a save leaves it alone
 const currentRoute = ref({ name: "notice-page", params: {}, query: {}, hash: "" });
@@ -27,7 +37,12 @@ vi.mock("vue-router", async () => {
     const actual = await vi.importActual("vue-router");
     return {
         ...actual,
-        useRouter: () => ({ push: routerPush, currentRoute }),
+        useRouter: () => ({
+            push: routerPush,
+            currentRoute,
+            hasRoute: routerHasRoute,
+            resolve: ({ name }) => ({ href: `/${name}/` }),
+        }),
     };
 });
 
@@ -119,6 +134,140 @@ describe("lib/use/useObjectForm.js", () => {
         await submission;
         expect(request.cancel).toHaveBeenCalled();
         expect(objectForm.onSubmissionSuccess).not.toHaveBeenCalled();
+    });
+
+    describe("a save that needs a reauthentication", () => {
+        const refusal = (status = 401) =>
+            new FetchError("Failed to save object", { status }, { detail: "Reauthentication required" });
+
+        /** The who-is refetch reports the flow only after the refusal, as the server does. */
+        const whoIs = ({ loggedIn = true, authPendingFlow = "reauthenticate" } = {}) => {
+            mockUserStore.fetchCurrentUser.mockImplementation(async () => {
+                Object.assign(mockUserStore, { loggedIn, authPendingFlow });
+            });
+        };
+
+        const buildForm = async ({ isUpdate = true, errors = [refusal()] } = {}) => {
+            const { useForm } = await import("@vueda/use/useForm.js");
+            const props = reactive({ app: "people", model: "user", verboseName: "user", redirectAfter: null });
+            const save = vi.fn(async () => {
+                const error = errors.shift() ?? null;
+                Object.assign(instanceObject.state, { error, errored: !!error });
+            });
+            const instanceObject = {
+                state: reactive({ pkKey: "id", pk: isUpdate ? "1" : "", object: {}, errored: false, error: null }),
+                create: save,
+                update: save,
+                clearError: vi.fn(() => Object.assign(instanceObject.state, { error: null, errored: false })),
+            };
+            const { formContext, objectForm } = await withSetup(() => {
+                const formContext = useForm(reactive({ initialValues: { password: "" } }));
+                return { formContext, objectForm: useObjectForm({ props, formContext, instanceObject }) };
+            });
+            objectForm.onSubmissionError = vi.fn(async () => false);
+            objectForm.onSubmissionSuccess = vi.fn();
+            // Only mounted fields mark a value as modified, and this form has none.
+            objectForm.onSubmitNotAnyModified = async () => false;
+            formContext.updateValue("password", "a-new-password");
+            return { props, formContext, objectForm, save };
+        };
+
+        beforeEach(() => {
+            Object.assign(mockUserStore, { loggedIn: true, authPendingFlow: null });
+            mockUserStore.fetchCurrentUser.mockReset();
+            routerHasRoute.mockReturnValue(true);
+        });
+
+        it.each([
+            { label: "an update", isUpdate: true, authPendingFlow: "reauthenticate" },
+            { label: "a create", isUpdate: false, authPendingFlow: "mfa_reauthenticate" },
+        ])("keeps the values of $label and saves them after the user comes back", async (options) => {
+            whoIs(options);
+            const open = vi.spyOn(window, "open").mockImplementation(() => null);
+            const { formContext, objectForm, save } = await buildForm(options);
+
+            await objectForm.submit();
+
+            expect(toastMock.warning).toHaveBeenCalledOnce();
+            const [, { action, duration }] = toastMock.warning.mock.calls[0];
+            expect(duration).toBe(Infinity);
+            action.onClick();
+            expect(open).toHaveBeenCalledExactlyOnceWith("/reauthenticate/", "_blank");
+            expect(routerPush).not.toHaveBeenCalled();
+            expect(formContext.state.values.password).toBe("a-new-password");
+            expect(objectForm.onSubmissionError).not.toHaveBeenCalled();
+            expect(objectForm.state.submitErrored).toBe(true);
+            expect(mockLoadingError.setError).not.toHaveBeenCalled();
+
+            await objectForm.submit();
+
+            expect(toastMock.dismiss).toHaveBeenCalledOnce();
+            expect(save).toHaveBeenCalledTimes(2);
+            expect(save.mock.calls[1][0].object.password).toBe("a-new-password");
+            expect(objectForm.onSubmissionSuccess).toHaveBeenCalledOnce();
+            open.mockRestore();
+        });
+
+        it.each([
+            { label: "a signed-out user", state: { loggedIn: false, authPendingFlow: null } },
+            {
+                label: "a sign-in that waits for a code",
+                state: { loggedIn: false, authPendingFlow: "mfa_authenticate" },
+            },
+            { label: "a user who owes no flow", state: { loggedIn: true, authPendingFlow: null } },
+        ])("passes a 401 for $label to onSubmissionError", async ({ state }) => {
+            whoIs(state);
+            const { objectForm } = await buildForm();
+
+            await objectForm.submit();
+
+            expect(toastMock.warning).not.toHaveBeenCalled();
+            expect(objectForm.onSubmissionError).toHaveBeenCalledOnce();
+        });
+
+        scopedIt("does not refetch the user for a 403", async () => {
+            const { objectForm } = await buildForm({ errors: [refusal(403)] });
+
+            await objectForm.submit();
+
+            expect(mockUserStore.fetchCurrentUser).not.toHaveBeenCalled();
+            expect(objectForm.onSubmissionError).toHaveBeenCalledOnce();
+        });
+
+        scopedIt("passes the error on when the current-user request fails", async () => {
+            mockUserStore.fetchCurrentUser.mockRejectedValue(new Error("offline"));
+            const { objectForm } = await buildForm();
+
+            await objectForm.submit();
+
+            expect(toastMock.warning).not.toHaveBeenCalled();
+            expect(objectForm.onSubmissionError).toHaveBeenCalledOnce();
+        });
+
+        scopedIt("passes the error on and warns when the router has no reauthenticate route", async () => {
+            whoIs();
+            routerHasRoute.mockReturnValue(false);
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const { objectForm } = await buildForm();
+
+            await objectForm.submit();
+
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining("no `reauthenticate` route"));
+            expect(objectForm.onSubmissionError).toHaveBeenCalledOnce();
+            warn.mockRestore();
+        });
+
+        scopedIt("dismisses the prompt when the form moves to another record", async () => {
+            whoIs();
+            const { props, objectForm } = await buildForm();
+            await objectForm.submit();
+            expect(toastMock.dismiss).not.toHaveBeenCalled();
+
+            props.model = "group";
+            await flushPromises();
+
+            expect(toastMock.dismiss).toHaveBeenCalledOnce();
+        });
     });
 
     describe("onLookupValueChange after an update", () => {

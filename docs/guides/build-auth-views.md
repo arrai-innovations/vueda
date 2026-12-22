@@ -22,7 +22,7 @@ The library navigates to the route names below, so your router must define each 
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
 | `sign-in`         | Your `requireAuth` guards; `ViewTwoFactorAuth` when no sign-in is waiting for a code; `AuthForm` after a refused submit by a signed-out user; the password views' `signInTo` default | {@api vue:component:ViewSignIn}         |
 | `2fa`             | `AuthorizingForm`, when the server asks for a second factor during sign-in                                                                                                           | {@api vue:component:ViewTwoFactorAuth}  |
-| `reauthenticate`  | `AuthForm`, when the session owes {@term Reauthentication}; `requireRecentAuth` when you pass it this route                                                                          | {@api vue:component:ViewReauthenticate} |
+| `reauthenticate`  | `AuthForm`, when the session owes {@term Reauthentication}; `requireRecentAuth` when you pass it this route; a create or update form, in a new tab, after a refused save             | {@api vue:component:ViewReauthenticate} |
 | `welcome`         | `AuthorizingForm` after sign-in, when neither a `redirect` query value nor a `redirect` prop is set                                                                                  | Your landing page                       |
 | `forgot-password` | `ViewResetPassword`'s "Request a new link" button                                                                                                                                    | {@api vue:component:ViewForgotPassword} |
 | `reset-password`  | The emailed reset link                                                                                                                                                               | {@api vue:component:ViewResetPassword}  |
@@ -243,20 +243,47 @@ On success, `twoFactorAuthenticate` reloads the current user, which sets `logged
 
 ## Build a Re-Authentication View
 
-The server requires a recent reauthentication for sensitive requests: setting up a two-factor device, viewing recovery codes, and any user write through `UserSerializer` that sets a password or changes the email address of an existing user, whether the account is the user's own or another user's. An email change counts, because a password reset sends its link to that address. Such a request answers `401` with `Reauthentication required` until the user confirms their identity. Only a user who signed in through a session can confirm, because the confirmation is recorded in the session. A client that authenticates in another way, such as with a token, and an anonymous visitor, such as a public sign-up that sets its own password, do not need it. A user with neither a password nor a two-factor device may set their own password without confirming, because that is how they get a way to confirm. Any other change from them answers `403`: a change of their own email address, and either change on another user's account. The proof that the server accepts depends on the account. The who-is response names the flow that the session owes as `auth_pending_flow`, and the store copies it into `authPendingFlow`:
+The server requires a recent reauthentication for these requests:
+
+- setting up, activating, or removing a two-factor device
+- viewing recovery codes
+- creating a user through `UserSerializer`, with or without a password
+- setting a password through `UserSerializer`, for the user's own account or another user's account
+- changing the email address of an existing user through `UserSerializer`, because a password reset sends its link to that address
+
+Such a request answers `401` with `Reauthentication required` until the user confirms their identity.
+
+Two kinds of write through `UserSerializer` need no confirmation:
+
+- **A write without a signed-in session.** The session records the confirmation, so only a user who signed in through a session can confirm. A client that authenticates with a token passes, and so does an anonymous visitor, such as one who sets a password in a public sign-up.
+- **A first password.** A user with neither a password nor a two-factor device may set their own password, because that gives them a way to confirm. Until then, the server answers `403` when they create a user, change an email address, or set another user's password.
+
+The proof that the server accepts depends on the account. The who-is response names the flow that the session owes as `auth_pending_flow`, and the store copies it into `authPendingFlow`:
 
 - `mfa_reauthenticate`: the user has a two-factor device, so they must confirm a code. The server refuses their password. [`twoFactorReauthenticate`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.twoFactorReauthenticate} completes it.
 - `reauthenticate`: the user has only a password, so they confirm the password. [`reauthenticate`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.reauthenticate} completes it.
-- `null`: the user reauthenticated recently, so nothing is pending. The value is also `null` for a user with neither a password nor a device. That user has no way to reauthenticate, so the server refuses their sensitive requests, including two-factor device setup. Users have to set a password before they can set up a device.
+- `null`: the user reauthenticated recently, so nothing is pending. The value is also `null` for a user with neither a password nor a device. That user has no way to reauthenticate, so the server refuses their sensitive requests, including two-factor device setup. The one exception is setting their own password through `UserSerializer`. They have to do that before they can set up a device.
 
 A session counts as recent for `ACCOUNT_REAUTHENTICATION_TIMEOUT` seconds after the user reauthenticates. The default is 300. A sign-in does not count, so a user who has just signed in owes their flow and confirms once before their first sensitive request. For a user with a two-factor device, the session's newest reauthentication must be a second factor. A password reauthentication from before the user added the device does not count. [`vueda.core.reauthentication`]{@api py:module:vueda.core.reauthentication} decides which flow an account requires.
 
-The user reaches the `reauthenticate` route in one of two ways:
+The user reaches the `reauthenticate` route in one of three ways:
 
 - `AuthForm` navigates there when `authPendingFlow` names a reauthentication flow, as [Build a Form for a Signed-In Operation](#build-a-form-for-a-signed-in-operation) describes.
 - `requireRecentAuth` navigates there before the route opens.
 
-Both record the refused path in the `redirect` query value.
+- A create or update form offers it after the server refuses a save, as [Save a Form That Needs a Reauthentication](#save-a-form-that-needs-a-reauthentication) describes.
+
+The first two record the refused path in the `redirect` query value.
+
+### Save a Form That Needs a Reauthentication
+
+`ViewCreate`, `ViewUpdate`, and any form built on {@api js:function:@arrai-innovations/vueda/use/useObjectForm#useObjectForm} handle a save that the server refuses with `Reauthentication required`:
+
+1. The form reloads the current user. It continues only when the user is signed in and owes a reauthentication flow. Any other `401` is an ordinary save error.
+2. A toast asks the user to confirm their identity. Its button opens the `reauthenticate` route in a new tab.
+3. The user confirms their identity in the new tab, returns to the form, and saves again.
+
+The form stays open in the first tab, so it keeps everything that the user entered. A new password is never written to storage or to a URL. Define the `reauthenticate` route for these forms to work. Without it, the form shows the server's refusal as an error, and the console names the missing route.
 
 ### Use the Shipped View
 
