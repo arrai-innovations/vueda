@@ -8,7 +8,9 @@ calls a remote service.
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import TemporaryUploadedFile
 from django.db import transaction
+from django.http import QueryDict
 from rest_framework import status
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
@@ -270,3 +272,18 @@ def test_each_row_of_a_many_create_keeps_its_own_password_rule(monkeypatch, welc
 
     assert User.objects.get(email="row-password@domain.invalid").check_password(STRONG_PASSWORD)
     assert User.objects.get(email="row-welcome@domain.invalid").has_usable_password() is False
+
+
+def test_a_welcome_email_form_with_a_large_uploaded_file_validates():
+    # Django spools an upload above FILE_UPLOAD_MAX_MEMORY_SIZE to disk, and such a file cannot be deep-copied.
+    data = QueryDict("", mutable=True)
+    data.update({"email": "upload@domain.invalid", "name": "Upload User", "password": ""})
+    data["send_welcome_email_on_create"] = "true"
+    upload = TemporaryUploadedFile("large.bin", "application/octet-stream", 1, None)
+    data["attachment"] = upload
+
+    validated = UserSerializer().to_internal_value(data)
+
+    assert "password" not in validated
+    assert data["password"] == ""
+    assert data["attachment"] is upload

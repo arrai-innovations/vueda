@@ -242,7 +242,9 @@ class UserSerializer(VuedaSerializer):
         """
         self._check_target_user()
         if isinstance(data, Mapping) and data.get("send_welcome_email_on_create") and not data.get("password"):
-            data = data.copy() if hasattr(data, "copy") else dict(data)
+            # A shallow copy. QueryDict.copy() deep-copies, which fails on an uploaded file that Django spooled to
+            # disk. copy.copy keeps a QueryDict mutable and keeps its repeated values.
+            data = copy.copy(data) if isinstance(data, dict) else dict(data)
             data.pop("password", None)
             data.pop("password_confirm", None)
         return super().to_internal_value(data)
@@ -378,10 +380,12 @@ class UserSerializer(VuedaSerializer):
         Return an unsaved user that holds the values that the write leaves, for the password validators.
 
         An update starts from a copy of the saved user, so the saved row and ``self.instance`` stay as they were.
-        Each submitted value of a concrete field other than the password replaces the copy's value.
+        Each submitted value of a concrete field other than the password replaces the copy's value. Relation fields
+        are left out: the validators compare the password with plain values, and a nested write puts the related
+        row's data there, which a foreign key does not accept.
         """
         user = copy.copy(self.instance) if isinstance(self.instance, User) else User()
-        concrete_names = {field.name for field in User._meta.concrete_fields}
+        concrete_names = {field.name for field in User._meta.concrete_fields if not field.is_relation}
         for name, value in attrs.items():
             if name in concrete_names and name != "password":
                 setattr(user, name, value)
