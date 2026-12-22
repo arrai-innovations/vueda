@@ -13,6 +13,7 @@ __all__ = (
     "WhoIsSerializer",
 )
 
+import copy
 from collections.abc import Mapping
 
 from allauth.mfa.models import Authenticator
@@ -203,11 +204,6 @@ class UserSerializer(VuedaSerializer):
 
     password_confirm = serializers.CharField(write_only=True, required=False)
     send_welcome_email_on_create = serializers.BooleanField(write_only=True, required=False, default=False)
-    TEMPORARY_PASSWORD = "TEMPORARY_DUMMY_PASSWORD"
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._used_temp_password = False
 
     class Meta(VuedaSerializer.Meta):
         model = User
@@ -233,20 +229,22 @@ class UserSerializer(VuedaSerializer):
         expandable_fields.update(VuedaSerializer.Meta.expandable_fields)
 
     def to_internal_value(self, data):
+        """
+        Validate ``data``, leaving out an empty password when the write asks for a welcome email.
+
+        A write that sets ``send_welcome_email_on_create`` and sends no password, or an empty one, sets no password.
+        The user then chooses one through the welcome email, and a create stores an unusable password until then.
+        The rule depends only on the data, not on this serializer object, so it holds for every serializer that
+        validates the same row: a nested write validates a row once for its parent and again when it saves the row.
+        The caller's ``data`` is copied, not changed.
+
+        Non-mapping data, such as a bare primary key, reaches the base class unchanged, which reports it.
+        """
         self._check_target_user()
-        self._used_temp_password = False
-        # Guard against non-mapping data (e.g. a bare pk submitted while this field is expanded)
-        # so the base serializer's own "Expected a dictionary" validation error can be raised,
-        # rather than an AttributeError from calling .get() below.
-        if self.instance is None and isinstance(data, Mapping):
-            send_welcome_email = data.get("send_welcome_email_on_create", False)
-            password = data.get("password")
-
-            if send_welcome_email and not password:
-                data["password"] = self.TEMPORARY_PASSWORD
-                data["password_confirm"] = self.TEMPORARY_PASSWORD
-                self._used_temp_password = True
-
+        if isinstance(data, Mapping) and data.get("send_welcome_email_on_create") and not data.get("password"):
+            data = data.copy() if hasattr(data, "copy") else dict(data)
+            data.pop("password", None)
+            data.pop("password_confirm", None)
         return super().to_internal_value(data)
 
     def _requester_access(self, actor):
@@ -327,28 +325,75 @@ class UserSerializer(VuedaSerializer):
             raise VuedaValidationError(f"You may not add or remove these groups: {', '.join(refused)}.")
         return groups
 
+    def validate(self, attrs):
+        """
+        Check the password that the write sends, after every field has validated.
+
+        A ``password_confirm`` that differs from ``password`` fails under ``password_confirm``. The password then
+        runs through ``AUTH_PASSWORD_VALIDATORS`` with the user that the write leaves: the saved user with the
+        write's values applied on an update, or a new unsaved user on a create. A validator that compares the
+        password with the account, such as ``UserAttributeSimilarityValidator``, therefore sees the email and name
+        that the same write sends. Django's ``createsuperuser`` validates against an unsaved user in the same way.
+        A refused password fails under ``password``, with one message for each validator that refuses it.
+
+        A write that sends no password checks nothing. ``to_internal_value`` leaves out the empty password of a
+        welcome-email write, so such a write checks nothing too.
+
+        A subclass that overrides ``validate`` must call ``super().validate(attrs)``. Without that call, no password
+        validator and no ``password_confirm`` check runs, and ``VuedaSerializer.validate`` no longer refuses fields
+        that the serializer does not have. To refuse a password for a reason of your own, override
+        ``validate_password``, which runs first, and return the value.
+        """
+        attrs = super().validate(attrs)
+        password = attrs.get("password")
+        if "password_confirm" in attrs and attrs["password_confirm"] != password:
+            raise VuedaValidationError({"password_confirm": ["Password and Confirm Password must be the same."]})
+        if password is not None:
+            try:
+                password_validation.validate_password(password, self._user_after_write(attrs))
+            except DjangoValidationError as error:
+                raise VuedaValidationError({"password": list(error.messages)}) from error
+        return attrs
+
     def validate_password(self, value):
-        try:
-            password_validation.validate_password(value, self.instance)
-        except ValidationError as err:
-            raise VuedaValidationError(" ".join(err))
+        """
+        Return ``value``. This field-level hook runs before ``validate``, which checks the password.
+
+        A subclass can override the hook to refuse a password for a reason of its own, and calls
+        ``super().validate_password(value)``. ``validate`` runs ``AUTH_PASSWORD_VALIDATORS`` afterwards, against the
+        account that the write leaves.
+        """
         return value
 
     def validate_password_confirm(self, value):
-        password = self.initial_data.get("password")
-        if password != value:
-            raise VuedaValidationError("Password and Confirm Password must be the same.")
+        """
+        Return ``value``. This field-level hook runs before ``validate``, which compares it with ``password``.
+
+        A subclass can override the hook and calls ``super().validate_password_confirm(value)``.
+        """
         return value
+
+    def _user_after_write(self, attrs):
+        """
+        Return an unsaved user that holds the values that the write leaves, for the password validators.
+
+        An update starts from a copy of the saved user, so the saved row and ``self.instance`` stay as they were.
+        Each submitted value of a concrete field other than the password replaces the copy's value.
+        """
+        user = copy.copy(self.instance) if isinstance(self.instance, User) else User()
+        concrete_names = {field.name for field in User._meta.concrete_fields}
+        for name, value in attrs.items():
+            if name in concrete_names and name != "password":
+                setattr(user, name, value)
+        return user
 
     def create(self, validated_data):
         if "password_confirm" in validated_data:
             validated_data.pop("password_confirm")
         send_welcome_email_on_create = validated_data.pop("send_welcome_email_on_create", False)
         with transaction.atomic():
+            # Without a password, create_user stores an unusable one.
             user = User.objects.create_user(**validated_data)
-            if self._used_temp_password:
-                user.set_unusable_password()
-                user.save()
             if send_welcome_email_on_create:
                 user.send_welcome_email()
         return user
