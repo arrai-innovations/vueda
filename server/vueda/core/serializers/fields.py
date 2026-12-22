@@ -302,11 +302,11 @@ class VuedaRelatedFieldMixin:
     without seeing them, such as a referral code on a public sign-up form. ``get_queryset()`` then returns
     the field's whole queryset. A pk-only nested entry that resolves through the field accepts the same
     rows. The field choices endpoint still offers only the rows that the user may list, so a form for the
-    field offers fewer rows than a write accepts. Through the field, a user can tell which keys exist, and a
-    request that expands the relation returns the linked row's fields. Related Rows That a Write Links, on the
-    permission model page, describes both effects and how to keep the relation's expand off the parent's
-    viewset. Pass it as a keyword argument when declaring the field, or through ``Meta.extra_kwargs`` for a
-    field that ``VuedaSerializer`` builds from the model. With ``many=True``, DRF passes it to the field's
+    field offers fewer rows than a write accepts. Through the field, a user can tell which keys exist. A
+    request that expands the relation still returns only the linked row's primary key to a user who may not
+    list the row. Related Rows That a Write Links, on the permission model page, describes both effects.
+    Pass it as a keyword argument when declaring the field, or through ``Meta.extra_kwargs`` for a field
+    that ``VuedaSerializer`` builds from the model. With ``many=True``, DRF passes it to the field's
     ``child_relation``.
     """
 

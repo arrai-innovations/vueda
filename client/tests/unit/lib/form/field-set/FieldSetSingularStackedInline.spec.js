@@ -139,6 +139,19 @@ describe("lib/form/field-set/FieldSetSingularStackedInline.vue", () => {
         expect(updateInitialValue).toHaveBeenCalled();
     });
 
+    scopedIt.each([[5], ["0b6f"]])("shows a notice in place of the row for the primary key %s", (key) => {
+        fieldState.value = key;
+
+        const wrapper = mount(FieldSetSingularStackedInline);
+
+        expect(wrapper.find('[data-qa="field-set-singular-stacked-inline-key-only"]').text()).toContain(
+            "You do not have permission to see its details.",
+        );
+        expect(wrapper.find('[data-qa="inline-row-stub"]').exists()).toBe(false);
+        expect(wrapper.find('[data-qa="button-stub"]').exists()).toBe(false);
+        expect(logger.warn).not.toHaveBeenCalled();
+    });
+
     scopedIt("requests a default destroy action for the singular row", () => {
         mount(FieldSetSingularStackedInline);
         expect(mockedUseFieldSetInline).toHaveBeenCalled();
@@ -217,8 +230,8 @@ describe("lib/form/field-set/FieldSetSingularStackedInline.vue", () => {
         expect(fieldSetContext.removeSubmitAsNull).toHaveBeenCalledTimes(1);
     });
 
-    scopedIt("warns when value is not object", async () => {
-        fieldState.value = 5;
+    scopedIt("warns when value is neither an object nor a primary key", async () => {
+        fieldState.value = [{ id: 3 }];
         mount(FieldSetSingularStackedInline);
         await vue.nextTick();
         expect(logger.warn).toHaveBeenCalled();

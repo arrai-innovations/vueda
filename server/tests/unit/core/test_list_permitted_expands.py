@@ -9,6 +9,7 @@ import pytest
 from django.conf import settings
 from django.urls import reverse
 
+from tests.conftest import resolve_permissions
 from tests.conftest import response_body
 from tests.store import serializers as store_serializers
 from tests.store import viewsets as store_viewsets
@@ -31,7 +32,10 @@ class TestListPermittedExpands:
     @pytest.fixture
     def admin_client(self, api_client):
         test_data = VuedaTestData()
-        api_client.force_authenticate(user=test_data.users["test_admin@domain.invalid"])
+        user = test_data.users["test_admin@domain.invalid"]
+        # An expand returns a related row's fields only to a user who may list it.
+        user.user_permissions.add(*resolve_permissions(["store.list_customer", "employee.list_user"]))
+        api_client.force_authenticate(user=user)
         return api_client
 
     def list_with_expand(self, client, expand):
