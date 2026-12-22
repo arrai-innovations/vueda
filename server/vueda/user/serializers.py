@@ -30,6 +30,7 @@ from phonenumber_field.validators import validate_international_phonenumber
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.exceptions import ValidationError
+from rest_framework.fields import get_error_detail
 
 from vueda.core.exceptions import VuedaValidationError
 from vueda.core.installed_apps import workflow_is_installed
@@ -336,7 +337,8 @@ class UserSerializer(VuedaSerializer):
         write's values applied on an update, or a new unsaved user on a create. A validator that compares the
         password with the account, such as ``UserAttributeSimilarityValidator``, therefore sees the email and name
         that the same write sends. Django's ``createsuperuser`` validates against an unsaved user in the same way.
-        A refused password fails under ``password``, with one message for each validator that refuses it.
+        A refused password fails under ``password``, with one message for each validator that refuses it. One response
+        reports both errors.
 
         A write that sends no password checks nothing. ``to_internal_value`` leaves out the empty password of a
         welcome-email write, so such a write checks nothing too.
@@ -348,13 +350,16 @@ class UserSerializer(VuedaSerializer):
         """
         attrs = super().validate(attrs)
         password = attrs.get("password")
+        errors = {}
         if "password_confirm" in attrs and attrs["password_confirm"] != password:
-            raise VuedaValidationError({"password_confirm": ["Password and Confirm Password must be the same."]})
+            errors["password_confirm"] = ["Password and Confirm Password must be the same."]
         if password is not None:
             try:
                 password_validation.validate_password(password, self._user_after_write(attrs))
             except DjangoValidationError as error:
-                raise VuedaValidationError({"password": list(error.messages)}) from error
+                errors["password"] = get_error_detail(error)
+        if errors:
+            raise VuedaValidationError(errors)
         return attrs
 
     def validate_password(self, value):
