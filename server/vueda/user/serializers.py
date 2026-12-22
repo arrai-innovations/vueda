@@ -380,11 +380,14 @@ class UserSerializer(VuedaSerializer):
         Return an unsaved user that holds the values that the write leaves, for the password validators.
 
         An update starts from a copy of the saved user, so the saved row and ``self.instance`` stay as they were.
-        Each submitted value of a concrete field other than the password replaces the copy's value. Relation fields
-        are left out: the validators compare the password with plain values, and a nested write puts the related
-        row's data there, which a foreign key does not accept.
+        The saved user is the one that a top-level write updates, or the one that a nested row names, as
+        ``_find_link_rule_row`` finds it. A nested row has no ``instance`` while its parent validates it. Each
+        submitted value of a concrete field other than the password replaces the copy's value. Relation fields are
+        left out: the validators compare the password with plain values, and a nested write puts the related row's
+        data there, which a foreign key does not accept.
         """
-        user = copy.copy(self.instance) if isinstance(self.instance, User) else User()
+        saved = self._link_rule_row if isinstance(self._link_rule_row, User) else self.instance
+        user = copy.copy(saved) if isinstance(saved, User) else User()
         concrete_names = {field.name for field in User._meta.concrete_fields if not field.is_relation}
         for name, value in attrs.items():
             if name in concrete_names and name != "password":
