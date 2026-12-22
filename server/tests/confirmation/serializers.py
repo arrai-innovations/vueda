@@ -15,6 +15,7 @@ class ThingSerializer(VuedaSerializer):
         ] + VuedaSerializer.Meta.fields
 
     def validate(self, data):
+        data = super().validate(data)
         # A blocking error: returns 400 and is evaluated before any warnings are computed.
         if data.get("name") == "blocked":
             raise VuedaValidationError({"name": ["Name may not be 'blocked'."]})

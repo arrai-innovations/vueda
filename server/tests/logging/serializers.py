@@ -12,6 +12,7 @@ class LogRecordsSerializer(VuedaSerializer):
         ] + VuedaSerializer.Meta.fields
 
     def validate(self, data):
+        data = super().validate(data)
         if data["process_id"] == 1:
             raise VuedaValidationError([VuedaValidationError("Test Error 1"), VuedaValidationError("Test Error 2")])
         return data

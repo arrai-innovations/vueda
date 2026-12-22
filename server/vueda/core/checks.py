@@ -1,5 +1,6 @@
 """System checks validating VUEDA serializer configuration, model feature policy, and cache setup."""
 
+import ast
 import inspect
 
 import rest_flex_fields2.serializers as flex_serializers
@@ -177,16 +178,13 @@ def _resolve_expandable_field_serializer_class(field_data):
     return field_serializer
 
 
-def _get_routed_view_serializers():
-    """Return a ``(view_class, serializer_class, route)`` triple for each DRF view route in the URL conf.
+def _iter_routed_views():
+    """Yield a ``(view_class, initkwargs, route)`` triple for each DRF view route in the URL conf.
 
     DRF's ``as_view()`` sets ``cls`` and ``initkwargs`` on the view function it returns, so this finds
     ViewSets registered with a router and DRF views such as ``UpdateAPIView`` routed with ``path()``. A
-    plain Django view has no ``cls`` and is skipped.
-
-    The serializer is the ``serializer_class`` passed to ``as_view()``. When none was passed, it is the
-    view class's own ``serializer_class`` attribute. A route whose serializer is missing, or is not a
-    class, such as a property, is skipped. ``route`` joins the patterns that lead to the view, such as
+    plain Django view has no ``cls`` and is skipped. ``initkwargs`` holds the class attributes that
+    ``as_view()`` overrides for the route. ``route`` joins the patterns that lead to the view, such as
     ``"erring/timesheets/<int:pk>/"``. A view routed more than once appears once per route.
     """
     from django.urls import URLPattern
@@ -194,22 +192,31 @@ def _get_routed_view_serializers():
     from django.urls import get_resolver
 
     def walk(patterns, prefix):
-        triples = []
         for pattern in patterns:
             route = prefix + str(pattern.pattern)
             if isinstance(pattern, URLPattern):
                 view_class = getattr(pattern.callback, "cls", None)
-                if view_class is None:
-                    continue
-                initkwargs = getattr(pattern.callback, "initkwargs", None) or {}
-                serializer_class = initkwargs.get("serializer_class", getattr(view_class, "serializer_class", None))
-                if inspect.isclass(serializer_class):
-                    triples.append((view_class, serializer_class, route))
+                if view_class is not None:
+                    yield view_class, getattr(pattern.callback, "initkwargs", None) or {}, route
             elif isinstance(pattern, URLResolver):
-                triples.extend(walk(pattern.url_patterns, route))
-        return triples
+                yield from walk(pattern.url_patterns, route)
 
-    return walk(get_resolver().url_patterns, "")
+    yield from walk(get_resolver().url_patterns, "")
+
+
+def _get_routed_view_serializers():
+    """Return a ``(view_class, serializer_class, route)`` triple for each DRF view route in the URL conf.
+
+    The serializer is the ``serializer_class`` passed to ``as_view()``. When none was passed, it is the
+    view class's own ``serializer_class`` attribute. A route whose serializer is missing, or is not a
+    class, such as a property, is skipped. ``_iter_routed_views`` describes which routes count.
+    """
+    triples = []
+    for view_class, initkwargs, route in _iter_routed_views():
+        serializer_class = initkwargs.get("serializer_class", getattr(view_class, "serializer_class", None))
+        if inspect.isclass(serializer_class):
+            triples.append((view_class, serializer_class, route))
+    return triples
 
 
 def _get_routed_serializer_classes():
@@ -244,15 +251,15 @@ def _get_seed_serializer_classes():
     return list(dict.fromkeys([*_get_routed_serializer_classes(), *_get_registered_serializer_classes()]))
 
 
-def _iter_serializer_graph():
-    """Yield every serializer class reachable from the seed, once each.
+def _iter_serializer_graph(extra_seed=()):
+    """Yield every serializer class reachable from the seed, and from ``extra_seed``, once each.
 
     Traversal follows declared nested serializer fields and ``Meta.expandable_fields`` entries. Both
     serializer system checks walk this one graph, so they cover the same serializers and cannot drift
     apart on discovery.
     """
     seen = set()
-    pending = _get_seed_serializer_classes()
+    pending = [*_get_seed_serializer_classes(), *extra_seed]
 
     while pending:
         serializer_class = pending.pop()
@@ -270,6 +277,253 @@ def _iter_serializer_graph():
             child_serializer_class = _resolve_expandable_field_serializer_class(field_data)
             if child_serializer_class is not None and child_serializer_class not in seen:
                 pending.append(child_serializer_class)
+
+
+_NO_PARENT_VALIDATE = object()
+_CONTINUE = object()
+_STOP = object()
+
+
+def _is_super_call(node):
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "super"
+
+
+def _reads_of_parent_validate(tree):
+    """Yield each ``super(...)`` call whose ``validate`` the outermost function in ``tree`` reads.
+
+    A read is ``<super call>.validate``, called or not, or ``getattr(<super call>, "validate")``. Calls inside a
+    nested function, lambda, or class do not run as part of the override, so they are left out.
+    """
+    function_node = next(node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    pending = list(ast.iter_child_nodes(function_node))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        if isinstance(node, ast.Attribute) and node.attr == "validate" and _is_super_call(node.value):
+            yield node.value
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and len(node.args) >= 2  # noqa: PLR2004 - getattr(object, name)
+            and _is_super_call(node.args[0])
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value == "validate"
+        ):
+            yield node.args[0]
+        pending.extend(ast.iter_child_nodes(node))
+
+
+def _final_name(node):
+    """Return the last part of the name or dotted name ``node``, such as ``Parent`` for ``module.Parent``."""
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Name):
+        return node.id
+    return None
+
+
+_UNRESOLVED = object()
+
+
+def _look_up(node, function):
+    """Return the object that the name or dotted name ``node`` refers to inside ``function``.
+
+    A plain name is looked up among the function's closure variables, then its module's globals. A dotted name
+    looks up its first part the same way, then reads each attribute. The result is ``_UNRESOLVED`` when a part
+    cannot be found. Reading an attribute can run code, so the caller catches any error.
+    """
+    if isinstance(node, ast.Attribute):
+        owner = _look_up(node.value, function)
+        return _UNRESOLVED if owner is _UNRESOLVED else getattr(owner, node.attr, _UNRESOLVED)
+    if not isinstance(node, ast.Name):
+        return _UNRESOLVED
+    nonlocals = inspect.getclosurevars(function).nonlocals
+    if node.id in nonlocals:
+        return nonlocals[node.id]
+    return function.__globals__.get(node.id, _UNRESOLVED)
+
+
+def _names_class(node, function, cls):
+    """Return whether the name or dotted name ``node`` in ``function`` refers to ``cls``.
+
+    The name is looked up as an object first, so an import alias and a same-named class from another module are
+    told apart. When the lookup fails, the last part of the name is compared with ``cls.__name__``.
+    """
+    found = _look_up(node, function)
+    if found is _UNRESOLVED:
+        return _final_name(node) == cls.__name__
+    return found is cls
+
+
+def _named_parent_classes(tree, function, mro):
+    """Yield each class in ``mro`` that the outermost function in ``tree`` calls as ``SomeClass.validate(self, ...)``.
+
+    ``SomeClass`` counts only when it refers to a class in ``mro``, so a call such as
+    ``self.rules.validate(self, attrs)`` does not count. ``_names_class`` describes how the name is compared.
+    """
+    function_node = next(node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    pending = list(ast.iter_child_nodes(function_node))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "validate"
+            and isinstance(node.func.value, (ast.Name, ast.Attribute))
+            and node.args
+            and isinstance(node.args[0], ast.Name)
+            and node.args[0].id == "self"
+        ):
+            yield from (cls for cls in mro if _names_class(node.func.value, function, cls))
+        pending.extend(ast.iter_child_nodes(node))
+
+
+def _defining_class(cls):
+    """Return the class whose ``validate`` ``cls.validate`` runs: the first class in ``cls``'s MRO that defines it."""
+    return next((candidate for candidate in cls.__mro__ if "validate" in vars(candidate)), None)
+
+
+def _parent_validate_step(function, owner, mro, next_definer):
+    """Return how the ``validate`` override ``function`` reaches its parent.
+
+    The result is ``_CONTINUE`` for a plain ``super().validate``, which continues the chain at the next class.
+    ``super(OwnClass, self).validate``, which names the override's own class, is the same call.
+
+    The result is ``_STOP`` when the override names a class that skips part of the chain, with
+    ``super(SomeClass, self).validate`` or ``SomeClass.validate(self, ...)``, where ``SomeClass`` names a class in
+    ``mro``. Such a skip is on purpose, so the check trusts it and reads no further. ``SomeClass.validate(self, ...)``
+    or ``super(SomeClass, self).validate`` that runs ``next_definer``'s override, the one that the chain reaches
+    next anyway, skips nothing, so it is ``_CONTINUE``.
+
+    The result is ``_NO_PARENT_VALIDATE`` when the override reaches no parent. Reads of an unrelated ``validate``,
+    such as ``jsonschema.validate``, count as neither.
+
+    It is also ``_STOP`` when the check cannot tell what the override does: its source cannot be read or parsed,
+    or the source is not the override itself, such as a wrapper from a decorator that does not use
+    ``functools.wraps``. A check must never stop the server, so no error here escapes.
+    """
+    try:
+        function = inspect.unwrap(function)
+        if function.__name__ != "validate":
+            return _STOP
+        source = inspect.getsource(function)
+        # Source from a class body keeps its indentation. Parsing it as the body of an `if` block accepts that
+        # indentation, including a line at column 0 inside a multi-line string, which textwrap.dedent would not
+        # remove.
+        tree = ast.parse("if True:\n" + source if source[:1].isspace() else source)
+        super_calls = list(_reads_of_parent_validate(tree))
+        # super(OwnClass, self) is the old spelling of a plain super(): it skips nothing.
+        if any(not call.args or _names_class(call.args[0], function, owner) for call in super_calls):
+            return _CONTINUE
+        named = list(_named_parent_classes(tree, function, mro))
+        # Parent.validate(self, ...) that runs the very override that the chain reaches next skips nothing.
+        if any(_defining_class(cls) is next_definer for cls in named):
+            return _CONTINUE
+        # So does super(Parent, self).validate when no class between the override and Parent defines validate.
+        for call in super_calls:
+            if call.args and (named_class := _look_up(call.args[0], function)) in mro:
+                after = mro[mro.index(named_class) + 1 :]
+                if next((cls for cls in after if "validate" in vars(cls)), None) is next_definer:
+                    return _CONTINUE
+        if super_calls or named:
+            return _STOP
+    except Exception:  # A system check must not stop the server.
+        return _STOP
+    return _NO_PARENT_VALIDATE
+
+
+def _validate_override_that_skips_parent(serializer_class, stop_class):
+    """Return the class on the ``validate`` chain of ``serializer_class`` whose override reaches no parent.
+
+    The chain starts at the first class in the MRO that defines ``validate`` and follows each plain
+    ``super().validate`` call to the next class that defines it, until it gets to ``stop_class``. It ends without
+    a result at ``stop_class``, and at an override that names the class to continue from. The walk only moves
+    forward through the MRO, so it always ends.
+    """
+    mro = serializer_class.__mro__
+    if stop_class not in mro:
+        return None
+    stop_index = mro.index(stop_class)
+    # The next definer can sit past stop_class, such as the mixin that defines VuedaSerializer's validate.
+    definers = [cls for cls in mro if "validate" in vars(cls)]
+    for position, owner in enumerate(definers):
+        if mro.index(owner) >= stop_index:
+            return None
+        next_definer = definers[position + 1] if position + 1 < len(definers) else None
+        step = _parent_validate_step(vars(owner)["validate"], owner, mro, next_definer)
+        if step is _NO_PARENT_VALIDATE:
+            return owner
+        if step is _STOP:
+            return None
+    return None
+
+
+def _per_action_serializer_classes():
+    """Return each ``<action>_serializer_class`` of a routed view, such as ``create_serializer_class``.
+
+    A value passed to ``as_view()`` for the route wins over the view class's attribute. Values that are not
+    classes are skipped.
+    """
+    classes = []
+    for view_class, initkwargs, _route in _iter_routed_views():
+        names = {name for name in [*dir(view_class), *initkwargs] if name.endswith("_serializer_class")}
+        names.discard("serializer_class")
+        for name in sorted(names):
+            value = initkwargs.get(name, getattr(view_class, name, None))
+            if inspect.isclass(value):
+                classes.append(value)
+    return classes
+
+
+def check_validate_calls_super(app_configs, **kwargs):
+    """
+    Warn about each ``validate`` override in a ``VuedaSerializer`` subclass that never calls ``super().validate``
+    (``vueda_core.W003``).
+
+    ``VuedaSerializer.validate`` refuses write body fields that the serializer does not declare, and a parent
+    serializer can run more checks in its own ``validate``. An override that never calls ``super().validate``
+    skips them all, and nothing else reports it. The check covers the serializers that the other serializer checks
+    discover, and each ``<action>_serializer_class`` of a routed view, such as ``create_serializer_class``. For each
+    of them, it follows plain ``super().validate`` calls from the serializer's own override towards
+    ``VuedaSerializer``, so a class in the middle of the chain that drops the call is reported too. Each class is
+    reported once.
+
+    An override that names the class to continue from, with ``super(SomeClass, self).validate`` or
+    ``SomeClass.validate(self, ...)``, skips classes on purpose, often to work around a parent from another
+    package. The check trusts it and reads no further along that chain. A read of an unrelated ``validate``, such
+    as ``jsonschema.validate``, does not count as reaching the parent, and neither does a call inside a nested
+    function. The check skips an override whose source it cannot read, or whose source is not the override
+    itself. An override that reaches its parent only through a helper method is reported, and
+    ``SILENCED_SYSTEM_CHECKS`` silences the warning for a project that accepts that.
+    """
+    from vueda.core.serializers import VuedaSerializer
+
+    warnings = []
+    reported = set()
+    for serializer_class in _iter_serializer_graph(extra_seed=_per_action_serializer_classes()):
+        if not issubclass(serializer_class, VuedaSerializer):
+            continue
+        owner = _validate_override_that_skips_parent(serializer_class, VuedaSerializer)
+        if owner is not None and owner not in reported:
+            reported.add(owner)
+            warnings.append(
+                CheckWarning(
+                    f"{owner.__qualname__}.validate does not call super().validate().",
+                    hint=(
+                        "VuedaSerializer.validate refuses write body fields that the serializer does not "
+                        "declare, and a parent serializer can run more checks there. Call it in the "
+                        "override, usually first: attrs = super().validate(attrs). If the override reaches "
+                        "it through a helper method, add 'vueda_core.W003' to SILENCED_SYSTEM_CHECKS."
+                    ),
+                    obj=owner,
+                    id="vueda_core.W003",
+                )
+            )
+    return warnings
 
 
 def check_expandable_fields_configuration(app_configs, **kwargs):
