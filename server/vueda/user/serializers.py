@@ -15,12 +15,16 @@ __all__ = (
 
 import copy
 from collections.abc import Mapping
+from functools import partial
 
 from allauth.mfa.models import Authenticator
+from dj_rest_auth.app_settings import api_settings as rest_auth_settings
 from dj_rest_auth.serializers import TokenSerializer
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth import authenticate
 from django.contrib.auth import get_user_model
 from django.contrib.auth import password_validation
+from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
@@ -32,6 +36,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.exceptions import ValidationError
 from rest_framework.fields import get_error_detail
 
+from vueda.core.exceptions import ReauthenticationRequired
 from vueda.core.exceptions import VuedaValidationError
 from vueda.core.installed_apps import workflow_is_installed
 from vueda.core.reauthentication import did_recently_authenticate
@@ -119,6 +124,13 @@ def _covers(access, grant, other_denials):
     if state_pk is None:
         return all(denial in other_denials for denial in denials if denial[0] == permission)
     return grant not in denials or grant in other_denials
+
+
+def _signed_in_by_session(request, user):
+    """Return whether ``user`` is signed in through ``request``'s session, where a reauthentication is recorded."""
+    session = getattr(request, "session", None)
+    # Django stores the signed-in user's key in the session as its primary key field writes it as text.
+    return session is not None and session.get(SESSION_KEY) == user._meta.pk.value_to_string(user)
 
 
 class LoginSerializer(serializers.Serializer):
@@ -332,6 +344,10 @@ class UserSerializer(VuedaSerializer):
         """
         Check the password that the write sends, after every field has validated.
 
+        A signed-in requesting user must have reauthenticated recently to create a user, to set any password, or to
+        change the email address of an existing user, as ``_check_recent_reauthentication`` describes. That check
+        runs after field validation and before the password validators.
+
         A ``password_confirm`` that differs from ``password`` fails under ``password_confirm``. The password then
         runs through ``AUTH_PASSWORD_VALIDATORS`` with the user that the write leaves: the saved user with the
         write's values applied on an update, or a new unsaved user on a create. A validator that compares the
@@ -340,16 +356,18 @@ class UserSerializer(VuedaSerializer):
         A refused password fails under ``password``, with one message for each validator that refuses it. One response
         reports both errors.
 
-        A write that sends no password checks nothing. ``to_internal_value`` leaves out the empty password of a
-        welcome-email write, so such a write checks nothing too.
+        A write that sends no password runs no password check. ``to_internal_value`` leaves out the empty password of
+        a welcome-email write, so such a write runs none either.
 
-        A subclass that overrides ``validate`` must call ``super().validate(attrs)``. Without that call, no password
-        validator and no ``password_confirm`` check runs, and ``VuedaSerializer.validate`` no longer refuses fields
-        that the serializer does not have. To refuse a password for a reason of your own, override
-        ``validate_password``, which runs first, and return the value.
+        A subclass that overrides ``validate`` must call ``super().validate(attrs)``. Without that call, no
+        reauthentication, password validator, or ``password_confirm`` check runs, and ``VuedaSerializer.validate``
+        no longer refuses fields that the serializer does not have. To refuse a password for a reason of your own,
+        override ``validate_password``, which runs first, and return the value.
         """
         attrs = super().validate(attrs)
         password = attrs.get("password")
+        if password is not None or self._saved_user() is None or self._changes_email(attrs):
+            self._check_recent_reauthentication(attrs)
         errors = {}
         if "password_confirm" in attrs and attrs["password_confirm"] != password:
             errors["password_confirm"] = ["Password and Confirm Password must be the same."]
@@ -380,6 +398,72 @@ class UserSerializer(VuedaSerializer):
         """
         return value
 
+    def _saved_user(self):
+        """Return the saved user that this write updates, or ``None`` for a create.
+
+        It is the user that a top-level write updates, or the one that a nested row names, as ``_find_link_rule_row``
+        finds it.
+        """
+        saved = self._link_rule_row if isinstance(self._link_rule_row, User) else self.instance
+        return saved if isinstance(saved, User) else None
+
+    def _changes_email(self, attrs):
+        """Return whether the write changes the email address of an existing user.
+
+        A password reset sends its link to that address, so changing it is a way to take over the account. An update
+        form sends every field, and it resends the saved address unchanged, which is no change. Any other difference
+        counts, even one of letter case only, because a looser comparison can treat two different mailboxes as one.
+        A create has no saved address to change. ``validate`` asks for a reauthentication on every create.
+        """
+        saved = self._saved_user()
+        return saved is not None and "email" in attrs and attrs["email"] != saved.email
+
+    def _check_recent_reauthentication(self, attrs):
+        """
+        Refuse a write unless the user reauthenticated recently.
+
+        ``validate`` calls this method for a write that creates a user, sets a password, or changes an email address.
+
+        A signed-in user must have reauthenticated within ``ACCOUNT_REAUTHENTICATION_TIMEOUT``, as
+        ``did_recently_authenticate`` decides, whether the account is their own or another user's. Without the
+        check, someone with a stolen session could set the password of the account, or of any account that the user
+        may update. They could also change its email address, then set a new password through a password reset. Or
+        they could create a user of their own, with a password or with a welcome email to their own address, and keep
+        that access after the session ends. Every create is checked, so no combination of fields avoids the rule.
+        Otherwise the write raises ``ReauthenticationRequired``, which answers ``401`` with
+        ``Reauthentication required``.
+
+        A user with neither a usable password nor a two-factor device, such as one who signs in through another
+        provider, has no way to reauthenticate. They may still set their own password, which is how they get a way
+        to reauthenticate, as allauth's own set-password flow allows. That is a deliberate trade-off: a stolen session
+        of such a user can set a password that outlasts the session, but without it the user could never get one.
+        Any other such write raises ``PermissionDenied`` with a message that says why: a new user, a change of their
+        own email address, which gives them no way to reauthenticate, and either change on another user's account.
+
+        Only a user who signed in through a session can reauthenticate, because the reauthentication is recorded in
+        the session. So the check applies only to such a user, the case that a stolen session cookie creates. A
+        client that authenticates in another way, such as with a token, has nothing to reauthenticate and passes.
+        So do an anonymous request, such as a public sign-up that sets its own password, and a write without a
+        request, such as one from a management command.
+
+        ``_saved_user`` decides whether the account is the requesting user's own.
+        """
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated or not _signed_in_by_session(request, user):
+            return
+        if did_recently_authenticate(request):
+            return
+        if required_flow(user) is not None:
+            raise ReauthenticationRequired()
+        saved = self._saved_user()
+        if saved is not None and saved.pk == user.pk and not self._changes_email(attrs):
+            return
+        raise PermissionDenied(
+            "Set a password for your own account first. Until then, you may not create a user, change an email "
+            "address, or set another user's password."
+        )
+
     def _user_after_write(self, attrs):
         """
         Return an unsaved user that holds the values that the write leaves, for the password validators.
@@ -391,8 +475,8 @@ class UserSerializer(VuedaSerializer):
         left out: the validators compare the password with plain values, and a nested write puts the related row's
         data there, which a foreign key does not accept.
         """
-        saved = self._link_rule_row if isinstance(self._link_rule_row, User) else self.instance
-        user = copy.copy(saved) if isinstance(saved, User) else User()
+        saved = self._saved_user()
+        user = User() if saved is None else copy.copy(saved)
         concrete_names = {field.name for field in User._meta.concrete_fields if not field.is_relation}
         for name, value in attrs.items():
             if name in concrete_names and name != "password":
@@ -411,12 +495,31 @@ class UserSerializer(VuedaSerializer):
         return user
 
     def update(self, instance, validated_data):
-        if "password" in validated_data:
-            password = validated_data.pop("password")
-            instance.set_password(password)
+        password_changed = "password" in validated_data
+        if password_changed:
+            instance.set_password(validated_data.pop("password"))
         if "password_confirm" in validated_data:
             validated_data.pop("password_confirm")
-        return super().update(instance, validated_data)
+        updated = super().update(instance, validated_data)
+        if password_changed:
+            self._keep_requester_signed_in(updated)
+        return updated
+
+    def _keep_requester_signed_in(self, user):
+        """
+        Keep the requesting user's session after they change their own password.
+
+        Django ends every session whose password hash no longer matches. The change password route keeps the session
+        that made the change, unless ``REST_AUTH["LOGOUT_ON_PASSWORD_CHANGE"]`` is set, and so does this method. The
+        user's other sessions end.
+        """
+        request = self.context.get("request")
+        requester = getattr(request, "user", None)
+        if requester is None or requester.pk != user.pk or not _signed_in_by_session(request, requester):
+            return
+        if not rest_auth_settings.LOGOUT_ON_PASSWORD_CHANGE:
+            # A session in the cache does not roll back with the database, so it changes only once the password has.
+            transaction.on_commit(partial(update_session_auth_hash, request, user))
 
 
 class GroupSerializer(serializers.ModelSerializer):

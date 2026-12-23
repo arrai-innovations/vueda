@@ -95,6 +95,12 @@ A {@api ext:django:django.contrib.contenttypes.fields.GenericForeignKey} points 
 
 When `VuedaSerializer` builds the content type field from the model, the field is a VUEDA relation field. A write that sets the content type then also needs `list` on `contenttypes.ContentType`.
 
+## Recent Reauthentication for User Accounts {#recent-reauthentication}
+
+Permission to create or update users does not cover every write on its own. A write through {@api py:class:vueda.user.serializers.UserSerializer} that creates a user, sets a password, or changes an existing user's email address also needs a recent {@term Reauthentication} from the requesting user. The rule applies to a user who signed in through a session, on their own account and on other users' accounts. Without a recent reauthentication, the server answers `401` with `Reauthentication required` and saves nothing. The permission checks still run, so a reauthentication never grants a change that the user may not make.
+
+[Build a Re-Authentication View](../guides/build-auth-views.md#build-a-re-authentication-view) lists the other requests that need a reauthentication, and the writes that this rule leaves out.
+
 ## Model Info Access
 
 [`ModelInfoViewSet`]{@api py:class:vueda.info.viewsets.ModelInfoViewSet} answers a signed-in user who may act on the model that the {@term Model Info} describes. The user must pass at least one action of the model's viewset, so that its `model_actions` is not empty. An action counts when it is one of these:
