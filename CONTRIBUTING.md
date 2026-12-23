@@ -23,6 +23,22 @@ or a feature in it.
   including the tests, checks, and changelog fragment. The maintainers may
   close a pull request that does not.
 
+## Report a security problem
+
+Report a security problem privately, as [SECURITY.md](SECURITY.md) describes.
+Do not describe it in a public issue, pull request, commit message, or comment.
+This rule applies to the maintainers too, and to a problem that you find while
+you work on something else.
+
+Treat a problem as a security problem when released code lets someone do either
+of these things:
+
+- read, change, or delete data that their permissions do not allow; or
+- sign in as another user, or keep access that they should lose.
+
+When you are not sure, report it privately. The maintainers can move a report
+to a public issue, but nobody can take back details that are already public.
+
 ## Make a change
 
 These steps follow one change from a working checkout to a pull request. Each
