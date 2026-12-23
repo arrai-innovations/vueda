@@ -468,7 +468,7 @@ def test_field_limited_list_returns_fields_of_an_expanded_plain_model(
     client_with_permissions, sender, receiver, route, permission, sent
 ):
     queue_item = _email_item(sender, receiver, sent=sent)
-    api_client = client_with_permissions(permission)
+    api_client = client_with_permissions(permission, "vueda_vdq.list_anymailqueueitem")
 
     response = api_client.get(reverse(route), {"f": "id,formatted_name,anymail.subject", "e": "anymail"})
 
@@ -485,7 +485,9 @@ def test_field_limited_list_limits_the_fields_of_each_expanded_detail(
     client_with_permissions, sms_sender, sms_receiver, route, permission, sent
 ):
     _sms_item(sms_sender, sms_receiver, sent=sent)
-    api_client = client_with_permissions(permission)
+    api_client = client_with_permissions(
+        permission, "vueda_vdq.list_smsqueueitem", "vueda_vdq.list_sender", "vueda_vdq.list_receiver"
+    )
 
     response = api_client.get(
         reverse(route), {"f": "id,sms.body,sender.name,receiver.name", "e": "sms,sender,receiver"}

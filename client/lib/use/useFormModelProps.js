@@ -133,6 +133,42 @@ export function formModelExpand(formModelProps, configExpand) {
 }
 
 /**
+ * Reports whether an expanded to-one relation holds only the related object's primary key.
+ *
+ * The server sends the key in place of the object when the user may not list the related object. The form has no
+ * values to edit then, so the inline shows a notice in place of its fields, and a save sends the key unchanged.
+ *
+ * @param {any} value - The relation's form value.
+ * @returns {boolean} `true` for a primary key. An object, a list, and an empty value give `false`.
+ */
+export function isRelatedKey(value) {
+    return typeof value === "number" || (typeof value === "string" && value !== "");
+}
+
+/**
+ * Removes from `submitFields` each inline relation that holds only a primary key and that the server accepts only as
+ * an object.
+ *
+ * A serializer can declare a relation only as an expand, with no plain field for it. The server then rejects a
+ * primary key for that relation as an unknown field. A relation with a plain field stays, because a full update
+ * needs its value.
+ *
+ * @param {string[]|undefined} submitFields - The field names to submit.
+ * @param {string[]} expand - The relations that the form renders as inline fieldsets, from {@link formModelExpand}.
+ * @param {{[fieldName: string]: any}|undefined} values - The form's current values.
+ * @param {{[fieldName: string]: object}|undefined} infoFields - The plain fields that model info reports.
+ * @returns {string[]|undefined} The remaining field names. The result is `undefined` when `submitFields` is.
+ */
+export function omitKeysWithoutPlainField(submitFields, expand, values, infoFields) {
+    if (!infoFields) {
+        return submitFields;
+    }
+    return submitFields?.filter(
+        (fieldName) => !(expand.includes(fieldName) && !infoFields[fieldName] && isRelatedKey(values?.[fieldName])),
+    );
+}
+
+/**
  * Returns the relations that a save request names in its nested-write parameter, `NESTED_WRITE_PARAM`.
  *
  * The server reads the body value of each named relation as nested objects. The result keeps each relation from
@@ -145,13 +181,16 @@ export function formModelExpand(formModelProps, configExpand) {
  * name, the server reads the `null` as a value for the relation's plain field. Most serializer setups reject that
  * value.
  *
+ * A relation that holds only a primary key stays out of the parameter, so the server reads the key through the
+ * relation's plain field. {@link isRelatedKey} describes when that happens.
+ *
  * @param {string[]} expand - The relations that the form renders as inline fieldsets, from {@link formModelExpand}.
  * @param {{[fieldName: string]: any}|undefined} body - The values that the request sends in its body, from
  *  `objectFormSubmitValues` in `use/useObjectForm`.
  * @returns {string[]} The relation names to send.
  */
 export function formModelSaveExpand(expand, body) {
-    return expand.filter((relation) => body?.[relation] !== undefined);
+    return expand.filter((relation) => body?.[relation] !== undefined && !isRelatedKey(body[relation]));
 }
 
 const hyphenate = (key) => key.replace(/\B([A-Z])/g, "-$1").toLowerCase();

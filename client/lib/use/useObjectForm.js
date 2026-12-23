@@ -5,16 +5,23 @@
  */
 import { useLoadingError } from "@arrai-innovations/reactive-helpers";
 import { toast } from "@arrai-innovations/vue-sonner";
+import { storeUser } from "@vueda/stores/storeUser.js";
 import { useConfirmationController } from "@vueda/use/useConfirmationController.js";
 import { useLeaveUnload } from "@vueda/use/useLeaveUnload.js";
 import { sentenceCase } from "@vueda/utils/case.js";
-import { DETAIL_VIEW_CRUD_NAME, LIST_VIEW_CRUD_NAME, VALIDATION_SUMMARY_ANCHOR } from "@vueda/utils/constants.js";
+import {
+    DETAIL_VIEW_CRUD_NAME,
+    LIST_VIEW_CRUD_NAME,
+    REAUTHENTICATION_FLOW_IDS,
+    VALIDATION_SUMMARY_ANCHOR,
+} from "@vueda/utils/constants.js";
 import { ConfirmationRequiredError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import { comparableLookupValue } from "@vueda/utils/lookupValues.js";
 import { recordSubmittedRows, toListIndexPaths } from "@vueda/utils/submittedPaths.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import omit from "lodash-es/omit.js";
 import pick from "lodash-es/pick.js";
+import { getActivePinia } from "pinia";
 import { computed, nextTick, onScopeDispose, reactive, watch } from "vue";
 import { useRouter } from "vue-router";
 
@@ -516,6 +523,51 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
     }
 };
 
+/** The id of the toast that asks the user to reauthenticate, so a repeated refusal replaces it. */
+const REAUTHENTICATE_TOAST_ID = "vueda-object-form-reauthenticate";
+
+/**
+ * Asks the user to confirm their identity when the server refused a save because the session is not recent.
+ *
+ * The server answers such a save with a `401`. A `401` can also mean that the user is signed out, so this function
+ * refetches the current user and prompts only when a signed-in user owes a reauthentication flow.
+ *
+ * The prompt opens the `reauthenticate` route in a new tab. The form stays mounted, so it keeps every value that the
+ * user entered, including a password, without writing it to storage or to a URL.
+ *
+ * @param {object} options
+ * @param {Error} options.error - The error from the save.
+ * @param {import("pinia").Pinia} options.pinia - The application's Pinia instance.
+ * @param {import("vue-router").Router} options.router - The router.
+ * @returns {Promise<boolean>} Whether the user was prompted.
+ */
+async function promptToReauthenticate({ error, pinia, router }) {
+    if (error?.response?.status !== 401) {
+        return false;
+    }
+    const userStore = storeUser(pinia);
+    try {
+        await userStore.fetchCurrentUser({ preserveError: true });
+    } catch {
+        return false;
+    }
+    if (!userStore.loggedIn || !REAUTHENTICATION_FLOW_IDS.includes(userStore.authPendingFlow)) {
+        return false;
+    }
+    if (!router.hasRoute("reauthenticate")) {
+        console.warn("useObjectForm: a save needs a reauthentication, but the router has no `reauthenticate` route.");
+        return false;
+    }
+    const { href } = router.resolve({ name: "reauthenticate" });
+    toast.warning("Confirm your identity to save", {
+        id: REAUTHENTICATE_TOAST_ID,
+        description: "Your changes are still here. Confirm your identity in a new tab, then come back and save again.",
+        duration: Infinity,
+        action: { label: "Confirm identity", onClick: () => window.open(href, "_blank") },
+    });
+    return true;
+}
+
 /**
  * @typedef {object} ObjectFormInstance
  * @property {ObjectFormState} state - The form state.
@@ -537,6 +589,11 @@ export const defaultOnSubmissionSuccess = async ({ isUpdate, state, toast, route
  *  form. The objectForm is `loading` when the form is submitting, `instanceObject.state.loading` is not tied in.
  *  The form will warn the user if they have unsaved changes when they try to navigate away from the page.
  *  The form will also display a toast message when the form is successfully submitted or when an error occurs.
+ *
+ * The server can refuse a save with a `401` because the signed-in user has not reauthenticated recently. The form then
+ *  keeps its values and shows a toast that opens the `reauthenticate` route in a new tab. The user confirms their
+ *  identity there and saves again. The `onSubmissionError` hook does not receive that error. It receives any other
+ *  `401`, such as one for a signed-out user.
  *
  * @example
  * ```vue
@@ -640,6 +697,16 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
     };
     useLeaveUnload(state);
     const router = useRouter();
+    const pinia = getActivePinia();
+    let reauthenticationPrompted = false;
+    // Outlives the prompt: true from a refusal until a save succeeds.
+    let reauthenticationOwed = false;
+    const dismissReauthenticationPrompt = () => {
+        if (reauthenticationPrompted) {
+            reauthenticationPrompted = false;
+            toast.dismiss(REAUTHENTICATE_TOAST_ID);
+        }
+    };
     const promises = {
         submit: null,
     };
@@ -651,6 +718,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
         request?.cancel?.();
         request = null;
         confirmation.cancel();
+        dismissReauthenticationPrompt();
         promises.submit = null;
         loadingError.clearLoading();
     };
@@ -707,6 +775,14 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             // The record moved to its saved lookup value as soon as the update succeeded, so a `pk` change to that
             // value keeps the form's state, whether the hook, the route, or the callback below makes it.
             savedLookupValue = changedLookupValue;
+            if (reauthenticationOwed) {
+                reauthenticationOwed = false;
+                // The user confirmed their identity in another tab, so this tab's store still names the flow. A route
+                // guard waits for this request, so the redirect after the save does not ask for it again.
+                storeUser(pinia)
+                    .fetchCurrentUser({ preserveError: true })
+                    .catch(() => {});
+            }
             try {
                 await returnObject.onSubmissionSuccess({ formContext, toast, router, isUpdate, state });
             } finally {
@@ -769,6 +845,18 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
         // Clear the instance error before the hook runs. While it is set, the view's ErrorDisplay renders it above
         // the form, and the hook would measure that layout when it scrolls to the first error.
         instanceObject.clearError();
+        const prompted = await promptToReauthenticate({ error, pinia, router });
+        if (generation !== targetGeneration) {
+            if (prompted) {
+                toast.dismiss(REAUTHENTICATE_TOAST_ID);
+            }
+            return;
+        }
+        if (prompted) {
+            reauthenticationPrompted = true;
+            reauthenticationOwed = true;
+            return;
+        }
         const handled = await returnObject.onSubmissionError({ error, formContext, toast, isUpdate, state });
         if (generation !== targetGeneration) {
             return;
@@ -789,6 +877,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             loadingError.clearError();
             loadingError.setLoading();
             state.submitErrored = false;
+            dismissReauthenticationPrompt();
 
             // set all fields as touched to show errors
             formContext.setAllTouched();

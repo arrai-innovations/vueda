@@ -441,6 +441,7 @@ def cart_with_item(monkeypatch, user_with_permissions):
             "store.list_productoption",
             "store.create_cartitem",
             "store.update_cartitem",
+            "store.list_cartitem",
         ),
     )
 
@@ -496,6 +497,8 @@ def test_nested_child_rows_find_their_saved_rows_in_one_query(cart_with_item):
         )
         for _ in range(2)
     ]
+    # Django loads the user's permissions at the first check and keeps them, so load them before counting.
+    cart_with_item.user.get_all_permissions()
 
     assert nested_validation_queries(cart_with_item, items) == nested_validation_queries(cart_with_item, items[:1])
 
@@ -626,7 +629,9 @@ def test_reverse_one_to_one_row_without_a_key_is_validated_as_a_new_row(monkeypa
         entry["id"] = note.pk
     payload = {"name": parent.name, "note": entry}
     request = Request(APIRequestFactory().put("/linkable/?nw=note", payload, format="json"), parsers=[JSONParser()])
-    request.user = user_with_permissions("inline.update_inlineparent", "inline.list_inlineparent")
+    request.user = user_with_permissions(
+        "inline.update_inlineparent", "inline.list_inlineparent", "inline.list_inlinenote"
+    )
     view = view_for(InlineParentSerializer)(request=request, args=(), kwargs={"pk": parent.pk}, format_kwarg=None)
     view.action = "update"
     serializer = view.get_serializer(parent, data=payload)

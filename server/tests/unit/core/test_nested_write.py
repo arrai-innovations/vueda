@@ -81,6 +81,7 @@ class TestNestedWriteHistoryAnnotation(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
         "Invoice Updater": [
             ("store", "Invoice", "update"),
+            ("store", "InvoiceLine", "list"),
         ]
     }
 
@@ -116,6 +117,7 @@ class TestCreateIssue(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
         "Invoice Updater": [
             ("store", "Invoice", "update"),
+            ("store", "InvoiceLine", "list"),
         ]
     }
 
@@ -175,7 +177,11 @@ class TestCreateIssue(BaseTestUserMixin, BaseTestGroupMixin):
 @pytest.mark.django_db
 class TestNestedInlineRemoval(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
-        "Invoice Updater": [("store", "Invoice", "update"), ("store", "Invoice", "create")],
+        "Invoice Updater": [
+            ("store", "Invoice", "update"),
+            ("store", "Invoice", "create"),
+            ("store", "InvoiceLine", "list"),
+        ],
     }
     users_to_create: ClassVar[dict] = {
         "invoice_updater@domain.invalid": {
@@ -218,7 +224,7 @@ class TestNestedInlineRemoval(BaseTestUserMixin, BaseTestGroupMixin):
         assert store_models.InvoiceLine.objects.filter(pk=other_line.pk).exists()
 
     def test_parent_update_leaves_another_parents_child_unchanged(self, api_client):
-        """A child pk that belongs to another parent neither moves nor updates that row."""
+        """A child pk that belongs to another parent fails like an unknown key, and leaves that row alone."""
         api_client.force_authenticate(user=self.users["invoice_updater@domain.invalid"])
         invoice = store_models.Invoice.objects.create(name="Test Invoice")
         other_invoice = store_models.Invoice.objects.create(name="Other Invoice")
@@ -230,17 +236,15 @@ class TestNestedInlineRemoval(BaseTestUserMixin, BaseTestGroupMixin):
             format="json",
         )
 
-        assert response.status_code == status.HTTP_200_OK, response_body(response)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        assert response.data["invoice_lines"] == [{"id": [f"Object with pk={other_line.pk} does not exist."]}]
         other_line.refresh_from_db()
         assert other_line.invoice_id == other_invoice.pk
         assert other_line.name == "Other line"
-        # The pk matches none of this parent's rows, so the entry saves as a new row here.
-        assert list(store_models.InvoiceLine.objects.filter(invoice=invoice).values_list("name", flat=True)) == [
-            "Taken line"
-        ]
+        assert not store_models.InvoiceLine.objects.filter(invoice=invoice).exists()
 
     def test_parent_create_leaves_another_parents_child_unchanged(self, api_client):
-        """A create treats a child pk from another parent as a new row, and leaves that row alone."""
+        """A create refuses a child pk from another parent, and leaves that row alone."""
         api_client.force_authenticate(user=self.users["invoice_updater@domain.invalid"])
         other_invoice = store_models.Invoice.objects.create(name="Other Invoice")
         other_line = store_models.InvoiceLine.objects.create(invoice=other_invoice, name="Other line", amount="30.00")
@@ -254,7 +258,9 @@ class TestNestedInlineRemoval(BaseTestUserMixin, BaseTestGroupMixin):
             format="json",
         )
 
-        assert response.status_code == status.HTTP_201_CREATED, response_body(response)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)
+        assert response.data["invoice_lines"] == [{"id": [f"Object with pk={other_line.pk} does not exist."]}]
+        assert not store_models.Invoice.objects.filter(name="New Invoice").exists()
         other_line.refresh_from_db()
         assert other_line.invoice_id == other_invoice.pk
         assert other_line.name == "Other line"
@@ -464,6 +470,7 @@ class TestNestedUnknownKeys(BaseTestUserMixin, BaseTestGroupMixin):
             ("store", "Invoice", "update"),
             ("store", "Invoice", "create"),
             ("store", "Invoice", "read"),
+            ("store", "InvoiceLine", "list"),
         ],
     }
     users_to_create: ClassVar[dict] = {

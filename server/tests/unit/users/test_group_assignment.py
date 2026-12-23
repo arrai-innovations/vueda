@@ -43,6 +43,12 @@ def registered(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def recently_reauthenticated(monkeypatch):
+    # Setting a password needs a recent reauthentication, which test_password_reauthentication.py covers.
+    monkeypatch.setattr("vueda.user.serializers.did_recently_authenticate", lambda request: True)
+
+
 @pytest.fixture
 def privileged_group():
     group = Group.objects.create(name="Privileged")

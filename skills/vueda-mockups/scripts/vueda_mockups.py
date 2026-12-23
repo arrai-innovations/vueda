@@ -245,7 +245,13 @@ def text_input(name: str, value: str = "", required: bool = False) -> Markup:
 
 
 def number_input(name: str, value: int | float | str = "") -> Markup:
+    """A number input with decrease and increase buttons, as an integer or float field shows."""
     return _fill(PARTS["widgets"]["number_input"], name=name, value=str(value), attrs=None)
+
+
+def decimal_input(name: str, value: str = "") -> Markup:
+    """A text input for a decimal field. Pass the value with the field's decimal places, such as "1.50"."""
+    return _fill(PARTS["widgets"]["decimal_input"], name=name, value=value, attrs=None)
 
 
 def textarea(name: str, value: str = "") -> Markup:

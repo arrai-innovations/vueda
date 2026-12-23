@@ -57,6 +57,8 @@ The update and read forms now show:
 
 The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card leaves out the primary key and any field that model info marks hidden. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
 
+An inline shows only the related rows that the user may list. When the user may not list the row behind `customer`, the server sends its primary key instead of the object. The card then shows a notice in place of the fields, and a save keeps the link as it is. `items` leaves such rows out. [Related Rows That an Expand Returns](../core-concepts/field-and-expand-semantics.md#related-rows-that-an-expand-returns) describes the rule. Give `list` on each related model to the roles that edit its rows.
+
 ## Show the Rows as a Table
 
 Set {@api vue:component:FieldSetTabularInline} as the relation's field component to show its rows as a table:

@@ -23,6 +23,22 @@ or a feature in it.
   including the tests, checks, and changelog fragment. The maintainers may
   close a pull request that does not.
 
+## Report a security problem
+
+Report a security problem privately, as [SECURITY.md](SECURITY.md) describes.
+Do not describe it in a public issue, pull request, commit message, or comment.
+This rule applies to the maintainers too, and to a problem that you find while
+you work on something else.
+
+Treat a problem as a security problem when released code lets someone do either
+of these things:
+
+- read, change, or delete data that their permissions do not allow; or
+- sign in as another user, or keep access that they should lose.
+
+When you are not sure, report it privately. The maintainers can move a report
+to a public issue, but nobody can take back details that are already public.
+
 ## Make a change
 
 These steps follow one change from a working checkout to a pull request. Each
@@ -505,8 +521,12 @@ git tag client-v3.0.0-beta.2 "$MERGE"
 git tag server-v3.0.0b2 "$MERGE"
 git tag docs-v3.0.0-beta.2 "$MERGE"
 git tag 3.0.0b2 "$MERGE"
-git push origin client-v3.0.0-beta.2 server-v3.0.0b2 docs-v3.0.0-beta.2 3.0.0b2
+git push origin client-v3.0.0-beta.2 server-v3.0.0b2 docs-v3.0.0-beta.2
+git push origin 3.0.0b2
 ```
+
+Push the template tag on its own. GitHub sends no event when one push holds more
+than three tags, so CircleCI would start no pipeline and nothing would publish.
 
 The template tag is the server version with no prefix. Copier reads it as the
 version of the starter templates, and `copier update` moves a generated project

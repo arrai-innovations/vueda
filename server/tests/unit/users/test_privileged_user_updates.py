@@ -14,6 +14,7 @@ from tests.conftest import TEST_PASSWORD
 from tests.conftest import generated_password
 from tests.unit.users.test_group_assignment import GROUP_PERMISSION
 from tests.unit.users.test_group_assignment import USER_PERMISSIONS
+from tests.unit.users.test_group_assignment import recently_reauthenticated  # noqa: F401
 from tests.unit.users.test_group_assignment import registered  # noqa: F401
 from tests.unit.users.test_group_assignment import send
 from vueda.workflow.models import State

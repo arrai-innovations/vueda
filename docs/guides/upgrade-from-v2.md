@@ -39,7 +39,7 @@ Export your own `Historical*` tables before you apply those migrations, so that 
 Server v3 requires Python 3.12 to 3.14, Django 6.1, and Django REST framework 3.18 or later. It installs from the public PyPI index as `vueda`. Remove any private index and source binding for `vueda` from your `pyproject.toml`. The beta is a prerelease. A version range selects it, and every other package resolves to a final release:
 
 ```bash
-uv add "vueda>=3.0.0b5,<4" "psycopg[binary]"
+uv add "vueda>=3.0.0b6,<4" "psycopg[binary]"
 ```
 
 VUEDA requires psycopg 3, the PostgreSQL driver, and your project chooses its build:
@@ -67,6 +67,7 @@ These dependencies changed:
 - **History middleware.** Remove `simple_history.middleware.HistoryRequestMiddleware` from any `MIDDLEWARE` list or ASGI stack that you build yourself. `get_defaults()` adds `vueda.history.middleware.VuedaHistoryMiddleware` after `AuthenticationMiddleware`. A hand-built `MIDDLEWARE` must add it at that position. The checks `vueda_history.W001` and `W002` report a missing or misplaced middleware.
 - **Logging.** Remove references to the `ignore_validation_warnings` filter and to the `vueda.core.logging_filters` module. Neither exists in v3, and a reference fails at startup.
 - **CORS.** If you replace `CORS_ALLOW_HEADERS`, add `acknowledge-warnings`. If you replace `CORS_EXPOSE_HEADERS`, add `retry-after`.
+- **Password validators.** `AUTH_PASSWORD_VALIDATORS` now holds all four of Django's validators and `PwnedPasswordsValidator`. New passwords that resemble the account's email or name, or that hold only digits, fail. Existing passwords keep working. A project that sets its own list keeps it.
 - **Throttle rates.** The `anon`, `user`, and `dj_rest_auth` rates are gone, and several auth rates are new. Override single keys of `DEFAULT_THROTTLE_RATES` instead of replacing the dictionary. [Rate-Limited Auth Endpoints](configure-cache-and-sessions.md#rate-limited-auth-endpoints) lists the rates and the proxy settings that identify a client address.
 - **Anymail webhooks.** When `EMAIL_BACKEND` is the Mailgun backend, server v2 stored the webhook secret under a key that Anymail never read. Server v3 sets `ANYMAIL_WEBHOOK_SECRET` in that case, so Anymail now checks basic authentication on every webhook. Add `user:password@` credentials that match the secret to each Mailgun webhook URL. Without them, Anymail rejects tracking events, and queue items stay in `awaiting`. `get_defaults()` sets no webhook secret for other email backends, so set `ANYMAIL_WEBHOOK_SECRET` yourself when you use one.
 - **Empty choices.** VUEDA no longer reads `EMPTY_CHOICE_LABEL` or `EMPTY_CHOICE_VALUE`. Remove them from your settings.
@@ -92,6 +93,7 @@ These dependencies changed:
 - **Nested writes.** A nested write to a forward foreign key, one-to-one, or many-to-many relation now runs the related model's viewset permissions. Register a canonical viewset for each related model that a nested write changes, and grant create or update on it. [Set Up Permissions for Related Rows](nested-writable-inlines.md#permissions-for-related-rows) lists the steps.
 - **Permission name mapping.** `PERMISSION_NAMES_MAPPING` accepts only two values: the default mapping, and the mapping to Django's names, `{"create": "add", "update": "change", "read": "view", "list": "view"}`. The check `vueda_core.E018` reports any other value. [Map Django and VUEDA Permission Names](permission-name-mapping.md) covers both values.
 - **File and image fields.** Model `FileField` and `ImageField` columns serialize as `{name, url}`. Declare a stock DRF `FileField` or `ImageField` on the serializer to keep a plain URL string for one field.
+- **Password checks in `UserSerializer`.** `UserSerializer.validate` runs the password validators and compares `password_confirm` with `password`. A subclass that overrides `validate` must call `super().validate(attrs)`. Otherwise its writes skip both checks. `validate_password` and `validate_password_confirm` remain as hooks that return the value. `UserSerializer.TEMPORARY_PASSWORD` is removed, so delete any use of it.
 - **Unhandled exceptions.** VUEDA's exception handler now rolls back the request transaction when it answers an unhandled exception with `500`. Server v2 committed the writes that a custom view made before it raised. A custom view that must keep such a write must make it outside the request transaction.
 
 ### Run the Migrations
@@ -139,9 +141,12 @@ Several v2 permission paths admitted requests that v3 refuses. Before you deploy
 - **Transitions need object `read`.** Transition discovery and execution require the `read` permission on each target object. `read_workflow` alone no longer lets a user list or run an object's transitions. [Which Gate Each Workflow Endpoint Applies](../core-concepts/workflow-permission-overlay.md#which-gate-each-workflow-endpoint-applies) lists every endpoint.
 - **Field choices for serializer-only fields** require `read` on the serializer's model. A related field also requires `list` on the related model. Server v2 served these choices to any caller, including anonymous ones.
 - **Filter choices** come only from rows that the user may list.
+- **Expanded relations** return a related row's fields only to a user who may list that row on the related model. A to-one expand of any other row returns its primary key in place of the object, and a to-many expand leaves the row out. Give `list` on each related model to the roles that read its fields through `e`. In your own client code, accept a primary key where an expanded object was. A registered viewset's `get_queryset()` must work without URL arguments or query parameters, because an expand of its model calls it. [Related Rows That an Expand Returns](../core-concepts/field-and-expand-semantics.md#related-rows-that-an-expand-returns) describes the rule.
+- **Nested writes** change, unlink, or remove only the related rows that the user may list on the related model. A row that the user may not list keeps its data and its link, and a body that names it answers `400`. A plain list of primary keys on a VUEDA relation field also keeps the links to such rows, and the request still answers `200`. Declare the field with `links_any_row=True` when a write should be able to remove them. Give `list` on each child model to the roles that edit its rows inside a parent. Without it, a save that sends the saved rows fails. `VuedaSerializer` no longer calls drf-writable-nested's `delete_reverse_relations_if_need`, so move an override of it to `perform_nested_delete_or_update`. [Rows That the User May Not List](../core-concepts/nested-write-compatibility.md#rows-that-the-user-may-not-list) describes the rule.
 - **VDQ email attachments.** Check that each role that downloads attachments can read a linked queue item or sent item. [Attachment Downloads](../core-concepts/vdq-and-background-work.md#attachment-downloads) explains which permissions apply.
 - **Generic foreign key targets** must be rows that the user may list on the target model. A write that sets the content type or the object id of a `GenericForeignKey` fails with a `400` for any other target. Give `list` on each target model to the roles that set such a link. [Related Rows That a Write Links](../core-concepts/permission-model.md#related-rows-that-a-write-links) describes the rule and the `links_any_row` setting.
 - **`UserSerializer` updates and group changes.** Only a superuser may update a superuser. Any other user may update another user only when that user holds no permission that they lack. They may add or remove a group only when they hold every permission that the group or its workflow state rules name. Give a role that manages users the permissions of the users and groups that it manages.
+- **New users, passwords, and email addresses through `UserSerializer`.** A user who signed in through a session must have reauthenticated recently to create a user, to set any password, or to change an existing user's email address. Otherwise the write answers `401` with `Reauthentication required`. VUEDA's create and update forms ask the user to confirm their identity, and they need a `reauthenticate` route. Any other client must do the same, then send the write again. Remove a rule that your own subclass added to refuse self-service password changes for this reason. [Recent Reauthentication for User Accounts](../core-concepts/permission-model.md#recent-reauthentication) describes the rule.
 
 ### Update API Consumers
 
@@ -158,7 +163,7 @@ The VUEDA client handles these changes. Update any other client or integration t
 - Object responses include `available_actions` only when `f` names it.
 - `model_ordering` is an object with `default` and `fields`. `model_filtering` reports dotted names. Filter choices have no empty option, and their values are strings.
 - Invalid `f` and `e` names come back as plain strings in the error list.
-- A nested write matches child primary keys only among the parent's own children. A v2 client that moved a child to another parent by sending its key under the new parent now creates a new row. To move a child, update its foreign key through the child's own endpoint.
+- A nested write matches child primary keys only among the parent's own children. A key that matches none of them answers `400`. A v2 client that moved a child to another parent by sending its key under the new parent now gets that error. To move a child, update its foreign key through the child's own endpoint.
 - `model_filtering` reports `AllValuesChoiceField` and `AllValuesMultipleChoiceField` as the `type_filter` of value-derived filters, where v2 reported `ChoiceField` and `MultipleChoiceField`.
 - `vueda.user/_allauth/` is no longer mounted. Recovery codes are at `vueda.user/2fa/recovery-codes/`.
 - The who-is response carries `auth_pending_flow` in place of `recently_logged_in`.
@@ -239,7 +244,8 @@ The widgets that wrapped PrimeVue controls have new names:
 | ----------------------------- | ---------------------------------------------- |
 | `CharField`                   | `WidgetTextInput`                              |
 | `TextField`                   | `WidgetTextTextarea`                           |
-| Number fields                 | `WidgetNumberInput`                            |
+| Integer and float fields      | `WidgetNumberInput`                            |
+| `DecimalField`                | `WidgetDecimalInput`                           |
 | `DateField`, `DateTimeField`  | `WidgetDateField`                              |
 | `TimeField`                   | `WidgetTimeField`                              |
 | Date ranges, `TimeRangeField` | `WidgetDateRangeField`, `WidgetTimeRangeField` |
@@ -326,7 +332,7 @@ v3 fixes these v2 defects. Each one may need a review of data or accounts that v
 
 - **Public signup.** Server v2 mounted every allauth headless route, including `vueda.user/_allauth/browser/v1/auth/signup`. Anyone could create an account and get a signed-in session. Review accounts that nobody on your side created. Server v3 does not mount the allauth routes. Do not mount allauth's signup route yourself: VUEDA's account adapter leaves signup open, so a mounted signup route accepts new accounts.
 - **Nested writes across parents.** Server v2 looked up nested child rows by primary key across the whole child table. A user who could update one parent could move another parent's child row into it and change it. Review child rows whose parent changed.
-- **Nested writes to related models** skipped the related model's permissions.
+- **Nested writes to related models** skipped the related model's permissions. A user who could update only a parent could change any related row, including a user's password or email when the parent's serializer nested `UserSerializer`. Review changes to related rows and user accounts that came through a parent.
 - **State permission bypass.** On a viewset that used `HasWorkflowViewMixin`, any `StatePermission` row on the model's workflow let every authenticated user pass the model permission checks. That covered list, create, and other actions that do not fetch one object. The workflow endpoints skipped their model check in the same case. Transitions also ignored object `read`.
 - **Password hashes in history.** `AbstractVUEDAUserWithHistory` recorded password hashes, and the v2 history endpoints and `history` expand could return them to anyone who could read the user.
 - **Forgot-password enumeration.** Server v2 answered "Email not found" for unknown addresses.
@@ -340,6 +346,9 @@ v3 fixes these v2 defects. Each one may need a review of data or accounts that v
 - **Anymail webhooks.** On the Mailgun backend, the tracking endpoints of providers other than Mailgun accepted unauthenticated events.
 - **VDQ email attachments.** If your project mounted VDQ's URLs, any signed-in user could download any stored email attachment by ID. Review access logs for downloads from `vueda.vdq/attachments/<id>/` by users who could not read the linked emails. [GHSA-rc6x-jw9g-2f33](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-rc6x-jw9g-2f33) describes the exposure.
 - **User and group changes through `UserSerializer`.** A user who could update users could change a superuser's password or email, and add any group to any account, including their own. Review password, email, and group changes that a user who is not a superuser made to other accounts or to their own groups. [GHSA-8356-47pq-5ph8](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8356-47pq-5ph8) describes the problem.
+- **Placeholder passwords.** A user write that asked for a welcome email and sent no password could leave the account with a password that is public in VUEDA's source. This happened when a serializer nested `UserSerializer`, or created users with `many=True`. Upgrading does not repair those accounts. Run the script in [GHSA-8wvc-6mj5-g8vp](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8wvc-6mj5-g8vp), which finds each one and replaces its password, before you ask its user to reset it.
+- **Hidden rows in nested writes.** A user who could update a parent could change, unlink, or delete related rows that they could not list. Review deletions and changes of related rows by users who could not list them. [GHSA-5qgf-34xp-3qgq](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-5qgf-34xp-3qgq) describes the problem.
+- **Hidden rows in expands.** An expand returned related records, such as a customer's user account, without checking the user's permission on them. Review access logs for requests whose `e` parameter names a relation that the user could not list, or holds a wildcard. [GHSA-w6cq-49fp-x22w](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-w6cq-49fp-x22w) describes the problem.
 - **Group migrations** deleted a group, with its user memberships, when it lost its last permission.
 - **Client caches** kept the previous user's metadata, choices, and workflow data after a sign-out without a page reload. The server still checked every request.
 

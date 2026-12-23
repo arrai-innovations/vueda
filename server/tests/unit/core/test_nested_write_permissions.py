@@ -302,6 +302,9 @@ def deep_cart(monkeypatch):
     cart = models.Cart.objects.create(customer=customer)
     grant(actor, models.Cart, "update")
     grant(actor, models.Customer, "update")
+    # A nested write changes only the rows that the user may list.
+    grant(actor, models.Customer, "list")
+    grant(actor, User, "list")
     register_view(monkeypatch, CustomerWithUserSerializer, view_for(CustomerWithUserSerializer))
     register_view(monkeypatch, UserSerializer, view_for(UserSerializer))
     return SimpleNamespace(
@@ -421,6 +424,8 @@ def test_nested_write_honors_related_workflow_state(monkeypatch, mode):
     option = models.ProductOption.objects.create(product=product, name="Option", sku="nested", gtin="nested")
     item = models.OrderItem.objects.create(customer_order=order, product_option=option, quantity=1)
     grant(actor, models.OrderItem, "update")
+    # A nested write changes only the rows that the user may list.
+    grant(actor, models.CustomerOrder, "list")
     if mode == "deny":
         grant(actor, models.CustomerOrder, "update")
     StatePermission.objects.filter(state__workflow=order.workflow).delete()

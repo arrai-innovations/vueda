@@ -72,6 +72,12 @@ def registered(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def recently_reauthenticated(monkeypatch):
+    # Setting a password needs a recent reauthentication, which test_password_reauthentication.py covers.
+    monkeypatch.setattr("vueda.user.serializers.did_recently_authenticate", lambda request: True)
+
+
+@pytest.fixture(autouse=True)
 def no_validators(settings):
     settings.AUTH_PASSWORD_VALIDATORS = []
 
@@ -130,6 +136,17 @@ def test_a_create_whose_password_confirm_differs_answers_400(actor):
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "must be the same" in str(response.data["password_confirm"])
     assert not User.objects.filter(email="new-user@domain.invalid").exists()
+
+
+def test_a_refused_password_and_a_differing_password_confirm_are_reported_together(actor, settings):
+    settings.AUTH_PASSWORD_VALIDATORS = MINIMUM_LENGTH
+
+    # Eight characters, under the configured minimum of 12, and a confirmation that differs.
+    response = send(actor, "post", new_user(password=generated_password()[:8], password_confirm=generated_password()))
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    assert "must be the same" in str(response.data["password_confirm"])
+    assert [error.code for error in response.data["password"]] == ["password_too_short"]
 
 
 def test_an_update_whose_password_confirm_differs_keeps_the_stored_password(actor, target):
@@ -301,11 +318,20 @@ def test_a_nested_update_checks_the_password_against_the_saved_user(customer_edi
     # The parent validates the nested row before the row has an instance, so the check reads the saved user it names.
     settings.AUTH_PASSWORD_VALIDATORS = SIMILARITY
     customer = Customer.objects.create(user=target)
-    password = target.email.replace("@", ".")
-
-    response = send_customer(
-        customer_editor, "patch", {"user": {"id": target.pk, "password": password}}, pk=customer.pk
+    data = {"user": {"id": target.pk, "password": target.email.replace("@", ".")}}
+    request = FakeRequest(data=data, method="PATCH", user=customer_editor)
+    serializer = CustomerWithUserSerializer(
+        customer,
+        data=data,
+        partial=True,
+        context={"request": request, "view": FakeView(request, CustomerWithUserSerializer, "partial_update")},
     )
+
+    # The save would refuse the password too, so only the parent's validation shows that the lookup works.
+    assert serializer.is_valid() is False
+    assert "too similar to the email address" in str(serializer.errors["user"]["password"])
+
+    response = send_customer(customer_editor, "patch", data, pk=customer.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "too similar to the email address" in str(response.data["user"]["password"])

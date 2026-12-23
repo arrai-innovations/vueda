@@ -10,6 +10,7 @@ import "@vueda/theme/vueda-tailwind/form/FieldSetStackedInline.theme.js";
 import { useDevLogger } from "@vueda/use/useDevLogger.js";
 import { FIELD_EMITS, useField } from "@vueda/use/useField.js";
 import { FIELD_SET_INLINE_PROPS, useFieldSetInline } from "@vueda/use/useFieldSetInline.js";
+import { isRelatedKey } from "@vueda/use/useFormModelProps.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
@@ -31,6 +32,10 @@ import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
  * "Delete on save" toggle. The toggle keeps the row visible and makes the form
  * submit the field as `null`, which removes the related object on save. A
  * required inline offers neither control.
+ *
+ * The server sends only a primary key for a related object that the user may not
+ * list. The inline then shows a notice in place of the row, with no control that
+ * edits or removes the object.
  */
 defineOptions({
     inheritAttrs: false,
@@ -60,6 +65,8 @@ const fieldSetInline = useFieldSetInline({
     fieldSetContext,
     addDestroyAction: true,
 });
+
+const holdsOnlyKey = computed(() => isRelatedKey(fieldSetContext.state.value));
 
 // A required relation must always hold an object, so its row offers no removal.
 const canRemove = computed(() => !fieldSetContext.state.required);
@@ -139,6 +146,9 @@ watch(
         if (value === null || value === undefined) {
             return; // OK: allow null/undefined
         }
+        if (isRelatedKey(value)) {
+            return; // OK: the user may not list the related object
+        }
         if (typeof value !== "object" || Array.isArray(value)) {
             logger.warn(`Expected value to be a plain object (single inline object), got:`, value);
         }
@@ -215,7 +225,15 @@ watch(
             </div>
             <CollapsibleContent data-qa="field-set-singular-stacked-inline-inline-rows">
                 <div
-                    v-if="fieldSetContext.state.value"
+                    v-if="holdsOnlyKey"
+                    :class="theme('emptyState')"
+                    data-qa="field-set-singular-stacked-inline-key-only"
+                >
+                    <p :class="theme('emptyStateTitle')">{{ fieldSetContext.state.label }} is set</p>
+                    <p :class="theme('emptyStateDesc')">You do not have permission to see its details.</p>
+                </div>
+                <div
+                    v-else-if="fieldSetContext.state.value"
                     :class="theme('inlineRows')"
                     data-qa="field-set-singular-stacked-inline-inline-row"
                 >

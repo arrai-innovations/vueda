@@ -30,6 +30,9 @@ MODEL_INFO_KEYS = ("type_serializer", "type_model", "many", "app_label", "model"
 # who holds no permission may already run one, and the cart case grants nothing.
 MODEL_INFO_PERMISSIONS = {"product": ["store.read_product"], "cart": []}
 
+# An expand returns a related row's fields only to a user who may list that row.
+EXPAND_PERMISSIONS = {"special_care": "store.list_specialcare", "cart_items": "store.list_cartitem"}
+
 
 def create_payload_rows(cart_owner):
     """Create the products and carts that the fixture's rows describe. ``cart_owner`` owns both carts."""
@@ -109,8 +112,11 @@ class TestToManyListPayloads:
     @pytest.mark.parametrize("scenario", FIXTURES, ids=lambda scenario: scenario["scenario"])
     @pytest.mark.parametrize("expanded", [False, True], ids=["unexpanded", "expanded"])
     def test_list_rows_match_fixture(self, client_for, settings, scenario, expanded):
-        client = client_for(f"store.list_{scenario['model']}")
         field = scenario["field"]
+        permissions = [f"store.list_{scenario['model']}"]
+        if expanded:
+            permissions.append(EXPAND_PERMISSIONS[field])
+        client = client_for(*permissions)
         params = settings.REST_FLEX_FIELDS2
         data = {
             "id": scenario["row_ids"],
