@@ -457,7 +457,7 @@ const slots = useSlots();
             <objects-grid
                 v-bind="$attrs"
                 :calculated-objects="instanceList.state.calculatedObjects"
-                class="w-full"
+                :class="theme('objectsGrid')"
                 :even-column="evenColumn"
                 :field-props="{
                     pkKey: modelConfig.info?.pk ?? 'id',
@@ -568,6 +568,7 @@ const slots = useSlots();
         <pagination-footer
             v-model:current-page="currentPage"
             v-model:per-page="perPage"
+            :class="theme('paginationFooter')"
             :loading="instanceList.state.loading"
             :rows="instanceList.state.paginateInfo?.perPage ?? 1"
             :total-records="instanceList.state.paginateInfo?.totalRecords ?? 1"
