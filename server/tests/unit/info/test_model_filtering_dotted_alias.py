@@ -28,7 +28,6 @@ class ModelFilteringDottedAliasTestData(BaseTestUserMixin, BaseTestGroupMixin):
         # model's info. The list requests need the same permission.
         "product_lister@domain.invalid": {
             "name": "Product Lister",
-            "password": "testpass",
             "permissions": ["store.list_product"],
             "groups": [],
         },

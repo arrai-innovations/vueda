@@ -139,8 +139,8 @@ class TestResendAvailability(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {"Sent Item Reader": [("vueda_vdq", "SentItem", "read")]}
 
     users_to_create: ClassVar[dict] = {
-        "resender@domain.invalid": {"name": "Resender", "password": "testpass", "groups": ["Sent Item Reader"]},
-        "no-resend@domain.invalid": {"name": "No Resend", "password": "testpass", "groups": ["Sent Item Reader"]},
+        "resender@domain.invalid": {"name": "Resender", "groups": ["Sent Item Reader"]},
+        "no-resend@domain.invalid": {"name": "No Resend", "groups": ["Sent Item Reader"]},
     }
 
     @pytest.fixture(autouse=True)
@@ -175,8 +175,8 @@ class TestDeactivateAvailability(BaseTestUserMixin, BaseTestGroupMixin):
     }
 
     users_to_create: ClassVar[dict] = {
-        "reader@domain.invalid": {"name": "Reader", "password": "testpass", "groups": ["Gadget Reader"]},
-        "editor@domain.invalid": {"name": "Editor", "password": "testpass", "groups": ["Gadget Editor"]},
+        "reader@domain.invalid": {"name": "Reader", "groups": ["Gadget Reader"]},
+        "editor@domain.invalid": {"name": "Editor", "groups": ["Gadget Editor"]},
     }
 
     @pytest.fixture(autouse=True)
@@ -244,9 +244,9 @@ class TestExtraActionPermissionClasses(BaseTestUserMixin, BaseTestGroupMixin):
     }
 
     users_to_create: ClassVar[dict] = {
-        "none@domain.invalid": {"name": "None", "password": "testpass", "groups": ["No Distributor Permission"]},
-        "reader@domain.invalid": {"name": "Reader", "password": "testpass", "groups": ["Distributor Reader"]},
-        "admin@domain.invalid": {"name": "Admin", "password": "testpass", "groups": ["Distributor Admin"]},
+        "none@domain.invalid": {"name": "None", "groups": ["No Distributor Permission"]},
+        "reader@domain.invalid": {"name": "Reader", "groups": ["Distributor Reader"]},
+        "admin@domain.invalid": {"name": "Admin", "groups": ["Distributor Admin"]},
     }
 
     @pytest.fixture

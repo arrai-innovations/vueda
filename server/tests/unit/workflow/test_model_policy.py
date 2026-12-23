@@ -171,7 +171,7 @@ class TestEnsureObjectState:
 @pytest.mark.django_db
 class TestObjectStateOnSave(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
-        "policy-user@domain.invalid": {"name": "Policy User", "password": "password", "groups": []},
+        "policy-user@domain.invalid": {"name": "Policy User", "groups": []},
     }
 
     def _order_values(self):

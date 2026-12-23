@@ -266,7 +266,6 @@ class AdminTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -280,7 +279,6 @@ class CustomerTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }
@@ -568,17 +566,14 @@ class TestHistoryActionMetadataAvailability(BaseTestUserMixin, BaseTestGroupMixi
     users_to_create: ClassVar[dict] = {
         "no_permission@domain.invalid": {
             "name": "No Permission",
-            "password": "testpass",
             "groups": ["No Distributor Permission"],
         },
         "lister@domain.invalid": {
             "name": "Lister",
-            "password": "testpass",
             "groups": ["Distributor Lister"],
         },
         "reader@domain.invalid": {
             "name": "Reader",
-            "password": "testpass",
             "groups": ["Distributor Reader"],
         },
     }
@@ -638,7 +633,6 @@ class TestModelActionsOfReadOnlyViewSet(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "customer_data_admin@domain.invalid": {
             "name": "Customer Data Admin",
-            "password": "testpass",
             "groups": ["Customer Data Admin"],
         },
     }
@@ -820,7 +814,6 @@ class TestHistoryActionMetadataAvailabilityUnderWorkflowState(BaseTestUserMixin,
     users_to_create: ClassVar[dict] = {
         "viewer@domain.invalid": {
             "name": "Viewer",
-            "password": "testpass",
             "groups": ["Order Metadata Viewer"],
         },
     }
@@ -883,17 +876,14 @@ class TestModelActionsSeparatesListFromRetrieve(BaseTestUserMixin, BaseTestGroup
     users_to_create: ClassVar[dict] = {
         "lister@domain.invalid": {
             "name": "Lister",
-            "password": "testpass",
             "groups": ["Distributor Lister Only"],
         },
         "reader@domain.invalid": {
             "name": "Reader",
-            "password": "testpass",
             "groups": ["Distributor Reader Only"],
         },
         "both@domain.invalid": {
             "name": "Both",
-            "password": "testpass",
             "groups": ["Distributor Lister And Reader"],
         },
     }

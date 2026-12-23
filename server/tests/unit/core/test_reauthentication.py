@@ -6,6 +6,7 @@ from allauth.mfa.totp.internal.auth import TOTP
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import TOTP_SECRET
 from tests.conftest import current_totp_code
 from tests.conftest import reauthenticate_with_password
@@ -21,7 +22,7 @@ from vueda.core.reauthentication import required_flow
 def password_user(db):
     return get_user_model().objects.create_user(
         email="reauth-password@domain.invalid",
-        password="test-pass",
+        password=TEST_PASSWORD,
         name="Password User",
     )
 
@@ -36,7 +37,7 @@ def mfa_user(password_user):
 def no_credentials_user(db):
     user = get_user_model().objects.create_user(
         email="reauth-none@domain.invalid",
-        password="test-pass",
+        password=TEST_PASSWORD,
         name="No Credentials User",
     )
     user.set_unusable_password()

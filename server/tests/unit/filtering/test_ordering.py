@@ -40,7 +40,6 @@ class ProductOrderingTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -750,7 +749,6 @@ class CartOrderingTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -889,7 +887,6 @@ class ProductOptionOrderingTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -1114,7 +1111,6 @@ class PackingBoxOrderingTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -1332,7 +1328,6 @@ class ProductModelOrderingLookupFormattedNameTestData(BaseTestUserMixin, BaseTes
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -1744,7 +1739,6 @@ class ProductReleaseOrderingTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }

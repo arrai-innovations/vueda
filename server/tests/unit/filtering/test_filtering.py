@@ -46,18 +46,15 @@ class VuedaTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
         # These two are needed by create_test_data, which attaches a customer to each of them.
         # Nothing here authenticates as them, so they need no group of their own.
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
         },
         "test_customer_2@domain.invalid": {
             "name": "Test Customer 2",
-            "password": "testpass",
         },
     }
 
@@ -1484,7 +1481,6 @@ class CartRelatedFormattedNameTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -1622,7 +1618,6 @@ class FormattedNameTransformFilterTestData(BaseTestUserMixin, BaseTestGroupMixin
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }

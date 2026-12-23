@@ -76,14 +76,12 @@ class StoreTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
         # Needed by create_test_data, which attaches a customer to this user. Nothing
         # authenticates as them, so they need no group of their own.
         "test_customer_2@domain.invalid": {
             "name": "Test Customer 2",
-            "password": "testpass",
         },
     }
 
@@ -1352,7 +1350,6 @@ class TestProductViewSet(BaseTestModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -1825,7 +1822,6 @@ class TestTimesheetViewSet(BaseTestModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -2161,7 +2157,6 @@ class TestTimesheetWithAliasedSupervisorViewSet(BaseTestAssertResponseMixin, Bas
     users_to_create: ClassVar[dict] = {
         "test_user@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": [],
             "permissions": ["employee.list_employee"],
         },
@@ -2228,7 +2223,6 @@ class TestTimesheetWithPrefetchedEntriesViewSet(BaseTestAssertResponseMixin, Bas
     users_to_create: ClassVar[dict] = {
         "test_user@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": [],
             "permissions": ["timesheet.list_timesheetentry"],
         },
@@ -2272,7 +2266,6 @@ class TestTimesheetWithAliasedEntriesViewSet(BaseTestAssertResponseMixin, BaseTe
     users_to_create: ClassVar[dict] = {
         "test_user@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": [],
             "permissions": ["timesheet.list_timesheetentry"],
         },
@@ -2348,7 +2341,6 @@ class TestTimesheetWithDeeperPrefetchedEntriesViewSet(BaseTestAssertResponseMixi
     users_to_create: ClassVar[dict] = {
         "test_user@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": [],
             "permissions": ["timesheet.list_timesheetentry"],
         },
@@ -2393,7 +2385,6 @@ class TestTimesheetWithToAttrPrefetchedEntriesViewSet(BaseTestAssertResponseMixi
     users_to_create: ClassVar[dict] = {
         "test_user@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": [],
             "permissions": ["timesheet.list_timesheetentry"],
         },
@@ -2466,7 +2457,6 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
     users_to_create: ClassVar[dict] = {
         "test_my_user@domain.invalid": {
             "name": "Test User update",
-            "password": "testpass",
             "groups": [
                 "Timesheet Updater",
                 "Customer Updater",
@@ -2475,7 +2465,6 @@ class TestNoExtraFieldsSerializerMixin(BaseTestAssertResponseMixin, BaseTestUser
         },
         "test_reader_writer@domain.invalid": {
             "name": "Test User read and write",
-            "password": "testpass",
             "groups": [
                 "Timesheet Updater",
                 "Timesheet Reader",
@@ -3292,7 +3281,6 @@ class TestNoExtraFieldsFormattedNameLookupExpression(
     users_to_create: ClassVar[dict] = {
         "test_order_updater@domain.invalid": {
             "name": "Test Order Updater",
-            "password": "testpass",
             "groups": ["Order Updater"],
         },
     }
@@ -3394,7 +3382,6 @@ class TestStoreDistributorProxyViewSet(BaseTestModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_distributor_proxy_admin@domain.invalid": {
             "name": "Test Distributor Proxy Admin",
-            "password": "testpass",
             "groups": ["Distributor Proxy Admin"],
         },
     }
@@ -3480,7 +3467,6 @@ class NoExtraFieldsTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }

@@ -56,7 +56,6 @@ class TestPagination(BaseTestCommonModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -275,7 +274,6 @@ class TestColumnTotals(BaseTestCommonModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Timesheet Lister"],
         },
     }
@@ -424,7 +422,6 @@ class TestTransformColumnTotals(BaseTestCommonModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Timesheet Lister"],
         },
     }
@@ -476,7 +473,6 @@ class TestAggregateAnnotationTransformColumnTotals(BaseTestCommonModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Timesheet Lister"],
         },
     }
@@ -529,7 +525,6 @@ class TestAnnotationTransformColumnTotals(BaseTestCommonModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Release Lister"],
         },
     }
@@ -607,7 +602,6 @@ class TestRelationColumnTotals(BaseTestCommonModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Cart Lister"],
         },
     }
@@ -783,7 +777,6 @@ class TestFilteredColumnTotals(BaseTestCommonModelViewSet):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Inventory Lister"],
         },
     }

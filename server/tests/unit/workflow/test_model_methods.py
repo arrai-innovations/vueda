@@ -32,12 +32,10 @@ class TestWorkflowModelMethods(BaseTestGroupMixin, BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "workflow-user@domain.invalid": {
             "name": "Workflow User",
-            "password": "password",
             "groups": ["Order Workflow Managers"],
         },
         "no-workflow-perms@domain.invalid": {
             "name": "No Workflow Perms",
-            "password": "password",
             "groups": [],
         },
     }

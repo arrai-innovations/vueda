@@ -24,6 +24,7 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import BaseTestAssertResponseMixin
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
@@ -53,7 +54,6 @@ class TestHistoryActionGroups(BaseTestAssertResponseMixin, BaseTestUserMixin, Ba
     users_to_create: ClassVar[dict] = {
         "history_reader@domain.invalid": {
             "name": "History Reader",
-            "password": "testpass",
             "groups": ["History Reader"],
         },
     }
@@ -240,7 +240,7 @@ class TestHistoryActionGroups(BaseTestAssertResponseMixin, BaseTestUserMixin, Ba
 
     def test_a_deleted_actor_is_marked_missing(self, reader_client, written):
         distributor, _ = written
-        actor = get_user_model().objects.create_user(email="gone@domain.invalid", name="Gone", password="x")
+        actor = get_user_model().objects.create_user(email="gone@domain.invalid", name="Gone", password=TEST_PASSWORD)
         actor_pk = actor.pk
         with audited_action("distributor.touch", kind="request", user=actor_pk):
             distributor.description = "Touched by someone who has since left."
@@ -347,7 +347,6 @@ class TestHistoryReferenceValues(BaseTestAssertResponseMixin, BaseTestUserMixin,
     users_to_create: ClassVar[dict] = {
         "option_reader@domain.invalid": {
             "name": "Option Reader",
-            "password": "testpass",
             "groups": ["Product Option Reader"],
         },
     }
@@ -444,9 +443,9 @@ class TestHistoryVisibility(BaseTestAssertResponseMixin, BaseTestUserMixin, Base
     }
 
     users_to_create: ClassVar[dict] = {
-        "full_reader@domain.invalid": {"name": "Full Reader", "password": "testpass", "groups": ["Customer Reader"]},
-        "customer_only@domain.invalid": {"name": "Customer Only", "password": "testpass", "groups": ["Customer Only"]},
-        "the_customer@domain.invalid": {"name": "The Customer", "password": "testpass", "groups": []},
+        "full_reader@domain.invalid": {"name": "Full Reader", "groups": ["Customer Reader"]},
+        "customer_only@domain.invalid": {"name": "Customer Only", "groups": ["Customer Only"]},
+        "the_customer@domain.invalid": {"name": "The Customer", "groups": []},
     }
 
     @pytest.fixture
@@ -558,7 +557,6 @@ class TestHistoryQueryCost(BaseTestAssertResponseMixin, BaseTestUserMixin, BaseT
     users_to_create: ClassVar[dict] = {
         "cost_reader@domain.invalid": {
             "name": "Cost Reader",
-            "password": "testpass",
             "groups": ["Cost Reader"],
         },
     }
@@ -659,12 +657,10 @@ class TestHistoryActionObjectAvailability(BaseTestAssertResponseMixin, BaseTestU
     users_to_create: ClassVar[dict] = {
         "updater@domain.invalid": {
             "name": "Updater",
-            "password": "testpass",
             "groups": ["Distributor Updater"],
         },
         "update_reader@domain.invalid": {
             "name": "Update Reader",
-            "password": "testpass",
             "groups": ["Distributor Update Reader"],
         },
     }
@@ -739,15 +735,13 @@ class TestHistoryActionObjectAvailabilityUnderWorkflowState(
     users_to_create: ClassVar[dict] = {
         "reader@domain.invalid": {
             "name": "Reader",
-            "password": "testpass",
             "groups": ["Order Reader"],
         },
         "non_reader@domain.invalid": {
             "name": "Non Reader",
-            "password": "testpass",
             "groups": ["Order Non Reader"],
         },
-        "the_customer@domain.invalid": {"name": "The Customer", "password": "testpass", "groups": []},
+        "the_customer@domain.invalid": {"name": "The Customer", "groups": []},
     }
 
     @pytest.fixture
@@ -836,10 +830,9 @@ class TestAvailableActionsQueryCost(BaseTestAssertResponseMixin, BaseTestUserMix
     users_to_create: ClassVar[dict] = {
         "non_reader@domain.invalid": {
             "name": "Non Reader",
-            "password": "testpass",
             "groups": ["Order Non Reader"],
         },
-        "the_customer@domain.invalid": {"name": "The Customer", "password": "testpass", "groups": []},
+        "the_customer@domain.invalid": {"name": "The Customer", "groups": []},
     }
 
     def make_orders(self, count, order_state, start_at):
@@ -1035,8 +1028,10 @@ class TestHistoryActionAvailabilityFollowsViewSetPermissionClasses(
     }
 
     users_to_create: ClassVar[dict] = {
-        "cart_reader@domain.invalid": {"name": "Cart Reader", "password": "testpass", "groups": ["Cart Reader"]},
-        "other_customer@domain.invalid": {"name": "Other Customer", "password": "testpass"},
+        "cart_reader@domain.invalid": {"name": "Cart Reader", "groups": ["Cart Reader"]},
+        "other_customer@domain.invalid": {
+            "name": "Other Customer",
+        },
     }
 
     def test_history_list_is_offered_only_on_the_readers_own_cart(self, api_client):
@@ -1072,7 +1067,7 @@ class TestHistoryActionAvailabilityFollowsRowLevelPermissions(BaseTestUserMixin,
     }
 
     users_to_create: ClassVar[dict] = {
-        "purchaser@domain.invalid": {"name": "Purchaser", "password": "testpass", "groups": ["Product Purchaser"]},
+        "purchaser@domain.invalid": {"name": "Purchaser", "groups": ["Product Purchaser"]},
     }
 
     def allowed_extra_actions(self, product):

@@ -19,6 +19,7 @@ from rest_framework.serializers import CharField
 from rest_framework.serializers import ListSerializer
 from rest_framework.test import APIRequestFactory
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import response_body
 from tests.store import models
 from tests.timesheet.viewsets import TimesheetWithAliasedSupervisorViewSet
@@ -144,7 +145,7 @@ def make_cart(product_option):
     """Return a function that creates a cart with its own customer and two items, of quantity 1 and 2."""
 
     def make(name):
-        user = User.objects.create_user(email=f"{name}@domain.invalid", name=name, password="testpass")
+        user = User.objects.create_user(email=f"{name}@domain.invalid", name=name, password=TEST_PASSWORD)
         cart = models.Cart.objects.create(customer=models.Customer.objects.create(user=user))
         for quantity in (1, 2):
             models.CartItem.objects.create(cart=cart, product_option=product_option, quantity=quantity)

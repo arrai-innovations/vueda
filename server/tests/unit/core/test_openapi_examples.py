@@ -4,6 +4,7 @@ from http import HTTPStatus
 import pytest
 
 import doc_settings
+from tests.conftest import TEST_PASSWORD
 from tests.store import serializers as store_serializers
 from tests.store import viewsets as store_viewsets
 from tests.unit.conftest import schema_errors
@@ -101,10 +102,10 @@ def test_error_examples_match_the_responses(openapi_document, api_client, django
     settings.DEBUG = False
     settings.IN_TESTS = False
     no_permissions_user = django_user_model.objects.create_user(
-        email="no-permissions@domain.invalid", name="No Permissions", password="password"
+        email="no-permissions@domain.invalid", name="No Permissions", password=TEST_PASSWORD
     )
     superuser = django_user_model.objects.create_superuser(
-        email="superuser@domain.invalid", name="Superuser", password="password"
+        email="superuser@domain.invalid", name="Superuser", password=TEST_PASSWORD
     )
     checked = 0
     failures = []

@@ -1,6 +1,8 @@
 import pytest
 from django.contrib.auth import get_user_model
 
+from tests.conftest import TEST_PASSWORD
+
 
 @pytest.fixture
 def frontend_settings(settings):
@@ -12,7 +14,9 @@ def frontend_settings(settings):
 
 @pytest.mark.django_db
 def test_generate_reset_url_starts_with_frontend_domain(frontend_settings):
-    user = get_user_model().objects.create_user(email="reset-url@domain.invalid", name="Reset Url", password="testpass")
+    user = get_user_model().objects.create_user(
+        email="reset-url@domain.invalid", name="Reset Url", password=TEST_PASSWORD
+    )
 
     url = user.generate_reset_url()
 
@@ -22,7 +26,7 @@ def test_generate_reset_url_starts_with_frontend_domain(frontend_settings):
 
 @pytest.mark.django_db
 def test_send_welcome_email_links_frontend_domain(frontend_settings, monkeypatch):
-    user = get_user_model().objects.create_user(email="welcome@domain.invalid", name="Welcome", password="testpass")
+    user = get_user_model().objects.create_user(email="welcome@domain.invalid", name="Welcome", password=TEST_PASSWORD)
     sent = []
     monkeypatch.setattr(
         "vueda.user.adapters.DefaultUserAdapter.send_mail",

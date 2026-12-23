@@ -6,8 +6,6 @@ Each request carries the session of a client that signed in with ``force_login``
 reauthentication decides, as it does in production.
 """
 
-import secrets
-import string
 from http import HTTPStatus
 from types import ModuleType
 from types import SimpleNamespace
@@ -23,6 +21,7 @@ from rest_framework.test import APIClient
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import generated_password
 from tests.conftest import reauthenticate_with_password
 from tests.store.models import Customer
 from tests.utils import FakeRequest
@@ -40,12 +39,6 @@ USER_PERMISSIONS = (
     f"{User._meta.app_label}.read_{User._meta.model_name}",
     f"{User._meta.app_label}.update_{User._meta.model_name}",
 )
-
-
-def generated_password():
-    """Return four random digits, then four random lowercase and four random uppercase letters."""
-    alphabets = [string.digits] * 4 + [string.ascii_lowercase] * 4 + [string.ascii_uppercase] * 4
-    return "".join(secrets.choice(alphabet) for alphabet in alphabets)
 
 
 class UserViewSet(VuedaViewSet):

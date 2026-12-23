@@ -31,7 +31,6 @@ class VuedaCompositeKeyTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }

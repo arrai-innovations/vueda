@@ -12,6 +12,7 @@ import pytest
 from django.urls import include
 from django.urls import path
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import response_body
 from tests.root_urls import urlpatterns as root_urlpatterns
 from tests.unit.info.test_model_info import register_all_models
@@ -153,7 +154,7 @@ class TestAPermissionHolderGets404:
     @pytest.fixture
     def superuser(self, django_user_model):
         return django_user_model.objects.create_superuser(
-            email="superuser@domain.invalid", name="Superuser", password="testpass"
+            email="superuser@domain.invalid", name="Superuser", password=TEST_PASSWORD
         )
 
     def test_a_superuser_gets_404_from_model_info(self, api_client, superuser):

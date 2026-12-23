@@ -41,7 +41,6 @@ class TestSplitWriteLocks(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "test_user@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": [],
             # The tests link employees to timesheets.
             "permissions": ["employee.list_employee"],

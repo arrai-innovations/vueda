@@ -37,12 +37,10 @@ class TestSchemaRoute(BaseTestUserMixin):
     users_to_create = {
         "schema_reader@domain.invalid": {
             "name": "Schema Reader",
-            "password": "testpass",
             "permissions": ["auth.list_permission"],
         },
         "no_permission@domain.invalid": {
             "name": "No Permission",
-            "password": "testpass",
         },
     }
 

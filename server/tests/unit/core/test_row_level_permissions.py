@@ -41,28 +41,23 @@ class TestRowLevelPermissions(BaseTestAssertResponseMixin, BaseTestGroupMixin, B
         # A superuser, because the parametrized cases check which rows a superuser sees.
         "test_super_user@domain.invalid": {
             "name": "Test Super User",
-            "password": "testpass",
             "is_superuser": True,
             "groups": [],
         },
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
         "test_customer@domain.invalid": {
             "name": "Test Customer",
-            "password": "testpass",
             "groups": ["Customer"],
         },
         "test_customer_deleter@domain.invalid": {
             "name": "Test Customer Deleter",
-            "password": "testpass",
             "groups": ["Customer Deleter"],
         },
         "test_employee@domain.invalid": {
             "name": "Test Employee",
-            "password": "testpass",
             "groups": ["Employee"],
         },
     }

@@ -15,6 +15,7 @@ from rest_framework import status
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import generated_password
 from tests.store.models import Customer
 from tests.utils import FakeRequest
 from tests.utils import FakeView
@@ -40,7 +41,7 @@ SIMILARITY = [
         "OPTIONS": {"user_attributes": ("email", "name")},
     },
 ]
-STRONG_PASSWORD = "correct-horse-battery-9"
+STRONG_PASSWORD = generated_password()
 
 
 class UserViewSet(VuedaViewSet):
@@ -111,7 +112,8 @@ def new_user(email="new-user@domain.invalid", name="New User", **values):
 def test_a_create_with_a_password_that_a_validator_refuses_answers_400(actor, settings):
     settings.AUTH_PASSWORD_VALIDATORS = MINIMUM_LENGTH
 
-    response = send(actor, "post", new_user(password="short-pw"))
+    # Eight characters, under the configured minimum of 12.
+    response = send(actor, "post", new_user(password=generated_password()[:8]))
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "too short" in str(response.data["password"])
@@ -121,7 +123,7 @@ def test_a_create_with_a_password_that_a_validator_refuses_answers_400(actor, se
 def test_an_update_with_a_password_that_a_validator_refuses_keeps_the_stored_password(actor, target, settings):
     settings.AUTH_PASSWORD_VALIDATORS = MINIMUM_LENGTH
 
-    response = send(actor, "patch", {"password": "short-pw"}, pk=target.pk)
+    response = send(actor, "patch", {"password": generated_password()[:8]}, pk=target.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "too short" in str(response.data["password"])
@@ -129,7 +131,7 @@ def test_an_update_with_a_password_that_a_validator_refuses_keeps_the_stored_pas
 
 
 def test_a_create_whose_password_confirm_differs_answers_400(actor):
-    response = send(actor, "post", new_user(password=STRONG_PASSWORD, password_confirm="something-else-9"))
+    response = send(actor, "post", new_user(password=STRONG_PASSWORD, password_confirm=generated_password()))
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "must be the same" in str(response.data["password_confirm"])
@@ -139,7 +141,8 @@ def test_a_create_whose_password_confirm_differs_answers_400(actor):
 def test_a_refused_password_and_a_differing_password_confirm_are_reported_together(actor, settings):
     settings.AUTH_PASSWORD_VALIDATORS = MINIMUM_LENGTH
 
-    response = send(actor, "post", new_user(password="short-pw", password_confirm="something-else-9"))
+    # Eight characters, under the configured minimum of 12, and a confirmation that differs.
+    response = send(actor, "post", new_user(password=generated_password()[:8], password_confirm=generated_password()))
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "must be the same" in str(response.data["password_confirm"])
@@ -148,7 +151,7 @@ def test_a_refused_password_and_a_differing_password_confirm_are_reported_togeth
 
 def test_an_update_whose_password_confirm_differs_keeps_the_stored_password(actor, target):
     response = send(
-        actor, "patch", {"password": "another-horse-battery-7", "password_confirm": "something-else-9"}, pk=target.pk
+        actor, "patch", {"password": generated_password(), "password_confirm": generated_password()}, pk=target.pk
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
@@ -156,17 +159,17 @@ def test_an_update_whose_password_confirm_differs_keeps_the_stored_password(acto
     assert User.objects.get(pk=target.pk).check_password(STRONG_PASSWORD)
 
 
-@pytest.mark.parametrize(
-    ("password", "attribute"),
-    [
-        pytest.param("jane.smith.domain", "email address", id="email"),
-        pytest.param("JaneSmith!!", "name", id="name"),
-    ],
-)
-def test_a_create_whose_password_resembles_the_submitted_account_answers_400(actor, settings, password, attribute):
+@pytest.mark.parametrize("attribute", ["email address", "name"])
+def test_a_create_whose_password_resembles_the_submitted_account_answers_400(actor, settings, attribute):
     settings.AUTH_PASSWORD_VALIDATORS = SIMILARITY
+    email, name = "jane.smith@domain.invalid", "Jane Smith"
+    # A password built from the account's own words, as someone guessing it would try them.
+    if attribute == "email address":
+        password = email.replace("@", ".").removesuffix(".invalid")
+    else:
+        password = name.replace(" ", "") + "!!"
 
-    response = send(actor, "post", new_user(email="jane.smith@domain.invalid", name="Jane Smith", password=password))
+    response = send(actor, "post", new_user(email=email, name=name, password=password))
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert f"too similar to the {attribute}" in str(response.data["password"])
@@ -177,7 +180,11 @@ def test_an_update_whose_password_resembles_the_email_that_it_sends_answers_400(
     settings.AUTH_PASSWORD_VALIDATORS = SIMILARITY
     saved_email = target.email
 
-    response = send(actor, "patch", {"email": "marmaduke@domain.invalid", "password": "marmaduke-domain"}, pk=target.pk)
+    new_email = "marmaduke@domain.invalid"
+    # Built from the new address that the same write sends.
+    password = new_email.replace("@", "-").removesuffix(".invalid")
+
+    response = send(actor, "patch", {"email": new_email, "password": password}, pk=target.pk)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
     assert "too similar to the email address" in str(response.data["password"])
@@ -198,10 +205,12 @@ def test_an_update_without_a_password_checks_no_password_rule(actor, target, set
 def test_a_password_that_passes_every_validator_is_stored(actor, target, settings):
     settings.AUTH_PASSWORD_VALIDATORS = MINIMUM_LENGTH + SIMILARITY
 
-    response = send(actor, "patch", {"password": "another-horse-battery-7"}, pk=target.pk)
+    new_password = generated_password()
+
+    response = send(actor, "patch", {"password": new_password}, pk=target.pk)
 
     assert response.status_code == status.HTTP_200_OK, response.data
-    assert User.objects.get(pk=target.pk).check_password("another-horse-battery-7")
+    assert User.objects.get(pk=target.pk).check_password(new_password)
 
 
 @pytest.mark.parametrize(

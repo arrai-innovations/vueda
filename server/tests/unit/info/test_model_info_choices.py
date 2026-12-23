@@ -14,6 +14,7 @@ from django.test.utils import register_lookup
 from rest_framework import serializers
 from rest_framework.reverse import reverse
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
@@ -127,16 +128,13 @@ class AdminTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
         },
         "test_customer_2@domain.invalid": {
             "name": "Test Customer 2",
-            "password": "testpass",
         },
     }
 
@@ -152,16 +150,13 @@ class CustomerTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
         },
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
         "test_customer_2@domain.invalid": {
             "name": "Test Customer 2",
-            "password": "testpass",
         },
     }
 
@@ -184,7 +179,6 @@ class InvalidFieldTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Reader"],
         },
     }
@@ -240,11 +234,11 @@ class TestModelInfoChoicesCustomer(BaseModelInfoChoices):
             defaults={"name": "Can mutated read product"},
         )
         stale_reader = get_user_model().objects.create_user(
-            email="choices-stale-reader@domain.invalid", name="Choices Stale Reader", password="password"
+            email="choices-stale-reader@domain.invalid", name="Choices Stale Reader", password=TEST_PASSWORD
         )
         stale_reader.user_permissions.add(stale_permission, list_tangible_type_permission)
         mutated_reader = get_user_model().objects.create_user(
-            email="choices-mutated-reader@domain.invalid", name="Choices Mutated Reader", password="password"
+            email="choices-mutated-reader@domain.invalid", name="Choices Mutated Reader", password=TEST_PASSWORD
         )
         mutated_reader.user_permissions.add(mutated_permission, list_tangible_type_permission)
 
@@ -287,11 +281,11 @@ class TestModelInfoChoicesCustomer(BaseModelInfoChoices):
             defaults={"name": "Can mutated list tangible type"},
         )
         default_lister = get_user_model().objects.create_user(
-            email="choices-default-lister@domain.invalid", name="Choices Default Lister", password="password"
+            email="choices-default-lister@domain.invalid", name="Choices Default Lister", password=TEST_PASSWORD
         )
         default_lister.user_permissions.add(read_product_permission, default_list_permission)
         mapped_lister = get_user_model().objects.create_user(
-            email="choices-mapped-lister@domain.invalid", name="Choices Mapped Lister", password="password"
+            email="choices-mapped-lister@domain.invalid", name="Choices Mapped Lister", password=TEST_PASSWORD
         )
         mapped_lister.user_permissions.add(read_product_permission, mapped_list_permission)
 
@@ -807,7 +801,7 @@ class TestSerializerOnlyFieldChoicesPermissions:
     @staticmethod
     def user_with(*codenames):
         user = get_user_model().objects.create_user(
-            email=f"choices-{'-'.join(codenames) or 'none'}@domain.invalid", name="Choices User", password="testpass"
+            email=f"choices-{'-'.join(codenames) or 'none'}@domain.invalid", name="Choices User", password=TEST_PASSWORD
         )
         user.user_permissions.add(*Permission.objects.filter(content_type__app_label="store", codename__in=codenames))
         return get_user_model().objects.get(pk=user.pk)
@@ -1219,7 +1213,7 @@ class TestRelationWithOverriddenGetQuerysetChoices:
     @staticmethod
     def user_with(*codenames):
         user = get_user_model().objects.create_user(
-            email=f"get-queryset-{'-'.join(codenames)}@domain.invalid", name="Choices User", password="testpass"
+            email=f"get-queryset-{'-'.join(codenames)}@domain.invalid", name="Choices User", password=TEST_PASSWORD
         )
         user.user_permissions.add(*Permission.objects.filter(content_type__app_label="store", codename__in=codenames))
         return get_user_model().objects.get(pk=user.pk)
@@ -1273,7 +1267,7 @@ class TestModelInfoChoicesCompositePrimaryKey:
     def client_with_permissions(self, api_client, *permissions):
         """Authenticate as a new user who holds exactly the given ``(model, action)`` permissions."""
         user = get_user_model().objects.create_user(
-            email="composite-choices@domain.invalid", name="Composite Choices", password="testpass"
+            email="composite-choices@domain.invalid", name="Composite Choices", password=TEST_PASSWORD
         )
         user.user_permissions.add(
             *(

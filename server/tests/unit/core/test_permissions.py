@@ -43,32 +43,26 @@ class TestObjectPermissions(BaseTestAssertResponseMixin, BaseTestGroupMixin, Bas
     users_to_create: ClassVar[dict] = {
         "test_user+timesheet+reader@domain.invalid": {
             "name": "Test User reader",
-            "password": "testpass",
             "groups": ["Timesheet Reader"],
         },
         "test_user+timesheet+creator@domain.invalid": {
             "name": "Test User creator",
-            "password": "testpass",
             "groups": ["Timesheet Creator"],
         },
         "test_user+timesheet+updater@domain.invalid": {
             "name": "Test User updater",
-            "password": "testpass",
             "groups": ["Timesheet Updater"],
         },
         "test_user+timesheet+deleter@domain.invalid": {
             "name": "Test User deleter",
-            "password": "testpass",
             "groups": ["Timesheet Deleter"],
         },
         "test_user+timesheet+lister@domain.invalid": {
             "name": "Test User lister",
-            "password": "testpass",
             "groups": ["Timesheet Lister"],
         },
         "test_user+timesheet+no_permissions@domain.invalid": {
             "name": "Test User no permissions",
-            "password": "testpass",
             "groups": [],
         },
     }
@@ -318,37 +312,30 @@ class TestAvailableActionsSeparatesListFromRetrieve(BaseTestAssertResponseMixin,
     users_to_create: ClassVar[dict] = {
         "lister@domain.invalid": {
             "name": "Lister",
-            "password": "testpass",
             "groups": ["Timesheet Lister Only"],
         },
         "reader@domain.invalid": {
             "name": "Reader",
-            "password": "testpass",
             "groups": ["Timesheet Reader Only"],
         },
         "both@domain.invalid": {
             "name": "Both",
-            "password": "testpass",
             "groups": ["Timesheet Lister And Reader"],
         },
         "updater_lister@domain.invalid": {
             "name": "Updater Lister",
-            "password": "testpass",
             "groups": ["Timesheet Updater And Lister Only"],
         },
         "updater_reader@domain.invalid": {
             "name": "Updater Reader",
-            "password": "testpass",
             "groups": ["Timesheet Updater And Reader Only"],
         },
         "updater_reader_denied@domain.invalid": {
             "name": "Updater Reader Denied",
-            "password": "testpass",
             "groups": ["Timesheet Updater And Reader Only", "Timesheet Override Denied"],
         },
         "deleter_reader_django_denied@domain.invalid": {
             "name": "Deleter Reader Django Denied",
-            "password": "testpass",
             "groups": ["Timesheet Deleter And Reader Only", "Timesheet Django Override Denied"],
         },
     }

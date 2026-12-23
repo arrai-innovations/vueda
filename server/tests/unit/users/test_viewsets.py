@@ -13,6 +13,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import TOTP_SECRET
 from tests.conftest import current_totp_code
 from tests.conftest import reauthenticate_with_password
@@ -33,7 +34,7 @@ from vueda.user.viewsets import TOTPDeviceViewSet
 def user(db):
     return get_user_model().objects.create_user(
         email="totp-user@domain.invalid",
-        password="test-pass",
+        password=TEST_PASSWORD,
         name="TOTP User",
     )
 
@@ -63,7 +64,7 @@ class QrAdapter:
 def test_get_queryset_limits_to_authenticated_user(api_client, user):
     other_user = get_user_model().objects.create_user(
         email="other@domain.invalid",
-        password="test-pass",
+        password=TEST_PASSWORD,
         name="Other",
     )
     authenticator = Authenticator.objects.create(user=user, type=Authenticator.Type.TOTP, data={})
@@ -362,7 +363,7 @@ def test_setup_refuses_a_sixth_code_in_an_hour_for_one_user(
 def test_setup_counts_one_destination_across_accounts_whatever_its_spelling(
     api_client, user, sent_setup_codes, method, spelling, other_spelling, fresh_destination
 ):
-    other = get_user_model().objects.create_user(email="other@domain.invalid", password="test-pass", name="Other")
+    other = get_user_model().objects.create_user(email="other@domain.invalid", password=TEST_PASSWORD, name="Other")
     api_client.force_authenticate(user=user)
     for _ in range(CODE_SEND_LIMIT):
         post_setup(api_client, method, spelling)
@@ -379,7 +380,7 @@ def test_setup_counts_one_destination_across_accounts_whatever_its_spelling(
 
 @pytest.mark.django_db(databases=("default", "db_logging"))
 def test_setup_codes_to_an_address_leave_its_owner_sign_in_codes_alone(api_client, user, sent_setup_codes, monkeypatch):
-    owner = get_user_model().objects.create_user(email="owner@domain.invalid", password="test-pass", name="Owner")
+    owner = get_user_model().objects.create_user(email="owner@domain.invalid", password=TEST_PASSWORD, name="Owner")
     authenticator = Authenticator.objects.create(
         user=owner, type=Authenticator.Type.TOTP, data={"secret": "JBSWY3DPEHPK3PXP"}
     )
@@ -425,7 +426,7 @@ def assert_reauthentication_required(response):
 @pytest.mark.django_db
 def test_mfa_user_refused_a_password_reauthentication_cannot_set_up_a_device(api_client, mfa_device):
     api_client.force_login(mfa_device.user)
-    password = api_client.post(reverse("reauthenticate"), {"password": "test-pass"}, format="json")
+    password = api_client.post(reverse("reauthenticate"), {"password": TEST_PASSWORD}, format="json")
     assert password.status_code == HTTPStatus.FORBIDDEN, response_body(password)
 
     response = post_email_setup(api_client)
@@ -713,7 +714,7 @@ def stored_secret(user):
 def sign_in_to_second_factor(user):
     """Return a new client whose sign-in for ``user`` waits for a second-factor code."""
     client = APIClient()
-    login = client.post(reverse("login2"), {"email": user.email, "password": "test-pass"}, format="json")
+    login = client.post(reverse("login2"), {"email": user.email, "password": TEST_PASSWORD}, format="json")
     assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
     return client
 

@@ -4,6 +4,8 @@ import hashlib
 import importlib
 import io
 import os
+import secrets
+import string
 import time
 from collections.abc import Iterable
 from http import HTTPStatus
@@ -75,7 +77,24 @@ def current_totp_code(secret, steps=0):
     return format_hotp_value(hotp_value(secret, int(time.time()) // mfa_settings.TOTP_PERIOD + steps))
 
 
-def sign_in(client, user, password="test-pass"):
+def generated_password():
+    """
+    Return a new password that passes VUEDA's default password validators.
+
+    The password is four random digits, then four random lowercase and four random uppercase letters. A test that
+    checks password rules, or needs a password other than ``TEST_PASSWORD``, uses one of these. Nothing in the
+    code base is a password that someone could try against a site.
+    """
+    alphabets = [string.digits] * 4 + [string.ascii_lowercase] * 4 + [string.ascii_uppercase] * 4
+    return "".join(secrets.choice(alphabet) for alphabet in alphabets)
+
+
+# The password of every user that a test fixture creates, unless the test names another. It is generated once when
+# the test process starts, so each pytest-xdist worker has its own value for the whole run.
+TEST_PASSWORD = generated_password()
+
+
+def sign_in(client, user, password=TEST_PASSWORD):
     """Sign ``user`` in through the login endpoint, which also starts the two-factor stage for an MFA user."""
     return client.post(reverse("login2"), {"email": user.email, "password": password}, format="json")
 
@@ -88,7 +107,7 @@ def session_request(client, user):
     return request
 
 
-def reauthenticate_with_password(client, password="test-pass"):
+def reauthenticate_with_password(client, password=TEST_PASSWORD):
     """Confirm the signed-in user's password through the reauthentication endpoint."""
     response = client.post(reverse("reauthenticate"), {"password": password}, format="json")
     assert response.status_code == HTTPStatus.OK, response_body(response)
@@ -263,7 +282,7 @@ def user_with_permissions(db):
     raises ``Permission.DoesNotExist`` for a name that matches no permission. The optional
     ``groups`` argument takes the names of existing groups to add the user to. The user then also
     holds the permissions of those groups. Each call creates a new user with a unique
-    ``domain.invalid`` email address.
+    ``domain.invalid`` email address, whose password is ``TEST_PASSWORD``.
 
     The function grants every permission before it returns the user. Django caches a user's
     permissions on the user object at the first ``has_perm`` call, so a grant after that call
@@ -277,6 +296,7 @@ def user_with_permissions(db):
         created += 1
         user = get_user_model().objects.create_user(
             email=f"user-{created}@domain.invalid",
+            password=TEST_PASSWORD,
             name=name,
             is_active=True,
         )
@@ -655,7 +675,8 @@ class BaseTestUserMixin:
                         "is_superuser": user_data.get("is_superuser", False),
                     },
                 )
-                user.set_password(user_data["password"])
+                # "password" is optional: a test names one only when its exact value matters.
+                user.set_password(user_data.get("password", TEST_PASSWORD))
                 user.save()
                 # "groups" is optional, for users that only exist to be associated with test objects.
                 for group_name in user_data.get("groups", ()):

@@ -44,7 +44,6 @@ class TestWildcardWriteExpand(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "test_user@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": [],
             # The tests link employees to timesheets, and expand them and their users.
             "permissions": ["employee.list_employee", "employee.list_user"],

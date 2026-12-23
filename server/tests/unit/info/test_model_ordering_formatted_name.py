@@ -50,7 +50,6 @@ class ModelOrderingFormattedNameTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         f"{model_name}_user@domain.invalid": {
             "name": f"{model_name} user",
-            "password": "testpass",
             "permissions": permissions,
             "groups": [],
         }

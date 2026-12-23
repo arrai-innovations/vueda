@@ -12,6 +12,8 @@ from rest_framework import status
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import TEST_PASSWORD
+from tests.conftest import generated_password
 from vueda.core.viewsets import VuedaViewSet
 from vueda.info import registration
 from vueda.user.serializers import UserSerializer
@@ -133,7 +135,7 @@ def test_resending_current_groups_succeeds_when_the_actor_may_not_change_them(us
 
 
 def test_a_superuser_may_change_any_group(privileged_group):
-    actor = User.objects.create_superuser(email="root@domain.invalid", name="Root", password="unused-password")
+    actor = User.objects.create_superuser(email="root@domain.invalid", name="Root", password=TEST_PASSWORD)
     target = User.objects.create_user(email="target@domain.invalid", name="Target")
 
     response = send(actor, "patch", {"groups": [privileged_group.name]}, pk=target.pk)
@@ -148,7 +150,7 @@ def test_refuses_a_new_user_in_a_group_that_names_a_permission_the_actor_lacks(u
     response = send(
         actor,
         "post",
-        {"email": "new@domain.invalid", "name": "New", "password": "a-Long-password-91", "groups": ["Privileged"]},
+        {"email": "new@domain.invalid", "name": "New", "password": generated_password(), "groups": ["Privileged"]},
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data

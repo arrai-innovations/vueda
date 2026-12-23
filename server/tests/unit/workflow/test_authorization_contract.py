@@ -17,6 +17,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.permissions import BasePermission
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import response_body
 from tests.store import models as store_models
 from vueda.workflow.models import State
@@ -46,7 +47,7 @@ class TestWorkflowAuthorizationContract:
         user = get_user_model().objects.create_user(
             email="workflow-contract@domain.invalid",
             name="Workflow Contract User",
-            password="password",
+            password=TEST_PASSWORD,
         )
         user.groups.add(permission_group)
         return user

@@ -13,6 +13,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import TEST_PASSWORD
 from tests.store import models
 from vueda.core.serializers import VuedaSerializer
 from vueda.core.viewsets import VuedaViewSet
@@ -102,7 +103,7 @@ def case(request, monkeypatch):
         User.objects.create_user(
             email=f"{name}@domain.invalid",
             name=name,
-            password="testpass",
+            password=TEST_PASSWORD,
         )
         for name in ("owner", "victim", "replacement")
     ]
@@ -296,7 +297,7 @@ def deep_cart(monkeypatch):
     class DeepCartSerializer(CartSerializer):
         customer = CustomerWithUserSerializer()
 
-    actor = User.objects.create_user(email="actor@domain.invalid", name="Actor", password="testpass")
+    actor = User.objects.create_user(email="actor@domain.invalid", name="Actor", password=TEST_PASSWORD)
     customer = models.Customer.objects.create(user=actor)
     cart = models.Cart.objects.create(customer=customer)
     grant(actor, models.Cart, "update")
@@ -338,7 +339,7 @@ def test_deeper_nested_mutation_uses_the_deepest_models_permissions(deep_cart, a
 
 @pytest.mark.parametrize("method", ["post", "patch"])
 def test_late_many_to_many_denial_rolls_back_parent_rows_and_links(monkeypatch, method):
-    actor = User.objects.create_user(email="actor@domain.invalid", name="Actor", password="testpass")
+    actor = User.objects.create_user(email="actor@domain.invalid", name="Actor", password=TEST_PASSWORD)
     distributor = models.Distributor.objects.create(name="Distributor", description="")
     tangible = models.TangibleType.objects.first()
     product = models.Product.objects.create(
@@ -403,7 +404,7 @@ def test_nested_write_honors_related_workflow_state(monkeypatch, mode):
     from vueda.workflow.models import State
     from vueda.workflow.models import StatePermission
 
-    actor = User.objects.create_user(email="actor@domain.invalid", name="Actor", password="testpass")
+    actor = User.objects.create_user(email="actor@domain.invalid", name="Actor", password=TEST_PASSWORD)
     group = Group.objects.create(name="Nested order writers")
     actor.groups.add(group)
     customer = models.Customer.objects.create(user=actor)

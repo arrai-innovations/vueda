@@ -7,6 +7,7 @@ from allauth.mfa.totp.internal.auth import TOTP
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import TOTP_SECRET
 from tests.conftest import current_totp_code
 from tests.conftest import reauthenticate_with_second_factor
@@ -46,7 +47,7 @@ UNMOUNTED_ALLAUTH_PATHS = (
 def mfa_user(db):
     user = get_user_model().objects.create_user(
         email="recovery-codes@domain.invalid",
-        password="test-pass",
+        password=TEST_PASSWORD,
         name="Recovery Codes User",
     )
     TOTP.activate(user, TOTP_SECRET)

@@ -14,6 +14,7 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import response_body
 from tests.inline import models
 from tests.inline import serializers
@@ -41,7 +42,7 @@ def superuser(monkeypatch):
             {"serializer": serializer, "viewset": viewset},
         )
     return get_user_model().objects.create_superuser(
-        email="bulk_admin@domain.invalid", name="Bulk Admin", password="testpass"
+        email="bulk_admin@domain.invalid", name="Bulk Admin", password=TEST_PASSWORD
     )
 
 

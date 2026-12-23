@@ -70,7 +70,6 @@ class TestViewSetContentObjectExpand(BaseTestAssertResponseMixin, BaseTestUserMi
     users_to_create: ClassVar[dict] = {
         "note_reader@domain.invalid": {
             "name": "Note Reader",
-            "password": "testpass",
             "groups": ["Note Reader"],
         },
     }
@@ -270,7 +269,6 @@ class TestViewSetAnotherNoteContentObjectExpand(BaseTestAssertResponseMixin, Bas
     users_to_create: ClassVar[dict] = {
         "another_note_reader@domain.invalid": {
             "name": "Another Note Reader",
-            "password": "testpass",
             "groups": ["Another Note Reader"],
         },
     }
@@ -360,7 +358,6 @@ class TestViewSetNoteStaticOmitContentObjectExpand(BaseTestAssertResponseMixin, 
     users_to_create: ClassVar[dict] = {
         "static_omit_note_reader@domain.invalid": {
             "name": "Static Omit Note Reader",
-            "password": "testpass",
             "groups": ["Static Omit Note Reader"],
         },
     }

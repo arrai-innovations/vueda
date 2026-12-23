@@ -180,7 +180,7 @@ def handshake_status(port, headers):
 class TestLiveSocket(BaseTestGroupMixin, BaseTestUserMixin):
     groups_to_create: ClassVar[dict] = {"Order Readers": []}
     users_to_create: ClassVar[dict] = {
-        "reader@domain.invalid": {"name": "Reader", "password": "password", "groups": ["Order Readers"]},
+        "reader@domain.invalid": {"name": "Reader", "groups": ["Order Readers"]},
     }
 
     @property
