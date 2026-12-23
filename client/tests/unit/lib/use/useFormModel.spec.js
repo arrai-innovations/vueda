@@ -1,4 +1,5 @@
 import writeLocksModelInfo from "../../../../../server/tests/fixtures/write-locks-model-info.json";
+import { CalendarDate } from "@internationalized/date";
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
 import flushPromises from "flush-promises";
 import omit from "lodash-es/omit.js";
@@ -926,6 +927,91 @@ describe("lib/use/useFormModel.js", () => {
             expect(state.widgetComponents.price).toBe(availableWidgets.WidgetReadOnly);
             expect(state.widgetProps.price).not.toHaveProperty("stepSnapping");
             expect(state.widgetProps.price).not.toHaveProperty("formatOptions");
+        });
+    });
+
+    describe("values inside fieldProps and widgetProps", () => {
+        /**
+         * Build form state for a form with one `starts_on` field.
+         *
+         * @param {"model config"|"form props"} source - Where the field and widget props come from.
+         * @param {object} propMaps - The `fieldProps` and `widgetProps` maps.
+         * @returns {Promise<object>} The form state.
+         */
+        async function buildDateForm(source, propMaps) {
+            const { useFormModel } = await import("@vueda/use/useFormModel.js");
+            const fieldDetails = {
+                starts_on: { name: "starts_on", readOnly: false, typeSerializer: "DateField", typeModel: "DateField" },
+            };
+            const fromConfig = source === "model config";
+            modelConfig.config = { fieldDetails, ...(fromConfig ? propMaps : {}) };
+            const props = makeBaseProps({ fields: ["starts_on"], fieldDetails, ...(fromConfig ? {} : propMaps) });
+            const state = await withSetup(() => useFormModel(props));
+            await flushPromises();
+            return state;
+        }
+
+        for (const source of ["model config", "form props"]) {
+            for (const mapName of ["fieldProps", "widgetProps"]) {
+                scopedIt(`keeps the methods of a class instance in ${mapName} from ${source}`, async () => {
+                    const limit = new CalendarDate(2026, 12, 15);
+
+                    const state = await buildDateForm(source, {
+                        [mapName]: { starts_on: { limit, nested: { limits: [limit] } } },
+                    });
+
+                    const { limit: passed, nested } = state[mapName].starts_on;
+                    for (const instance of [passed, nested.limits[0]]) {
+                        expect(instance).toBeInstanceOf(CalendarDate);
+                        expect(instance.add({ days: 1 }).toString()).toBe("2026-12-16");
+                    }
+                });
+
+                scopedIt(`unwraps the refs in ${mapName} from ${source}`, async () => {
+                    const limit = new CalendarDate(2026, 12, 15);
+
+                    const state = await buildDateForm(source, {
+                        // markRaw keeps the reactive test props from unwrapping the refs before the form does
+                        [mapName]: {
+                            starts_on: vue.markRaw({
+                                direct: vue.ref("a"),
+                                limit: vue.shallowRef(limit),
+                                nested: { list: [vue.ref("b"), { deep: vue.ref("c") }] },
+                            }),
+                        },
+                    });
+
+                    const passed = vue.toRaw(state[mapName].starts_on);
+                    expect(passed.direct).toBe("a");
+                    expect(passed.limit).toBe(limit);
+                    expect(passed.nested).toEqual({ list: ["b", { deep: "c" }] });
+                });
+            }
+        }
+
+        scopedIt("merges themeOverride across the form, field, and widget layers", async () => {
+            const { useFormModel } = await import("@vueda/use/useFormModel.js");
+            const fieldDetails = { name: { name: "name", readOnly: false, typeSerializer: "CharField" } };
+            const layer = (part) => ({ Input: { root: { [part]: part } } });
+            modelConfig.config = { fieldDetails, widgetProps: { name: { themeOverride: layer("configWidget") } } };
+            const props = makeBaseProps({
+                fields: ["name"],
+                fieldDetails,
+                themeOverride: layer("form"),
+                fieldProps: { name: { themeOverride: layer("field") } },
+                widgetProps: { name: { themeOverride: layer("widget") } },
+            });
+
+            const state = await withSetup(() => useFormModel(props));
+            await flushPromises();
+
+            expect(state.fieldProps.name.themeOverride.Input.root).toEqual({ form: "form", field: "field" });
+            expect(state.widgetProps.name.themeOverride.Input.root).toEqual({
+                form: "form",
+                field: "field",
+                configWidget: "configWidget",
+                widget: "widget",
+            });
         });
     });
 

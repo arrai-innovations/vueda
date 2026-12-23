@@ -4,7 +4,6 @@
  *  props.
  */
 import { assignReactiveObject } from "@arrai-innovations/reactive-helpers";
-import { deepUnref } from "@arrai-innovations/reactive-helpers";
 import { useModelConfig } from "@vueda/use/useModelConfig.js";
 import { mergeTheme } from "@vueda/use/useTheme.js";
 import { defaultFieldMappings } from "@vueda/utils/fieldMappings.js";
@@ -13,9 +12,11 @@ import { getTypeMapping, isSerializerType } from "@vueda/utils/getTypeMapping.js
 import isEmpty from "lodash-es/isEmpty.js";
 import isEqual from "lodash-es/isEqual.js";
 import isObject from "lodash-es/isObject.js";
+import isPlainObject from "lodash-es/isPlainObject.js";
 import isSet from "lodash-es/isSet.js";
+import mapValues from "lodash-es/mapValues.js";
 import omit from "lodash-es/omit.js";
-import { computed, effectScope, toRaw, toRef, watch } from "vue";
+import { computed, effectScope, toRaw, toRef, unref, watch } from "vue";
 
 /**
  * @typedef {object} StateRaw
@@ -109,6 +110,21 @@ export function resolveComponent(candidate, lookup, { kind, fieldName, app, mode
 }
 
 /**
+ * Unwraps the refs inside a value from `fieldProps`, `widgetProps`, or `themeOverride`. It copies arrays and plain
+ * objects. It returns any other object as it is, so a class instance such as a `CalendarDate` keeps its methods.
+ *
+ * @param {any} value - The value, or a ref to it.
+ * @returns {any} The value without refs.
+ */
+function unwrapRefs(value) {
+    const unwrapped = unref(value);
+    if (Array.isArray(unwrapped)) {
+        return unwrapped.map(unwrapRefs);
+    }
+    return isPlainObject(unwrapped) ? mapValues(unwrapped, unwrapRefs) : unwrapped;
+}
+
+/**
  * Builds the form configuration by setting up state management for fields, components, and widgets.
  *
  * @param {import('vue').UnwrapNestedRefs<PropsRaw>} props - The reactive props object containing form metadata.
@@ -189,7 +205,7 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
         let component;
         es.run(() => {
             component = computed(() => {
-                if ((deepUnref(state.computedFields) || []).includes(fieldName)) {
+                if ((unwrapRefs(state.computedFields) || []).includes(fieldName)) {
                     return availableFields.FormField;
                 }
                 const customField =
@@ -218,12 +234,12 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
                 const fieldLevelThemeOverride = getFieldLevelThemeOverride(fieldName);
                 return {
                     // useFormModel resolves type, the fields don't care about the server type.
-                    contextless: (deepUnref(state.computedFields) || []).includes(fieldName),
+                    contextless: (unwrapRefs(state.computedFields) || []).includes(fieldName),
                     ...omit(detailObject, ["type"]),
                     ...getFieldProps(detailObject),
                     ...(props.view === "read" ? { orientation: "read" } : {}),
-                    ...(deepUnref(modelConfig.config?.fieldProps?.[fieldName]) || {}),
-                    ...(deepUnref(props.fieldProps?.[fieldName]) || {}),
+                    ...(unwrapRefs(modelConfig.config?.fieldProps?.[fieldName]) || {}),
+                    ...(unwrapRefs(props.fieldProps?.[fieldName]) || {}),
                     themeOverride: fieldLevelThemeOverride,
                     name: key,
                     readOnly: getIsReadOnly(fieldName, detailObject.readOnly),
@@ -242,7 +258,7 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
         const rv =
             !hasExplicitFalseOverride &&
             (props.view === "read" ||
-                (deepUnref(state.computedFields) || []).includes(fieldName) ||
+                (unwrapRefs(state.computedFields) || []).includes(fieldName) ||
                 readOnlyProp === true ||
                 modelConfigReadOnly === true ||
                 detailReadOnly === true ||
@@ -308,8 +324,8 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
                     ...(readOnlyMapping?.readOnlyWidget
                         ? readOnlyMapping.readOnlyWidgetProps
                         : getWidgetProps(detailObject)),
-                    ...(deepUnref(modelConfig.config?.widgetProps?.[fieldName]) || {}),
-                    ...(deepUnref(props.widgetProps?.[fieldName]) || {}),
+                    ...(unwrapRefs(modelConfig.config?.widgetProps?.[fieldName]) || {}),
+                    ...(unwrapRefs(props.widgetProps?.[fieldName]) || {}),
                 };
                 // An editable boolean field without choices shows the word for its value beside the toggle. Its
                 // display labels replace that word, as they do in the read view.
@@ -354,27 +370,27 @@ export function buildForm(props, state, getFieldComponent, getFieldProps, getWid
     }
 
     function getFieldLevelThemeOverride(fieldName, widgetOverride = false) {
-        const formThemeOverride = deepUnref(props.themeOverride) || {};
-        const modelFieldProps = deepUnref(modelConfig.config?.fieldProps?.[fieldName]) || {};
-        const propFieldProps = deepUnref(props.fieldProps?.[fieldName]) || {};
+        const formThemeOverride = unwrapRefs(props.themeOverride) || {};
+        const modelFieldProps = unwrapRefs(modelConfig.config?.fieldProps?.[fieldName]) || {};
+        const propFieldProps = unwrapRefs(props.fieldProps?.[fieldName]) || {};
         let modelWidgetProps = {};
         if (widgetOverride) {
-            modelWidgetProps = deepUnref(modelConfig.config?.widgetProps?.[fieldName]) || {};
+            modelWidgetProps = unwrapRefs(modelConfig.config?.widgetProps?.[fieldName]) || {};
         }
         let propWidgetProps = {};
         if (widgetOverride) {
-            propWidgetProps = deepUnref(props.widgetProps?.[fieldName]) || {};
+            propWidgetProps = unwrapRefs(props.widgetProps?.[fieldName]) || {};
         }
 
-        const modelFieldThemeOverride = deepUnref(modelFieldProps.themeOverride) || {};
-        const propFieldThemeOverride = deepUnref(propFieldProps.themeOverride) || {};
+        const modelFieldThemeOverride = unwrapRefs(modelFieldProps.themeOverride) || {};
+        const propFieldThemeOverride = unwrapRefs(propFieldProps.themeOverride) || {};
         let modelWidgetThemeOverride = {};
         if (widgetOverride) {
-            modelWidgetThemeOverride = deepUnref(modelWidgetProps.themeOverride) || {};
+            modelWidgetThemeOverride = unwrapRefs(modelWidgetProps.themeOverride) || {};
         }
         let propWidgetThemeOverride = {};
         if (widgetOverride) {
-            propWidgetThemeOverride = deepUnref(propWidgetProps.themeOverride) || {};
+            propWidgetThemeOverride = unwrapRefs(propWidgetProps.themeOverride) || {};
         }
 
         const themeOverride = mergeTheme(
