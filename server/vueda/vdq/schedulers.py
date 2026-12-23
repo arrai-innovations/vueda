@@ -7,6 +7,7 @@ __all__ = (
     "schedule_queue_item",
 )
 
+import logging
 import typing
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -29,7 +30,39 @@ from vueda.vdq.models import BaseSender
 from vueda.vdq.models import QueueItem
 from vueda.vdq.models import QueueItemOrigin
 from vueda.vdq.models import SMSQueueItem
+from vueda.vdq.registry import content_expires_at
+from vueda.vdq.registry import email_category_name
+from vueda.vdq.registry import get_registered_email
 from vueda.vdq.tasks import send_message
+
+
+logger = logging.getLogger(__name__)
+
+# The email codes that have been reported as unregistered in this process, so that each one is reported once.
+_reported_unregistered_codes = set()
+
+
+def _content_fields(email_code: str | None, initiated_by) -> dict:
+    """
+    Return the queue item fields that decide who may read the content, for an email or SMS queued now.
+
+    ``None`` counts as no code, which the user adapter passes when its caller names a template in place of a code.
+    An email code that is not registered goes in the ``standard`` category, and VDQ logs a warning for it once.
+    """
+    email_code = email_code or ""
+    if get_registered_email(email_code) is None and email_code not in _reported_unregistered_codes:
+        _reported_unregistered_codes.add(email_code)
+        logger.warning(
+            "VDQ queued an email or SMS with the unregistered code %r, so its content is in the 'standard' category. "
+            "Register the code with vueda.vdq.registry.register_email().",
+            email_code,
+        )
+    return {
+        "email_code": email_code,
+        "category": email_category_name(email_code),
+        "content_expires_at": content_expires_at(email_code),
+        "initiated_by": initiated_by,
+    }
 
 
 def schedule_queue_item(queue_item: QueueItem) -> None:
@@ -120,10 +153,15 @@ def add_abstract_email(
     bcc: Sequence[BaseReceiver] | None = None,
     reply_to: Sequence[BaseReceiver] | None = None,
     attachments: dict[str, dict[str, typing.Any]] | Sequence[AbstractQueueItemAttachment] | None = None,
+    email_code: str = "",
+    initiated_by=None,
 ):
     """
     Create one email queue item per recipient across ``to``, ``cc``, and ``bcc``, without scheduling them for
     sending. Raises ``ValueError`` if the sender or any recipient has no email address.
+
+    ``email_code`` names a registered email, which sets the items' category and content expiry. ``initiated_by`` is
+    the user who caused the email to be sent, when there is one.
     """
     validate_email_role(sender)
     queue_items = []
@@ -139,9 +177,12 @@ def add_abstract_email(
     queue_item_attachments = []
     if attachments:
         queue_item_attachments = _prepare_attachments(AnyMailQueueItemAttachment, attachments)
+    content_fields = _content_fields(email_code, initiated_by)
     for receiver in chain(to, cc, bcc):
         validate_email_role(receiver)
-        qi = QueueItem.objects.create(sender=sender, receiver=receiver, method="email", content_object=origin)
+        qi = QueueItem.objects.create(
+            sender=sender, receiver=receiver, method="email", content_object=origin, **content_fields
+        )
         method_queue_item = AnyMailQueueItem.objects.create(queue_item=qi, subject=subject, text=text, html=html or "")
         _setup_abstract_email_many_to_manys(method_queue_item, to, cc, reply_to, queue_item_attachments)
         queue_items.append(qi)
@@ -160,10 +201,15 @@ def add_email(
     bcc: Sequence[BaseReceiver] | None = None,
     reply_to: Sequence[BaseReceiver] | None = None,
     attachments: dict[str, dict[str, typing.Any]] | Sequence[AnyMailQueueItemAttachment] | None = None,
+    email_code: str = "",
+    initiated_by=None,
 ):
     """
     Create one email queue item per recipient across ``to``, ``cc``, and ``bcc``, and schedule sending after
     the transaction commits. Returns the created queue items.
+
+    ``email_code`` names a registered email, which sets the items' category and content expiry. ``initiated_by`` is
+    the user who caused the email to be sent, when there is one.
     """
     qis = add_abstract_email(
         sender,
@@ -176,6 +222,8 @@ def add_email(
         bcc=bcc,
         reply_to=reply_to,
         attachments=attachments,
+        email_code=email_code,
+        initiated_by=initiated_by,
     )
     for qi in qis:
         schedule_queue_item(qi)
@@ -184,14 +232,19 @@ def add_email(
 
 
 @atomic
-def add_sms(sender, receiver, body):
+def add_sms(sender, receiver, body, email_code: str = "", initiated_by=None):
     """
     Create an SMS queue item and schedule sending after the transaction commits. Raises ``ValueError`` if
     either role has no cell phone number.
+
+    ``email_code`` names a registered email, which sets the item's category and content expiry. ``initiated_by`` is
+    the user who caused the SMS to be sent, when there is one.
     """
     validate_sms_role(sender)
     validate_sms_role(receiver)
-    qi = QueueItem.objects.create(sender=sender, receiver=receiver, method="sms")
+    qi = QueueItem.objects.create(
+        sender=sender, receiver=receiver, method="sms", **_content_fields(email_code, initiated_by)
+    )
     SMSQueueItem.objects.create(queue_item=qi, body=body)
     schedule_queue_item(qi)
 

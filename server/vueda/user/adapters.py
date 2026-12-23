@@ -138,6 +138,8 @@ class DefaultUserAdapter:
         ``transaction.on_commit``, so a transaction that rolls back sends nothing. Without VDQ, the message is sent
         at once, even inside a transaction that later rolls back. A caller inside a transaction that can roll back,
         such as an ``on_transition`` hook, should then wrap this call in ``transaction.on_commit``.
+
+        VDQ stores ``code`` as the queue item's email code, which sets who may read the message and for how long.
         """
         ctx = {
             "email": to_email,
@@ -166,6 +168,7 @@ class DefaultUserAdapter:
                 bcc=bcc,
                 reply_to=reply_to,
                 attachments=attachments,
+                email_code=code,
             )
             return
 
@@ -184,6 +187,12 @@ class DefaultUserAdapter:
         email.send()
 
     def send_sms(self, to_number, to_name, code, context) -> None:
+        """
+        Render the SMS that ``code`` names and send it to ``to_number``.
+
+        With ``vueda.vdq`` installed, the message becomes a VDQ queue item whose email code is ``code``, which sets
+        who may read the message and for how long.
+        """
         template_prefix = self.template_prefix_mapping[code]
         template_names = [
             f"{template_prefix}_sms_message.txt",
@@ -210,6 +219,7 @@ class DefaultUserAdapter:
                 sender=sender,
                 receiver=to,
                 body=body,
+                email_code=code,
             )
             return
 

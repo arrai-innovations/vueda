@@ -327,7 +327,7 @@ def test_queue_processor_on_failure_does_not_transition_when_already_errored(mon
 @pytest.mark.django_db
 def test_send_message_invalid_method(monkeypatch):
     def fake_lock(pk, operation):
-        return operation(SimpleNamespace(fast_transition=lambda code: None))
+        return operation(SimpleNamespace(fast_transition=lambda code: None, content_expired=lambda: False))
 
     monkeypatch.setattr("vueda.vdq.tasks.with_locked_queue_item", fake_lock)
 
@@ -341,7 +341,7 @@ def test_send_message_ignores_invalid_transition(monkeypatch):
         def fast_transition(code):
             raise InvalidTransitionError("bad transition")
 
-        return operation(SimpleNamespace(fast_transition=fast_transition))
+        return operation(SimpleNamespace(fast_transition=fast_transition, content_expired=lambda: False))
 
     monkeypatch.setattr("vueda.vdq.tasks.with_locked_queue_item", fake_lock)
 
@@ -423,5 +423,8 @@ def test_setup_periodic_tasks_adds_status_check(settings, monkeypatch):
 
     setup_periodic_tasks(sender)
 
-    assert sender.signatures == ["vdq.check_sms_status"]
-    assert sender.calls == [(30.0, "sig:vdq.check_sms_status", "check-sms-status")]
+    assert sender.signatures == ["vdq.delete_expired_content", "vdq.check_sms_status"]
+    assert sender.calls == [
+        (300.0, "sig:vdq.delete_expired_content", "delete-expired-content"),
+        (30.0, "sig:vdq.check_sms_status", "check-sms-status"),
+    ]

@@ -38,6 +38,7 @@ from vueda.vdq.models import AnyMailQueueItemAttachment
 from vueda.vdq.models import QueueItem
 from vueda.vdq.models import SentItem
 from vueda.vdq.models import SMSQueueItem
+from vueda.vdq.registry import may_read_content
 from vueda.vdq.schema import TwilioStatusCallbackSerializer
 from vueda.vdq.tasks import check_previously_received_message_sid
 from vueda.vdq.viewsets import DefaultSendQueueViewSet
@@ -146,7 +147,10 @@ def _attachment_detail_view(viewset, request, kwargs):
 
 
 def _may_download_attachment(request, attachment) -> bool:
-    """Return whether either detail endpoint lets the user read an item that links this attachment."""
+    """
+    Return whether either detail endpoint lets the user read an item that links this attachment, and the user may read
+    that item's content.
+    """
     # A download's query parameters must not select or filter the items used for authorization.
     detail_request = copy.copy(request)
     detail_request._request = copy.copy(request._request)
@@ -176,8 +180,10 @@ def _may_download_attachment(request, attachment) -> bool:
                 else:
                     view = shared_view
                     view.kwargs = kwargs
-                # get_object applies the viewset's queryset, filters and object permissions.
-                if view.get_object().pk == pk:
+                # get_object applies the viewset's queryset, filters and object permissions. An attachment is
+                # content, so the user must also be allowed to read the content of the item that links it.
+                queue_item = view.get_object()
+                if queue_item.pk == pk and may_read_content(request.user, queue_item):
                     return True
             except _DETAIL_DENIALS:
                 continue
@@ -188,7 +194,10 @@ def _may_download_attachment(request, attachment) -> bool:
     responses={200: conditional_open_api_types().BINARY, 403: VuedaErrorSerializer, 404: VuedaErrorSerializer},
 )
 class PrivateAttachmentView(APIView):
-    """Serve an attachment if the user can read at least one linked queue item or sent item."""
+    """
+    Serve an attachment if the user can read at least one linked queue item or sent item, and may read that item's
+    content.
+    """
 
     permission_classes = [IsAuthenticated]
 

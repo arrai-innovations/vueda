@@ -7,6 +7,7 @@ __all__ = (
     "check_previously_received_message_sid",
     "check_sms_status",
     "check_sms_timeout_only",
+    "delete_expired_content",
     "send_message",
 )
 
@@ -21,6 +22,7 @@ from django.db.models import Min
 
 from vueda.core.audit import audited_action
 from vueda.vdq.celery import app
+from vueda.vdq.content import delete_expired_queue_item_content
 from vueda.vdq.exceptions import AnymailTransientError
 from vueda.vdq.exceptions import QueueItemLockError
 from vueda.vdq.handlers import TwilioQueueItemHandler
@@ -153,11 +155,16 @@ def send_message(self, qi_pk, method):
     """
     Send the queue item ``qi_pk`` by SMS or email, depending on ``method``. Retries the task when the queue item
     stays locked, retries transient Anymail errors with backoff, and moves the item to ``errored`` on failure.
+    An item whose content has expired is not sent. It moves to ``errored``.
     """
 
     def start_sending(qi):
         if not qi:
             raise Ignore()
+        if qi.content_expired():
+            # The secret in the content no longer works, and the content may be deleted already. on_failure moves
+            # the item to errored with this message.
+            raise ValueError(f"The content of queue item {qi.pk} expired before it was sent.")
         qi.fast_transition("send")
         return qi
 
@@ -219,3 +226,16 @@ def check_previously_received_message_sid(self, message_sid, message_status):
             raise QueueItem.DoesNotExist(f"No queue item has message SID {message_sid!r}.")
         SMSQueueItem.objects.select_for_update(of=("self",)).get(queue_item=qi)
         self.twilio.update_sms_qi(qi, message_status, webhook=True)
+
+
+@app.task(name="vdq.delete_expired_content", base=AuditedTask, bind=True)
+def delete_expired_content(self):
+    """
+    Delete the content of every queue item whose content has expired. Celery runs this every 5 minutes.
+
+    The content is the email's ``text`` and ``html``, the SMS's ``body``, and the email's links to attachments. An
+    attachment that no queue item links any more is deleted, file included. The item keeps its sender, receiver,
+    subject, category, state, and times, and ``content_deleted_at`` records when the content was deleted. Nobody can
+    read expired content even before this task runs, because the serializers check the expiry time.
+    """
+    delete_expired_queue_item_content()

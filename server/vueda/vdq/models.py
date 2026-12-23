@@ -102,6 +102,37 @@ class QueueItem(VuedaModel):
     last_updated = models.DateTimeField(auto_now=True)
     done_since = models.DateTimeField(default=timezone.now)
     task_id = models.CharField(max_length=255, default="", blank=True)
+    email_code = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="The code that the email or SMS was queued with, such as forgot_password.",
+    )
+    # A row that add_email or add_sms did not create, such as one inserted by raw SQL, has no category that VDQ chose,
+    # so it gets the stricter one. add_email and add_sms always set the category themselves.
+    category = models.CharField(
+        max_length=255,
+        db_default="security",
+        help_text="The email category, which decides who may read the content.",
+    )
+    content_expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the content stops being readable. Empty when it does not expire.",
+    )
+    content_deleted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the expired content was deleted.",
+    )
+    initiated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text="The user who caused the email or SMS to be sent, when the caller named one.",
+    )
     formatted_name = None
 
     class Vueda:
@@ -116,10 +147,22 @@ class QueueItem(VuedaModel):
             ("can_resend", "Can resend the item"),
             ("can_cancel", "Can cancel the item"),
             ("can_retry", "Can retry the item"),
+            ("read_standard_content", "Can read the content of standard emails and SMS"),
+            ("read_security_content", "Can read the content of security emails and SMS"),
         ]
 
     def __str__(self):
         return "Item Details"
+
+    def content_expired(self) -> bool:
+        """
+        Return whether the item's content has expired, so that nobody may read it and VDQ must not send it.
+
+        The content has expired when its expiry time has passed, or when VDQ has already deleted it.
+        """
+        if self.content_deleted_at is not None:
+            return True
+        return self.content_expires_at is not None and self.content_expires_at <= timezone.now()
 
     def get_formatted_name(self):
         return f"Queue Item #{self.pk}"
@@ -391,10 +434,22 @@ class SentItem(QueueItem):
         return f"Sent Item #{self.pk}"
 
     def clone(self) -> QueueItem:
+        """
+        Return a new, unsent queue item with this item's sender, receiver, and content.
+
+        The new item keeps this item's email code, category, initiator, and content expiry time, so that a resend
+        does not make a secret readable for longer. Raises ``ValueError`` when this item's content has expired.
+        """
+        if self.content_expired():
+            raise ValueError(f"The content of queue item {self.pk} has expired, so it cannot be sent again.")
         new_queue_item = QueueItem(
             method=self.method,
             receiver=self.receiver,
             sender=self.sender,
+            email_code=self.email_code,
+            category=self.category,
+            content_expires_at=self.content_expires_at,
+            initiated_by=self.initiated_by,
         )
         new_queue_item.save()
 

@@ -17,10 +17,15 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 @app.on_after_configure.connect
 def setup_periodic_tasks(sender: Celery, **kwargs):
     """
-    Register the periodic Twilio SMS status task once Celery is configured. With ``TWILIO_WEBHOOK_URL`` set,
-    only the timeout check runs every 30 seconds; otherwise full status polling runs.
+    Register VDQ's periodic tasks once Celery is configured.
+
+    The task that deletes expired content runs every 5 minutes. The Twilio SMS status task runs when Twilio is
+    configured. With ``TWILIO_WEBHOOK_URL`` set, only the timeout check runs every 30 seconds; otherwise full status
+    polling runs.
     """
     from django.conf import settings
+
+    sender.add_periodic_task(300.0, sender.signature("vdq.delete_expired_content"), name="delete-expired-content")
 
     try:
         import twilio  # noqa: F401
