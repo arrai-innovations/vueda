@@ -15,6 +15,9 @@ export default defineConfig((configEnv) => {
     return mergeConfig(
         testViteConfig,
         defineConfig({
+            // Specs that mount a whole view use the docs fixtures, which resolve these from docs/. One copy of each
+            // keeps the fixtures and the view in one app.
+            resolve: { dedupe: ["vue", "pinia", "vue-router"] },
             test: {
                 watch: false,
                 globals: true,

@@ -38,6 +38,24 @@ link:
 rg -n "^id:" docs/reference/api | rg "<keyword>"
 ```
 
+### Generate the pages before a commit
+
+The `validate-doc-refs` pre-commit hook checks each `{@api ...}` link in a staged
+page against the generated pages. Git ignores the generated pages, and
+`just bootstrap` does not create them. When they are missing, as in a new
+worktree, the hook reports each link as an `Unknown API id` and blocks the commit.
+
+Before you hand over or commit a change to an authored page:
+
+1. Run `just docs-api` from the repository root. Run it again after you add or
+   rename a component, prop, theme key, or other symbol that a page links to.
+2. From the repository root, check the changed pages with the command that the
+   hook runs:
+
+   ```bash
+   docs-tooling/bin/docs-tooling.js validate --files docs/reference/components/objectsgrid.md
+   ```
+
 ## Changelog
 
 Public changelog pages live under `docs/reference/changelog/`. New entries are
