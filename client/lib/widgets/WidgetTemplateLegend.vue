@@ -10,6 +10,11 @@ import { inject } from "vue";
 /**
  * A read-only widget that displays a legend of available `$variable` substitution tags, rendered
  * as a labelled list with click-to-copy tag values; the default slot can replace the entire list.
+ *
+ * The widget's value is an object keyed by tag name, such as `name` for the tag `$name`. Each entry is an object with
+ * a `description` and a `value`, or a plain value such as `"Ana"`. The list shows the `description` beside its tag, and
+ * it shows the tag alone when the entry has no `description`. `WidgetPreviewableTemplate` inserts the sample values in
+ * its preview.
  */
 defineOptions({
     inheritAttrs: false,
@@ -34,12 +39,12 @@ const theme = useWidgetTheme("WidgetTemplateLegend", props);
                     <p>These are the replacement tags available in text fields below:</p>
                     <ul data-qa="widget-template-legend-list">
                         <li
-                            v-for="(value, key) in widgetContext.state.combinedValue"
+                            v-for="(entry, key) in widgetContext.state.combinedValue"
                             :key="key"
                             :class="theme('listItem')"
                             data-qa="widget-template-legend-list-item"
                         >
-                            {{ value.description }}:
+                            {{ entry?.description ? `${entry.description}:` : "" }}
                             <ClickToCopyText :text="`$${key}`" />
                         </li>
                     </ul>
