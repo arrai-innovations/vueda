@@ -9,7 +9,7 @@ status: draft
 
 This guide shows how to let staff send a user a password reset link by email, and how to change the text of the emails that VUEDA sends about an account.
 
-The forgot password form sends no email to a user who has never set a password. Such a user can still use the link that a member of staff sends.
+The link that a member of staff sends also works for a user who has never set a password. Users can request a link themselves through the forgot password form. [Choose Who Receives a Link](build-auth-views.md#choose-who-receives-a-link) describes which accounts the form sends a link to.
 
 ## Before You Begin
 
@@ -135,7 +135,7 @@ The adapter's `template_prefix_mapping` maps each email to a template prefix:
 | Email             | Sent when                                                                           | Context                                   |
 | ----------------- | ----------------------------------------------------------------------------------- | ----------------------------------------- |
 | `welcome_user`    | A write through `UserSerializer` creates a user with `send_welcome_email_on_create` | `reset_url`, `login_url`, `support_email` |
-| `forgot_password` | A user with a password submits the forgot password form                             | `reset_url`, `user`                       |
+| `forgot_password` | A user who may receive a link submits the forgot password form                      | `reset_url`, `user`                       |
 | `password_reset`  | A user runs the `send_password_reset` action                                        | `reset_url`, `login_url`, `support_email` |
 | `totp_code`       | A user asks for a two-factor code by email                                          | `code`                                    |
 
