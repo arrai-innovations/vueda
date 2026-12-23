@@ -1901,8 +1901,12 @@ class SendPasswordResetActionViewSetMixin:
     key is in the ``pks`` list of the request body. The link works for a user who has never set a password. The
     response does not contain the link.
 
-    List this mixin before ``VuedaViewSet``. The viewset's model can be the user model or a model that links to a
-    user. For a model that links to a user, override :meth:`get_password_reset_user`.
+    List this mixin before ``VuedaViewSet``. In the other order, Python does not use the mixin's
+    :meth:`get_permissions`, which adds ``SendPasswordResetPermissions``. The action raises ``ImproperlyConfigured``
+    and sends no email when ``get_permissions()`` does not return that class.
+
+    The viewset's model can be the user model or a model that links to a user. For a model that links to a user,
+    override :meth:`get_password_reset_user`.
 
     A sender needs the ``send_password_reset_<model>`` permission on the viewset's model and ``read_<model>``. The
     ``update_<model>`` permission has no effect on this action. Declare the send permission in the ``permissions``
@@ -1923,6 +1927,9 @@ class SendPasswordResetActionViewSetMixin:
         A viewset without ``ObjectPermissions`` gets ``SendPasswordResetPermissions`` for this action too. The
         viewset's other permission classes also apply. The mixin replaces a subclass of ``ObjectPermissions`` as well,
         so a rule that the subclass adds does not apply to this action.
+
+        An override must return ``SendPasswordResetPermissions`` for this action. Call ``super().get_permissions()``
+        to include it.
         """
         permissions = super().get_permissions()
         if getattr(self, "action", None) != "send_password_reset":
@@ -1954,6 +1961,16 @@ class SendPasswordResetActionViewSetMixin:
         """
         user.send_password_reset_email()
 
+    def _require_password_reset_permissions(self):
+        """Raise ``ImproperlyConfigured`` unless ``get_permissions()`` returns ``SendPasswordResetPermissions``."""
+        if any(isinstance(permission, SendPasswordResetPermissions) for permission in self.get_permissions()):
+            return
+        raise ImproperlyConfigured(
+            f"{type(self).__name__}.get_permissions() must return SendPasswordResetPermissions for the "
+            "send_password_reset action. List SendPasswordResetActionViewSetMixin before VuedaViewSet, and call "
+            "super().get_permissions() in any override."
+        )
+
     @staticmethod
     def _get_password_reset_refusal(instance, user):
         """Return the reason that the action refuses ``instance``. The value is ``None`` for a row that it accepts."""
@@ -1968,6 +1985,10 @@ class SendPasswordResetActionViewSetMixin:
 
     @action(detail=True, bulk=True, methods=["put"])
     def send_password_reset(self, request, **kwargs):
+        # The base class order or an override can bypass this mixin's `get_permissions`. `update_<model>`, or no
+        # permission at all, would then be enough to send the email.
+        self._require_password_reset_permissions()
+
         if self.get_lookup_value() is not None:
             instance = self.get_object()
             instances = {serialized_pk(instance): instance}

@@ -81,6 +81,23 @@ class NoUserMethodContractorViewSet(SendPasswordResetActionViewSetMixin, VuedaVi
     serializer_class = ContractorSerializer
 
 
+class MixinLastContractorViewSet(VuedaViewSet, SendPasswordResetActionViewSetMixin):
+    """Lists the mixin after ``VuedaViewSet``, so the mixin's ``get_permissions`` does not run."""
+
+    queryset = Contractor.objects.all()
+    serializer_class = ContractorSerializer
+
+    def get_password_reset_user(self, instance):
+        return instance.user
+
+
+class ReplacedPermissionsContractorViewSet(ContractorViewSet):
+    """Overrides ``get_permissions`` without the permission class that the mixin adds."""
+
+    def get_permissions(self):
+        return [IsAuthenticated()]
+
+
 class OrderCustomerViewSet(SendPasswordResetActionViewSetMixin, VuedaViewSet):
     """Reaches the user of a row on a workflow-enabled model."""
 
@@ -96,6 +113,8 @@ router.register("tenant-users", TenantUserViewSet, basename="reset.tenantuser")
 router.register("signed-in-users", SignedInUserViewSet, basename="reset.signedinuser")
 router.register("company-contractors", CompanyEmailContractorViewSet, basename="reset.companycontractor")
 router.register("no-user-method", NoUserMethodContractorViewSet, basename="reset.nousermethod")
+router.register("mixin-last", MixinLastContractorViewSet, basename="reset.mixinlast")
+router.register("replaced-permissions", ReplacedPermissionsContractorViewSet, basename="reset.replacedpermissions")
 router.register("orders", OrderCustomerViewSet, basename="reset.order")
 urlpatterns = [path("reset/", include(router.urls)), path("", include("tests.root_urls"))]
 
@@ -346,6 +365,24 @@ class TestPermission:
         response = send(client_with_permissions("employee.read_user"), "reset.signedinuser", user)
 
         assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    @pytest.mark.parametrize("bulk", [False, True])
+    @pytest.mark.parametrize("basename", ["reset.mixinlast", "reset.replacedpermissions"])
+    def test_a_viewset_that_drops_the_permission_class_cannot_run_the_action(
+        self, client_with_permissions, make_contractor, caplog, basename, bulk, dry_run
+    ):
+        rows = both_request_forms(make_contractor("Ada"))[bulk]
+        # The permission classes of both viewsets admit this user, so the request reaches the action.
+        client = client_with_permissions("bulk_actions.read_contractor", "bulk_actions.update_contractor")
+        headers = {"Dry-Run": "true"} if dry_run else {}
+        client.raise_request_exception = False
+
+        response = send(client, basename, rows, headers=headers)
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR, response_body(response)
+        assert "get_permissions() must return SendPasswordResetPermissions" in caplog.text
+        assert queued_emails() == {}
 
     def test_the_mixin_leaves_other_actions_to_the_viewset_permissions(self, client_with_permissions, make_contractor):
         contractor = make_contractor("Ada")

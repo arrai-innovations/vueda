@@ -66,6 +66,8 @@ class MemberViewSet(SendPasswordResetActionViewSetMixin, VuedaViewSet):
         return instance.user
 ```
 
+The order of the base classes matters. The mixin's [`get_permissions`]{@api py:function:vueda.core.viewsets.SendPasswordResetActionViewSetMixin.get_permissions} adds the check for the send permission, and Python uses that method only when the mixin comes first. If your viewset overrides `get_permissions`, call `super().get_permissions()` and keep the {@api py:class:vueda.core.permissions.SendPasswordResetPermissions} instance that it returns. Without that instance, the action raises `ImproperlyConfigured` and sends no email.
+
 [`get_password_reset_user`]{@api py:function:vueda.core.viewsets.SendPasswordResetActionViewSetMixin.get_password_reset_user} returns the user who receives the email. Return `None` for a row that has no user. A viewset for the user model does not need this method. `select_related` loads the users of a bulk request in the same query as the rows.
 
 The mixin adds a {@term Bulk Action} named `send_password_reset`. The client offers it, as `send-password-reset`, to users who may send the email. {@api vue:component:ViewAction} asks for confirmation before it sends the request.
