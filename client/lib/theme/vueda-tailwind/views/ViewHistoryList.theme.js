@@ -38,24 +38,22 @@ patchTheme({
             class: ["!rounded-none"],
         },
         /**
-         * Row passthrough forwarded to the embedded {@api theme-key:ObjectsGrid.bodyRow}. Paints a 2 px primary
-         * left-stripe on the first cell of every row that belongs to a revision (both `data-rev-start` and
-         * `data-rev-child`), so a multi-row revision reads as a single grouped band. The card surrounding the grid
-         * carries the outer border, so this binding does not redeclare the row's own border.
+         * Class added to each body row beside {@api theme-key:ObjectsGrid.bodyRow}. In the table layout it groups the
+         * rows of one action: a row drops its divider when the next row belongs to the same action (`data-rev-child`),
+         * so a divider shows only between actions. The divider sits on each cell and on the row's trailing `::after`
+         * cell, so both drop it. Cards have no dividers, so these classes do not change the card layout.
          */
         row: {
-            class: [
-                "data-[rev-start=true]:[&>*:first-child]:border-l-2",
-                "data-[rev-start=true]:[&>*:first-child]:border-primary",
-                "data-[rev-child=true]:[&>*:first-child]:border-l-2",
-                "data-[rev-child=true]:[&>*:first-child]:border-primary",
-            ],
+            class: ["has-[+[data-rev-child=true]]:[&>*]:border-b-0", "has-[+[data-rev-child=true]]:after:border-b-0"],
         },
         /**
          * Diff chip rendered in each old / new field-value cell. `data-side` selects the tonal recipe (`old` =
          * destructive 7 %-mix with a leading minus glyph; `new` = success 8 %-mix with a leading plus glyph), and
          * `data-empty` overrides both into a transparent italic muted-foreground row with a middle-dot glyph for
-         * "nothing on this side". Mono keeps whitespace and unicode artifacts in the diffed value readable.
+         * "nothing on this side". `data-missing` marks a reference whose row is gone: it mutes the text and keeps the
+         * tint and glyph. The overriding classes also match `data-side`, so that they are more specific than the side
+         * recipes and win in any stylesheet order. Mono keeps whitespace and unicode artifacts in the diffed value
+         * readable.
          */
         diff: {
             class: [
@@ -68,10 +66,11 @@ patchTheme({
                 "data-[side=new]:bg-[color-mix(in_oklab,var(--success)_8%,transparent)]",
                 "data-[side=new]:text-foreground",
                 "data-[side=new]:before:content-['+'] data-[side=new]:before:text-success",
-                "data-[empty=true]:italic data-[empty=true]:text-muted-foreground",
-                "data-[empty=true]:bg-transparent",
-                "data-[empty=true]:before:content-['·'] data-[empty=true]:before:text-muted-foreground",
-                "data-[missing=true]:italic data-[missing=true]:text-muted-foreground",
+                "data-[empty=true]:italic data-[empty=true]:data-[side]:text-muted-foreground",
+                "data-[empty=true]:data-[side]:bg-transparent",
+                "data-[empty=true]:data-[side]:before:content-['·']",
+                "data-[empty=true]:data-[side]:before:text-muted-foreground",
+                "data-[missing=true]:italic data-[missing=true]:data-[side]:text-muted-foreground",
             ],
         },
         /**
@@ -124,14 +123,14 @@ patchTheme({
          * beneath it.
          */
         cellDate: {
-            class: ["text-[12px] leading-[1.3] text-foreground"],
+            class: ["block text-[12px] leading-[1.3] text-foreground"],
         },
         /**
          * Relative phrase ("3 days ago") beneath the absolute timestamp. 11 px / muted-foreground per the headline /
          * supporting-copy hierarchy.
          */
         cellDateRel: {
-            class: ["text-[11px] leading-[1.3] text-muted-foreground"],
+            class: ["block text-[11px] leading-[1.3] text-muted-foreground"],
         },
         /**
          * Inline wrapper around the 22 px {@api theme-key:UserAvatar} chip and the actor name beside it. `inline-flex`
