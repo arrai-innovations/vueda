@@ -117,17 +117,46 @@ class AbstractVUEDAUser(AbstractBaseUser, ActivatableBaseModel, FormattedNameBas
     def __str__(self):
         return f"{self.email}"
 
+    def can_request_password_reset(self) -> bool:
+        """
+        Return whether the forgot password form sends this user a password reset link.
+
+        The default accepts a user who has a usable password. It also accepts a user who has no usable password and
+        has never signed in, such as a user whose welcome link expired. An empty ``last_login`` means that the user
+        has never signed in through a session. The default refuses the system user. It also refuses a user who has
+        signed in and has no usable password.
+
+        Override this method when a user without a password signs in another way and may have an empty ``last_login``.
+        Examples are a single sign-on account that exists before its first sign-in, and an account that authenticates
+        only with API tokens. The forgot password view excludes an inactive user before it calls this method.
+        """
+        if self.is_system:
+            return False
+        return self.has_usable_password() or self.last_login is None
+
     def send_welcome_email(self) -> None:
         """Send a welcome email with a password-reset link to the user's email address."""
+        self._send_reset_link_email("welcome_user")
+
+    def send_password_reset_email(self) -> None:
+        """
+        Send the user a password reset link that another person asked VUEDA to send.
+
+        The email uses the adapter's ``password_reset`` template. The link works for a user who has never set a
+        password. The user's current password keeps working until they use the link to set a new one.
+        """
+        self._send_reset_link_email("password_reset")
+
+    def _send_reset_link_email(self, code) -> None:
+        """Send the adapter template that ``code`` names, with a new password reset link in its context."""
         from vueda.user.adapters import get_adapter
 
-        url = self.generate_reset_url()
         context = {
-            "reset_url": url,
+            "reset_url": self.generate_reset_url(),
             "login_url": f"{settings.FRONTEND_DOMAIN}{settings.FRONTEND_LOGIN_URL}",
             "support_email": settings.SUPPORT_EMAIL,
         }
-        get_adapter().send_mail(self.email, self.name, "welcome_user", context)
+        get_adapter().send_mail(self.email, self.name, code, context)
 
     def generate_reset_url(self):
         """

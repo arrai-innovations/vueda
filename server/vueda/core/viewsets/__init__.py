@@ -13,6 +13,7 @@ __all__ = (
     "NoExtraFieldsForViewSetMixin",
     "ObjectLookupViewSetMixin",
     "PerActionSerializerMixin",
+    "SendPasswordResetActionViewSetMixin",
     "VuedaReadOnlyViewSet",
     "VuedaViewSet",
     "WarningConfirmationMixin",
@@ -28,8 +29,10 @@ from collections.abc import Iterable
 
 import pghistory
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import FieldError
+from django.core.exceptions import ImproperlyConfigured
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -66,6 +69,8 @@ from vueda.core.models import ActivatableBaseModel
 from vueda.core.parsers import NestedMultipartMixin
 from vueda.core.paths import path_annotation_name
 from vueda.core.paths import query_path_field
+from vueda.core.permissions import ObjectPermissions
+from vueda.core.permissions import SendPasswordResetPermissions
 from vueda.core.permissions import filter_rows_for_user
 from vueda.core.permissions import permitted_extra_action_methods
 from vueda.core.serializers import GenericForeignKeySerializer
@@ -1882,6 +1887,132 @@ class DeactivateActionViewSetMixin:
         updated = queryset.update(is_active=True)
 
         return Response({"detail": f"Successfully activated {updated} objects."}, status=status.HTTP_200_OK)
+
+
+class SendPasswordResetActionViewSetMixin:
+    """
+    A ViewSet mixin that adds a ``send_password_reset`` action, which emails a password reset link to a row's user.
+
+    A ``PUT`` to the detail URL sends one email. A ``PUT`` to the list URL sends one email for each row whose primary
+    key is in the ``pks`` list of the request body. The link works for a user who has never set a password. The
+    response does not contain the link.
+
+    List this mixin before ``VuedaViewSet``. In the other order, Python does not use the mixin's
+    :meth:`get_permissions`, which adds ``SendPasswordResetPermissions``. The action raises ``ImproperlyConfigured``
+    and sends no email when ``get_permissions()`` does not return that class.
+
+    The viewset's model can be the user model or a model that links to a user. For a model that links to a user,
+    override :meth:`get_password_reset_user`.
+
+    A sender needs the ``send_password_reset_<model>`` permission on the viewset's model and ``read_<model>``. The
+    ``update_<model>`` permission has no effect on this action. Declare the send permission in the ``permissions``
+    option of the model's ``Meta``. Until it exists, only a superuser can use the action.
+
+    The action refuses an inactive row, a row that has no user, and a row whose user is inactive. The error is keyed
+    by the row's primary key. When the action refuses any row, it sends no email. A dry run makes the same checks and
+    sends no email.
+
+    With ``vueda.vdq`` installed, an error that stops the action partway cancels every email. Without ``vueda.vdq``,
+    each email leaves immediately, so an error does not undo the emails that the server sent before it.
+    """
+
+    def get_permissions(self):
+        """
+        Check ``send_password_reset`` with ``SendPasswordResetPermissions`` in place of ``ObjectPermissions``.
+
+        A viewset without ``ObjectPermissions`` gets ``SendPasswordResetPermissions`` for this action too. The
+        viewset's other permission classes also apply. The mixin replaces a subclass of ``ObjectPermissions`` as well,
+        so a rule that the subclass adds does not apply to this action.
+
+        An override must return ``SendPasswordResetPermissions`` for this action. Call ``super().get_permissions()``
+        to include it.
+        """
+        permissions = super().get_permissions()
+        if getattr(self, "action", None) != "send_password_reset":
+            return permissions
+        other_permissions = [permission for permission in permissions if not isinstance(permission, ObjectPermissions)]
+        return [*other_permissions, SendPasswordResetPermissions()]
+
+    def get_password_reset_user(self, instance):
+        """
+        Return the user who receives the email for ``instance``, a row of the viewset's model.
+
+        The default returns ``instance`` when it is a user, and raises ``ImproperlyConfigured`` for any other model.
+        Override this method for a model that links to a user. Return ``None`` for a row that has no user.
+        """
+        if isinstance(instance, get_user_model()):
+            return instance
+        raise ImproperlyConfigured(
+            f"{type(self).__name__} must override get_password_reset_user(), because "
+            f"{type(instance).__name__} is not the user model."
+        )
+
+    def send_password_reset_email(self, instance, user):
+        """
+        Send the email for ``instance``, a row of the viewset's model, to ``user``.
+
+        The default calls ``user.send_password_reset_email()``. Override this method to use another template or to add
+        context from the row. The action calls it once for each row, after it has checked permissions for every row
+        and refused none of the rows.
+        """
+        user.send_password_reset_email()
+
+    def _require_password_reset_permissions(self):
+        """Raise ``ImproperlyConfigured`` unless ``get_permissions()`` returns ``SendPasswordResetPermissions``."""
+        if any(isinstance(permission, SendPasswordResetPermissions) for permission in self.get_permissions()):
+            return
+        raise ImproperlyConfigured(
+            f"{type(self).__name__}.get_permissions() must return SendPasswordResetPermissions for the "
+            "send_password_reset action. List SendPasswordResetActionViewSetMixin before VuedaViewSet, and call "
+            "super().get_permissions() in any override."
+        )
+
+    @staticmethod
+    def _get_password_reset_refusal(instance, user):
+        """Return the reason that the action refuses ``instance``. The value is ``None`` for a row that it accepts."""
+        verbose_name = instance._meta.verbose_name
+        if not getattr(instance, "is_active", True):
+            return f"This {verbose_name} is inactive."
+        if user is None:
+            return f"This {verbose_name} has no user."
+        if not user.is_active:
+            return f"The user of this {verbose_name} is inactive."
+        return None
+
+    @action(detail=True, bulk=True, methods=["put"])
+    def send_password_reset(self, request, **kwargs):
+        # The base class order or an override can bypass this mixin's `get_permissions`. `update_<model>`, or no
+        # permission at all, would then be enough to send the email.
+        self._require_password_reset_permissions()
+
+        if self.get_lookup_value() is not None:
+            instance = self.get_object()
+            instances = {serialized_pk(instance): instance}
+        else:
+            # The permission's codename is `send_password_reset_<model>`, and `filter_rows_for_user` adds the model
+            # name to `perm_type` to build the codename that it checks.
+            queryset, requested_pks = self.get_bulk_queryset(request, perm_type="send_password_reset")
+            instances = {requested_pks[instance.pk]: instance for instance in queryset}
+
+        users = {pk: self.get_password_reset_user(instance) for pk, instance in instances.items()}
+        errors = {
+            pk: [refusal]
+            for pk, instance in instances.items()
+            if (refusal := self._get_password_reset_refusal(instance, users[pk]))
+        }
+        if errors:
+            raise VuedaValidationError(errors)
+
+        # Without VDQ, an email leaves at once, and the rollback that ends a dry run cannot recall it.
+        if request.dry_run:
+            return Response(status=status.HTTP_200_OK)
+
+        for pk, instance in instances.items():
+            self.send_password_reset_email(instance, users[pk])
+        count = len(instances)
+        return Response(
+            {"detail": f"Sent {count} password reset email{'' if count == 1 else 's'}."}, status=status.HTTP_200_OK
+        )
 
 
 class VuedaViewSet(

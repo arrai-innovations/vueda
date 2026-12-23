@@ -1,7 +1,8 @@
-# Models used to exercise bulk delete, activate, and deactivate across primary key types.
+# Models used to exercise bulk delete, activate, and deactivate across primary key types, and password reset emails.
 
 import uuid
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -107,3 +108,32 @@ class InheritedKeyGadget(IntegerKeyGadget):
         class History:
             enabled = False
             reason = "A bulk action fixture; history would add an event table and triggers it never exercises."
+
+
+class Contractor(VuedaModel, ActivatableBaseModel):
+    """A contractor who may have a user. A contractor without one has not been given a sign-in."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True)
+    name = models.CharField(max_length=255)
+    company = models.CharField(max_length=255)
+    # Nobody except a superuser may read a confidential contractor, through row-level permissions.
+    confidential = models.BooleanField(default=False)
+
+    class Vueda:
+        class History:
+            enabled = False
+            reason = "A password reset action fixture; history would add an event table that it never exercises."
+
+    class Meta(VuedaModel.Meta):
+        default_related_name = "contractor"
+        permissions = [("send_password_reset_contractor", "Can send a password reset email to a contractor")]
+
+    class RowLevelPermissions(BaseRowLevelPermissions):
+        @classmethod
+        def check_instance(cls, model, obj, perm, user, perm_type) -> bool | None:
+            if perm_type == "read" and obj.confidential:
+                return False
+            return None
+
+    def __str__(self):
+        return self.name

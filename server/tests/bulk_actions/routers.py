@@ -1,4 +1,5 @@
 from tests.bulk_actions.viewsets import CompositeKeyGadgetViewSet
+from tests.bulk_actions.viewsets import ContractorViewSet
 from tests.bulk_actions.viewsets import InheritedKeyGadgetViewSet
 from tests.bulk_actions.viewsets import IntegerKeyGadgetViewSet
 from tests.bulk_actions.viewsets import LookupKeyGadgetViewSet
@@ -20,5 +21,6 @@ bulk_actions_router.register(
     RenamedKwargLookupKeyGadgetViewSet,
     basename="bulk_actions.renamedkwarglookupkeygadget",
 )
+bulk_actions_router.register("contractors", ContractorViewSet)
 
 urlpatterns = bulk_actions_router.urls

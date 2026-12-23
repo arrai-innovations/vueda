@@ -104,9 +104,40 @@ These guards change only what the client shows. The server checks sign-in and re
 
 The flow then behaves as follows:
 
-- `ViewForgotPassword` calls [`forgotPassword`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.forgotPassword}. The server answers the same way whether or not an account uses the address, and the view shows "Check Your Email" either way.
+- `ViewForgotPassword` calls [`forgotPassword`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.forgotPassword}. The server answers the same way whether or not an account uses the address, and the view shows "Check Your Email" either way. [Choose Who Receives a Link](#choose-who-receives-a-link) lists the accounts that get an email.
 - `ViewResetPassword` checks the link on mount with [`checkResetLinkIsValid`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.checkResetLinkIsValid}. A rejected link replaces the form with a message and a "Request a new link" button.
 - On submit, `ViewResetPassword` calls [`resetPassword`]{@api js:method:@arrai-innovations/vueda/stores/storeUser#storeUser.resetPassword}. A password that the server's validators reject appears as an error on the password field. After a successful reset, the view goes to `signInTo`.
+
+### Choose Who Receives a Link
+
+When someone submits the forgot password form, the server emails a link to an active user in either of these cases:
+
+- The user has a usable password.
+- The user has no usable password and has never signed in. Such a user can replace an expired link from a welcome email without help from staff.
+
+The server sends no email to an inactive user, to the system user (`is_system`), or to a user who has signed in but has no usable password. The last group covers accounts that sign in another way, such as through single sign-on.
+
+The rule reads `last_login` to tell whether a user has signed in. Django sets that field when a user signs in through a session. It stays empty for these accounts, so the default rule sends them a link when they have no usable password:
+
+- a single sign-on account that your project creates in advance, until its first sign-in
+- an account that authenticates only with API tokens
+
+Anyone who can read the account's mailbox can use the link to set a password, and then sign in with that password. If your project has such accounts, override {@api py:function:vueda.user.models.AbstractVUEDAUser.can_request_password_reset} on your user model. This example marks each of these accounts with a `has_other_sign_in` field:
+
+```python
+from django.db import models
+
+from vueda.user.models import AbstractVUEDAUser
+
+
+class User(AbstractVUEDAUser):
+    has_other_sign_in = models.BooleanField(default=False)
+
+    def can_request_password_reset(self):
+        return not self.has_other_sign_in and super().can_request_password_reset()
+```
+
+The server never sends a link from this form to an inactive user, whatever the method returns. The method affects this form only. The `send_password_reset` action, which [Send Account Emails](send-account-emails.md) describes, does not call it.
 
 ## Build a Sign-In View
 

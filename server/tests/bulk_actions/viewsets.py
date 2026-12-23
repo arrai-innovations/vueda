@@ -2,6 +2,7 @@ import tests.bulk_actions.models as my_models
 import tests.bulk_actions.serializers as my_serializers
 from vueda.core.filters import VuedaFilterSet
 from vueda.core.viewsets import DeactivateActionViewSetMixin
+from vueda.core.viewsets import SendPasswordResetActionViewSetMixin
 from vueda.core.viewsets import VuedaViewSet
 
 
@@ -54,3 +55,11 @@ class RenamedKwargLookupKeyGadgetViewSet(LookupKeyGadgetViewSet):
     """Names the ``sage_id`` URL keyword ``gadget_key``, so the URL keyword and the lookup field differ."""
 
     lookup_url_kwarg = "gadget_key"
+
+
+class ContractorViewSet(SendPasswordResetActionViewSetMixin, VuedaViewSet):
+    queryset = my_models.Contractor.objects.select_related("user")
+    serializer_class = my_serializers.ContractorSerializer
+
+    def get_password_reset_user(self, instance):
+        return instance.user

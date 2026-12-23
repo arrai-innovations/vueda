@@ -1,4 +1,5 @@
 from tests.employee.viewsets import PermissionWithContentTypeViewSet
+from tests.employee.viewsets import UserSendPasswordResetViewSet
 from tests.employee.viewsets import UserWithGroupsViewSet
 from tests.employee.viewsets import UserWithPermissionsViewSet
 from tests.product.viewsets import ProductViewSet
@@ -65,6 +66,7 @@ tests_router.register("products", ProductViewSet)
 tests_router.register("timesheetentries", TimesheetEntryViewSet)
 tests_router.register("users_with_groups", UserWithGroupsViewSet, basename="employee.usergroup")
 tests_router.register("users_with_permissions", UserWithPermissionsViewSet, basename="employee.userpermission")
+tests_router.register("users_with_password_reset", UserSendPasswordResetViewSet, basename="employee.userpasswordreset")
 tests_router.register("permissions_with_content_type", PermissionWithContentTypeViewSet, basename="employee.permission")
 
 urlpatterns = tests_router.urls
