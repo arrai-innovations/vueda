@@ -127,9 +127,13 @@ patchTheme({
         toggleButton: {
             class: [],
         },
-        /** Card-mode create invitation gets dashed chrome to read as an empty row affordance. */
+        /**
+         * Dashed edge for the card-layout Create card, so that it reads as an empty row. These classes combine after
+         * the record card classes from {@api theme-key:ObjectsGrid.bodyRow}. `shadow-none` replaces the solid
+         * `hairline` edge, and a real border draws the dashes, which a box-shadow cannot.
+         */
         createButtonCard: {
-            class: "border-dashed",
+            class: "shadow-none border-hairline border-dashed",
         },
         /** Fieldset-level help and validation panel below the embedded grid. */
         choresPanel: {

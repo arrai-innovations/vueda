@@ -1,5 +1,4 @@
 <script setup>
-import { combineClasses } from "@arrai-innovations/reactive-helpers";
 import Button from "@vueda/controls/button/Button.vue";
 import FieldSetInlineActionButton from "@vueda/form/field-set/FieldSetInlineActionButton.vue";
 import FieldRenderer from "@vueda/form/form-model/FieldRenderer.vue";
@@ -10,6 +9,7 @@ import CollapsibleTrigger from "@vueda/shell/collapsible/CollapsibleTrigger.vue"
 import FieldDescription from "@vueda/shell/field/FieldDescription.vue";
 import FieldMessage from "@vueda/shell/field/FieldMessage.vue";
 import "@vueda/theme/vueda-tailwind/form/FieldSetTabularInline.theme.js";
+import { combineThemeClasses } from "@vueda/use/themeRegistry.js";
 import { useDevLogger } from "@vueda/use/useDevLogger.js";
 import {
     FIELD_SET_TABULAR_INLINE_EMITS,
@@ -405,7 +405,9 @@ watch(
                                 fieldSetTabularInline.state.showCreateButton
                             "
                             key="create-row"
-                            :class="combineClasses(fieldSetTabularInline.theme('createButtonCard'), slotProps.class)"
+                            :class="
+                                combineThemeClasses(slotProps.class, fieldSetTabularInline.theme('createButtonCard'))
+                            "
                             data-qa="field-set-tabular-inline-create-row"
                             role="row"
                         >
