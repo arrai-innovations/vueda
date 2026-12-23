@@ -505,8 +505,12 @@ git tag client-v3.0.0-beta.2 "$MERGE"
 git tag server-v3.0.0b2 "$MERGE"
 git tag docs-v3.0.0-beta.2 "$MERGE"
 git tag 3.0.0b2 "$MERGE"
-git push origin client-v3.0.0-beta.2 server-v3.0.0b2 docs-v3.0.0-beta.2 3.0.0b2
+git push origin client-v3.0.0-beta.2 server-v3.0.0b2 docs-v3.0.0-beta.2
+git push origin 3.0.0b2
 ```
+
+Push the template tag on its own. GitHub sends no event when one push holds more
+than three tags, so CircleCI would start no pipeline and nothing would publish.
 
 The template tag is the server version with no prefix. Copier reads it as the
 version of the starter templates, and `copier update` moves a generated project
