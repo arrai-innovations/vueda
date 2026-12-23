@@ -1,7 +1,8 @@
 <script setup>
-import { loadingCombine, useList } from "@arrai-innovations/reactive-helpers";
+import { useList } from "@arrai-innovations/reactive-helpers";
 import Button from "@vueda/controls/button/Button.vue";
 import UserAvatar from "@vueda/display/avatar/UserAvatar.vue";
+import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
 import PaginationFooter from "@vueda/navigation/pagination/PaginationFooter.vue";
 import ObjectsGrid from "@vueda/objects-grid/ObjectsGrid.vue";
 import PageActions from "@vueda/shell/page-title/PageActions.vue";
@@ -213,7 +214,12 @@ const titleStr = computed(() => {
     const verboseName = modelConfig.config?.verboseName;
     return verboseName ? `History of ${verboseName}` : "";
 });
-const loading = computed(() => loadingCombine(instanceList.state.loading, modelConfig.loading));
+// True until the history request for the current record settles. `useList` reports `loading` as
+// `undefined` before its first request, and as `false` from an earlier request while the model config
+// for a new target loads.
+const awaitingHistory = computed(
+    () => resettingTarget.value || !!modelConfig.loading || instanceList.state.loading !== false,
+);
 
 // Contribute the page title and loading state to the layout's PageTitle display.
 usePageTitle(() => ({ title: titleStr.value, loading: instanceList.state.loading }));
@@ -289,7 +295,8 @@ const computedChangeRows = computed(() => {
         });
     });
 });
-// Card rows: one per event, keeping its change list so the old and new cells can stack it. An event
+// Card rows: one per event, keeping its change list so the old and new cells can stack it. Every card
+// carries its action's metadata, because a card has no row above it to read the action from. An event
 // with no difference to stack carries `no_changes` instead, the way a table row does; the card has
 // no Field column to name it in, so both value cells say so themselves.
 const computedEventRows = computed(() => {
@@ -300,7 +307,7 @@ const computedEventRows = computed(() => {
             group_start: eventIndex === 0,
             event_start: true,
             no_changes: !event.changes?.length,
-            ...(eventIndex === 0 ? groupMeta(group) : {}),
+            ...groupMeta(group),
             ...eventMeta(event),
             changes: event.changes ?? [],
         }));
@@ -367,9 +374,10 @@ const modelDisplay = (event) => {
     }
     return event.model ? event.model.split(".").pop() : "";
 };
-// Show the dedicated empty state only after loading settles with zero rows. While loading,
-// keep the grid visible so its skeleton rows render.
-const hasHistory = computed(() => !!instanceList.state.loading || (instanceList.state.objectsInOrder?.length ?? 0) > 0);
+// While the request runs, keep the grid visible so its skeleton rows render. Once it settles with no
+// rows, a failed request shows its error, and only a successful one shows the empty state.
+const showGrid = computed(() => awaitingHistory.value || (instanceList.state.objectsInOrder?.length ?? 0) > 0);
+const showEmpty = computed(() => !showGrid.value && !instanceList.state.errored);
 const rowAttrs = (obj) => {
     if (obj?.group_row === undefined || obj?.group_row === null) {
         return null;
@@ -391,8 +399,13 @@ const slots = useSlots();
         <page-actions>
             <Button emphasis="ghost" @click="router.back()">Back</Button>
         </page-actions>
+        <error-display
+            :error="instanceList.state.error"
+            :errored="instanceList.state.errored"
+            while-text="fetching history"
+        />
         <slot name="before-list" />
-        <div v-if="!hasHistory" :class="theme('empty')" data-qa="view-history-empty">
+        <div v-if="showEmpty" :class="theme('empty')" data-qa="view-history-empty">
             <!-- @slot empty Replaces the dedicated history empty-state body. Receives no slot props. -->
             <slot name="empty">
                 <div :class="theme('emptyIcon')" aria-hidden="true">
@@ -405,7 +418,7 @@ const slots = useSlots();
                 </p>
             </slot>
         </div>
-        <div v-else class="flex flex-col">
+        <div v-if="showGrid" class="flex flex-col">
             <!-- @slot meta-strip Replaces the meta filter + layout-toggle strip above the grid. Receives `{ isTable, layoutOverride, setLayoutOverride }` so consumer overrides can drive the layout state. -->
             <slot v-if="!hideMetaStrip" name="meta-strip" v-bind="{ isTable, layoutOverride, setLayoutOverride }">
                 <div :class="theme('meta')" data-qa="view-history-meta">
@@ -465,7 +478,7 @@ const slots = useSlots();
                     modelConfig: modelConfig.config,
                 }"
                 :fields="computedFieldObjects"
-                :loading="loading"
+                :loading="awaitingHistory"
                 :objects-in-order="computedCalculatedObjects"
                 pk-key="id"
                 :related-objects="instanceList.state.relatedObjects"

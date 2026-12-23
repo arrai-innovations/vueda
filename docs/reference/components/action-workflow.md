@@ -296,9 +296,9 @@ Theme keys: {@api theme-key:ViewExecuteTransition}, {@api theme-key:ModelActionF
 
 The Model cell names the row that an event wrote. A related row's model name has its object id beside it. A workflow state event reads "Workflow state". [Model History Response](../../core-concepts/model-history-response.md) describes which events the response includes and how they group.
 
-In the table layout, each field change is one row. The first row of an action carries the action's When, Who, Kind, and Action cells. The first row of each event carries its Model and Type cells. An action's first row has `data-rev-start`, its other rows have `data-rev-child`, and each event's first row has `data-event-start`. {@api theme-key:ViewHistoryList.row} draws the action stripe from these attributes, so the grouping survives a reskin.
+In the table layout, each field change is one row. The first row of an action carries the action's When, Who, Kind, and Action cells. The first row of each event carries its Model and Type cells. An action's first row has `data-rev-start`, its other rows have `data-rev-child`, and each event's first row has `data-event-start`. {@api theme-key:ViewHistoryList.row} uses `data-rev-child` to remove the dividers inside an action, so a divider shows only between actions. A project theme can style rows through the same attributes.
 
-In the card layout, each event is one card. Its changes stack in the Old and New cells, each value labeled with its field name.
+In the card layout, each event is one card. Every card shows its action's When, Who, Kind, and Action. The event's changes stack in the Old and New cells, each value labeled with its field name.
 
 The demo below is the live component against an offline history endpoint. Use the Table and Cards buttons to switch layouts.
 
@@ -329,7 +329,7 @@ The demo below is the live component against an offline history endpoint. Use th
 </VuedaDemo>
 </ClientOnly>
 
-A record with no history shows an empty state in place of the meta strip and the grid.
+A record with no history shows an empty state in place of the meta strip and the grid. When the history request fails, an {@api vue:component:ErrorDisplay} shows the error instead.
 
 <ClientOnly>
 <VuedaDemo class="flex flex-col gap-3">
@@ -346,7 +346,7 @@ A record with no history shows an empty state in place of the meta strip and the
   />
   <footer class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
     <span>empty state: "No history yet" with a short description; the <code>empty</code> slot replaces its contents</span>
-    <span>loading: while the request runs, the grid stays up with its skeleton rows; the empty state appears once zero rows are confirmed</span>
+    <span>loading: while the request runs, the grid stays up with its skeleton rows; the empty state appears only after a successful response with no actions</span>
     <span>pagination: the footer stays</span>
   </footer>
 </VuedaDemo>
@@ -373,10 +373,10 @@ Theme keys by area:
 
 - {@api theme-key:ModelActionForm}: the card, banner, and icon tile per tone, each with a page variant ({@api theme-key:ModelActionForm.card}, {@api theme-key:ModelActionForm.banner}, {@api theme-key:ModelActionForm.bannerIcon}), the selected-records panel and chips ({@api theme-key:ModelActionForm.selectedObjects}, {@api theme-key:ModelActionForm.listItem}), the prompt panel ({@api theme-key:ModelActionForm.message}), and the warning groups in the confirmation dialog ({@api theme-key:ModelActionForm.confirmWarningGroup}).
 - {@api theme-key:ActionForm}: the page gutter ({@api theme-key:ActionForm.content}), the action bar on a page ({@api theme-key:ActionForm.stickyButtons}), the actions strip on a card ({@api theme-key:ActionForm.buttons}), and the validation summary ({@api theme-key:ActionForm.validation}).
-- {@api theme-key:ViewHistoryList}: the action stripe ({@api theme-key:ViewHistoryList.row}), the diff values ({@api theme-key:ViewHistoryList.diff}), the pills ({@api theme-key:ViewHistoryList.typePill}, {@api theme-key:ViewHistoryList.kindPill}), the meta strip ({@api theme-key:ViewHistoryList.meta}), and the empty state ({@api theme-key:ViewHistoryList.empty}).
+- {@api theme-key:ViewHistoryList}: the dividers between actions ({@api theme-key:ViewHistoryList.row}), the diff values ({@api theme-key:ViewHistoryList.diff}), the pills ({@api theme-key:ViewHistoryList.typePill}, {@api theme-key:ViewHistoryList.kindPill}), the meta strip ({@api theme-key:ViewHistoryList.meta}), and the empty state ({@api theme-key:ViewHistoryList.empty}).
 - {@api theme-key:ViewAction}, {@api theme-key:ViewActivate}, {@api theme-key:ViewDeactivate}, and {@api theme-key:ViewExecuteTransition}: each view's outer wrapper.
 
 Tokens:
 
 - {@api css-token:info}, {@api css-token:success}, {@api css-token:warning}, and {@api css-token:destructive} color the banner and icon tile of their tone. On a card, the `success`, `warning`, and `danger` tones also color the card edge.
-- {@api css-token:primary} draws the card prompt panel's rule and the history action stripe.
+- {@api css-token:primary} draws the card prompt panel's rule.

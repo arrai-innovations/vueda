@@ -46,7 +46,7 @@ let objectsGridProps;
 let objectsGridSlots;
 const ObjectsGridStub = defineComponent({
     name: "ObjectsGridStub",
-    props: ["fields", "rowAttrs", "tableBreakpoint", "objectsInOrder", "pkKey"],
+    props: ["fields", "rowAttrs", "tableBreakpoint", "objectsInOrder", "pkKey", "loading"],
     setup(props, { attrs, slots }) {
         objectsGridProps = props;
         objectsGridSlots = slots;
@@ -59,6 +59,15 @@ const ObjectsGridStub = defineComponent({
     },
 });
 vi.mock("@vueda/objects-grid/ObjectsGrid.vue", () => ({ default: ObjectsGridStub }));
+
+const ErrorDisplayStub = defineComponent({
+    name: "ErrorDisplayStub",
+    props: { error: Object, errored: Boolean, whileText: String },
+    setup(props) {
+        return () => (props.errored ? h("div", { "data-qa": "error-display" }, props.error?.message) : null);
+    },
+});
+vi.mock("@vueda/display/error-display/ErrorDisplay.vue", () => ({ default: ErrorDisplayStub }));
 
 const PageActionsStub = defineComponent({
     name: "PageActionsStub",
@@ -369,6 +378,63 @@ describe("lib/views/ViewHistoryList.vue", () => {
             expect(wrapper.find('[data-qa="objects-grid"]').exists()).toBe(true);
             wrapper.unmount();
         });
+
+        scopedIt("keeps the grid in its loading state until the first request settles", async () => {
+            mockedInject.mockReturnValueOnce({});
+            // `useList` reports `undefined` until its first request starts.
+            mockInstanceList.state.loading = undefined;
+            const wrapper = mount(ViewHistoryList, { props: { app: "a", model: "b", pk: "1" } });
+            await vue.nextTick();
+            expect(wrapper.find('[data-qa="view-history-empty"]').exists()).toBe(false);
+            expect(objectsGridProps.loading).toBe(true);
+
+            mockInstanceList.state.loading = false;
+            await vue.nextTick();
+            expect(wrapper.find('[data-qa="view-history-empty"]').exists()).toBe(true);
+            wrapper.unmount();
+        });
+
+        scopedIt("keeps the grid in its loading state while the model config loads", async () => {
+            mockedInject.mockReturnValueOnce({});
+            modelConfig.loading = true;
+            const wrapper = mount(ViewHistoryList, { props: { app: "a", model: "b", pk: "1" } });
+            await vue.nextTick();
+            expect(wrapper.find('[data-qa="view-history-empty"]').exists()).toBe(false);
+            expect(objectsGridProps.loading).toBe(true);
+            wrapper.unmount();
+        });
+
+        scopedIt("shows the error of a failed request in place of the empty state", async () => {
+            mockedInject.mockReturnValueOnce({});
+            const error = new Error("Server error");
+            Object.assign(mockInstanceList.state, { errored: true, error });
+            const wrapper = mount(ViewHistoryList, { props: { app: "a", model: "b", pk: "1" } });
+            await vue.nextTick();
+            const display = wrapper.findComponent({ name: "ErrorDisplayStub" });
+            expect(display.props()).toMatchObject({ errored: true, error });
+            expect(wrapper.find('[data-qa="view-history-empty"]').exists()).toBe(false);
+            expect(wrapper.find('[data-qa="objects-grid"]').exists()).toBe(false);
+
+            // A later request that succeeds with no actions clears the error.
+            Object.assign(mockInstanceList.state, { errored: false, error: null });
+            await vue.nextTick();
+            expect(wrapper.find('[data-qa="view-history-empty"]').exists()).toBe(true);
+            wrapper.unmount();
+        });
+
+        scopedIt("keeps loaded actions visible beside the error of a later failure", async () => {
+            mockedInject.mockReturnValueOnce({});
+            Object.assign(mockInstanceList.state, {
+                errored: true,
+                error: new Error("Server error"),
+                objectsInOrder: [UPDATE_ACTION],
+            });
+            const wrapper = mount(ViewHistoryList, { props: { app: "a", model: "b", pk: "1" } });
+            await vue.nextTick();
+            expect(wrapper.findComponent({ name: "ErrorDisplayStub" }).props("errored")).toBe(true);
+            expect(wrapper.find('[data-qa="objects-grid"]').exists()).toBe(true);
+            wrapper.unmount();
+        });
     });
 
     describe("Action groups", () => {
@@ -459,7 +525,15 @@ describe("lib/views/ViewHistoryList.vue", () => {
                 changes: [],
                 no_changes: true,
             });
-            expect(rows[1]).not.toHaveProperty("actor");
+            // Each card names its action, because no card above it can.
+            for (const row of rows) {
+                expect(row).toMatchObject({
+                    recorded_at: UPDATE_ACTION.recorded_at,
+                    actor: UPDATE_ACTION.actor,
+                    kind: "request",
+                    label: "update",
+                });
+            }
             wrapper.unmount();
         });
 
