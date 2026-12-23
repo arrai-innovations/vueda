@@ -53,7 +53,7 @@ def product_option():
 
 @pytest.fixture
 def read_product_option(client_with_permissions, product_option):
-    api_client = client_with_permissions("store.read_productoption")
+    api_client = client_with_permissions("store.read_productoption", "store.list_product", "store.list_distributor")
 
     def read(query):
         return api_client.get(
@@ -123,7 +123,9 @@ class TestExpandFieldListOnReads:
         assert set(response.data["product"]["distributor"]) == serializer_fields
 
     def test_write_response_returns_the_fields_in_the_list(self, client_with_permissions, product_option):
-        api_client = client_with_permissions("store.update_productoption", "store.read_productoption")
+        api_client = client_with_permissions(
+            "store.update_productoption", "store.read_productoption", "store.list_product"
+        )
 
         response = api_client.patch(
             reverse("store.productoption-detail", args=[product_option.pk], query={EXPAND: "product"}),
@@ -147,7 +149,7 @@ class TestExpandFieldListInTheSerializer:
     @pytest.fixture
     def serialize(self, user_with_permissions, product_option):
         request = Request(APIRequestFactory().get("/"))
-        request.user = user_with_permissions("store.read_productoption")
+        request.user = user_with_permissions("store.read_productoption", "store.list_product", "store.list_distributor")
 
         def serialize(fields, expand=("product",)):
             serializer = store_serializers.ProductOptionSerializer(
@@ -187,7 +189,7 @@ def test_nested_write_through_a_wildcard_list_accepts_every_field(
         "cart_items",
         (serializer_path, {**options, FIELDS: [wildcard]}),
     )
-    user = user_with_permissions("store.update_cart", "store.read_cart")
+    user = user_with_permissions("store.update_cart", "store.read_cart", "store.list_cartitem")
     cart = Cart.objects.create(customer=Customer.objects.create(user=user))
     cart_item = CartItem.objects.create(cart=cart, product_option=product_option, quantity=1)
     api_client.force_authenticate(user)
