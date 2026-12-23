@@ -13,6 +13,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 
+from tests.conftest import TEST_PASSWORD
 from tests.store import models as store_models
 from vueda.core.permissions import BaseRowLevelPermissions
 from vueda.core.permissions import filter_rows_for_user
@@ -38,7 +39,7 @@ class TestCheckQuerysetWorkflow:
         user = get_user_model().objects.create_user(
             email="row-level-workflow@domain.invalid",
             name="Row Level Workflow User",
-            password="password",
+            password=TEST_PASSWORD,
         )
         user.groups.add(group)
         user.user_permissions.add(*Permission.objects.filter(content_type=content_type))
@@ -153,7 +154,7 @@ class TestSuperuserStateRules:
         superuser = get_user_model().objects.create_user(
             email="superuser-state-deny@domain.invalid",
             name="Superuser State Deny",
-            password="password",
+            password=TEST_PASSWORD,
             is_superuser=True,
         )
         superuser.groups.add(group)

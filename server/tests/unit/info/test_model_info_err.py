@@ -7,6 +7,7 @@ import pytest
 from django.conf import settings
 from rest_framework.reverse import reverse
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
@@ -30,7 +31,6 @@ class VuedaTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }
@@ -53,7 +53,7 @@ class TestModelInfoInvalidChoices:
     def test_invalid_choices_model(self, test_data, api_client, django_user_model):
         # Only a user who holds read on the named model gets the 404. A superuser holds every permission.
         user = django_user_model.objects.create_superuser(
-            email="superuser@domain.invalid", name="Superuser", password="testpass"
+            email="superuser@domain.invalid", name="Superuser", password=TEST_PASSWORD
         )
         api_client.force_authenticate(user=user)
 
@@ -76,7 +76,7 @@ class TestModelInfoInvalidChoices:
     def test_invalid_filter_choices_model(self, test_data, api_client, django_user_model):
         # Only a user who holds read on the named model gets the 404. A superuser holds every permission.
         user = django_user_model.objects.create_superuser(
-            email="superuser@domain.invalid", name="Superuser", password="testpass"
+            email="superuser@domain.invalid", name="Superuser", password=TEST_PASSWORD
         )
         api_client.force_authenticate(user=user)
 
@@ -158,7 +158,6 @@ class VuedaWorkflowTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }
@@ -230,7 +229,6 @@ class VuedaFormattedNameTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }
@@ -336,7 +334,6 @@ class VuedaExcludeFieldsTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }
@@ -483,7 +480,6 @@ class VuedaFieldSourceResolutionTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
     }

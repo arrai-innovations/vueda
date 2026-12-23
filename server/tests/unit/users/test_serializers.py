@@ -8,6 +8,7 @@ from django.contrib.auth.models import Group
 from django.urls import reverse
 from rest_framework import status
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
@@ -25,7 +26,7 @@ def test_expanding_groups_works_after_patch(api_client):
     when the viewset recurses into GroupSerializer.
     """
     User = get_user_model()  # noqa: N806
-    user = User.objects.create_user(email="expand-test@domain.invalid", name="Expand Test", password="testpass")
+    user = User.objects.create_user(email="expand-test@domain.invalid", name="Expand Test", password=TEST_PASSWORD)
     group = Group.objects.create(name="Editors")
     user.groups.add(group)
     api_client.force_authenticate(user=user)
@@ -42,7 +43,7 @@ def test_permission_formatted_name_patch(api_client):
     Catches Django changes that remove or rename the name field or break the patch.
     """
     User = get_user_model()  # noqa: N806
-    user = User.objects.create_user(email="expand-perm@domain.invalid", name="Expand Perm", password="testpass")
+    user = User.objects.create_user(email="expand-perm@domain.invalid", name="Expand Perm", password=TEST_PASSWORD)
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.userpermission-list"), {"e": "user_permissions"})
@@ -57,7 +58,7 @@ def test_content_type_formatted_name_patch(api_client):
     Catches Django changes that remove or rename app_labeled_name or break the patch.
     """
     User = get_user_model()  # noqa: N806
-    user = User.objects.create_user(email="expand-ct@domain.invalid", name="Expand CT", password="testpass")
+    user = User.objects.create_user(email="expand-ct@domain.invalid", name="Expand CT", password=TEST_PASSWORD)
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.permission-list"), {"e": "content_type"})
@@ -78,12 +79,10 @@ class TestWhoIsSerializerDirectly(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "testuser@domain.invalid": {
             "name": "Test User",
-            "password": "testpass",
             "groups": ["Timesheet Reader"],
         },
         "test_my_user@domain.invalid": {
             "name": "Test User update",
-            "password": "testpass",
             "groups": ["Timesheet Updater"],
         },
     }

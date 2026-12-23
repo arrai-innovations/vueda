@@ -21,6 +21,7 @@ from django.contrib.auth.models import Permission
 from django.urls import reverse
 from rest_framework import status
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import response_body
 from tests.inline import models
 from tests.inline import serializers
@@ -276,7 +277,7 @@ def test_null_deletes_a_reverse_one_to_one_child_without_the_child_delete_permis
     check of their own, as the nested writable inlines guide says. Only forward and many-to-many rows do.
     """
     user = get_user_model().objects.create_user(
-        email="inline_editor@domain.invalid", name="Inline Editor", password="testpass"
+        email="inline_editor@domain.invalid", name="Inline Editor", password=TEST_PASSWORD
     )
     user.user_permissions.add(
         Permission.objects.get(content_type__app_label="inline", codename="update_inlineparent"),

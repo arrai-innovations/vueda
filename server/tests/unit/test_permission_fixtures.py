@@ -45,7 +45,6 @@ class TestBaseTestUserMixinPermissions:
             users_to_create: ClassVar[dict] = {
                 "reader@domain.invalid": {
                     "name": "Reader",
-                    "password": "testpass",
                     "permissions": ["store.list_distributor"],
                 },
             }
@@ -59,7 +58,6 @@ class TestBaseTestUserMixinPermissions:
             users_to_create: ClassVar[dict] = {
                 "reader@domain.invalid": {
                     "name": "Reader",
-                    "password": "testpass",
                     "permissions": ["store.list_distributorr"],
                 },
             }

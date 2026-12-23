@@ -10,6 +10,8 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from rest_framework import status
 
+from tests.conftest import TEST_PASSWORD
+from tests.conftest import generated_password
 from tests.unit.users.test_group_assignment import GROUP_PERMISSION
 from tests.unit.users.test_group_assignment import USER_PERMISSIONS
 from tests.unit.users.test_group_assignment import registered  # noqa: F401
@@ -21,7 +23,7 @@ from vueda.workflow.models import Workflow
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
-NEW_PASSWORD = "Taken-over-password-77"
+NEW_PASSWORD = generated_password()
 CHANGES = {
     "password": {"password": NEW_PASSWORD, "password_confirm": NEW_PASSWORD},
     "email": {"email": "attacker@domain.invalid"},
@@ -37,7 +39,7 @@ def snapshot(user):
 
 @pytest.fixture
 def superuser():
-    return User.objects.create_superuser(email="root@domain.invalid", name="Root", password="original-password-1")
+    return User.objects.create_superuser(email="root@domain.invalid", name="Root", password=TEST_PASSWORD)
 
 
 @pytest.mark.parametrize("change", CHANGES, ids=list(CHANGES))
@@ -118,7 +120,7 @@ def test_a_user_may_update_their_own_account(user_with_permissions):
 
 
 def test_a_superuser_may_update_another_superuser(superuser):
-    other = User.objects.create_superuser(email="other@domain.invalid", name="Other", password="original-password-2")
+    other = User.objects.create_superuser(email="other@domain.invalid", name="Other", password=TEST_PASSWORD)
 
     response = send(superuser, "patch", CHANGES["password"], pk=other.pk)
 

@@ -25,7 +25,6 @@ class TestInfoOverviewPermissionOrder(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create = {
         "overview_viewer@domain.invalid": {
             "name": "Overview Viewer",
-            "password": "testpass",
             "groups": [],
         },
     }

@@ -22,7 +22,6 @@ class ModelOrderingUnresolvableDefaultTestData(BaseTestUserMixin, BaseTestGroupM
         # Reading a model's info needs one permission that gives the user an action on the model.
         "product_lister@domain.invalid": {
             "name": "Product Lister",
-            "password": "testpass",
             "permissions": ["product.list_product"],
             "groups": [],
         },

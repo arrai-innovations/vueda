@@ -16,10 +16,12 @@ from hashids import Hashids
 from rest_framework.test import APIClient
 from rest_framework.test import APIRequestFactory
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import TOTP_SECRET
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import current_totp_code
+from tests.conftest import generated_password
 from tests.conftest import reauthenticate_with_password
 from tests.conftest import reauthenticate_with_second_factor
 from tests.conftest import response_body
@@ -46,7 +48,6 @@ class TestWhoIsView(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_user+timesheet+reader@domain.invalid": {
             "name": "Test User reader",
-            "password": "testpass",
             "groups": ["Timesheet Reader"],
         },
     }
@@ -78,7 +79,7 @@ class TestWhoIsView(BaseTestUserMixin, BaseTestGroupMixin):
 def group_editor(db):
     user = get_user_model().objects.create_user(
         email="group-editor@domain.invalid",
-        password="testpass",
+        password=TEST_PASSWORD,
         name="Group Editor",
     )
     user.user_permissions.add(
@@ -91,7 +92,7 @@ def group_editor(db):
 def plain_user(db):
     return get_user_model().objects.create_user(
         email="plain-user@domain.invalid",
-        password="testpass",
+        password=TEST_PASSWORD,
         name="Plain User",
     )
 
@@ -186,7 +187,7 @@ class TestVuedaForgotPasswordView:
         return VuedaForgotPasswordView.as_view()(request)
 
     def test_emails_a_reset_link_to_an_active_account(self, sent):
-        get_user_model().objects.create_user(email="reset+active@domain.invalid", password="testpass", name="Active")
+        get_user_model().objects.create_user(email="reset+active@domain.invalid", password=TEST_PASSWORD, name="Active")
 
         response = self.request_reset("reset+active@domain.invalid")
 
@@ -197,7 +198,7 @@ class TestVuedaForgotPasswordView:
     def test_answers_the_same_for_an_inactive_or_unknown_address(self, sent, is_active):
         if is_active is not None:
             get_user_model().objects.create_user(
-                email="reset+other@domain.invalid", password="testpass", name="Other", is_active=is_active
+                email="reset+other@domain.invalid", password=TEST_PASSWORD, name="Other", is_active=is_active
             )
 
         response = self.request_reset("reset+other@domain.invalid")
@@ -206,7 +207,7 @@ class TestVuedaForgotPasswordView:
         assert sent == []
 
     def test_applies_the_cooldown_whether_or_not_an_account_matches(self, sent):
-        get_user_model().objects.create_user(email="reset+active@domain.invalid", password="testpass", name="Active")
+        get_user_model().objects.create_user(email="reset+active@domain.invalid", password=TEST_PASSWORD, name="Active")
 
         for email in ("reset+active@domain.invalid", "reset+unknown@domain.invalid"):
             assert self.request_reset(email).status_code == HTTPStatus.NO_CONTENT
@@ -281,19 +282,21 @@ class TestVuedaResetPasswordView:
             {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
         ]
         user = get_user_model().objects.create_user(
-            email="similarcustomer@domain.invalid", password="old-password", name="Similar"
+            email="similarcustomer@domain.invalid", password=TEST_PASSWORD, name="Similar"
         )
+        # The part of the address before the @, as someone guessing the password would try it.
+        similar = user.email.split("@")[0]
 
         response = api_client.post(
             reverse("reset_password"),
-            {"password": "similarcustomer", "password_confirm": "similarcustomer", **self.reset_link_params(user)},
+            {"password": similar, "password_confirm": similar, **self.reset_link_params(user)},
             format="json",
         )
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
         assert list(response.data) == ["password"]
         user.refresh_from_db()
-        assert user.check_password("old-password")
+        assert user.check_password(TEST_PASSWORD)
 
 
 # The default ``totp_send_user`` and ``totp_send_destination`` rates allow this many codes an hour.
@@ -304,7 +307,7 @@ CODE_SEND_LIMIT = 5
 def reauth_user(db):
     return get_user_model().objects.create_user(
         email="reauth@domain.invalid",
-        password="test-pass",
+        password=TEST_PASSWORD,
         name="Reauth User",
     )
 
@@ -328,7 +331,7 @@ def test_who_is_has_no_pending_flow_for_an_anonymous_visitor(api_client):
 @pytest.mark.django_db
 def test_who_is_names_the_pending_flow_while_a_sign_in_waits_for_a_second_factor(api_client, totp_device):
     login = api_client.post(
-        reverse("login2"), {"email": totp_device.user.email, "password": "test-pass"}, format="json"
+        reverse("login2"), {"email": totp_device.user.email, "password": TEST_PASSWORD}, format="json"
     )
     assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
 
@@ -360,7 +363,7 @@ def test_who_is_asks_a_password_only_user_for_the_password_until_they_confirm_it
 
 @pytest.mark.django_db
 def test_who_is_names_the_reauthentication_flow_right_after_a_sign_in(api_client, reauth_user):
-    login = api_client.post(reverse("login2"), {"email": reauth_user.email, "password": "test-pass"}, format="json")
+    login = api_client.post(reverse("login2"), {"email": reauth_user.email, "password": TEST_PASSWORD}, format="json")
     assert login.status_code == HTTPStatus.OK, response_body(login)
 
     response = api_client.get(reverse("who-is"), format="json")
@@ -372,7 +375,7 @@ def test_who_is_names_the_reauthentication_flow_right_after_a_sign_in(api_client
 @pytest.mark.django_db
 def test_who_is_names_the_second_factor_flow_right_after_a_two_factor_sign_in(api_client, totp_device):
     login = api_client.post(
-        reverse("login2"), {"email": totp_device.user.email, "password": "test-pass"}, format="json"
+        reverse("login2"), {"email": totp_device.user.email, "password": TEST_PASSWORD}, format="json"
     )
     assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
     confirmed = api_client.post(reverse("authenticate"), {"code": current_totp_code(TOTP_SECRET)}, format="json")
@@ -398,7 +401,7 @@ class TestAllAuthReauthenticateView:
     def test_password_user_reauthenticates_with_the_password(self, api_client, reauth_user):
         api_client.force_login(reauth_user)
 
-        response = api_client.post(reverse("reauthenticate"), {"password": "test-pass"}, format="json")
+        response = api_client.post(reverse("reauthenticate"), {"password": TEST_PASSWORD}, format="json")
 
         assert response.status_code == HTTPStatus.OK, response_body(response)
         assert api_client.get(reverse("who-is"), format="json").data["auth_pending_flow"] is None
@@ -406,7 +409,8 @@ class TestAllAuthReauthenticateView:
     def test_wrong_password_is_rejected(self, api_client, reauth_user):
         api_client.force_login(reauth_user)
 
-        response = api_client.post(reverse("reauthenticate"), {"password": "wrong-pass"}, format="json")
+        # A generated password differs from the user's own.
+        response = api_client.post(reverse("reauthenticate"), {"password": generated_password()}, format="json")
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
         assert api_client.get(reverse("who-is"), format="json").data["auth_pending_flow"] == "reauthenticate"
@@ -414,7 +418,7 @@ class TestAllAuthReauthenticateView:
     def test_mfa_user_is_refused_and_still_owes_a_second_factor(self, api_client, totp_device):
         api_client.force_login(totp_device.user)
 
-        response = api_client.post(reverse("reauthenticate"), {"password": "test-pass"}, format="json")
+        response = api_client.post(reverse("reauthenticate"), {"password": TEST_PASSWORD}, format="json")
 
         assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
         assert api_client.get(reverse("who-is"), format="json").data["auth_pending_flow"] == "mfa_reauthenticate"
@@ -652,7 +656,7 @@ class TestTotpCodeSendLimits:
         self, api_client, totp_device, sent_codes, assert_matches_documented_response
     ):
         login = api_client.post(
-            reverse("login2"), {"email": totp_device.user.email, "password": "test-pass"}, format="json"
+            reverse("login2"), {"email": totp_device.user.email, "password": TEST_PASSWORD}, format="json"
         )
         assert login.status_code == HTTPStatus.UNAUTHORIZED, response_body(login)
 
@@ -706,14 +710,17 @@ class TestTotpCodeSendLimits:
 class TestChangePasswordLimit:
     def test_refuses_a_sixth_attempt_in_a_minute(self, api_client, reauth_user, assert_matches_documented_response):
         api_client.force_login(reauth_user)
-        attempt = {"old_password": "wrong-pass", "new_password1": "N3w-pass-word", "new_password2": "N3w-pass-word"}
+        new_password = generated_password()
+        attempt = {"old_password": generated_password(), "new_password1": new_password, "new_password2": new_password}
         for _ in range(5):
             response = api_client.post(reverse("change_password"), attempt, format="json")
             assert response.status_code == HTTPStatus.BAD_REQUEST, response_body(response)
 
-        response = api_client.post(reverse("change_password"), {**attempt, "old_password": "test-pass"}, format="json")
+        response = api_client.post(
+            reverse("change_password"), {**attempt, "old_password": TEST_PASSWORD}, format="json"
+        )
 
         assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS, response_body(response)
         assert_matches_documented_response(response, "/vueda.user/change_password/", "post")
         reauth_user.refresh_from_db()
-        assert reauth_user.check_password("test-pass")
+        assert reauth_user.check_password(TEST_PASSWORD)

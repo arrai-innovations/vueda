@@ -89,7 +89,6 @@ class TestVuedaValidationErrors(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }

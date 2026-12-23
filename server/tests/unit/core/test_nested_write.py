@@ -87,7 +87,6 @@ class TestNestedWriteHistoryAnnotation(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "invoice_updater@domain.invalid": {
             "name": "Invoice Updater",
-            "password": "testpass",
             "groups": ["Invoice Updater"],
         }
     }
@@ -123,7 +122,6 @@ class TestCreateIssue(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "invoice_updater@domain.invalid": {
             "name": "Invoice Updater",
-            "password": "testpass",
             "groups": ["Invoice Updater"],
         }
     }
@@ -182,7 +180,6 @@ class TestNestedInlineRemoval(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "invoice_updater@domain.invalid": {
             "name": "Invoice Updater",
-            "password": "testpass",
             "groups": ["Invoice Updater"],
         },
     }
@@ -313,8 +310,8 @@ class TestReadonlyForwardRelation(BaseTestUserMixin):
     """A read-only nested serializer on a forward foreign key never takes part in the save."""
 
     users_to_create: ClassVar[dict] = {
-        "cart_owner@domain.invalid": {"name": "Cart Owner", "password": "testpass", "groups": []},
-        "other_customer@domain.invalid": {"name": "Other Customer", "password": "testpass", "groups": []},
+        "cart_owner@domain.invalid": {"name": "Cart Owner", "groups": []},
+        "other_customer@domain.invalid": {"name": "Other Customer", "groups": []},
     }
 
     def _serializer(self, instance, data, method):
@@ -472,7 +469,6 @@ class TestNestedUnknownKeys(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "invoice_writer@domain.invalid": {
             "name": "Invoice Writer",
-            "password": "testpass",
             "groups": ["Invoice Writer"],
         },
     }

@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import response_body
 from tests.store import models as store_models
 from tests.store import viewsets as store_viewsets
@@ -35,7 +36,7 @@ class TestWorkflowModelViewSetPermissions:
         user = get_user_model().objects.create_user(
             email="issue-173-user@domain.invalid",
             name="Issue 173 User",
-            password="password",
+            password=TEST_PASSWORD,
         )
         user.groups.add(permission_group)
         return user

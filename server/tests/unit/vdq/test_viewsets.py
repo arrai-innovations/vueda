@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import response_body
 from vueda import info
 from vueda.vdq.models import AnyMailQueueItem
@@ -175,7 +176,7 @@ def test_sent_item_viewset_resend_single(monkeypatch, api_client, sender, receiv
 
     sent_item = SentItem.objects.get(pk=queue_item.pk)
 
-    user = get_user_model().objects.create_user(email="resender@domain.invalid", password="password123")
+    user = get_user_model().objects.create_user(email="resender@domain.invalid", password=TEST_PASSWORD)
     permission = Permission.objects.get(codename="can_resend", content_type__app_label="vueda_vdq")
     user.user_permissions.add(permission)
     api_client.force_authenticate(user=user)
@@ -210,7 +211,7 @@ def test_sent_item_viewset_resend_bulk(monkeypatch, api_client, sender, receiver
         queue_item.fast_transition("succeed")
         sent_items.append(SentItem.objects.get(pk=queue_item.pk))
 
-    user = get_user_model().objects.create_user(email="bulk-resender@domain.invalid", password="password123")
+    user = get_user_model().objects.create_user(email="bulk-resender@domain.invalid", password=TEST_PASSWORD)
     permission = Permission.objects.get(codename="can_resend", content_type__app_label="vueda_vdq")
     user.user_permissions.add(permission)
     api_client.force_authenticate(user=user)

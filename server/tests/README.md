@@ -131,6 +131,11 @@ rely on. Then run the suite with `-n2 --dist loadgroup` to check that the group 
 - Change settings with the pytest `settings` fixture, not `override_settings`.
 - Use `domain.invalid` for email addresses.
 - Use `+1800555` followed by `0100` to `0199` for phone numbers.
+- Never write a password into a test. A user that a fixture creates has `TEST_PASSWORD`, from `tests/conftest.py`,
+  which is generated once for each test process, so a `users_to_create` entry needs no `password`. Sign a user in
+  with it through `sign_in` and `reauthenticate_with_password`, which use it by default. A test that needs another
+  valid password calls `generated_password()`. A test of a password rule builds a refused password from what the
+  rule checks, such as the account's email address for the similarity check.
 - Run a test as a user who holds only the permissions that its requests need. A superuser passes most of VUEDA's
   permission checks, so a test that runs as one cannot fail when a permission check is wrong. The
   `user_with_permissions` and `client_with_permissions` fixtures in `conftest.py` create such a user. A

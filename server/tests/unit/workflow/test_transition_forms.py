@@ -8,6 +8,7 @@ from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 
+from tests.conftest import TEST_PASSWORD
 from vueda.workflow import forms
 from vueda.workflow.models import State
 from vueda.workflow.models import Transition
@@ -46,7 +47,7 @@ def transition_editor_client(db, client, settings):
     settings.ROOT_URLCONF = "tests.unit.workflow.urls_management"
     user = get_user_model().objects.create_user(
         email="transition-editor@domain.invalid",
-        password="testpass",
+        password=TEST_PASSWORD,
         name="Transition Editor",
     )
     user.user_permissions.add(

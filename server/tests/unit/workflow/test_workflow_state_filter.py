@@ -28,13 +28,11 @@ class TestWorkflowStateFilter(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "lister@domain.invalid": {
             "name": "Lister",
-            "password": "password",
             "groups": [],
             "permissions": ["store.list_customerorder"],
         },
         "chooser@domain.invalid": {
             "name": "Chooser",
-            "password": "password",
             "groups": [],
             "permissions": ["store.list_customerorder", "store.read_customerorder", "vueda_workflow.list_state"],
         },

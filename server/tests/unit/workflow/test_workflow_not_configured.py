@@ -26,10 +26,9 @@ ROW_WITHOUT_POLICY = erring_models.NotEnabledWithWorkflow
 @pytest.mark.django_db
 class TestConfigurationError(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
-        "member@domain.invalid": {"name": "Member", "password": "password", "groups": []},
+        "member@domain.invalid": {"name": "Member", "groups": []},
         "reader@domain.invalid": {
             "name": "Reader",
-            "password": "password",
             "groups": [],
             "permissions": ["erring.read_enabledwithoutworkflow"],
         },
@@ -104,7 +103,6 @@ class TestRowWithoutPolicy(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "reader@domain.invalid": {
             "name": "Reader",
-            "password": "password",
             "groups": [],
             "permissions": ["erring.read_notenabledwithworkflow"],
         },

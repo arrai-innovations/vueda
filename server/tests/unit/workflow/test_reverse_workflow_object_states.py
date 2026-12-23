@@ -93,7 +93,7 @@ def erring_workflow_changed_data(code):
 @pytest.mark.django_db
 class TestReverseWorkflowObjectStates(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
-        "reverse-user@domain.invalid": {"name": "Reverse User", "password": "password", "groups": []},
+        "reverse-user@domain.invalid": {"name": "Reverse User", "groups": []},
     }
 
     @pytest.fixture

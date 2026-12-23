@@ -27,6 +27,7 @@ from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 from rest_framework.test import force_authenticate
 
+from tests.conftest import TEST_PASSWORD
 from tests.inline import models as inline_models
 from tests.store import models
 from vueda.core.permissions import BaseRowLevelPermissions
@@ -112,7 +113,7 @@ def hide_by_row_rule(monkeypatch, model, hidden):
 
 def make_customer(name):
     return models.Customer.objects.create(
-        user=User.objects.create_user(email=f"{name}@domain.invalid", name=name, password="testpass")
+        user=User.objects.create_user(email=f"{name}@domain.invalid", name=name, password=TEST_PASSWORD)
     )
 
 

@@ -28,7 +28,7 @@ def warnings_for(model):
 @pytest.mark.django_db
 class TestDeployWindow(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
-        "backfill-user@domain.invalid": {"name": "Backfill User", "password": "password", "groups": []},
+        "backfill-user@domain.invalid": {"name": "Backfill User", "groups": []},
     }
 
     @pytest.fixture

@@ -244,7 +244,7 @@ class RowLevelTestData(BaseTestUserMixin, BaseTestGroupMixin):
     }
 
     users_to_create: ClassVar[dict] = {
-        "manager@domain.invalid": {"name": "Manager", "password": "testpass", "groups": ["Gadget Manager"]},
+        "manager@domain.invalid": {"name": "Manager", "groups": ["Gadget Manager"]},
     }
 
 

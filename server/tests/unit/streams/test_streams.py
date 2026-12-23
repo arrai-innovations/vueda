@@ -122,8 +122,8 @@ class TestRegistration:
 class TestCapture(BaseTestGroupMixin, BaseTestUserMixin):
     groups_to_create: ClassVar[dict] = {"Order Readers": []}
     users_to_create: ClassVar[dict] = {
-        "reader@domain.invalid": {"name": "Reader", "password": "password", "groups": ["Order Readers"]},
-        "no-perms@domain.invalid": {"name": "No Perms", "password": "password", "groups": []},
+        "reader@domain.invalid": {"name": "Reader", "groups": ["Order Readers"]},
+        "no-perms@domain.invalid": {"name": "No Perms", "groups": []},
     }
 
     @property
@@ -254,7 +254,6 @@ class TestWorkflowCapture(BaseTestGroupMixin, BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "workflow-user@domain.invalid": {
             "name": "Workflow User",
-            "password": "password",
             "groups": ["Order Workflow Managers"],
         },
     }
@@ -344,7 +343,7 @@ class TestStartupChecks:
 @pytest.mark.django_db(transaction=True)
 class TestConsumer(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
-        "socket@domain.invalid": {"name": "Socket User", "password": "password", "groups": []},
+        "socket@domain.invalid": {"name": "Socket User", "groups": []},
     }
 
     def connect(self, user):
@@ -469,9 +468,9 @@ class TestVisibilityChecks(BaseTestGroupMixin, BaseTestUserMixin):
 
     groups_to_create: ClassVar[dict] = {"Readers": []}
     users_to_create: ClassVar[dict] = {
-        "reader@domain.invalid": {"name": "Reader", "password": "password", "groups": ["Readers"]},
-        "other-reader@domain.invalid": {"name": "Other Reader", "password": "password", "groups": ["Readers"]},
-        "no-perms@domain.invalid": {"name": "No Perms", "password": "password", "groups": []},
+        "reader@domain.invalid": {"name": "Reader", "groups": ["Readers"]},
+        "other-reader@domain.invalid": {"name": "Other Reader", "groups": ["Readers"]},
+        "no-perms@domain.invalid": {"name": "No Perms", "groups": []},
     }
 
     @property
@@ -576,7 +575,7 @@ class ExplodingFilterSet(store_viewsets.CustomerOrderViewSet.filterset_class):
 class TestConsumerErrors(BaseTestGroupMixin, BaseTestUserMixin):
     groups_to_create: ClassVar[dict] = {"Order Readers": []}
     users_to_create: ClassVar[dict] = {
-        "reader@domain.invalid": {"name": "Reader", "password": "password", "groups": ["Order Readers"]},
+        "reader@domain.invalid": {"name": "Reader", "groups": ["Order Readers"]},
     }
 
     @property

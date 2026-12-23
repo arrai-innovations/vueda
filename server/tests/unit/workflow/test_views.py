@@ -5,6 +5,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.test import RequestFactory
 
+from tests.conftest import TEST_PASSWORD
 from vueda.workflow import views
 from vueda.workflow.models import Workflow
 
@@ -30,7 +31,7 @@ def _view_for(view_class, user):
 def plain_user(db):
     return get_user_model().objects.create_user(
         email="workflow-editor@domain.invalid",
-        password="testpass",
+        password=TEST_PASSWORD,
         name="Workflow Editor",
     )
 

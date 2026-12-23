@@ -19,6 +19,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.settings import api_settings
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
 from tests.store import models as store_models
@@ -45,22 +46,18 @@ class TestWorkflowViewSet(BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "workflow-user@domain.invalid": {
             "name": "Workflow User",
-            "password": "password",
             "groups": ["Order Workflow Managers"],
         },
         "workflow-reader@domain.invalid": {
             "name": "Workflow Reader",
-            "password": "password",
             "groups": ["Order Workflow Readers"],
         },
         "workflow-read-only@domain.invalid": {
             "name": "Workflow Read Only",
-            "password": "password",
             "groups": ["Workflow Read Only"],
         },
         "customer-reader@domain.invalid": {
             "name": "Customer Reader",
-            "password": "password",
             "groups": ["Customer Readers"],
         },
     }
@@ -135,7 +132,7 @@ class TestWorkflowViewSet(BaseTestUserMixin):
     @pytest.fixture
     def other_customer(self):
         user = get_user_model().objects.create(email="workflow-user2@domain.invalid", name="Workflow User 2")
-        user.set_password("password")
+        user.set_password(TEST_PASSWORD)
         user.save()
         return store_models.Customer.objects.create(user=user)
 
@@ -248,7 +245,7 @@ class TestWorkflowViewSet(BaseTestUserMixin):
         mutated_reader = get_user_model().objects.create(
             email="workflow-mutated-reader@domain.invalid", name="Workflow Mutated Reader"
         )
-        mutated_reader.set_password("password")
+        mutated_reader.set_password(TEST_PASSWORD)
         mutated_reader.save()
         mutated_reader.user_permissions.add(read_workflow, mutated_read_permission)
 

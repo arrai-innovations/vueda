@@ -254,7 +254,6 @@ class TestNoExtraFieldsSerializerMixinDirectly(BaseTestUserMixin, BaseTestGroupM
     users_to_create: ClassVar[dict] = {
         "test_my_user@domain.invalid": {
             "name": "Test User update",
-            "password": "testpass",
             "groups": ["Timesheet Updater"],
         },
     }
@@ -610,12 +609,10 @@ class TestExcludeFieldsSerializerMixinDirectly(BaseTestAssertResponseMixin, Base
     users_to_create: ClassVar[dict] = {
         "test_my_user@domain.invalid": {
             "name": "Test User update",
-            "password": "testpass",
             "groups": ["Timesheet Updater"],
         },
         "test_my_user2@domain.invalid": {
             "name": "Test User update",
-            "password": "testpass2",
             "groups": ["Timesheet Updater"],
         },
     }
@@ -784,7 +781,6 @@ class TestExcludeFieldsSerializerMixinOnGenericView(BaseTestUserMixin, BaseTestG
     users_to_create: ClassVar[dict] = {
         "test_exclude_fields_generic_view@domain.invalid": {
             "name": "Test Exclude Fields Generic View User",
-            "password": "testpass",
             "groups": ["No Expandable Fields Data Updater"],
         },
     }
@@ -818,7 +814,6 @@ class TestFlexFieldsWriteableNestedSerializerInitialData(BaseTestUserMixin, Base
     users_to_create: ClassVar[dict] = {
         "test_nested_initial_data@domain.invalid": {
             "name": "Test Nested Initial Data User",
-            "password": "testpass",
             "groups": ["Timesheet Updater"],
         },
     }
@@ -1152,7 +1147,6 @@ class TestAvailableActionsOfReadOnlyViewSet(BaseTestUserMixin, BaseTestGroupMixi
     users_to_create: ClassVar[dict] = {
         "customer_data_admin@domain.invalid": {
             "name": "Customer Data Admin",
-            "password": "testpass",
             "groups": ["Customer Data Admin"],
         },
     }

@@ -25,6 +25,7 @@ from django.db.migrations.loader import MigrationLoader
 from django.urls import reverse
 from django.utils import timezone
 
+from tests.conftest import TEST_PASSWORD
 from tests.store import models as store_models
 from vueda.workflow import models
 from vueda.workflow.migration_generation.operations import WorkflowChangeTypes
@@ -288,7 +289,7 @@ def converted_order(legacy_apps, django_user_model):
     that, so the event table starts without it.
     """
     actor = django_user_model.objects.create_user(
-        email="legacy-actor@domain.invalid", name="Legacy Actor", password="password"
+        email="legacy-actor@domain.invalid", name="Legacy Actor", password=TEST_PASSWORD
     )
     order_state, _ = store_models.OrderState.objects.get_or_create(code="new", defaults={"name": "New"})
     order = store_models.CustomerOrder.objects.create(

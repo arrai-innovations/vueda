@@ -243,7 +243,6 @@ class TestMultipartNestedSaves(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "multipart@domain.invalid": {
             "name": "Invoice Writer",
-            "password": "testpass",
             "groups": ["Invoice Writer"],
         },
     }

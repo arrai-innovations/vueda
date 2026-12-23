@@ -18,6 +18,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.reverse import reverse
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
@@ -70,32 +71,27 @@ class TestModelInfoGate(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "content_types@domain.invalid": {
             "name": "Content Types",
-            "password": "testpass",
             "groups": ["Content Type Reader"],
         },
-        "creator@domain.invalid": {"name": "Creator", "password": "testpass", "groups": ["Distributor Creator"]},
-        "admin@domain.invalid": {"name": "Admin", "password": "testpass", "groups": ["Distributor Admin"]},
+        "creator@domain.invalid": {"name": "Creator", "groups": ["Distributor Creator"]},
+        "admin@domain.invalid": {"name": "Admin", "groups": ["Distributor Admin"]},
         "invoice_lines@domain.invalid": {
             "name": "Invoice Lines",
-            "password": "testpass",
             "groups": ["Invoice Line Lister"],
         },
         "customer_data_creator@domain.invalid": {
             "name": "Customer Data Creator",
-            "password": "testpass",
             "groups": ["Customer Data Creator"],
         },
         "customer_data_lister@domain.invalid": {
             "name": "Customer Data Lister",
-            "password": "testpass",
             "groups": ["Customer Data Lister"],
         },
         "customer_data_reader@domain.invalid": {
             "name": "Customer Data Reader",
-            "password": "testpass",
             "groups": ["Customer Data Reader"],
         },
-        "none@domain.invalid": {"name": "None", "password": "testpass", "groups": ["No Permissions"]},
+        "none@domain.invalid": {"name": "None", "groups": ["No Permissions"]},
     }
 
     @pytest.fixture(autouse=True)
@@ -202,7 +198,7 @@ class TestModelInfoGate(BaseTestUserMixin, BaseTestGroupMixin):
 
     def test_a_superuser_gets_404_for_an_unknown_model(self, api_client, django_user_model):
         superuser = django_user_model.objects.create_superuser(
-            email="superuser@domain.invalid", name="Superuser", password="testpass"
+            email="superuser@domain.invalid", name="Superuser", password=TEST_PASSWORD
         )
         api_client.force_authenticate(user=superuser)
         response = api_client.get(reverse("info.model_info-detail", args=("store", "notarealmodel")), format="json")
@@ -228,7 +224,7 @@ class TestModelInfoGateWithExtraActions(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {"No Permissions": []}
 
     users_to_create: ClassVar[dict] = {
-        "none@domain.invalid": {"name": "None", "password": "testpass", "groups": ["No Permissions"]},
+        "none@domain.invalid": {"name": "None", "groups": ["No Permissions"]},
     }
 
     @pytest.fixture(autouse=True)
@@ -261,8 +257,8 @@ class TestModelInfoGateWithPlainViewSet(BaseTestUserMixin, BaseTestGroupMixin):
     }
 
     users_to_create: ClassVar[dict] = {
-        "none@domain.invalid": {"name": "None", "password": "testpass", "groups": ["No Permissions"]},
-        "reader@domain.invalid": {"name": "Reader", "password": "testpass", "groups": ["Distributor Reader"]},
+        "none@domain.invalid": {"name": "None", "groups": ["No Permissions"]},
+        "reader@domain.invalid": {"name": "Reader", "groups": ["Distributor Reader"]},
     }
 
     @pytest.fixture(autouse=True)
@@ -307,7 +303,7 @@ class TestModelInfoGateWithWorkflowStateGrant(BaseTestUserMixin, BaseTestGroupMi
     groups_to_create: ClassVar[dict] = {"Order Viewer": []}
 
     users_to_create: ClassVar[dict] = {
-        "viewer@domain.invalid": {"name": "Viewer", "password": "testpass", "groups": ["Order Viewer"]},
+        "viewer@domain.invalid": {"name": "Viewer", "groups": ["Order Viewer"]},
     }
 
     @pytest.fixture(autouse=True)

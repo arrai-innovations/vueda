@@ -12,6 +12,7 @@ from django.test.utils import CaptureQueriesContext
 from django_filters import rest_framework
 from rest_framework.reverse import reverse
 
+from tests.conftest import TEST_PASSWORD
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
 from tests.conftest import response_body
@@ -203,16 +204,13 @@ class AdminTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
         },
         "test_customer_2@domain.invalid": {
             "name": "Test Customer 2",
-            "password": "testpass",
         },
     }
 
@@ -228,16 +226,13 @@ class CustomerTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
         },
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
             "groups": ["Customer"],
         },
         "test_customer_2@domain.invalid": {
             "name": "Test Customer 2",
-            "password": "testpass",
         },
     }
 
@@ -258,7 +253,6 @@ class InvalidFilterTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Reader"],
         },
     }
@@ -359,13 +353,13 @@ class TestModelInfoFiltersetChoicesPermissionNamesMapping(FilterSetChoicesReques
         stale_reader = get_user_model().objects.create_user(
             email="filterset-choices-stale-reader@domain.invalid",
             name="Filterset Choices Stale Reader",
-            password="password",
+            password=TEST_PASSWORD,
         )
         stale_reader.user_permissions.add(stale_read_permission, stale_list_permission)
         mutated_reader = get_user_model().objects.create_user(
             email="filterset-choices-mutated-reader@domain.invalid",
             name="Filterset Choices Mutated Reader",
-            password="password",
+            password=TEST_PASSWORD,
         )
         mutated_reader.user_permissions.add(mutated_read_permission, mutated_list_permission)
 
@@ -729,7 +723,6 @@ class CartItemCartChoiceTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_admin@domain.invalid": {
             "name": "Test Admin",
-            "password": "testpass",
             "groups": ["Admin"],
         },
     }
@@ -1132,16 +1125,13 @@ class WorkflowChoicesTestData(BaseTestUserMixin, BaseTestGroupMixin):
     users_to_create: ClassVar[dict] = {
         "test_fulfillment@domain.invalid": {
             "name": "Test Fulfillment",
-            "password": "testpass",
             "groups": ["Fulfillment"],
         },
         "test_customer_1@domain.invalid": {
             "name": "Test Customer 1",
-            "password": "testpass",
         },
         "test_customer_2@domain.invalid": {
             "name": "Test Customer 2",
-            "password": "testpass",
         },
     }
 

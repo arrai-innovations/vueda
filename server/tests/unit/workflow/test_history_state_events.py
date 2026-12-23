@@ -41,17 +41,14 @@ class TestWorkflowStateHistory(BaseTestAssertResponseMixin, BaseTestUserMixin):
     users_to_create: ClassVar[dict] = {
         "state-history-manager@domain.invalid": {
             "name": "Order Manager",
-            "password": "password",
             "groups": ["Order Workflow Managers"],
         },
         "state-history-reader@domain.invalid": {
             "name": "Order Reader",
-            "password": "password",
             "groups": ["Order Readers"],
         },
         "state-history-outsider@domain.invalid": {
             "name": "Outsider",
-            "password": "password",
             "groups": [],
         },
     }
