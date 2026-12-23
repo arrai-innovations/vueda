@@ -212,7 +212,7 @@ When the grid has no rows and is not loading, it renders one empty-state row:
 
 ## Field picker menus
 
-The sort and filter add-menus (`SortControl` and {@api vue:component:FilterMenu}) list their available fields with {@api vue:component:FieldPickerMenuList}. The {@api vue:component:BulkActionsMenu} lists its actions with the same list, grouped under headings. The list has a capped height ({@api theme-key:FieldPickerMenuList.list}). A list longer than the cap keeps its scrollbar visible before any hover or scroll; a shorter list fits its content with no scrollbar. The same list appears in the desktop popover and the mobile dialog.
+The sort and filter add-menus (`SortControl` and {@api vue:component:FilterMenu}) list their available fields with {@api vue:component:FieldPickerMenuList}. The {@api vue:component:BulkActionsMenu} lists its actions with the same list, grouped under headings. The Columns menu of {@api vue:component:ViewList} lists the columns with a check beside each visible one. The list has a capped height ({@api theme-key:FieldPickerMenuList.list}). A list longer than the cap keeps its scrollbar visible before any hover or scroll; a shorter list fits its content with no scrollbar. The same list appears in the desktop popover and the mobile dialog.
 
 <VuedaDemo class="grid gap-6 sm:grid-cols-2">
   <DemoCard title="long field list">

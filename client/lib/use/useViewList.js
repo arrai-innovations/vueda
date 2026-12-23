@@ -100,15 +100,28 @@
  * ```
  *
  * @example Wiring column selector
- * ```html
- * <Select v-model="columns.columns" multiple>
- *     <SelectTrigger size="sm"><SelectValue>columns</SelectValue></SelectTrigger>
- *     <SelectContent>
- *         <SelectItem v-for="option in columns.columnOptions" :key="option.value" :value="option.value">
- *             {{ option.label }}
- *         </SelectItem>
- *     </SelectContent>
- * </Select>
+ * ```vue
+ * <script setup>
+ * import FieldPickerMenuList from "@vueda/display/field-picker/FieldPickerMenuList.vue";
+ * import ResponsiveMenu from "@vueda/display/responsive-menu/ResponsiveMenu.vue";
+ * import { computed } from "vue";
+ *
+ * // `columns` comes from `useViewList(props)`.
+ * const columnMenuItems = computed(() =>
+ *     columns.columnOptions.map((option) => ({ ...option, checked: columns.columns.includes(option.value) })),
+ * );
+ * const toggleColumn = (name) => {
+ *     columns.columns = columns.columns.includes(name)
+ *         ? columns.columns.filter((column) => column !== name)
+ *         : [...columns.columns, name];
+ * };
+ * </script>
+ *
+ * <template>
+ *     <ResponsiveMenu icon="columns" label="Columns" align="end">
+ *         <FieldPickerMenuList :items="columnMenuItems" @pick="toggleColumn" />
+ *     </ResponsiveMenu>
+ * </template>
  * ```
  */
 import {
@@ -348,8 +361,8 @@ const VIEW_NAME = "list";
 /**
  * @typedef {object} ViewListColumnsGroup
  * @property {string[]} columns - Visible column field names (auto-unwrapped ref; v-model compatible).
- * @property {{label: string, value: string}[]} columnOptions - All available columns as label/value pairs for a select
- *  input.
+ * @property {{label: string, value: string}[]} columnOptions - All available columns as label/value pairs, for a menu
+ *  or select input.
  */
 
 /**

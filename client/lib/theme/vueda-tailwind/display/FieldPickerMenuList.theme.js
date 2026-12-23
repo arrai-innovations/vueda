@@ -10,9 +10,10 @@ import { patchTheme } from "@vueda/theme/vueda-tailwind/registry.js";
 patchTheme({
     /**
      * FieldPickerMenuList is the shared row list inside the sort and filter
-     * add-menus and the card layout's Actions menu: an eyebrow, a scrollable list
-     * of pickable rows with optional group headings, and an empty state. One home
-     * for the row styling the menus use.
+     * add-menus, the card layout's Actions menu, and the list view's column menu:
+     * an eyebrow, a scrollable list of pickable rows with optional group headings
+     * and check icons, and an empty state. One home for the row styling the menus
+     * use.
      */
     FieldPickerMenuList: {
         /** Eyebrow at the top of the field-picker list. The in-popover micro-eyebrow recipe (11 px / 600 / 0.04em). */
@@ -46,6 +47,13 @@ patchTheme({
                 "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground",
                 "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-inherit",
             ],
+        },
+        /**
+         * Leading space for the check icon of a row that carries `checked`. It has the same width whether or not the
+         * row is checked, so the labels line up and stay in place as rows change.
+         */
+        itemCheck: {
+            class: ["flex size-4 shrink-0 items-center justify-center"],
         },
         /** Empty-state message shown when every field is already in use. */
         empty: {
