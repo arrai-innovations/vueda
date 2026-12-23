@@ -79,6 +79,12 @@ export function toListIndexPaths(feedback, values) {
  *  outermost list inward. The result leaves out each entry whose row, or a row that contains it, is no longer in its
  *  list. A key with no array index keeps its value unchanged. In a list of values that are not objects, such as
  *  numbers or strings, an index moves past the ignored items only.
+ * @property {(path: string) => string|null} toSavedPath - Returns where a field is after the save succeeds. `path` is
+ *  the field's path in the form when the request was built. Each array index moves to the index that the same row has
+ *  in the form's current values. A row that the server already held is found by its `id`. A new row is found at its
+ *  position in the submitted list. The result is null when the request left the row out, or when the row cannot be
+ *  found, such as when the server returned the rows in another order. A path in a list that the request did not send
+ *  stays unchanged.
  * @property {() => boolean} anyRemoved - Returns whether any row that the request submitted is no longer in its list.
  *  A resubmission of the same body would send those rows again.
  */
@@ -160,28 +166,79 @@ function currentIndex(entry, list) {
 }
 
 /**
- * Maps one submitted path to the current path.
+ * Finds the row that the server reported at a submitted index.
  *
- * @param {string} path - A path that the server reported, such as `rows[1].q`.
+ * @param {object[]} entries - The submitted entries of the list.
+ * @param {number} submittedIndex - The row's index in the submitted list.
+ * @param {*} list - The list's current value.
+ * @returns {{ entry: object, index: number }|undefined} The row's entry and its current index, which is -1 when the
+ *  row is gone. It is undefined when the request held no such row.
+ * @private
+ */
+function locateSubmitted(entries, submittedIndex, list) {
+    const entry = entries[submittedIndex];
+    return entry && { entry, index: currentIndex(entry, list) };
+}
+
+/**
+ * Finds, after a successful save, the row that the form displayed at an index when the request was built.
+ *
+ * @param {object[]} entries - The submitted entries of the list.
+ * @param {number} displayedIndex - The row's index in the form when the request was built.
+ * @param {*} list - The list's current value.
+ * @returns {{ entry: object|undefined, index: number }} The row's entry and its current index, which is -1 when the
+ *  request left the row out or the row cannot be found.
+ * @private
+ */
+function locateSaved(entries, displayedIndex, list) {
+    const submittedIndex = entries.findIndex((entry) => entry.index === displayedIndex);
+    const entry = entries[submittedIndex];
+    if (!entry || !Array.isArray(list)) {
+        return { entry, index: -1 };
+    }
+    if (entry.row === null || typeof entry.row !== "object") {
+        return { entry, index: submittedIndex };
+    }
+    // A form that the save did not reset still holds the submitted row objects.
+    const sameObject = currentIndex(entry, list);
+    if (sameObject !== -1) {
+        return { entry, index: sameObject };
+    }
+    if (entry.row.id != null) {
+        return { entry, index: list.findIndex((item) => item?.id === entry.row.id) };
+    }
+    // The server gives a new row its `id`, so only the row's position identifies it. A row there that the server
+    // already held shows that the server returned the rows in another order.
+    const savedId = list[submittedIndex]?.id;
+    const moved = savedId != null && entries.some(({ row }) => row?.id === savedId);
+    return { entry, index: submittedIndex < list.length && !moved ? submittedIndex : -1 };
+}
+
+/**
+ * Moves each array index in a path to the current index of the row that it names.
+ *
+ * @param {string} path - A field path, such as `rows[1].q`.
  * @param {Map<string, object[]>} arrays - The submitted entries of each array in the form's values.
  * @param {object} values - The form's current values.
+ * @param {typeof locateSubmitted|typeof locateSaved} locate - Finds the row that an index in `path` names.
  * @returns {string|null} The path of the same row in the current values. It is null when the row is gone.
  * @private
  */
-function toCurrentPath(path, arrays, values) {
+function toCurrentPath(path, arrays, values, locate) {
     let current = "";
     let consumed = 0;
     let container = toRaw(values);
     for (const match of path.matchAll(ARRAY_INDEX)) {
         const between = path.slice(consumed, match.index);
         const relativePath = between.startsWith(".") ? between.slice(1) : between;
-        const entry = arrays.get(relativePath)?.[Number(match[1])];
-        if (!entry) {
-            // The request held no such row, so the rest of the path stays as the server sent it.
+        const entries = arrays.get(relativePath);
+        const list = toRaw(relativePath ? get(container, relativePath) : container);
+        const located = entries && locate(entries, Number(match[1]), list);
+        if (!located) {
+            // The request held no such list or row, so the rest of the path stays as given.
             return current + path.slice(consumed);
         }
-        const list = toRaw(relativePath ? get(container, relativePath) : container);
-        const index = currentIndex(entry, list);
+        const { entry, index } = located;
         if (index === -1) {
             return null;
         }
@@ -223,7 +280,8 @@ function anyRowRemoved(arrays, container) {
  * Call this when you build the request from `submittingValues`. The server names a row by its index in the list that
  * it received. That list leaves out the ignored array items, and the user can add, remove, mark, or clear rows before
  * the response arrives. The record identifies each row by its object, so the row's feedback reaches it at its index
- * when the response arrives. A form reset replaces every row object, so after a reset the record finds no row.
+ * when the response arrives. A form reset replaces every row object, so after a reset `toCurrentPaths` finds no row.
+ * `toSavedPath` still finds the rows after the reset that follows a successful save.
  *
  * @param {object} values - The form's `state.values`. The record keeps this object and reads its rows each time a
  *  method runs.
@@ -248,12 +306,15 @@ export function recordSubmittedRows(values, ignored, submitFields) {
             }
             const mapped = {};
             for (const [path, value] of Object.entries(feedback)) {
-                const current = toCurrentPath(path, arrays, values);
+                const current = toCurrentPath(path, arrays, values, locateSubmitted);
                 if (current !== null) {
                     mapped[current] = value;
                 }
             }
             return mapped;
+        },
+        toSavedPath(path) {
+            return toCurrentPath(path, arrays, values, locateSaved);
         },
         anyRemoved() {
             return anyRowRemoved(arrays, toRaw(values));

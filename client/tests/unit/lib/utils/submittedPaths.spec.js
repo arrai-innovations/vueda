@@ -297,6 +297,63 @@ describe("lib/utils/submittedPaths.js", () => {
             });
         });
 
+        describe("toSavedPath", () => {
+            const saved = () => [{ id: 1, q: "a" }, { id: 2, q: "b" }, { q: "new" }];
+
+            it("moves a row past the rows that the request left out", () => {
+                const values = reactive({ name: "n", rows: saved() });
+                const submitted = recordSubmittedRows(values, { "rows[0]": true });
+                values.rows = [
+                    { id: 2, q: "b" },
+                    { id: 3, q: "new" },
+                ];
+                expect(submitted.toSavedPath("rows[1].q")).toBe("rows[0].q");
+                expect(submitted.toSavedPath("rows[2].q")).toBe("rows[1].q");
+                expect(submitted.toSavedPath("rows[0].q")).toBeNull();
+                expect(submitted.toSavedPath("name")).toBe("name");
+            });
+
+            it("finds a saved row by id, and no new row, when the server returned another order", () => {
+                const values = reactive({ rows: saved() });
+                const submitted = recordSubmittedRows(values, {});
+                values.rows = [
+                    { id: 3, q: "new" },
+                    { id: 1, q: "a" },
+                    { id: 2, q: "b" },
+                ];
+                expect(submitted.toSavedPath("rows[0].q")).toBe("rows[1].q");
+                expect(submitted.toSavedPath("rows[2].q")).toBeNull();
+            });
+
+            it("returns null for a row that the server did not return", () => {
+                const values = reactive({ rows: saved() });
+                const submitted = recordSubmittedRows(values, {});
+                values.rows = [{ id: 1, q: "a" }];
+                expect(submitted.toSavedPath("rows[1].q")).toBeNull();
+                expect(submitted.toSavedPath("rows[2].q")).toBeNull();
+            });
+
+            it("keeps the path while the form still holds the submitted rows", () => {
+                const values = reactive({ rows: saved() });
+                const submitted = recordSubmittedRows(values, { "rows[0]": true });
+                expect(submitted.toSavedPath("rows[2].q")).toBe("rows[2].q");
+            });
+
+            it("moves a nested row with its parent row", () => {
+                const values = reactive({ rows: [{ id: 1 }, { id: 2, lines: [{ id: 5 }, { id: 6 }] }] });
+                const submitted = recordSubmittedRows(values, { "rows[0]": true, "rows[1].lines[0]": true });
+                values.rows = [{ id: 2, lines: [{ id: 6 }] }];
+                expect(submitted.toSavedPath("rows[1].lines[1].n")).toBe("rows[0].lines[0].n");
+            });
+
+            it("keeps a path in a list that the request did not send", () => {
+                const values = reactive({ rows: saved() });
+                const submitted = recordSubmittedRows(values, {}, ["name"]);
+                values.rows = [];
+                expect(submitted.toSavedPath("rows[1].q")).toBe("rows[1].q");
+            });
+        });
+
         it("returns missing feedback unchanged", () => {
             expect(recordSubmittedRows(reactive({}), {}).toCurrentPaths(undefined)).toBeUndefined();
         });

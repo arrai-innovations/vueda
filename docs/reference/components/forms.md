@@ -665,7 +665,7 @@ Theme keys: {@api theme-key:AuthorizingForm}, {@api theme-key:AuthForm}.
 3. The form body, from the [`action-form-inner`]{@api vue:component:ActionForm:slot:action-form-inner} slot.
 4. The action bar with the confirm and cancel buttons, from the [`action-bar`]{@api vue:component:ActionForm:slot:action-bar} slot.
 
-`ActionForm` disables the confirm button while the action runs and while the form has client-side validation errors. {@term Server Feedback}, including errors from a failed {@term Dry Run}, leaves it enabled. A {@term Warning Confirmation} opens a dialog over the form.
+`ActionForm` disables the confirm button while the form has client-side validation errors. While the action or its {@term Dry Run} runs, or the records that it needs load, `ActionForm` disables both buttons and locks the form body. [The form lock](../../core-concepts/form-state-and-validation-lifecycle.md#the-form-lock) describes what the lock blocks. {@term Server Feedback}, including errors from a failed dry run, leaves the confirm button enabled. A {@term Warning Confirmation} opens a dialog over the form.
 
 {@api vue:component:ModelActionForm} wraps `ActionForm` for model actions. It adds a banner, the list of selected records, and the confirmation prompt inside the form body. The demos below are compositions of those parts.
 

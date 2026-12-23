@@ -129,7 +129,7 @@ The default pre-submit check skips errors on a path submitted as null and on its
 
 {@api js:function:@arrai-innovations/vueda/use/useObjectForm#useObjectForm} submits create and update forms. Its [`submit()`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormInstance.submit} runs a fixed sequence:
 
-1. Set [`loading`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormRawState.loading}, which views use to disable the submit button.
+1. Set [`loading`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormRawState.loading}, which views use to disable the submit button and [lock the form](#the-form-lock).
 2. Call `setAllTouched()` and wait one tick so that local validation runs.
 3. If `anyModified` is `false`, call `onSubmitNotAnyModified`. The default, {@api js:function:@arrai-innovations/vueda/use/useObjectForm#defaultOnSubmitNotAnyModified}, shows a "No Changes Detected" toast and stops.
 4. If `anyError` is `true`, call `onSubmitAnyError`. The default, {@api js:function:@arrai-innovations/vueda/use/useObjectForm#defaultOnSubmitAnyError}, drops errors on ignored paths and on paths submitted as null. It removes the `server` code from the rest. If any error remains, it shows a "Pre-save Validation Failed" toast, scrolls to the first error, and stops. If only `server` codes remain, the submit continues.
@@ -155,6 +155,28 @@ Both default hooks scroll to [`firstErrorField`]{@api js:property:@arrai-innovat
 - A `ServerFeedbackError` is ingested with no toast. This includes a `400` from the automatic {@term Dry Run}.
 - Any other failure calls the [`onSubmissionErrorHandler`]{@api vue:component:ActionForm:prop:onSubmissionErrorHandler} prop when given. If there is no handler, or it returns `false`, the form records the error. It then shows an error toast titled by [`actionErrorSummary`]{@api vue:component:ActionForm:prop:actionErrorSummary}.
 
+### The form lock
+
+While a save runs, the user cannot change the form or submit it again. {@api js:function:@arrai-innovations/vueda/use/useFormLock#useFormLock} makes the `<form>` element `inert`, which blocks pointer, keyboard, and focus input for every control inside it, including inline row buttons and custom widgets. A popup that a control in the form opened, such as a dropdown list or a calendar, is `inert` too. The lock finds an open popup through the `aria-expanded` and `aria-controls` attributes of the control that opened it. The lock also sets `aria-busy="true"`, and the default theme fades the form when the save takes longer than a moment. Each control keeps its own disabled state and styling.
+
+{@api vue:component:ViewCreate} locks the form while the save runs. {@api vue:component:ViewUpdate} and {@api vue:component:DetailView} lock it while [`formLocked`]{@api js:property:@arrai-innovations/vueda/use/useDetailView#DetailViewInstanceGroup.formLocked} is set, which covers the save and every retrieval of the record. A successful update retrieves the record again and resets the form to the retrieved values, so the form stays locked until those values are in place. {@api vue:component:ActionForm} locks it while [`combinedLoading`]{@api js:property:@arrai-innovations/vueda/use/useActionForm#ActionFormContext.combinedLoading} is set, which covers loading the records that the action needs, the automatic {@term Dry Run}, and the action itself. Each view locks the form from the same state that disables its submit button, so the two always agree. A save that waits on [the warning confirmation](#the-warning-confirmation) keeps the form locked until the user cancels or the confirmed retry ends.
+
+The `submit-button` slot of `ViewCreate`, `ViewUpdate`, and `DetailView` receives two states. `loading` is true only while the save runs. `formLocked` is true while the form is locked, so a custom submit button binds `disabled` to it.
+
+A widget reads the save's state from [`submitting`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.submitting} on the form context. For example, a file widget can show that its file is uploading. `submitting` is true from the submit until the save or action ends, including the wait on the warning confirmation. It stays false while a view retrieves the record and during the automatic {@term Dry Run}, although the form is locked then.
+
+```js
+import { FormContextSymbol } from "@vueda/utils/symbols.js";
+import { computed, inject } from "vue";
+
+const formContext = inject(FormContextSymbol, null);
+const uploading = computed(() => !!formContext?.state.submitting);
+```
+
+The control that has focus when the save starts loses it to the lock. That blur does not count as the user leaving the field: the field keeps its `server` errors and warnings, and its touched state does not change. When the lock ends, focus returns to that control, or to the submit button that had it. A field that the save re-rendered is found again by its {@term Field Path}. When the save deletes an inline row, the rows below it move up, and focus follows the user's row to its new position. The form finds a saved row by its `id` and a new row by its position in the submitted list. If it cannot find the row, focus does not return. Focus returns only while the form is on screen, and only when focus is on the page body or in the closing confirmation dialog. Focus that the user moved elsewhere during the save stays there, and the form then counts the field as left.
+
+A shell that calls `useObjectForm` or `useActionForm` directly calls `useFormLock` with its `<form>` element and the state that disables its submit button. A `useObjectForm` shell also passes [`savedRows`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormInstance.savedRows}, so that focus follows a row that the save moved.
+
 ## The {@term Warning Confirmation}
 
 A warning is advisory. The server holds a warned write until the user confirms it, and then the same write proceeds.
@@ -175,7 +197,7 @@ A create or update can fail with a `ConfirmationRequiredError` that carries a di
 
 On confirm, the form sends the same write once more, with the [digest]{@api js:property:@arrai-innovations/vueda/utils/errors#ConfirmationRequiredError.digest} in the `Acknowledge-Warnings` header. If the warnings changed in the meantime, the server returns a new digest and the form prompts again. On cancel, the form stays unsaved, the warnings stay on the fields, and [`submitErrored`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormRawState.submitErrored} is set.
 
-If the user removed a submitted row before the `409` arrived, `useObjectForm` skips the prompt. The confirmed retry would send the same body, which still holds that row, so the server would save it. The form instead shows the warnings on the remaining rows, shows a "Rows Changed During Save" toast, and sets `submitErrored`. The user saves again, and the server checks the new body. If the user removes a submitted row while the prompt is open and then confirms, the form stops the same way and sends nothing.
+[The form lock](#the-form-lock) keeps the rows fixed while the save runs. In a form without the lock, if the user removed a submitted row before the `409` arrived, `useObjectForm` skips the prompt. The confirmed retry would send the same body, which still holds that row, so the server would save it. The form instead shows the warnings on the remaining rows, shows a "Rows Changed During Save" toast, and sets `submitErrored`. The user saves again, and the server checks the new body. If the user removes a submitted row while the prompt is open and then confirms, the form stops the same way and sends nothing.
 
 A `409` without a digest skips the prompt and goes to `onSubmissionError`. Its default returns `false`, so the error becomes `state.error`. A retry without the header would be gated again on every attempt.
 

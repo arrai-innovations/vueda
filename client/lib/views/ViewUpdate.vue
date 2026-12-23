@@ -15,6 +15,7 @@ import LinkModelView from "@vueda/navigation/link-model-view/LinkModelView.vue";
 import PageActions from "@vueda/shell/page-title/PageActions.vue";
 import StickyBar from "@vueda/shell/sticky/StickyBar.vue";
 import "@vueda/theme/vueda-tailwind/views/ViewUpdate.theme.js";
+import { useFormLock } from "@vueda/use/useFormLock.js";
 import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
@@ -23,7 +24,7 @@ import { groupEmphasis } from "@vueda/utils/actionVariant.js";
 import { getSentenceTitle } from "@vueda/utils/case.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import omit from "lodash-es/omit.js";
-import { computed, onMounted, provide, readonly, toRef, useSlots } from "vue";
+import { computed, onMounted, provide, readonly, toRef, useSlots, useTemplateRef } from "vue";
 
 /**
  * Editable detail view that loads a model instance, presents it in a form, and submits changes
@@ -116,6 +117,14 @@ const { formContext, objectForm, instanceObject, instance, actions, modelConfig,
 usePageTitle(() => ({ title: instance.titleStr, loading: instance.pageLoading }));
 
 const theme = useTheme("ViewUpdate", props);
+
+// The submit button reads the same state, so the form and the button lock and unlock together.
+const { attrs: formLockAttrs } = useFormLock({
+    formElement: useTemplateRef("form"),
+    locked: () => instance.formLocked,
+    formContext,
+    savedRows: () => objectForm.savedRows,
+});
 const stickyBarTheme = useTheme("StickyBar", {});
 const dirtyClass = computed(() => stickyBarTheme("dirty"));
 
@@ -178,11 +187,12 @@ const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
                     data-qa="update-action-buttons"
                 >
                     <action-set :has-primary="stickyHasPrimary">
-                        <!-- @slot [submit-button] Override the submit button shown in the sticky action bar. -->
+                        <!-- @slot [submit-button] Override the submit button shown in the sticky action bar. Receives `loading` (true while the save runs) and `formLocked` (true while the save runs or the view fetches the record). Disable the button from `formLocked`. -->
                         <slot
                             v-if="instance.currentActionAvailable"
                             :form="instance.formId"
                             label="Update"
+                            :form-locked="instance.formLocked"
                             :loading="objectForm.state.loading"
                             :modified="formContext.state.anyModified"
                             name="submit-button"
@@ -190,12 +200,12 @@ const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
                         >
                             <Button
                                 :form="instance.formId"
-                                :disabled="objectForm.state.loading"
+                                :disabled="instance.formLocked"
                                 type="submit"
                                 tone="primary"
                                 emphasis="fill"
                             >
-                                <LoadingSpinnerInline v-if="objectForm.state.loading" />
+                                <LoadingSpinnerInline v-if="instance.formLocked" />
                                 Update
                             </Button>
                         </slot>
@@ -322,7 +332,14 @@ const stickyEmphasis = computed(() => groupEmphasis(stickyHasPrimary.value));
                     </AlertDescription>
                 </Alert>
             </slot>
-            <form v-else v-bind="$attrs" :id="instance.formId" @submit.prevent="objectForm.submit">
+            <form
+                v-else
+                v-bind="{ ...$attrs, ...formLockAttrs }"
+                :id="instance.formId"
+                ref="form"
+                :class="theme('form')"
+                @submit.prevent="objectForm.submit"
+            >
                 <form-model v-bind="instance.combinedFormProps">
                     <template
                         v-for="(_, slot) in omit(slots, [

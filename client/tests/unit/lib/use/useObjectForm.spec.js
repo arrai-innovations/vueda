@@ -107,6 +107,31 @@ describe("lib/use/useObjectForm.js", () => {
         expect(objectForm.state.submitErrored).toBe(false);
     });
 
+    scopedIt("accepts a form context that does not offer trackSubmitting", async () => {
+        const { useForm } = await import("@vueda/use/useForm.js");
+        const objectForm = await withSetup(() => {
+            const { trackSubmitting: _, ...formContext } = useForm(reactive({ initialValues: { name: "" } }));
+            const instanceObject = { state: reactive({ pk: null }), clearError: vi.fn() };
+            return useObjectForm({ props: reactive({}), formContext, instanceObject });
+        });
+        expect(objectForm.submit).toBeTypeOf("function");
+    });
+
+    scopedIt("shares the save's loading state with widgets as submitting on the form context", async () => {
+        const { useForm } = await import("@vueda/use/useForm.js");
+        const formContext = await withSetup(() => {
+            const formContext = useForm(reactive({ initialValues: { name: "" } }));
+            const instanceObject = { state: reactive({ pk: null }), clearError: vi.fn() };
+            useObjectForm({ props: reactive({}), formContext, instanceObject });
+            return formContext;
+        });
+        expect(formContext.state.submitting).toBe(false);
+        mockLoadingError.loading.value = true;
+        expect(formContext.state.submitting).toBe(true);
+        mockLoadingError.loading.value = false;
+        expect(formContext.state.submitting).toBe(false);
+    });
+
     scopedIt("ignores a save completion after changing its target", async () => {
         let resolveSave;
         const request = new Promise((resolve) => {
@@ -1457,6 +1482,28 @@ describe("lib/use/useObjectForm.js", () => {
             objectForm.onSubmitNotAnyModified = async () => false;
             return { formContext, objectForm, instanceObject };
         };
+
+        scopedIt("holds the saved rows after a save succeeds, until the next submission starts", async () => {
+            const { formContext, objectForm } = await buildRowsScenario([
+                new FormValidationError({ name: ["bad"] }),
+                null,
+                new FormValidationError({ name: ["bad"] }),
+            ]);
+            formContext.ignore("rows[0]");
+
+            await objectForm.submit();
+            expect(objectForm.savedRows).toBeNull();
+
+            formContext.clearServerErrors("name");
+            await objectForm.submit();
+            formContext.updateValue("rows", rows().slice(1));
+            expect(objectForm.savedRows.toSavedPath("rows[2].q")).toBe("rows[1].q");
+
+            const nextSubmission = objectForm.submit();
+            expect(objectForm.savedRows).toBeNull();
+            await nextSubmission;
+            expect(objectForm.savedRows).toBeNull();
+        });
 
         scopedIt("shows a 400 error on the displayed row below a marked row", async () => {
             const { formContext, objectForm, instanceObject } = await buildRowsScenario([

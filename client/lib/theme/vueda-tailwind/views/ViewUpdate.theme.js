@@ -31,6 +31,15 @@ patchTheme({
             class: ["px-5 py-5"],
         },
         /**
+         * The `<form>` element. While a save runs or the record loads, the form carries `aria-busy="true"` and is
+         * `inert`, so the user cannot change it. `aria-busy:opacity-60` fades it to show that it is busy, and
+         * `aria-busy:delay-300` waits before fading, so a quick request does not flash. The form returns to full
+         * opacity as soon as the request ends.
+         */
+        form: {
+            class: ["transition-opacity aria-busy:opacity-60 aria-busy:delay-300"],
+        },
+        /**
          * Heading at the top of the body that names the record by its formatted name, above the form. It scrolls with
          * the body rather than sticking with the page title, so a long name wraps instead of growing the sticky header.
          */

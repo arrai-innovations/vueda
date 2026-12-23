@@ -152,15 +152,25 @@ A validation error in the body shows only after the user confirms. For an action
 
 1. The stock views need no setup. `ViewCreate` and `ViewUpdate` render a {@api vue:component:FormConfirmDialog} for their form. {@api vue:component:ActionForm} mounts its own dialog. {@api vue:component:ViewAction}, {@api vue:component:ViewActivate}, {@api vue:component:ViewDeactivate}, {@api vue:component:ViewDestroy}, and {@api vue:component:ViewExecuteTransition} build on `ActionForm` through {@api vue:component:ModelActionForm}, as can your own shells.
 
-2. In a custom shell that calls {@api js:function:@arrai-innovations/vueda/use/useObjectForm#useObjectForm}, bind a dialog to its [`confirmation`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormInstance.confirmation} controller:
+2. In a custom shell that calls {@api js:function:@arrai-innovations/vueda/use/useObjectForm#useObjectForm}, bind a dialog to its [`confirmation`]{@api js:property:@arrai-innovations/vueda/use/useObjectForm#ObjectFormInstance.confirmation} controller. Lock the form with {@api js:function:@arrai-innovations/vueda/use/useFormLock#useFormLock}, so that the user cannot change it while the save runs or waits for the confirmation. [The form lock](../core-concepts/form-state-and-validation-lifecycle.md#the-form-lock) describes what the lock blocks.
 
     ```vue
     <script setup>
     import FormConfirmDialog from "@vueda/form/confirm/FormConfirmDialog.vue";
+    import { useFormLock } from "@vueda/use/useFormLock.js";
+    import { useTemplateRef } from "vue";
+
+    // `formContext` and `objectForm` come from your shell's `useForm` and `useObjectForm` calls.
+    const { attrs: formLockAttrs } = useFormLock({
+        formElement: useTemplateRef("form"),
+        locked: () => objectForm.state.loading,
+        formContext,
+        savedRows: () => objectForm.savedRows,
+    });
     </script>
 
     <template>
-        <form @submit.prevent="objectForm.submit">
+        <form ref="form" v-bind="formLockAttrs" @submit.prevent="objectForm.submit">
             <!-- field components -->
         </form>
         <FormConfirmDialog :controller="objectForm.confirmation" />

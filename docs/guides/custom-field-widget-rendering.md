@@ -174,6 +174,7 @@ const widget = useWidget(props, emit);
 - Call `widget.blur` and `widget.focus` from the control. Blur marks the field touched.
 - Use {@api js:property:@arrai-innovations/vueda/utils/symbols#FieldContextSymbol} for the field's `fieldId`, so the field's label points at your control.
 - A `<label for>` works only with a form control, such as an input. When your control is a contenteditable element, set `aria-labelledby` to the field context's [`labelId`]{@api js:property:@arrai-innovations/vueda/use/useField#FieldContextRawState.labelId}. When `labelId` is `null`, the field shows no label, so set `aria-label` to the field's `label` instead. `FormField` focuses a contenteditable control when the user clicks its label.
+- When your widget opens a popup that renders outside the `<form>` element, set `aria-expanded="true"` and `aria-controls` on the control that opens it while the popup is open. `aria-controls` holds the popup's `id`. [The form lock](../core-concepts/form-state-and-validation-lifecycle.md#the-form-lock) uses these attributes to block the popup while the form saves.
 
 Assign the widget through model config, props, or a type mapping. Your own props, such as `placeholder` here, come from `widgetProps`.
 

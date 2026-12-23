@@ -40,21 +40,34 @@
  * ```
  *
  * @example Wiring the form
- * ```html
- * <error-display
- *     :error="instance.combinedError"
- *     :errored="instance.combinedErrored"
- *     :ignore-form-validation-errors="true"
- *     :while-text="instance.combinedWhileText"
- * />
- * <form :id="instance.formId" @submit.prevent="objectForm.submit">
- *     <form-model v-bind="instance.combinedFormProps" />
- * </form>
+ * ```vue
+ * <script setup>
+ * import { useFormLock } from "@vueda/use/useFormLock.js";
+ * import { useTemplateRef } from "vue";
+ *
+ * // Locks the form from the state that disables the submit button.
+ * const { attrs: formLockAttrs } = useFormLock({
+ *     formElement: useTemplateRef("form"),
+ *     locked: () => instance.formLocked,
+ *     formContext,
+ * });
+ * </script>
+ * <template>
+ *     <error-display
+ *         :error="instance.combinedError"
+ *         :errored="instance.combinedErrored"
+ *         :ignore-form-validation-errors="true"
+ *         :while-text="instance.combinedWhileText"
+ *     />
+ *     <form ref="form" v-bind="formLockAttrs" :id="instance.formId" @submit.prevent="objectForm.submit">
+ *         <form-model v-bind="instance.combinedFormProps" />
+ *     </form>
+ * </template>
  * ```
  *
  * @example Wiring the submit button
  * ```html
- * <Button :form="instance.formId" :disabled="objectForm.state.loading" type="submit">
+ * <Button :form="instance.formId" :disabled="instance.formLocked" type="submit">
  *     Create
  * </Button>
  * ```
@@ -115,6 +128,8 @@ const VIEW_NAME = "create";
  * @property {string} titleStr - Page title derived from the model verbose name (e.g. "Create Widget"). Empty until the
  *  verbose name is known.
  * @property {boolean} pageLoading - True while model configuration is loading.
+ * @property {boolean} formLocked - True while the form's save runs. A view locks its form and disables its submit
+ *  button from this state.
  * @property {string} formId - Stable HTML `id` for the `<form>` element; use as `:id` on the form and `:form` on submit
  *  buttons.
  * @property {Error|null} combinedError - The first active error from model config or form submission. It is null
@@ -268,6 +283,7 @@ export function useViewCreate(options) {
         modelConfig.error ? "getting model information" : objectForm.state.error ? "submitting form" : "",
     );
     const pageLoading = computed(() => modelConfig.loading);
+    const formLocked = computed(() => !!objectForm.state.loading);
     const formId = computed(() => `form-${options.app}-${options.model}-${VIEW_NAME}`);
 
     const nonDetailActions = computed(() =>
@@ -285,6 +301,7 @@ export function useViewCreate(options) {
         instance: reactive({
             titleStr,
             pageLoading,
+            formLocked,
             formId,
             combinedError,
             combinedErrored,

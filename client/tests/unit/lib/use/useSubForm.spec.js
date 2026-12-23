@@ -126,6 +126,13 @@ describe("lib/use/useSubForm.js", () => {
         expect(subForm.state.values).toEqual({ bar: 2 });
     });
 
+    scopedIt("reads the submitting state of the parent form", () => {
+        const { subForm, fc } = mountSubForm({ submitting: false });
+        expect(subForm.state.submitting).toBe(false);
+        fc.state.submitting = true;
+        expect(subForm.state.submitting).toBe(true);
+    });
+
     scopedIt("creates refs to parent flat lists", async () => {
         const parentState = {
             errors: { "child.foo": { required: "msg" } },

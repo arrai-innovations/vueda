@@ -29,5 +29,13 @@ patchTheme({
         body: {
             class: ["px-5 py-5"],
         },
+        /**
+         * The `<form>` element. While a save runs, the form carries `aria-busy="true"` and is `inert`, so the user
+         * cannot change it. `aria-busy:opacity-60` fades it to show that it is saving, and `aria-busy:delay-300` waits
+         * before fading, so a quick save does not flash. The form returns to full opacity as soon as the save ends.
+         */
+        form: {
+            class: ["transition-opacity aria-busy:opacity-60 aria-busy:delay-300"],
+        },
     },
 });

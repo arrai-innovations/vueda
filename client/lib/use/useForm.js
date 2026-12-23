@@ -45,6 +45,9 @@ import { computed, provide, reactive, readonly, ref, toRef, watch } from "vue";
  * @property {string|null} focused - The currently focused field (if any).
  * @property {boolean} submitted - Whether the form has had a submission attempt (set by setAllTouched, cleared by
  *  reset).
+ * @property {boolean} submitting - Whether the user's save or action runs, including while it waits for the user to
+ *  confirm warnings. `trackSubmitting` sets its source. It stays false while a view fetches its record and
+ *  during an action form's automatic dry run.
  *
  * // *** Tracking & Modification ***
  * @property {import('@vueda/use/useReactiveHookRegistry.js').ComputedAggregates} modified - Tracks modified fields.
@@ -513,6 +516,15 @@ const blur = (state, name) => {
 };
 
 /**
+ * @param {FormContextState} state
+ * @param {() => boolean|undefined} source
+ * @private
+ */
+const trackSubmitting = (state, source) => {
+    state.submitting = computed(() => !!source());
+};
+
+/**
  *
  * @param {FormContextState} state
  * @param {import('vue').Ref<boolean>} hasInitialized
@@ -712,6 +724,11 @@ export function renderFailureAggregates(getRenderFailures) {
  * @property {(name: string) => void} focus - Focus on a field.
  * @property {(name: string) => void} blur - Blur a field.
  *
+ * // *** Submission ***
+ * @property {(source: () => boolean|undefined) => void} trackSubmitting - Set the source of `state.submitting`. The
+ *  state follows the value that `source` returns, so it cannot disagree with it. `useObjectForm` and `useActionForm`
+ *  call this. A form that submits another way calls it with a getter for its own submitting state.
+ *
  * // *** Ignore State Management ***
  * @property {(name: string) => void} ignore - Mark a field as ignored.
  * @property {(name: string) => void} removeIgnore - Remove the ignored state from a field.
@@ -906,6 +923,7 @@ export function useForm(props) {
         anyTouched: false,
         focused: null,
         submitted: false,
+        submitting: false,
 
         // *** Tracking & Modification ***
         modified: modifiedHookRegistry.computedAggregates,
@@ -995,6 +1013,9 @@ export function useForm(props) {
         clearAllTouched: clearAllTouched.bind(null, state),
         focus: focus.bind(null, state),
         blur: blur.bind(null, state),
+
+        // *** Submission ***
+        trackSubmitting: trackSubmitting.bind(null, state),
 
         // *** Ignore State Management ***
         ignore: ignore.bind(null, state),

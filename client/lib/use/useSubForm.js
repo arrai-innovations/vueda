@@ -51,6 +51,7 @@ export function useSubForm({ parentPath }) {
             }
             return focused.slice(pathPrefix.length).replace(/^\./, "");
         }),
+        submitting: toRef(parentState, "submitting"),
 
         // ** Tracking & Modification **
         modified: {},
@@ -199,6 +200,9 @@ export function useSubForm({ parentPath }) {
         unregisterIsValidHook: buildFieldMethodProxy(parentFormContext.unregisterIsValidHook),
         registerIsIgnoredHook: buildFieldMethodProxy(parentFormContext.registerIsIgnoredHook),
         unregisterIsIgnoredHook: buildFieldMethodProxy(parentFormContext.unregisterIsIgnoredHook),
+
+        // *** Submission ***
+        trackSubmitting: parentFormContext.trackSubmitting,
 
         // *** Field Metadata ***
         registerLabel: (localName, labelHook) => parentFormContext.registerLabel(prefixLocalName(localName), labelHook),
