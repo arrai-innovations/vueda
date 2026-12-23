@@ -39,6 +39,15 @@ of these things:
 When you are not sure, report it privately. The maintainers can move a report
 to a public issue, but nobody can take back details that are already public.
 
+Open the draft advisory with the GitHub form or with `gh api`. Both create the
+same advisory. Use the form's headings for the report: Summary, Details, Proof
+of concept, and Impact.
+
+Before a maintainer publishes the advisory, rewrite the description for the
+projects that use VUEDA. Use the headings Affected projects, Fix, Workaround,
+and Check for past exposure. Remove the proof of concept, and set the patched
+version.
+
 ## Make a change
 
 These steps follow one change from a working checkout to a pull request. Each
