@@ -36,3 +36,9 @@ class InheritedKeyGadgetSerializer(VuedaSerializer):
     class Meta(VuedaSerializer.Meta):
         model = models.InheritedKeyGadget
         fields = ["id", "name", "colour", "is_active"] + VuedaSerializer.Meta.fields
+
+
+class ContractorSerializer(VuedaSerializer):
+    class Meta(VuedaSerializer.Meta):
+        model = models.Contractor
+        fields = ["id", "user", "name", "company", "is_active"] + VuedaSerializer.Meta.fields

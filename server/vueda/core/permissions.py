@@ -6,6 +6,7 @@ __all__ = (
     "DynamicObjectPermissions",
     "HasListPermission",
     "ObjectPermissions",
+    "SendPasswordResetPermissions",
     "check_action_permission",
     "filter_rows_for_user",
     "has_matching_state_grant",
@@ -24,6 +25,7 @@ from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.db.models import Q
 from django.http import Http404
 from rest_framework import exceptions
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.permissions import BasePermission
 from rest_framework.permissions import DjangoObjectPermissions
 
@@ -347,6 +349,29 @@ class ObjectPermissions(DjangoObjectPermissions):
         Allow dynamic permissions based on the view action, for callables in perms_map, for object permissions.
         """
         return self.get_required_permissions(method, model_cls)
+
+
+class SendPasswordResetPermissions(ObjectPermissions):
+    """
+    Require ``send_password_reset_<model>`` for the request and for each row, and ``read_<model>`` for each row.
+
+    ``SendPasswordResetActionViewSetMixin`` checks its action with this class. The check on a row applies row-level
+    permissions and workflow state permissions to both codenames. A user therefore cannot send to a row that they may
+    not read.
+    """
+
+    def get_required_permissions(self, method, model_cls) -> list[str]:
+        """Return the send permission. For a safe HTTP method, return what ``ObjectPermissions`` requires."""
+        if method in SAFE_METHODS:
+            return super().get_required_permissions(method, model_cls)
+        return [f"{model_cls._meta.app_label}.send_password_reset_{model_cls._meta.model_name}"]
+
+    def get_required_object_permissions(self, method, model_cls) -> list[str]:
+        """Return the read and send permissions. For a safe HTTP method, return what ``ObjectPermissions`` requires."""
+        required = self.get_required_permissions(method, model_cls)
+        if method in SAFE_METHODS:
+            return required
+        return [*self.get_required_permissions("GET", model_cls), *required]
 
 
 class DynamicObjectPermissions(DjangoObjectPermissions):

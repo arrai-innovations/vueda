@@ -73,6 +73,7 @@ class VuedaAllAuthMFAAdapter(DefaultMFAAdapter):
 class DefaultUserAdapter:
     template_prefix_mapping = {
         "forgot_password": "email/forgot_password",
+        "password_reset": "email/password_reset",
         "totp_code": "email/totp_code",
         "welcome_user": "email/welcome_user",
     }
@@ -226,7 +227,7 @@ class DefaultUserAdapter:
 def get_adapter() -> DefaultUserAdapter:
     """Return a new instance of the user adapter class named by the ``VUEDA_USER_ADAPTER`` setting.
 
-    VUEDA uses it to send welcome, forgot password, and TOTP code messages by email or SMS.
+    VUEDA uses it to send welcome, forgot password, password reset, and TOTP code messages by email or SMS.
     """
     adapter_class_path = settings.VUEDA_USER_ADAPTER
     adapter_class = import_string(adapter_class_path)

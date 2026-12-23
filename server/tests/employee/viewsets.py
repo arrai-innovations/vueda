@@ -5,6 +5,7 @@ from tests.employee.models import User
 from tests.employee.serializers import PermissionWithContentTypeSerializer
 from tests.employee.serializers import UserWithGroupsSerializer
 from tests.employee.serializers import UserWithPermissionsSerializer
+from vueda.core.viewsets import SendPasswordResetActionViewSetMixin
 from vueda.core.viewsets import VuedaViewSet
 
 
@@ -27,3 +28,8 @@ class PermissionWithContentTypeViewSet(VuedaViewSet):
     serializer_class = PermissionWithContentTypeSerializer
     permission_classes = [IsAuthenticated]
     permit_list_expands = ["content_type"]
+
+
+class UserSendPasswordResetViewSet(SendPasswordResetActionViewSetMixin, VuedaViewSet):
+    queryset = User.objects.all()
+    serializer_class = UserWithGroupsSerializer

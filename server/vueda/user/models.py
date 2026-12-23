@@ -119,15 +119,27 @@ class AbstractVUEDAUser(AbstractBaseUser, ActivatableBaseModel, FormattedNameBas
 
     def send_welcome_email(self) -> None:
         """Send a welcome email with a password-reset link to the user's email address."""
+        self._send_reset_link_email("welcome_user")
+
+    def send_password_reset_email(self) -> None:
+        """
+        Send the user a password reset link that another person asked VUEDA to send.
+
+        The email uses the adapter's ``password_reset`` template. The link works for a user who has never set a
+        password. The user's current password keeps working until they use the link to set a new one.
+        """
+        self._send_reset_link_email("password_reset")
+
+    def _send_reset_link_email(self, code) -> None:
+        """Send the adapter template that ``code`` names, with a new password reset link in its context."""
         from vueda.user.adapters import get_adapter
 
-        url = self.generate_reset_url()
         context = {
-            "reset_url": url,
+            "reset_url": self.generate_reset_url(),
             "login_url": f"{settings.FRONTEND_DOMAIN}{settings.FRONTEND_LOGIN_URL}",
             "support_email": settings.SUPPORT_EMAIL,
         }
-        get_adapter().send_mail(self.email, self.name, "welcome_user", context)
+        get_adapter().send_mail(self.email, self.name, code, context)
 
     def generate_reset_url(self):
         """
