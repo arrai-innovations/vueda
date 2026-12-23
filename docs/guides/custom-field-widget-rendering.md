@@ -280,6 +280,7 @@ overrideWidgetHtmlConfig((config) => ({
 ```
 
 - Call `configure` on the StarterKit entry that the function receives, as the example does. A new `StarterKit.configure(...)` loses VUEDA's own settings, such as the one that keeps a clicked link from opening.
+- Add each tag and attribute that a new extension writes to `allowedTags` and `allowedAttributes`, or the preview drops them. TextAlign writes a `style` attribute, so the example allows it.
 - StarterKit already loads the Link and Underline extensions. Do not add them again.
 - {@api js:property:@arrai-innovations/vueda/widgets/widgetHtmlConfig#linkToolbarItem} adds, edits, and removes links. It accepts a `$name` template tag as an address, and it adds `https://` to an address such as `example.com`. The Link extension's `isAllowedUri` option decides which addresses the item accepts.
 - {@api js:interface:@arrai-innovations/vueda/widgets/widgetHtmlConfig#WidgetHtmlToolbarItem} describes the properties of a toolbar item.
@@ -304,6 +305,8 @@ modelConfigStore.setConfig(
     },
 );
 ```
+
+`WidgetPreviewableTemplate` takes the same [`editorConfig`]{@api vue:component:WidgetPreviewableTemplate:prop:editorConfig} prop. It applies the function to its rich text editor and to its preview.
 
 Return Tiptap extensions from the function. Do not store an extension in `widgetProps` itself, because the model config store copies its values and keeps them in reactive state.
 

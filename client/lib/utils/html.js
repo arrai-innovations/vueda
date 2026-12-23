@@ -7,6 +7,19 @@ import isObject from "lodash-es/isObject.js";
 import isString from "lodash-es/isString.js";
 
 /**
+ * Sanitize HTML to prevent XSS attacks, and keep only the tags and attributes that the caller allows. DOMPurify also
+ * keeps `data-*` and `aria-*` attributes on an allowed tag.
+ *
+ * @param {string} html - The HTML to sanitize.
+ * @param {object} allowed - What to keep.
+ * @param {string[]} allowed.tags - The tag names to keep. The text inside most other tags stays.
+ * @param {string[]} allowed.attributes - The attribute names to keep.
+ * @returns {string} The sanitized HTML.
+ */
+export const sanitizeHtml = (html, { tags, attributes }) =>
+    DOMPurify.sanitize(html, { ALLOWED_TAGS: tags, ALLOWED_ATTR: attributes });
+
+/**
  * Sanitize a message to prevent XSS attacks.
  *
  * Markup a server sends deliberately is supported through a restrictive allowlist: basic emphasis,
@@ -17,9 +30,9 @@ import isString from "lodash-es/isString.js";
  * @returns {string} - The sanitized message.
  */
 export const sanitizeMessage = (message) => {
-    return DOMPurify.sanitize(message, {
-        ALLOWED_TAGS: ["b", "strong", "i", "em", "p", "a", "ul", "ol", "li"],
-        ALLOWED_ATTR: ["href", "target", "rel"],
+    return sanitizeHtml(message, {
+        tags: ["b", "strong", "i", "em", "p", "a", "ul", "ol", "li"],
+        attributes: ["href", "target", "rel"],
     });
 };
 

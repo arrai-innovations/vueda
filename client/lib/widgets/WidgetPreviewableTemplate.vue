@@ -3,11 +3,12 @@ import "@vueda/theme/vueda-tailwind/widgets/WidgetPreviewableTemplate.theme.js";
 import { THEME_OVERRIDE_PROPS } from "@vueda/use/useTheme.js";
 import { WIDGET_EMITS, useWidget } from "@vueda/use/useWidget.js";
 import { useWidgetTheme } from "@vueda/use/useWidgetTheme.js";
-import { sanitizeMessage } from "@vueda/utils/html.js";
+import { sanitizeHtml } from "@vueda/utils/html.js";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
 import WidgetHtml from "@vueda/widgets/WidgetHtml.vue";
 import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 import WidgetTextTextarea from "@vueda/widgets/WidgetTextTextarea.vue";
+import { resolveWidgetHtmlConfig } from "@vueda/widgets/widgetHtmlConfig.js";
 import get from "lodash-es/get.js";
 import isObject from "lodash-es/isObject.js";
 import isPlainObject from "lodash-es/isPlainObject.js";
@@ -17,7 +18,8 @@ import { computed, inject } from "vue";
 /**
  * A widget that combines an editable input (HTML editor, plain input, or textarea) with a live
  * preview pane that substitutes `$variable` placeholders using dependency data. The preview shows each
- * tag's sample value, and it shows no text for a tag that has no sample value.
+ * tag's sample value, and it shows no text for a tag that has no sample value. It keeps the HTML tags and
+ * attributes that the `WidgetHtml` config allows.
  */
 defineOptions({
     inheritAttrs: false,
@@ -48,7 +50,17 @@ const props = defineProps({
         type: String,
         default: "preview_tag_data",
     },
+    /**
+     * Changes the rich text editor and the tags and attributes that the preview keeps. The function receives the
+     * site-wide `WidgetHtml` config and returns the full config. The widget calls it when it mounts.
+     * @type {import('@vueda/widgets/widgetHtmlConfig.js').WidgetHtmlConfigFunction}
+     */
+    editorConfig: {
+        type: Function,
+        default: undefined,
+    },
 });
+const { allowedTags, allowedAttributes } = resolveWidgetHtmlConfig(props.editorConfig);
 const computeddisplayDependencies = computed(() => {
     const deps = props.displayDependencies;
     return deps.includes(props.tagsKey) ? deps : [...deps, props.tagsKey];
@@ -80,7 +92,7 @@ const renderedContent = computed(() => {
             return sampleText(isPlainObject(entry) ? entry.value : entry);
         });
     }
-    return sanitizeMessage(text);
+    return sanitizeHtml(text, { tags: allowedTags, attributes: allowedAttributes });
 });
 const inputComponent = computed(
     () =>
@@ -89,6 +101,10 @@ const inputComponent = computed(
             input: WidgetTextInput,
             textarea: WidgetTextTextarea,
         })[props.type] || WidgetHtml,
+);
+// The plain inputs would render the function as an unknown attribute.
+const editorProps = computed(() =>
+    inputComponent.value === WidgetHtml ? { editorConfig: props.editorConfig } : undefined,
 );
 
 const theme = useWidgetTheme("WidgetPreviewableTemplate", props);
@@ -101,7 +117,7 @@ const theme = useWidgetTheme("WidgetPreviewableTemplate", props);
                     :is="inputComponent"
                     :display-dependencies="computeddisplayDependencies"
                     :model-value="modelValue"
-                    v-bind="omit($attrs, 'value')"
+                    v-bind="{ ...omit($attrs, 'value'), ...editorProps }"
                     @update:model-value="emit('update:modelValue', $event)"
                 />
                 <!-- Additional content rendered below the editor, receiving the current dependency values as `displayDependencies`. -->
