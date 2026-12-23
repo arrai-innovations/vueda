@@ -78,8 +78,9 @@ import { computed, nextTick, onDeactivated, onUnmounted, reactive, watch } from 
  * @property {import('@vueda/use/useConfirmationController.js').ConfirmationController} confirmation - Controller for
  *  the warning confirmation dialog (`ActionForm` binds a `FormConfirmDialog` to it; standalone callers must mount
  *  one, or warned submissions are cancelled).
- * @property {(dryRun?: boolean) => Promise<void>} handleConfirm - Validates and submits the form. Does nothing while
- *  an action runs or after a successful submit navigated away.
+ * @property {(dryRun?: boolean) => Promise<void>} handleConfirm - Validates and submits the form. A submit marks
+ *  every field touched, so each field shows its errors. A dry run leaves the fields untouched and shows only the field
+ *  errors of a `400` answer. Does nothing while an action runs or after a successful submit navigated away.
  * @property {(e?: Event) => Promise<void>} handleCancelClick - Cancels and redirects. Does nothing while an action runs
  *  or after a successful submit navigated away.
  */
@@ -249,7 +250,9 @@ export function useActionForm(formContext, props) {
             return;
         }
         const generation = actionGeneration;
-        formContext.setAllTouched();
+        if (!dryRun) {
+            formContext.setAllTouched();
+        }
         localActionState.loading = true;
         if (props.hasInput && !dryRun) {
             await nextTick();

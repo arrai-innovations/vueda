@@ -124,7 +124,7 @@ Theme keys: {@api theme-key:ModelActionForm} for the banner, body, and card, and
 </VuedaDemo>
 </ClientOnly>
 
-An action that takes input puts its fields in the [`extra-fields`]{@api vue:component:ModelActionForm:slot:extra-fields} slot, below the prompt panel. For the fields to be validated and sent, the view also takes [`hasInput`]{@api vue:component:ActionForm:prop:hasInput} and [`transformSubmitDataFn`]{@api vue:component:ModelActionForm:prop:transformSubmitDataFn}. The demo below is the real view with the slot filled by a docs-only wrapper. Type into Reason and submit, then clear it and submit again to see the error appear under the field.
+An action that takes input puts its fields in the [`extra-fields`]{@api vue:component:ModelActionForm:slot:extra-fields} slot, below the prompt panel. For the fields to be validated and sent, the view also takes [`hasInput`]{@api vue:component:ActionForm:prop:hasInput} and [`transformSubmitDataFn`]{@api vue:component:ModelActionForm:prop:transformSubmitDataFn}. The demo below is the real view with the slot filled by a docs-only wrapper. Submit with Reason empty to see the error appear under the field.
 
 <ClientOnly>
 <VuedaDemo class="flex flex-col gap-3">

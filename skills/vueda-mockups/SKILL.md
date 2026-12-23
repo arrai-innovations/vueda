@@ -298,10 +298,6 @@ VUEDA changes the snapshots when the kit is rebuilt.
   `na, eu`, instead of the selected labels. Type the intended labels into the
   trigger text. See
   [issue 596](https://github.com/arrai-innovations/vueda/issues/596).
-- The action form in `view-action.html` opens with "This field is required."
-  under its empty Reason field. VUEDA shows the error before the user types.
-  Remove the message and the field's `aria-invalid` unless the mockup shows a
-  submit with the field empty.
 - The date-and-time field (`publishedAt`) in `fields-update.html` shows empty
   date and time segments. Fill in the intended value, following the date
   field (`releaseDate`) above it. See
