@@ -13,6 +13,35 @@ Use this page for changes that affect client package consumers: public Vue compo
 
 <!-- towncrier release notes start -->
 
+## v3.0.0-beta.6 (2026-12-22)
+
+### Breaking Changes
+
+#### Field types
+
+- **Read-only labels of relation fields marked `read_only=True` (`WidgetModelReadOnly`)** ([#622](https://github.com/arrai-innovations/vueda/issues/622)):
+    - A primary key or slug relation field that the serializer marks `read_only=True` loads its labels from the field choices endpoint instead of the related model's routes, so the related model needs no viewset and a slug value shows its label. A label links to its related row only when model info reports `opens_related_row` for the field. A user who may read the related model but not list it now sees the raw value, such as `42`.
+      _Give each role that views these labels `list` permission on the related model and `read` permission on the form's model. Move a `widget-read-only(<name>)link-item` slot override to the `text-item` slot when `opens_related_row` is `false` for the field. See [Show a Choice-Backed Value Read-Only](../../guides/choices-and-lookups.md#show-a-choice-backed-value-read-only)._
+- **Decimal and float inputs keep their fraction digits (`WidgetDecimalInput`, `WidgetNumberInput`)** ([#929](https://github.com/arrai-innovations/vueda/issues/929)):
+    - `DecimalField` and `PositiveDecimalField` now edit through `WidgetDecimalInput`, a text input without increment or decrement buttons that keeps the value a string and shows the field's `decimal_places` digits. It never rounds, so the server validates a value with too many digits. `FloatField` keeps `WidgetNumberInput`, which no longer rounds a typed fraction to a whole number or shows thousands separators.
+      _Remove number input `widgetProps`, such as `step`, `min`, `max`, and `formatOptions`, from decimal fields, or set the field's `widgetComponents` entry to `"WidgetNumberInput"` to keep the number input._
+
+### Features
+
+#### Auth and users
+
+- **Create and update forms handle a save that needs a reauthentication** ([#982](https://github.com/arrai-innovations/vueda/issues/982)):
+    - The server refuses a write that creates a user, sets a password, or changes an email address until the user reauthenticates. `ViewCreate`, `ViewUpdate`, and other forms built on `useObjectForm` then keep their values and show a toast that opens the `reauthenticate` route in a new tab. The user confirms their identity there and saves again.
+      _Define a `reauthenticate` route if your project has none. [Save a Form That Needs a Reauthentication](../../guides/build-auth-views.md#save-a-form-that-needs-a-reauthentication) describes the flow._
+
+### Fixes
+
+#### Permissions
+
+- **Singular inlines for a related object that the user may not list** ([#813](https://github.com/arrai-innovations/vueda/issues/813)):
+    - `FieldSetSingularStackedInline` shows a notice in place of the object's fields when the server sends only the object's primary key, and the update form saves that key unchanged. The server sends the key when the user may not list the related object, as [Related Rows That an Expand Returns](../../core-concepts/field-and-expand-semantics.md#related-rows-that-an-expand-returns) describes.
+      _Upgrade the client together with the server. An older client sends the key as a nested object, and the save fails with a `400`._
+
 ## v3.0.0-beta.5 (2026-12-17)
 
 ### Breaking Changes

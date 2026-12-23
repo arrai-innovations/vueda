@@ -70,6 +70,18 @@ describe("lib/objects-grid/ColumnModelLink.vue", () => {
             wrapper.unmount();
         });
 
+        scopedIt.each([
+            ["a scalar as plain text", 40, false],
+            ["an expanded object as a link", { id: 12, formatted_name: "Acme" }, true],
+        ])("shows %s when the field's value opens no related row", (_title, value, links) => {
+            const wrapper = mount(ColumnModelLink, {
+                props: { value, field: { appLabel: "store", model: "customer", opensRelatedRow: false } },
+            });
+            expect(link(wrapper).exists()).toBe(links);
+            expect(wrapper.text()).toBe(links ? "Acme" : "40");
+            wrapper.unmount();
+        });
+
         scopedIt("falls back to columnProps app/model when the field omits them", () => {
             const wrapper = mount(ColumnModelLink, {
                 props: { value: 3, app: "catalog", model: "supplier", field: {} },

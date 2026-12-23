@@ -54,6 +54,10 @@ Requests for a single object (`retrieve`, `update`, `partial_update`, and a sing
 
 When filtering removes every row, the response is `200` with an empty `results` array and `totalRecords` of `0`. Row filtering narrows what a permitted request returns. The {@term Model-Scope Check} runs earlier and decides whether the user may call `list` at all. A `403` comes from that check.
 
+## Related Rows in an Expand
+
+An expanded relation applies the related model's row rules for `list` to each related row. [Related Rows That an Expand Returns](./field-and-expand-semantics#related-rows-that-an-expand-returns) describes what the response holds for a row that the rules hide.
+
 ## Bulk Delete Eligibility
 
 A bulk delete is a `DELETE` request on the list route with a `pks` array in the body. {@api py:function:vueda.core.viewsets.VuedaViewSet.destroy} decides which requested rows are eligible in two passes:

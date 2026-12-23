@@ -228,9 +228,16 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
             "allauth.account.auth_backends.AuthenticationBackend",
         ],
         "AUTH_USER_MODEL": env("AUTH_USER_MODEL"),
+        # Every validator that Django ships, then the pwned-passwords check. VUEDA's user model has one name field,
+        # so the similarity check compares the password with the email and the name.
         "AUTH_PASSWORD_VALIDATORS": [
+            {
+                "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+                "OPTIONS": {"user_attributes": ("email", "name")},
+            },
             {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
             {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+            {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
             {
                 "NAME": "pwned_passwords_django.validators.PwnedPasswordsValidator",
                 "OPTIONS": {

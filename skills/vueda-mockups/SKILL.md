@@ -82,8 +82,12 @@ every helper. These groups cover most screens:
 
 - Views: `form_view`, `read_view`, and `list_view`, each wrapped in `page`.
 - Fields: `field` for forms and `read_field` for read views.
-- Widgets: `text_input`, `number_input`, `textarea`, `select`, `toggle`,
-  `date`, `combobox`, `radio_group`, `checkbox`, and `read_only`.
+- Widgets: `text_input`, `number_input`, `decimal_input`, `textarea`,
+  `select`, `toggle`, `date`, `combobox`, `radio_group`, `checkbox`, and
+  `read_only`. An integer or float field uses `number_input`, which has
+  decrease and increase buttons. A decimal field, such as an amount of money,
+  uses `decimal_input`, a plain text input. Give its value the field's
+  decimal places, such as `"1.50"`.
 - Grids: `grid` for a list table, and `inline_rows` for related rows that a
   form edits in a table.
 - Layout: `section` for a titled group of fields, each with its width, as
@@ -294,10 +298,6 @@ VUEDA changes the snapshots when the kit is rebuilt.
   `na, eu`, instead of the selected labels. Type the intended labels into the
   trigger text. See
   [issue 596](https://github.com/arrai-innovations/vueda/issues/596).
-- The action form in `view-action.html` opens with "This field is required."
-  under its empty Reason field. VUEDA shows the error before the user types.
-  Remove the message and the field's `aria-invalid` unless the mockup shows a
-  submit with the field empty.
 - The date-and-time field (`publishedAt`) in `fields-update.html` shows empty
   date and time segments. Fill in the intended value, following the date
   field (`releaseDate`) above it. See

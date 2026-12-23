@@ -71,11 +71,14 @@ def scenario_permissions(scenario):
 
     The request needs the scenario's view permission on the parent. A forward or many-to-many row in the body also
     needs a permission on the related model. A row without a primary key needs create, and a row with a primary key
-    and other fields needs update. A row that holds only its primary key links a saved row and needs no permission.
-    Reverse relation rows get no permission check of their own.
+    and other fields needs update. A row that holds only its primary key links a saved row and needs no such
+    permission. Reverse relation rows get no create or update check of their own. An update changes or removes only
+    the saved related rows that the user may list, so it needs list on the related model.
     """
     permissions = [f"inline.{scenario['view']}_inlineparent"]
     relation = scenario["relation"]
+    if scenario["view"] == "update":
+        permissions.append(f"inline.list_{RELATED_MODELS[relation]._meta.model_name}")
     if relation not in SHARED_ROW_RELATIONS:
         return permissions
     value = scenario["request"]["body"][relation]
@@ -200,7 +203,7 @@ def test_a_new_reverse_one_to_one_object_replaces_the_saved_child(client_with_in
     save_parent_and_related("note", {"name": "Parent", "note": {"id": saved_note_pk, "name": "Saved"}})
     url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?nw=note"
 
-    client = client_with_inline_permissions(UPDATE_PARENT)
+    client = client_with_inline_permissions(UPDATE_PARENT, "inline.list_inlinenote")
     response = client.put(url, data={"name": "Parent", "note": {"name": "Replacement"}}, format="json")
 
     assert response.status_code == status.HTTP_200_OK, response_body(response)
@@ -260,7 +263,7 @@ def test_null_keeps_a_reverse_one_to_one_child_whose_field_sets_null_or_default(
     child_model.objects.create(id=9101, parent=parent, name="Saved")
     url = reverse(f"inline.parent-{relation}-detail", kwargs={"pk": PARENT_PK}) + f"?nw={relation}"
 
-    client = client_with_inline_permissions(UPDATE_PARENT)
+    client = client_with_inline_permissions(UPDATE_PARENT, f"inline.list_{child_model._meta.model_name}")
     response = client.put(url, data={"name": "Parent", relation: None}, format="json")
 
     assert response.status_code == status.HTTP_200_OK, response_body(response)
@@ -272,14 +275,16 @@ def test_null_keeps_a_reverse_one_to_one_child_whose_field_sets_null_or_default(
 def test_null_deletes_a_reverse_one_to_one_child_without_the_child_delete_permission(api_client):
     """
     A user who may update the parent can delete its reverse one-to-one child by sending ``null`` through the expand.
-    The user holds ``update_inlineparent`` and no ``InlineNote`` permission. Reverse relation rows get no permission
-    check of their own, as the nested writable inlines guide says. Only forward and many-to-many rows do.
+    The user holds ``update_inlineparent`` and may only list ``InlineNote`` rows. Reverse relation rows get no create,
+    update, or delete check of their own, as the nested writable inlines guide says. Only forward and many-to-many rows
+    do.
     """
     user = get_user_model().objects.create_user(
         email="inline_editor@domain.invalid", name="Inline Editor", password="testpass"
     )
     user.user_permissions.add(
         Permission.objects.get(content_type__app_label="inline", codename="update_inlineparent"),
+        Permission.objects.get(content_type__app_label="inline", codename="list_inlinenote"),
     )
     api_client.force_authenticate(user=user)
     save_parent_and_related("note", {"name": "Parent", "note": {"id": 9101, "name": "Saved"}})
@@ -339,7 +344,7 @@ def test_a_second_expand_of_the_same_field_keeps_the_extra_kwargs_rule(client_wi
     save_parent_and_related("contact", {"name": "Parent", "contact": {"id": 9101, "name": "Saved"}})
     url = reverse("inline.parent-not-null-contact-detail", kwargs={"pk": PARENT_PK}) + "?nw=contact,contact_detail"
 
-    client = client_with_inline_permissions(UPDATE_PARENT)
+    client = client_with_inline_permissions(UPDATE_PARENT, "inline.list_inlinecontact")
     response = client.put(
         url,
         data={"name": "Parent", "contact": {"id": 9101, "name": "Saved"}, "contact_detail": None},
@@ -362,7 +367,7 @@ def test_null_for_a_restricted_reverse_one_to_one_child_returns_400(client_with_
     models.InlineNoteHold.objects.create(note=parent.note, name="Hold")
     url = reverse("inline.parent-note-detail", kwargs={"pk": PARENT_PK}) + "?nw=note"
 
-    client = client_with_inline_permissions(UPDATE_PARENT)
+    client = client_with_inline_permissions(UPDATE_PARENT, "inline.list_inlinenote")
     response = client.put(url, data={"name": "Parent", "note": None}, format="json")
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response_body(response)

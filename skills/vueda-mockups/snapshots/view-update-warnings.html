@@ -303,90 +303,17 @@
 								<div data-slot="field-content" class="vk-field-content group/field-content">
 									<a name="mrr" class="absolute"></a>
 									<div data-qa="field-renderer-field-inner">
-										<div data-slot="number-field" class="grid gap-1.5" role="group">
-											<div data-slot="number-field-content" class="vk-number-field-content">
-												<button
-													tabindex="-1"
-													aria-label="Decrease"
-													type="button"
-													data-slot="decrement"
-													class="vk-decrement"
-												>
-													<svg
-														class="svg-inline--fa fa-minus"
-														data-prefix="fas"
-														data-icon="minus"
-														role="img"
-														viewBox="0 0 448 512"
-														aria-hidden="true"
-													>
-														<path
-															fill="currentColor"
-															d="M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z"
-														></path>
-													</svg></button
-												><input
-													role="spinbutton"
-													type="text"
-													tabindex="0"
-													inputmode="decimal"
-													autocomplete="off"
-													autocorrect="off"
-													spellcheck="false"
-													aria-roledescription="Number field"
-													data-slot="input"
-													class="vk-input-2"
-													data-qa="widget-number-input"
-													value="16,500"
-													aria-valuenow="16500"
-													data-warning="true"
-												/><button
-													tabindex="-1"
-													aria-label="Increase"
-													type="button"
-													data-slot="increment"
-													class="vk-increment"
-												>
-													<svg
-														class="svg-inline--fa fa-plus"
-														data-prefix="fas"
-														data-icon="plus"
-														role="img"
-														viewBox="0 0 448 512"
-														aria-hidden="true"
-													>
-														<path
-															fill="currentColor"
-															d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"
-														></path>
-													</svg>
-												</button>
-											</div>
-											<input
-												aria-label="mrr"
-												aria-hidden="true"
-												data-hidden=""
-												tabindex="-1"
-												style="
-													position: absolute;
-													border: 0px;
-													width: 1px;
-													height: 1px;
-													padding: 0px;
-													margin: -1px;
-													overflow: hidden;
-													clip: rect(0px, 0px, 0px, 0px);
-													clip-path: inset(50%);
-													white-space: nowrap;
-													word-wrap: normal;
-													top: -1px;
-													left: -1px;
-												"
-												name="mrr"
-												type="text"
-												value="16500"
-											/>
-										</div>
+										<input
+											data-slot="input"
+											type="text"
+											inputmode="decimal"
+											autocomplete="off"
+											name="mrr"
+											data-qa="widget-decimal-input"
+											class="vk-input"
+											data-warning="true"
+											value="16500.00"
+										/>
 									</div>
 									<div role="status" data-slot="field-message" data-severity="warning" class="vk-field-message-2">
 										This MRR is below the enterprise tier's minimum of 20,000.00.

@@ -968,14 +968,14 @@ def build_prefetch_plan(serializer, model):
     relation and is planned like any other.
 
     A to-one relation loads through ``select_related``. The paths that
-    ``formatted_name_select_related_paths`` returns for the related model join too. The exception
-    is a related model whose ``formatted_name`` is an annotation (``formatted_name_annotation_path``
-    returns a path), because a join loads the related model's columns but not its annotations.
-    That relation loads through a ``Prefetch`` whose queryset annotates ``formatted_name``, which
-    costs one query for the related rows. The queryset starts from the related model's
-    ``_base_manager``, the manager that Django uses to load a related object, so a default manager
-    that filters rows cannot hide the related object. When the relation's ``source`` crosses other
-    to-one relations first, those relations load through a join.
+    ``formatted_name_select_related_paths`` returns for the related model join too. The exception is a
+    related model whose ``formatted_name`` is an annotation (``formatted_name_annotation_path`` returns a
+    path), because a join loads the related model's columns but not its annotations. That relation loads
+    through a ``Prefetch`` whose queryset annotates ``formatted_name``, which costs one query for the
+    related rows. The queryset starts from the related model's ``_base_manager``, the manager that Django
+    uses to load a related object. The serializer then decides which loaded rows the user may see
+    (``vueda.core.serializers.expanded_rows``). When the relation's ``source`` crosses other to-one
+    relations first, those relations load through a join.
 
     A to-many relation always loads through a ``Prefetch`` whose queryset starts from the related
     model's default manager and annotates ``formatted_name`` and ``object_revision``.
@@ -1004,7 +1004,8 @@ def build_prefetch_plan(serializer, model):
     select_related = []
     prefetch_related = []
 
-    for field in serializer.fields.values():
+    # A plain BaseSerializer only renders. It has no fields, so nothing under it can expand.
+    for field in getattr(serializer, "fields", {}).values():
         child = field.child if isinstance(field, ListSerializer) else field
         if not isinstance(child, BaseSerializer) or isinstance(child, GenericForeignKeySerializer):
             continue
@@ -1032,7 +1033,8 @@ def build_prefetch_plan(serializer, model):
         else:
             # A join cannot carry an annotation for the joined model, so a to-one relation whose
             # formatted_name is an annotation loads through a Prefetch queryset that annotates it.
-            # Django loads a related object through the base manager, which returns every row.
+            # Django loads a related object through the base manager, which returns every row. The serializer
+            # returns the key of a row that the user may not list, so it needs to see that row.
             related_queryset = annotate_formatted_name(related_model._base_manager.all())
             prefetch_related.append(Prefetch(orm_path, queryset=related_queryset))
             # The to-one relations before the prefetched one load through a join.

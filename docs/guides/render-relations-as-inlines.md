@@ -7,7 +7,7 @@ status: draft
 
 # Render a Relation as an Inline
 
-An {@term Inline} edits related objects inside the parent form. This guide takes a relation from its serializer declaration to an inline on the create, update, and read forms. It then shows how to pick the layout and the fields in each row. [Build Nested/Inlined Writes](./nested-writable-inlines.md) describes how the server saves the related objects.
+An {@term Inline} edits related objects inside the parent form. This guide takes a relation from its serializer declaration to an inline on the create, update, and read forms. It then shows how to pick the layout, the fields in each row, and their arrangement. [Build Nested/Inlined Writes](./nested-writable-inlines.md) describes how the server saves the related objects.
 
 ## Before You Begin
 
@@ -56,6 +56,8 @@ The update and read forms now show:
 - `customer` as a {@api vue:component:FieldSetSingularStackedInline}: one card for the related object.
 
 The expand descriptor's `many` value picks between the two layouts. [Contract-First Dynamic UI](../core-concepts/contract-first-dynamic-ui.md) describes how the client picks each field's component. Each card leaves out the primary key and any field that model info marks hidden. On the create form, `items` starts empty and shows its Create button. `customer` starts empty with a Create button when the relation is optional, and with an object when it is required. [Start a Singular Inline With or Without an Object](./nested-writable-inlines.md#start-a-singular-inline-with-or-without-an-object) describes which model info value decides.
+
+An inline shows only the related rows that the user may list. When the user may not list the row behind `customer`, the server sends its primary key instead of the object. The card then shows a notice in place of the fields, and a save keeps the link as it is. `items` leaves such rows out. [Related Rows That an Expand Returns](../core-concepts/field-and-expand-semantics.md#related-rows-that-an-expand-returns) describes the rule. Give `list` on each related model to the roles that edit its rows.
 
 ## Show the Rows as a Table
 
@@ -118,6 +120,45 @@ const formConfig = {
 - [`f`]{@api js:property:@arrai-innovations/vueda/stores/storeModelInfo#ExpandInfo.f} changes the details of a field, such as its label. Each key in `f` is a field name. The client merges each entry into the details that model info reports.
 
 A `fieldDetails` entry with a dotted key, such as `items.quantity`, does not change a field inside an inline. Use `expandDetails.<relation>.f` instead.
+
+## Arrange the Fields in Each Row
+
+A stacked row shows one field per line. To arrange the fields yourself, fill the inline's [`field(<relation>)fields`]{@api vue:component:FieldSetStackedInlineRow:slot:fields} slot. The slot replaces the fields of every row in that inline. The row keeps its Delete button and its other actions.
+
+This update view puts `product` and `quantity` on one line. Save it as `src/views/vueda/ViewUpdateShopOrder.vue`, and the update route of `shop.order` renders it. [View Component Resolution Order](../core-concepts/routing-and-view-resolution-model.md#view-component-resolution-order) describes the file names and the other ways to supply a view.
+
+```vue
+<script setup>
+import FormModelField from "@vueda/form/form-model/FormModelField.vue";
+import FormGrid from "@vueda/form/layout/FormGrid.vue";
+import ViewUpdate from "@vueda/views/ViewUpdate.vue";
+</script>
+
+<template>
+    <ViewUpdate>
+        <template #field(items)fields="{ fields }">
+            <FormGrid>
+                <FormModelField v-bind="fields.product" class="form-col-8" />
+                <FormModelField v-bind="fields.quantity" class="form-col-4" />
+            </FormGrid>
+        </template>
+    </ViewUpdate>
+</template>
+```
+
+{@api vue:component:FormGrid} has twelve columns, and each `form-col-*` class sets how many of them a field takes. The spans apply when the grid itself is at least 768 px wide. In a narrower row, each field takes a full line.
+
+The slot binds these values for each row:
+
+- [`fields`]{@api vue:component:FieldSetStackedInlineRow:slot:fields.fields} holds the props that render each field in this row, keyed by the field's name in the related model. It has an entry for each field that the row shows. Pass an entry to {@api vue:component:FormModelField} with `v-bind`. The per-field slots that you pass to the view, such as `widget(items.product)`, still apply.
+- [`index`]{@api vue:component:FieldSetStackedInlineRow:slot:fields.index} is the row's position, starting at zero. It is `undefined` in a singular inline.
+- [`pk`]{@api vue:component:FieldSetStackedInlineRow:slot:fields.pk} is the primary key of a saved row. It is `undefined` in an unsaved row.
+- [`theme`]{@api vue:component:FieldSetStackedInlineRow:slot:fields.theme} returns the classes of a row [theme slot]{@term Theme Slot} by name.
+- `allWidgetProps`, `fieldComponents`, `fieldDetails`, `fieldProps`, and `widgetComponents` are the form's own maps, keyed by dotted names such as `items.product`.
+
+A row shows only the fields that the layout places. When you add a field to the row's `displayFields`, add it to the layout too.
+
+A singular inline takes the same slot, such as `field(customer)fields`. To use one layout for every stacked and singular inline in the form, fill `fieldset-fields`. An inline's own `field(<relation>)fields` slot wins over it. A tabular inline does not use either slot, because each of its fields is a table column.
 
 ## Keep an Inline Read-Only
 
