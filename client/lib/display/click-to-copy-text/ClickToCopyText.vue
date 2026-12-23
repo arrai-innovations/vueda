@@ -51,7 +51,7 @@ const theme = useTheme("ClickToCopyText", props);
         </slot>
         <!-- Renders the copy button; receives `onClick`, `label`, `emphasis`, `size`, `text`, and `copied` as slot props. -->
         <slot name="copy-button" v-bind="slotProps">
-            <Button :emphasis="slotProps.emphasis" :size="slotProps.size" @click="slotProps.onClick">
+            <Button type="button" :emphasis="slotProps.emphasis" :size="slotProps.size" @click="slotProps.onClick">
                 {{ slotProps.label }}
             </Button>
         </slot>

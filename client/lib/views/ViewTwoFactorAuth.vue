@@ -259,6 +259,7 @@ onBeforeUnmount(clearCooldownTimer);
                     <Button
                         v-if="!useRecoveryCode && sendCodeMethods.includes(form.values?.method)"
                         emphasis="ghost"
+                        type="button"
                         :disabled="loading || timer"
                         :data-state="timer ? 'cooldown' : undefined"
                         data-qa="view-two-factor-auth-resend"
