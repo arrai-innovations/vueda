@@ -305,46 +305,16 @@ const CheckboxStub = defineComponent({
             });
     },
 });
-let selectProps;
-const SelectStub = defineComponent({
-    name: "SelectStub",
-    props: { modelValue: {}, multiple: { type: Boolean } },
-    emits: ["update:modelValue"],
-    setup(props, { slots, attrs }) {
-        return () => {
-            selectProps = {
-                modelValue: Array.isArray(props.modelValue) ? [...props.modelValue] : props.modelValue,
-                multiple: props.multiple,
-            };
-            return h("div", { "data-qa": "select", ...attrs }, slots.default ? slots.default() : null);
-        };
-    },
-});
-const SelectTriggerStub = defineComponent({
-    name: "SelectTriggerStub",
-    props: ["size"],
-    setup(_, { slots }) {
-        return () => h("div", { "data-qa": "select-trigger" }, slots.default ? slots.default() : null);
-    },
-});
-const SelectValueStub = defineComponent({
-    name: "SelectValueStub",
-    setup(_, { slots }) {
-        return () => h("span", { "data-qa": "select-value" }, slots.default ? slots.default() : null);
-    },
-});
-const SelectContentStub = defineComponent({
-    name: "SelectContentStub",
-    setup(_, { slots }) {
-        return () => h("div", { "data-qa": "select-content" }, slots.default ? slots.default() : null);
-    },
-});
-const SelectItemStub = defineComponent({
-    name: "SelectItemStub",
-    props: ["value"],
+// Like the real menu, the label slot fills both the trigger and the mobile dialog's heading.
+const ResponsiveMenuStub = defineComponent({
+    name: "ResponsiveMenuStub",
+    props: ["icon", "label", "triggerQa", "contentQa", "align"],
     setup(props, { slots }) {
         return () =>
-            h("div", { "data-qa": "select-item", "data-value": props.value }, slots.default ? slots.default() : null);
+            h("div", { "data-qa": "responsive-menu" }, [
+                h("button", { "data-qa": props.triggerQa, "data-icon": props.icon }, slots.label?.() ?? props.label),
+                h("div", { "data-qa": props.contentQa }, slots.default?.()),
+            ]);
     },
 });
 
@@ -353,6 +323,7 @@ vi.mock("@vueda/form/filter/FilterGroup.vue", () => ({ default: FilterGroupStub 
 vi.mock("@vueda/form/form-model/FormMessage.vue", () => ({ default: FormMessageStub }));
 vi.mock("@vueda/navigation/link-model-view/LinkModelView.vue", () => ({ default: LinkModelViewStub }));
 vi.mock("@vueda/objects-grid/ObjectsGrid.vue", () => ({ default: ObjectsGridStub }));
+vi.mock("@vueda/display/responsive-menu/ResponsiveMenu.vue", () => ({ default: ResponsiveMenuStub }));
 vi.mock("@vueda/display/sort/SortControl.vue", () => ({ default: SortControlStub }));
 vi.mock("@vueda/display/bulk-actions/BulkActionsMenu.vue", () => ({ default: BulkActionsMenuStub }));
 vi.mock("@vueda/shell/page-title/PageActions.vue", () => ({ default: PageActionsStub }));
@@ -364,11 +335,6 @@ vi.mock("@vueda/controls/checkbox/Checkbox.vue", () => ({ default: CheckboxStub 
 vi.mock("@vueda/controls/input-group/InputGroup.vue", () => ({ default: InputGroupStub }));
 vi.mock("@vueda/controls/input-group/InputGroupButton.vue", () => ({ default: InputGroupButtonStub }));
 vi.mock("@vueda/controls/input-group/InputGroupInput.vue", () => ({ default: InputGroupInputStub }));
-vi.mock("@vueda/controls/select/Select.vue", () => ({ default: SelectStub }));
-vi.mock("@vueda/controls/select/SelectContent.vue", () => ({ default: SelectContentStub }));
-vi.mock("@vueda/controls/select/SelectItem.vue", () => ({ default: SelectItemStub }));
-vi.mock("@vueda/controls/select/SelectTrigger.vue", () => ({ default: SelectTriggerStub }));
-vi.mock("@vueda/controls/select/SelectValue.vue", () => ({ default: SelectValueStub }));
 
 let route = reactive({ params: {}, query: {} });
 const routerPush = vi.fn();
@@ -411,7 +377,6 @@ beforeEach(async () => {
     vue = await vi.importActual("vue");
     objectsGridProps = undefined;
     columnSlotProps = {};
-    selectProps = undefined;
     route = reactive({ params: {}, query: {} });
     routerPush.mockReset();
     routerReplace.mockReset();
@@ -797,19 +762,45 @@ describe("lib/views/ViewList.vue", () => {
     });
 
     describe("Column preferences", () => {
-        scopedIt("lets the prop turn the column selector off over the model config", async () => {
+        const columnTrigger = (wrapper) => wrapper.find('[data-qa="view-list-columns-trigger"]');
+        const columnItem = (wrapper, label) =>
+            wrapper.findAll('[data-qa="view-list-columns-item"]').find((item) => item.text() === label);
+        // Each menu item's label and the checked state that it exposes to assistive technology.
+        const columnStates = (wrapper) =>
+            wrapper
+                .findAll('[data-qa="view-list-columns-item"]')
+                .map((item) => [item.text(), item.attributes("role"), item.attributes("aria-checked")]);
+
+        // Mounts a list of two columns, `Name` and `Status`, that allows column hiding.
+        const mountWithColumns = async (options = {}) => {
             mockedInject.mockReturnValueOnce({});
             modelConfig.config.allowColumnHiding = true;
-            const wrapper = mount(ViewList, {
-                props: { app: "app", model: "model", allowColumnHiding: false },
-            });
+            modelConfig.config.displayFields = ["name", "status"];
+            modelConfig.config.fieldDetails = { name: { label: "Name" }, status: { label: "Status" } };
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" }, ...options });
             await vue.nextTick();
             await vue.nextTick();
-            expect(wrapper.find('[data-qa="select"]').exists()).toBe(false);
+            return wrapper;
+        };
+
+        scopedIt("hides the column menu by default", async () => {
+            mockedInject.mockReturnValueOnce({});
+            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
+            await vue.nextTick();
+            await vue.nextTick();
+            expect(columnTrigger(wrapper).exists()).toBe(false);
             wrapper.unmount();
         });
 
-        scopedIt("renders column selector when the prop allows hiding and the model config does not", async () => {
+        scopedIt("lets the prop turn the column menu off over the model config", async () => {
+            const wrapper = await mountWithColumns({
+                props: { app: "app", model: "model", allowColumnHiding: false },
+            });
+            expect(columnTrigger(wrapper).exists()).toBe(false);
+            wrapper.unmount();
+        });
+
+        scopedIt("renders the column menu when the prop allows hiding and the model config does not", async () => {
             mockedInject.mockReturnValueOnce({});
             modelConfig.config.allowColumnHiding = false;
             const wrapper = mount(ViewList, {
@@ -817,55 +808,75 @@ describe("lib/views/ViewList.vue", () => {
             });
             await vue.nextTick();
             await vue.nextTick();
-            expect(wrapper.find('[data-qa="select"]').exists()).toBe(true);
+            expect(columnTrigger(wrapper).exists()).toBe(true);
             wrapper.unmount();
         });
 
-        scopedIt("renders column selector when column hiding allowed", async () => {
-            mockedInject.mockReturnValueOnce({});
-            modelConfig.config.allowColumnHiding = true;
-            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
-            await vue.nextTick();
-            await vue.nextTick();
-            expect(wrapper.find('[data-qa="select"]').exists()).toBe(true);
-            expect(selectProps.modelValue).toEqual(["field.name"]);
-            expect(selectProps.multiple).toBe(true);
+        scopedIt("labels the trigger Columns and lists every column as a checked checkbox", async () => {
+            const wrapper = await mountWithColumns();
+            expect(columnTrigger(wrapper).text()).toBe("Columns");
+            expect(columnTrigger(wrapper).attributes("data-icon")).toBe("columns");
+            expect(columnStates(wrapper)).toEqual([
+                ["Name", "checkbox", "true"],
+                ["Status", "checkbox", "true"],
+            ]);
             wrapper.unmount();
         });
 
-        scopedIt("initializes columns using stored hidden preferences", async () => {
-            mockedInject.mockReturnValueOnce({});
-            modelConfig.config.allowColumnHiding = true;
-            modelConfig.config.displayFields = ["field.name", "other_field"];
-            modelConfig.config.fieldDetails.other_field = {};
-            listPreferenceStoreMock.getHiddenColumns.mockReturnValue(["other_field"]);
+        scopedIt("replaces the trigger label with the columns-select-value-label slot", async () => {
+            const wrapper = await mountWithColumns({ slots: { "columns-select-value-label": () => "Visible fields" } });
+            expect(columnTrigger(wrapper).text()).toBe("Visible fields");
+            expect(columnStates(wrapper)).toHaveLength(2);
+            wrapper.unmount();
+        });
 
-            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
-            await vue.nextTick();
-            await vue.nextTick();
+        scopedIt(
+            "replaces the menu with the columns-select slot, given the columns, options, and loading",
+            async () => {
+                const columnsSelect = vi.fn(() => h("div", { "data-qa": "custom-columns" }));
+                const wrapper = await mountWithColumns({ slots: { "columns-select": columnsSelect } });
+                const toolbar = wrapper.get('[data-qa="view-list-under-actions"]');
+                expect(toolbar.find('[data-qa="custom-columns"]').exists()).toBe(true);
+                expect(columnTrigger(wrapper).exists()).toBe(false);
+                expect(columnsSelect).toHaveBeenCalledWith({
+                    columns: ["name", "status"],
+                    options: [
+                        { label: "Name", value: "name" },
+                        { label: "Status", value: "status" },
+                    ],
+                    loading: false,
+                });
+                wrapper.unmount();
+            },
+        );
+
+        scopedIt("unchecks the columns that the stored preferences hide", async () => {
+            listPreferenceStoreMock.getHiddenColumns.mockReturnValue(["status"]);
+            const wrapper = await mountWithColumns();
 
             expect(listPreferenceStoreMock.getHiddenColumns).toHaveBeenCalledWith({ app: "app", model: "model" });
-            expect(selectProps.modelValue).toEqual(["field.name"]);
+            expect(columnStates(wrapper)).toEqual([
+                ["Name", "checkbox", "true"],
+                ["Status", "checkbox", "false"],
+            ]);
             wrapper.unmount();
         });
 
-        scopedIt("persists hidden column selections to the preference store", async () => {
-            mockedInject.mockReturnValueOnce({});
-            modelConfig.config.allowColumnHiding = true;
-            modelConfig.config.displayFields = ["field.name", "other_field"];
-            modelConfig.config.fieldDetails.other_field = {};
+        scopedIt("hides a picked column, shows it when picked again, and saves each change", async () => {
+            const wrapper = await mountWithColumns();
+            const gridColumns = () => objectsGridProps.fields.map((field) => field.name);
+            const modelTarget = { app: "app", model: "model" };
+            expect(gridColumns()).toEqual(["selected_", "name", "status"]);
 
-            const wrapper = mount(ViewList, { props: { app: "app", model: "model" } });
-            await vue.nextTick();
-            await vue.nextTick();
+            await columnItem(wrapper, "Name").trigger("click");
+            expect(columnItem(wrapper, "Name").attributes("aria-checked")).toBe("false");
+            expect(gridColumns()).toEqual(["selected_", "status"]);
+            expect(listPreferenceStoreMock.setHiddenColumns).toHaveBeenLastCalledWith(modelTarget, ["name"]);
 
-            listPreferenceStoreMock.setHiddenColumns.mockClear();
-            wrapper.findComponent(SelectStub).vm.$emit("update:modelValue", ["other_field"]);
-            await vue.nextTick();
-
-            expect(listPreferenceStoreMock.setHiddenColumns).toHaveBeenCalledWith({ app: "app", model: "model" }, [
-                "field.name",
-            ]);
+            await columnItem(wrapper, "Name").trigger("click");
+            expect(columnItem(wrapper, "Name").attributes("aria-checked")).toBe("true");
+            expect(gridColumns()).toEqual(["selected_", "name", "status"]);
+            expect(listPreferenceStoreMock.setHiddenColumns).toHaveBeenLastCalledWith(modelTarget, []);
             wrapper.unmount();
         });
 
@@ -970,12 +981,11 @@ describe("lib/views/ViewList.vue", () => {
             await vue.nextTick();
             expect(wrapper.vm.list.listState.params.ct).toEqual(["field__name"]);
 
-            wrapper.findComponent(SelectStub).vm.$emit("update:modelValue", ["other_field"]);
-            await vue.nextTick();
+            const totalledColumn = wrapper.findAll('[data-qa="view-list-columns-item"]')[0];
+            await totalledColumn.trigger("click");
             expect(wrapper.vm.list.listState.params).not.toHaveProperty("ct");
 
-            wrapper.findComponent(SelectStub).vm.$emit("update:modelValue", ["field__name", "other_field"]);
-            await vue.nextTick();
+            await totalledColumn.trigger("click");
             expect(wrapper.vm.list.listState.params.ct).toEqual(["field__name"]);
             wrapper.unmount();
         });

@@ -4,14 +4,11 @@ import Checkbox from "@vueda/controls/checkbox/Checkbox.vue";
 import InputGroup from "@vueda/controls/input-group/InputGroup.vue";
 import InputGroupButton from "@vueda/controls/input-group/InputGroupButton.vue";
 import InputGroupInput from "@vueda/controls/input-group/InputGroupInput.vue";
-import Select from "@vueda/controls/select/Select.vue";
-import SelectContent from "@vueda/controls/select/SelectContent.vue";
-import SelectItem from "@vueda/controls/select/SelectItem.vue";
-import SelectTrigger from "@vueda/controls/select/SelectTrigger.vue";
-import SelectValue from "@vueda/controls/select/SelectValue.vue";
 import BulkActionsMenu from "@vueda/display/bulk-actions/BulkActionsMenu.vue";
 import ConstraintsBar from "@vueda/display/constraints-bar/ConstraintsBar.vue";
 import ErrorDisplay from "@vueda/display/error-display/ErrorDisplay.vue";
+import FieldPickerMenuList from "@vueda/display/field-picker/FieldPickerMenuList.vue";
+import ResponsiveMenu from "@vueda/display/responsive-menu/ResponsiveMenu.vue";
 import ScopeGroup from "@vueda/display/scope/ScopeGroup.vue";
 import SortControl from "@vueda/display/sort/SortControl.vue";
 import SortGroup from "@vueda/display/sort/SortGroup.vue";
@@ -185,7 +182,7 @@ const props = defineProps({
         default: undefined,
     },
     /**
-     * When true, shows a column-visibility selector so users can hide individual columns.
+     * When true, shows a Columns menu in the toolbar so users can hide individual columns.
      * Overrides the model config's `allowColumnHiding`; when unset, the model config decides,
      * defaulting to false.
      */
@@ -300,6 +297,16 @@ watch(
         }
     },
 );
+
+// The column menu lists every column and checks the visible ones. It stays open while the reader picks.
+const columnMenuItems = computed(() =>
+    columns.columnOptions.map((option) => ({ ...option, checked: columns.columns.includes(option.value) })),
+);
+const toggleColumn = (name) => {
+    columns.columns = columns.columns.includes(name)
+        ? columns.columns.filter((column) => column !== name)
+        : [...columns.columns, name];
+};
 
 const targetlessActionButtonSlotName = useSlotNameResolver(["targetless-action-button", "button"]);
 const bulkActionButtonSlotName = useSlotNameResolver(["bulk-action-button", "button"]);
@@ -498,22 +505,22 @@ onMounted(() => {
                         :options="columns.columnOptions"
                         :loading="list.loading"
                     >
-                        <Select v-model="columns.columns" multiple>
-                            <SelectTrigger size="sm">
-                                <SelectValue>
-                                    <slot name="columns-select-value-label">columns</slot>
-                                </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem
-                                    v-for="option in columns.columnOptions"
-                                    :key="option.value"
-                                    :value="option.value"
-                                >
-                                    {{ option.label }}
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
+                        <responsive-menu
+                            icon="columns"
+                            align="end"
+                            trigger-qa="view-list-columns-trigger"
+                            content-qa="view-list-columns-content"
+                        >
+                            <template #label>
+                                <!-- @slot Replaces the "Columns" label of the column menu, on its trigger and in the heading of the full-screen dialog that opens below the `md` breakpoint. -->
+                                <slot name="columns-select-value-label">Columns</slot>
+                            </template>
+                            <field-picker-menu-list
+                                :items="columnMenuItems"
+                                qa="view-list-columns"
+                                @pick="toggleColumn"
+                            />
+                        </responsive-menu>
                     </slot>
                 </div>
             </div>

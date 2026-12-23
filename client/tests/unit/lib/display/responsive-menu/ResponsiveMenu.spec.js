@@ -136,6 +136,28 @@ describe("lib/display/responsive-menu/ResponsiveMenu.vue", () => {
         expect(wrapper.find('[data-qa="sort-control-trigger"] [data-qa="caret"]').exists()).toBe(true);
     });
 
+    for (const isMobile of [false, true]) {
+        scopedIt(`replaces the label with the label slot in the ${isMobile ? "dialog" : "popover"} trigger`, () => {
+            isMobileState.value = isMobile;
+            const wrapper = mount(ResponsiveMenu, {
+                props: { label: "Columns", triggerQa: "columns-trigger" },
+                slots: { label: () => "Fields" },
+            });
+            expect(wrapper.get('[data-qa="columns-trigger"]').text()).toBe("Fields");
+        });
+    }
+
+    scopedIt("heads the dialog with the title, then the label slot, then the label", () => {
+        isMobileState.value = true;
+        const heading = (props, slots) =>
+            mount(ResponsiveMenu, { props: { label: "Columns", ...props }, slots })
+                .findComponent({ name: "DialogTitleStub" })
+                .text();
+        expect(heading({ title: "Pick columns" }, { label: () => "Fields" })).toBe("Pick columns");
+        expect(heading({}, { label: () => "Fields" })).toBe("Fields");
+        expect(heading({}, {})).toBe("Columns");
+    });
+
     scopedIt("returns the trigger element from its exposed triggerElement()", () => {
         const wrapper = mountMenu();
         expect(wrapper.vm.triggerElement()).toBe(wrapper.get('[data-qa="sort-control-trigger"]').element);

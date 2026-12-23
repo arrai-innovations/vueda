@@ -82,7 +82,7 @@ patchTheme({
             class: ["!rounded-none"],
         },
         /**
-         * Strip beneath the title row that holds the search input and the column-hiding select. Card-toned with a
+         * Strip beneath the title row that holds the search input and the column menu trigger. Card-toned with a
          * bottom hairline; shares the page-chrome rhythm with the title row above and the
          * {@api theme-key:NavigationPaginationBar} below, so the chrome reads as a matched frame around the grid.
          */
@@ -133,15 +133,15 @@ patchTheme({
             class: ["flex flex-wrap gap-1 2xl:gap-2 w-full sm:w-fit sm:max-w-max"],
         },
         /**
-         * Right-aligned control cluster inside {@api theme-key:ViewList.underActionsBar} (search input + columns
-         * select). From `sm` up, `ml-auto` pushes the cluster to the end of the strip so the title row above and this
-         * row align on the right. Below `sm` the strip wraps the cluster onto its own row, where a right-pushed cluster
-         * would leave a ragged gap on the left, so it grows to the full row instead. `grow` and `ml-auto` do not
-         * combine: an auto margin absorbs the free space before `flex-grow` can claim it, which is why the two swap at
-         * the breakpoint rather than stack.
+         * Right-aligned control cluster inside {@api theme-key:ViewList.underActionsBar} (search input + column menu
+         * trigger), with its controls vertically centered on each other. From `sm` up, `ml-auto` pushes the cluster to
+         * the end of the strip so the title row above and this row align on the right. Below `sm` the strip wraps the
+         * cluster onto its own row, where a right-pushed cluster would leave a ragged gap on the left, so it grows to
+         * the full row instead. `grow` and `ml-auto` do not combine: an auto margin absorbs the free space before
+         * `flex-grow` can claim it, which is why the two swap at the breakpoint rather than stack.
          */
         listControlBar: {
-            class: ["flex flex-row gap-1 2xl:gap-2 grow sm:grow-0 sm:ml-auto"],
+            class: ["flex flex-row items-center gap-1 2xl:gap-2 grow sm:grow-0 sm:ml-auto"],
         },
         /**
          * Cell class for the column-totals row appended below the body rows when any column declares a total. The 2 px

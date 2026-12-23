@@ -1,7 +1,10 @@
 import { scopedIt } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
 
-vi.mock("@vueda/use/useIcons.js", () => ({ ICON_OVERRIDE_PROPS: {}, useIcons: () => () => null }));
+vi.mock("@vueda/use/useIcons.js", () => ({
+    ICON_OVERRIDE_PROPS: {},
+    useIcons: () => (name) => (name === "check" ? { component: "i", props: { "data-qa": "check" } } : null),
+}));
 
 const { makeUseThemeMock } = await vi.hoisted(() => import("@tests/unit/themeStub.js"));
 const mockedUseTheme = makeUseThemeMock({ slotResolver: (key) => key });
@@ -103,5 +106,34 @@ describe("lib/display/field-picker/FieldPickerMenuList.vue", () => {
         expect(wrapper.emitted("pick")).toBeUndefined();
         await enabledRow.trigger("click");
         expect(wrapper.emitted("pick")[0][0]).toBe("a");
+    });
+
+    scopedIt("exposes the checked state of a row that carries one, and marks a checked row with an icon", async () => {
+        const wrapper = mount(FieldPickerMenuList, {
+            props: {
+                qa: "columns",
+                items: [
+                    { value: "a", label: "Alpha", checked: true },
+                    { value: "b", label: "Beta", checked: false },
+                ],
+            },
+        });
+        const rows = wrapper.findAll('[data-qa="columns-item"]');
+        expect(rows.map((row) => row.attributes("role"))).toEqual(["checkbox", "checkbox"]);
+        expect(rows.map((row) => row.attributes("aria-checked"))).toEqual(["true", "false"]);
+        expect(rows.map((row) => row.find('[data-qa="check"]').exists())).toEqual([true, false]);
+        expect(rows.map((row) => row.find(".itemCheck").exists())).toEqual([true, true]);
+
+        await rows[1].trigger("click");
+        expect(wrapper.emitted("pick")[0][0]).toBe("b");
+        expect(rows[1].attributes("aria-checked")).toBe("false");
+    });
+
+    scopedIt("keeps a row without a checked state a plain button", () => {
+        const wrapper = mount(FieldPickerMenuList, { props: { items, qa: "sort-add-menu" } });
+        const row = wrapper.get('[data-qa="sort-add-menu-item"]');
+        expect(row.attributes("role")).toBeUndefined();
+        expect(row.attributes("aria-checked")).toBeUndefined();
+        expect(row.find(".itemCheck").exists()).toBe(false);
     });
 });

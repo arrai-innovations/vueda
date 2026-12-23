@@ -14,7 +14,7 @@ import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { breakpointsVueda } from "@vueda/utils/breakpoints.js";
 import { useBreakpoints } from "@vueuse/core";
-import { computed, useTemplateRef } from "vue";
+import { useTemplateRef } from "vue";
 
 /**
  * Responsive menu shell for a toolbar control: a teleported trigger button
@@ -22,8 +22,9 @@ import { computed, useTemplateRef } from "vue";
  * that opens its slotted content as a popover on desktop and a full-screen
  * dialog on mobile. Shared by the sort add-menu
  * ({@api vue:component:SortControl}), the filter add-menu
- * ({@api vue:component:FilterMenu}), and the bulk actions menu
- * ({@api vue:component:BulkActionsMenu}), so all of them pick their surface by
+ * ({@api vue:component:FilterMenu}), the bulk actions menu
+ * ({@api vue:component:BulkActionsMenu}), and the column menu of
+ * {@api vue:component:ViewList}, so all of them pick their surface by
  * viewport the same way. Presentational: the host supplies the menu body via
  * the default slot and owns what the menu does; this component owns only the
  * trigger, open/close state, and the popover/dialog choice.
@@ -40,12 +41,12 @@ const props = defineProps({
         type: String,
         default: null,
     },
-    /** Trigger button label. */
+    /** Trigger button label. The `label` slot replaces it. */
     label: {
         type: String,
         default: "",
     },
-    /** Mobile dialog heading; defaults to `label`. */
+    /** Mobile dialog heading. When it is not set, the heading shows the trigger's label. */
     title: {
         type: String,
         default: null,
@@ -82,7 +83,6 @@ const breakpoints = useBreakpoints(breakpointsVueda);
 // Below the `md` (768px) breakpoint we present the menu in a full-screen dialog; at
 // or above it, a popover. Matches the sidebar's mobile boundary.
 const isMobile = breakpoints.smaller("md");
-const heading = computed(() => props.title ?? props.label);
 
 const theme = useTheme("ResponsiveMenu", props);
 const icons = useIcons("ResponsiveMenu", props);
@@ -106,7 +106,8 @@ defineExpose({
                         v-bind="icons(props.icon).props"
                         aria-hidden="true"
                     />
-                    {{ label }}
+                    <!-- @slot Replaces the label text, in the trigger and in the mobile dialog's heading. A `title` keeps the heading as it is. -->
+                    <slot name="label">{{ label }}</slot>
                     <!-- @slot Content at the end of the trigger, after the label. Defaults to the caret. -->
                     <slot name="indicator">
                         <component
@@ -146,7 +147,8 @@ defineExpose({
                         v-bind="icons(props.icon).props"
                         aria-hidden="true"
                     />
-                    {{ label }}
+                    <!-- @slot Replaces the label text, in the trigger and in the mobile dialog's heading. A `title` keeps the heading as it is. -->
+                    <slot name="label">{{ label }}</slot>
                     <!-- @slot Content at the end of the trigger, after the label. Defaults to the caret. -->
                     <slot name="indicator">
                         <component
@@ -161,7 +163,11 @@ defineExpose({
         </Teleport>
         <DialogContent full-screen :class="theme('dialog')">
             <DialogHeader :class="theme('dialogHeader')">
-                <DialogTitle>{{ heading }}</DialogTitle>
+                <DialogTitle>
+                    <template v-if="title != null">{{ title }}</template>
+                    <!-- @slot Replaces the label text, in the trigger and in the mobile dialog's heading. A `title` keeps the heading as it is. -->
+                    <slot v-else name="label">{{ label }}</slot>
+                </DialogTitle>
             </DialogHeader>
             <div :class="theme('dialogBody')" :data-qa="contentQa">
                 <slot />

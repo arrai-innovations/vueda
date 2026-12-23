@@ -100,7 +100,7 @@ The create, read, and update views put their submit, action, and transition butt
 {@api vue:component:ViewList} is the entry point for a model. From top to bottom it shows:
 
 - the page title, with a button per list-level action (such as Create) in the title row;
-- an under-actions bar with the Filters and Sort triggers, a bulk actions menu in the card layout, and the search box;
+- an under-actions bar with the Filters and Sort triggers, a bulk actions menu in the card layout, the search box, and a Columns menu when the list allows column hiding;
 - a constraints band with the active scope, filter, and sort chips, shown only while one is active;
 - an {@api vue:component:ObjectsGrid} with the records;
 - in the table layout, a bulk-actions strip while rows are selected;
@@ -112,7 +112,9 @@ Bulk actions and workflow transitions follow the grid's layout, which [`tableBre
 
 In the card layout, a {@api vue:component:BulkActionsMenu} after Sort has an Actions trigger that opens a menu. Even before any row is selected, the menu lists the bulk actions under a "Bulk actions" heading and the transitions under a "Workflow" heading. A line at the top of the menu asks the reader to select rows, and its items stay unavailable until they do. Once rows are selected, the trigger and that line show how many, and an item opens the same view as the matching bar button. While rows are selected, the toolbar stays on screen as the reader scrolls down.
 
-The trigger appears when [`actions.settled`]{@api js:property:@arrai-innovations/vueda/use/useViewList#ViewListActionsGroup.settled} first becomes true. That is when both the permitted actions and the workflow transitions have loaded, so the menu shows its full set from the start. The trigger stays while either source loads again. When the list's app or model changes, the trigger hides until both sources have loaded for the new model. A switch between the layouts keeps the selection and closes an open menu.
+The Actions trigger appears when [`actions.settled`]{@api js:property:@arrai-innovations/vueda/use/useViewList#ViewListActionsGroup.settled} first becomes true. That is when both the permitted actions and the workflow transitions have loaded, so the menu shows its full set from the start. The trigger stays while either source loads again. When the list's app or model changes, the trigger hides until both sources have loaded for the new model. A switch between the layouts keeps the selection and closes an open menu.
+
+The Columns menu shows and hides columns. It lists every column with a check beside each visible one, and it stays open while the reader changes several. From the `md` breakpoint up, it opens as a popover. Below that breakpoint, it opens as a full-screen dialog. The menu is off by default; set [`allowColumnHiding`]{@api vue:component:ViewList:prop:allowColumnHiding} on the view or in the model config to show it. The [`columns-select-value-label`]{@api vue:component:ViewList:slot:columns-select-value-label} slot replaces its label, and the [`columns-select`]{@api vue:component:ViewList:slot:columns-select} slot replaces the whole control.
 
 The demo below is the live component against 28 offline records. Every control works.
 
@@ -144,7 +146,7 @@ The demo below is the live component against 28 offline records. Every control w
 
 This demo is the same component against a twelve-column model with a value of every shape: dates, a datetime, two ranges, a duration, a multi-value choice, a JSON blob, file and image paths, and an IP address. Every nullable column is empty in at least one row, and the last row is empty in all of them.
 
-The demo sets [`tableBreakpoint`]{@api vue:component:ViewList:prop:tableBreakpoint} to `xs` to force table mode. With the `lg` default, the grid shows cards below that breakpoint; [ObjectsGrid](./objectsgrid.md) describes both layouts.
+The demo sets [`tableBreakpoint`]{@api vue:component:ViewList:prop:tableBreakpoint} to `xs` to force table mode. With the `lg` default, the grid shows cards below that breakpoint; [ObjectsGrid](./objectsgrid.md) describes both layouts. The demo also sets [`allowColumnHiding`]{@api vue:component:ViewList:prop:allowColumnHiding}, so the toolbar has a Columns menu after the search box.
 
 A wide table scrolls sideways inside its own card. Date, time, datetime, boolean, duration, and `JSON` fields have their own adapters ({@api vue:component:ColumnDateTime}, {@api vue:component:ColumnBoolean}, {@api vue:component:ColumnDuration}, and {@api vue:component:ColumnJson}). Range and multi-value choice fields fall back to {@api vue:component:ColumnText}. It prints a range as compact `JSON`, so a range shows its `lower` and `upper` keys. It prints a multi-value choice as the labels of its values.
 
@@ -158,12 +160,13 @@ A wide table scrolls sideways inside its own card. Date, time, datetime, boolean
     action="list"
     :seed="wideListScenario.seed"
     :api="wideListScenario.api"
-    :view-props="{ tableBreakpoint: 'xs' }"
+    :view-props="{ tableBreakpoint: 'xs', allowColumnHiding: true }"
     page-title
   />
   <footer class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
     <span>columns: no <code>displayFields</code> override, so the default field list applies</span>
     <span>layout: <code>tableBreakpoint="xs"</code> forces table mode in the narrow demo frame</span>
+    <span>toolbar: <code>allowColumnHiding</code> adds the Columns menu; the columns that you hide stay hidden after a reload</span>
     <span>overflow: the grid scrolls sideways inside its card; columns size to content and header labels stay on one line</span>
     <span>adapters: date, time, and datetime use <code>ColumnDateTime</code>, boolean <code>ColumnBoolean</code> (Yes or No, or the choice labels of a boolean with choices), duration <code>ColumnDuration</code>, and JSON <code>ColumnJson</code>; range and choice fields fall back to <code>ColumnText</code></span>
     <span>empty values: the type adapters print a dash for a null. <code>ColumnText</code> prints nothing for a null or an empty choice list. <code>ColumnJson</code> prints <code>{}</code> for an empty object</span>

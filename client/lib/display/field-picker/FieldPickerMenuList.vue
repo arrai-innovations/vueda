@@ -6,10 +6,11 @@ import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { computed, useId } from "vue";
 
 /**
- * The list step shared by the sort and filter add-menus and the card layout's Actions menu: an eyebrow, a
- * scrollable list of pickable rows, and an empty state. Rows that name a `group` render under a heading per group.
- * Picking a row emits `pick` with its value; the host decides what happens next (the sort menu appends the field,
- * the filter menu drills into that field's form). Centralizes the row styling so the menus cannot drift.
+ * The list step shared by the sort and filter add-menus, the card layout's Actions menu, and the list view's column
+ * menu: an eyebrow, a scrollable list of pickable rows, and an empty state. Rows that name a `group` render under a
+ * heading per group. Rows that carry `checked` render as checkboxes. Picking a row emits `pick` with its value; the
+ * host decides what happens next (the sort menu appends the field, the filter menu drills into that field's form, the
+ * column menu shows or hides the column). Centralizes the row styling so the menus cannot drift.
  */
 defineOptions({});
 
@@ -17,10 +18,12 @@ const props = defineProps({
     ...ICON_OVERRIDE_PROPS,
     ...THEME_OVERRIDE_PROPS,
     /**
-     * Pickable options: `{ value, label, group?, disabled? }`. Rows sharing a `group` render together under a
+     * Pickable options: `{ value, label, group?, disabled?, checked? }`. Rows sharing a `group` render together under a
      * heading with that text, in the order each group first appears. Each group is a `role="group"` element named by
      * its heading, so a screen reader announces the group name. A `disabled` row stays focusable, is marked
-     * `aria-disabled="true"` so a screen reader announces it as unavailable, and emits no `pick`.
+     * `aria-disabled="true"` so a screen reader announces it as unavailable, and emits no `pick`. A row whose
+     * `checked` is `true` or `false` is a `role="checkbox"` element that exposes the value as `aria-checked`, and it
+     * starts with a check icon while `checked` is `true`. The host updates `checked` when it handles `pick`.
      */
     items: {
         type: Array,
@@ -67,6 +70,8 @@ const sections = computed(() => {
 
 const headingIdBase = useId();
 
+const isCheckable = (item) => typeof item.checked === "boolean";
+
 const pick = (item) => {
     if (!item.disabled) {
         emit("pick", item.value);
@@ -98,11 +103,21 @@ const icon = useIcons("FieldPickerMenuList", props);
                 v-for="opt in section.items"
                 :key="opt.value"
                 type="button"
+                :role="isCheckable(opt) ? 'checkbox' : undefined"
+                :aria-checked="isCheckable(opt) ? opt.checked : undefined"
                 :class="theme('item')"
                 :aria-disabled="opt.disabled ? 'true' : undefined"
                 :data-qa="`${qa}-item`"
                 @click="pick(opt)"
             >
+                <span v-if="isCheckable(opt)" :class="theme('itemCheck')">
+                    <component
+                        :is="icon('check').component"
+                        v-if="opt.checked && icon('check')"
+                        v-bind="icon('check').props"
+                        aria-hidden="true"
+                    />
+                </span>
                 {{ opt.label }}
                 <component
                     :is="icon(itemIcon).component"
