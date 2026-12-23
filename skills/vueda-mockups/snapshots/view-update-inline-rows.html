@@ -286,7 +286,26 @@
 																<div data-slot="field-content" class="vk-field-content group/field-content">
 																	<a name="lines[0].quantity" class="absolute"></a>
 																	<div data-qa="field-renderer-field-inner">
-																		<div data-slot="number-field" class="grid gap-1.5" role="group">
+																		<div
+																			data-slot="number-field"
+																			class="grid gap-1.5"
+																			columnindex="2"
+																			istablelayout="true"
+																			iscardlayout="false"
+																			pk="11"
+																			pkkey="id"
+																			lookupvalue="11"
+																			rowindex="0"
+																			rowcount="3"
+																			columncount="4"
+																			docreate="(_e, defaultValues) =&gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }"
+																			role="group"
+																		>
 																			<div data-slot="number-field-content" class="vk-number-field-content">
 																				<button
 																					tabindex="-1"
@@ -320,9 +339,9 @@
 																					aria-valuenow="48"
 																					data-slot="input"
 																					class="vk-input-2"
+																					aria-required="true"
 																					data-qa="widget-number-input"
 																					value="48"
-																					aria-required="true"
 																				/><button
 																					tabindex="-1"
 																					aria-label="Increase"
@@ -487,7 +506,26 @@
 																<div data-slot="field-content" class="vk-field-content group/field-content">
 																	<a name="lines[1].quantity" class="absolute"></a>
 																	<div data-qa="field-renderer-field-inner">
-																		<div data-slot="number-field" class="grid gap-1.5" role="group">
+																		<div
+																			data-slot="number-field"
+																			class="grid gap-1.5"
+																			columnindex="2"
+																			istablelayout="true"
+																			iscardlayout="false"
+																			pk="12"
+																			pkkey="id"
+																			lookupvalue="12"
+																			rowindex="1"
+																			rowcount="3"
+																			columncount="4"
+																			docreate="(_e, defaultValues) =&gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }"
+																			role="group"
+																		>
 																			<div data-slot="number-field-content" class="vk-number-field-content">
 																				<button
 																					tabindex="-1"
@@ -522,9 +560,9 @@
 																					data-slot="input"
 																					class="vk-input-2"
 																					aria-invalid="true"
+																					aria-required="true"
 																					data-qa="widget-number-input"
 																					value="650"
-																					aria-required="true"
 																				/><button
 																					tabindex="-1"
 																					aria-label="Increase"
@@ -697,7 +735,26 @@
 																<div data-slot="field-content" class="vk-field-content group/field-content">
 																	<a name="lines[2].quantity" class="absolute"></a>
 																	<div data-qa="field-renderer-field-inner">
-																		<div data-slot="number-field" class="grid gap-1.5" role="group">
+																		<div
+																			data-slot="number-field"
+																			class="grid gap-1.5"
+																			columnindex="2"
+																			istablelayout="true"
+																			iscardlayout="false"
+																			pk="13"
+																			pkkey="id"
+																			lookupvalue="13"
+																			rowindex="2"
+																			rowcount="3"
+																			columncount="4"
+																			docreate="(_e, defaultValues) =&gt; {
+            if (!state.internalVisible) {
+                setVisibility(state, emit, true);
+            };
+            doCreate(state, fieldSetContext, _e, defaultValues);
+        }"
+																			role="group"
+																		>
 																			<div data-slot="number-field-content" class="vk-number-field-content">
 																				<button
 																					tabindex="-1"
@@ -731,9 +788,9 @@
 																					aria-valuenow="120"
 																					data-slot="input"
 																					class="vk-input-2"
+																					aria-required="true"
 																					data-qa="widget-number-input"
 																					value="120"
-																					aria-required="true"
 																				/><button
 																					tabindex="-1"
 																					aria-label="Increase"

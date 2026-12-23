@@ -80,7 +80,7 @@ The default create and update views send each name in the model config's [`expan
 
 ## Set Up Permissions for Related Rows {#permissions-for-related-rows}
 
-A nested write can create or update a row through a direct relation, such as `customer`, or through a many-to-many relation. For each such row, the server checks the related model's viewset permissions. Rows of a reverse relation, such as `items`, need no check of their own. [Related-Row Authorization](../core-concepts/nested-write-compatibility.md#related-row-authorization) describes the check, its errors, and the rollback.
+A nested write can create or update a row through a direct relation, such as `customer`, or through a many-to-many relation. For each such row, the server checks the related model's viewset permissions. Rows of a reverse relation, such as `items`, need no create or update check of their own. The user needs `list` on the child model to change or remove them, as [Send the Full Set of Children on Update](#send-the-full-set-of-children-on-update) describes. [Related-Row Authorization](../core-concepts/nested-write-compatibility.md#related-row-authorization) describes the check, its errors, and the rollback.
 
 1. Register each related model that nested writes create or update with its serializer and its viewset, as [Model-Info Registration](./create-crud-surface.md#model-info-registration) shows. A registration with only a serializer fails the check.
 2. Give the user the create or update permission that the related viewset requires, such as `shop.update_customer`. [Grant Permissions](./create-crud-surface.md#grant-permissions) describes the grants.
@@ -105,10 +105,13 @@ The server links customer 7 when the user may list it, which needs `list` on the
 On an update, the server matches each child object to one of the parent's existing rows by its `pk` or primary key field, such as `id`:
 
 - A child whose primary key matches one of the parent's rows updates that row.
-- A child with no primary key, or one whose primary key matches none of the parent's rows, creates a row.
+- A child with no primary key creates a row.
+- A child whose primary key matches none of the parent's rows returns a `400`.
 - An existing row missing from the list is removed.
 
-A many-to-many child can match any row of the related model. A many-to-many primary key that matches no row returns a `400`.
+Each of these applies only to the rows that the user may list on the child model. A row that the user may not list stays as it is, and a child that names it returns the same `400`. Give `list` on the child model to each role that edits the children, such as `shop.list_orderitem`. Without it, the user can add children but cannot change or remove any. [Rows That the User May Not List](../core-concepts/nested-write-compatibility.md#rows-that-the-user-may-not-list) describes the rule.
+
+A many-to-many child can match any row of the related model that the user may list, not only the parent's. A row that the parent links already may also be sent with its primary key alone, even when the user may not list it. Any other primary key returns a `400`.
 
 Removal depends on the relation. The server deletes a reverse foreign key row and unlinks a many-to-many row. It sets a `SET_NULL` or `SET_DEFAULT` foreign key to null or its default. When another row holds a removed row with `PROTECT` or `RESTRICT`, the request fails with a `400`.
 

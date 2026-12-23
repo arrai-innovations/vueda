@@ -7,7 +7,7 @@ import "@vueda/theme/vueda-tailwind/form/FieldSetStackedInlineRow.theme.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { useSlotNameResolver } from "@vueda/use/useSlotNameResolver.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
-import { FormModelSymbol } from "@vueda/utils/symbols.js";
+import { FieldContextSymbol, FormModelSymbol } from "@vueda/utils/symbols.js";
 import WidgetCheckbox from "@vueda/widgets/WidgetCheckbox.vue";
 import uniqueId from "lodash-es/uniqueId.js";
 import { computed, inject, unref, useSlots } from "vue";
@@ -20,6 +20,9 @@ import { computed, inject, unref, useSlots } from "vue";
  * Editable existing rows offer the parent inline's destroy action. That action
  * is a "Delete?" checkbox, or a toggle button when `savedRowRemoval` is
  * `"toggle"`. Slot overrides are available for each.
+ *
+ * The `field(fieldName)fields` slot replaces the row's fields and leaves the action bar in place. Its `fields` binding
+ * holds the props that render each field in this row, so a layout can place each one with `FormModelField`.
  */
 defineOptions({});
 
@@ -79,6 +82,8 @@ const props = defineProps({
     ...ICON_OVERRIDE_PROPS,
 });
 const formModel = inject(FormModelSymbol, null);
+/** @type {import('@vueda/use/useField.js').FieldContext|null} */
+const fieldSetContext = inject(FieldContextSymbol, null);
 // The destroy checkbox id has to be unique on the whole page. useId() restarts in each Vue app, and a page can run
 // several.
 const destroyCheckboxId = uniqueId("vueda-inline-destroy-");
@@ -105,11 +110,32 @@ const fieldSetSlotNames = slotNames.reduce((acc, name) => {
     );
     return acc;
 }, {});
+// Slot names use the inline's form model name, which differs from its value path when the name holds a dot.
+const fieldsSlot = useSlotNameResolver(
+    computed(() => [
+        `field(${fieldSetContext?.state.formModelName ?? props.fieldName})fields`,
+        "fieldset-fields",
+        "fields",
+    ]),
+    slots,
+);
 const remainingSlotNames = computed(() => {
     const slotNames = Object.keys(slots);
     const knownSlotNames = ["default", ...slotNames.flatMap((name) => unref(fieldSetSlotNames?.[name]?.possibleNames))];
     return slotNames.filter((slotName) => !knownSlotNames.includes(slotName));
 });
+
+const rowFields = computed(() => props.fieldSetContextState.fieldObjects.filter((field) => !field.action));
+// Inside a field set, `FieldRenderer` hides a field unless it receives `hidden: false`.
+const getRowFieldProps = (field) => ({
+    formModel,
+    formModelName: field.name,
+    fieldsetStackedInlineProps: { index: props.index },
+    hidden: false,
+});
+const rowFieldProps = computed(() =>
+    Object.fromEntries(rowFields.value.map((field) => [field.fieldName ?? field.name, getRowFieldProps(field)])),
+);
 
 const isUnsaved = computed(() => props.pk === undefined || props.pk === null);
 const canRemove = computed(() => isUnsaved.value && !props.readOnly && props.removable);
@@ -266,27 +292,21 @@ const rowState = computed(() => {
             <slot name="before-fields" />
         </div>
         <div v-bind="$attrs" :class="theme('fields')">
+            <!-- @slot [fields, fieldset-fields, field(fieldName)fields] Replaces the row's fields. Render each field with `FormModelField` and its entry in the `fields` binding, which is keyed by the field's name in the related model. The `index` and `pk` bindings identify the row; `pk` is undefined on an unsaved row, and `index` is undefined in a singular inline. -->
             <slot
                 :all-widget-props="formModel.widgetProps"
                 :field-components="formModel.fieldComponents"
                 :field-details="formModel.fieldDetails"
                 :field-props="formModel.fieldProps"
-                name="fields"
+                :fields="rowFieldProps"
+                :index="index"
+                :name="fieldsSlot.name"
+                :pk="pk"
                 :theme="theme"
                 :widget-components="formModel.widgetComponents"
             >
-                <template
-                    v-for="(fieldObj, foIndex) in fieldSetContextState.fieldObjects.filter((field) => !field.action)"
-                    :key="`${fieldObj.name}-${foIndex}`"
-                >
-                    <field-renderer
-                        :fieldset-stacked-inline-props="{
-                            index: props.index,
-                        }"
-                        :form-model="formModel"
-                        :form-model-name="fieldObj.name"
-                        :hidden="false"
-                    >
+                <template v-for="(fieldObj, foIndex) in rowFields" :key="`${fieldObj.name}-${foIndex}`">
+                    <field-renderer v-bind="getRowFieldProps(fieldObj)">
                         <template v-for="slotName in remainingSlotNames" #[slotName]="slotProps">
                             <slot :name="slotName" v-bind="slotProps" />
                         </template>

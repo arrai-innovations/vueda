@@ -238,7 +238,11 @@ def test_json_requests_and_viewset_action_are_preserved():
 @pytest.mark.django_db
 class TestMultipartNestedSaves(BaseTestUserMixin, BaseTestGroupMixin):
     groups_to_create: ClassVar[dict] = {
-        "Invoice Writer": [("store", "Invoice", "create"), ("store", "Invoice", "update")],
+        "Invoice Writer": [
+            ("store", "Invoice", "create"),
+            ("store", "Invoice", "update"),
+            ("store", "InvoiceLine", "list"),
+        ],
     }
     users_to_create: ClassVar[dict] = {
         "multipart@domain.invalid": {

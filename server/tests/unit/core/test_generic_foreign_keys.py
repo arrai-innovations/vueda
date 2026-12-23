@@ -62,6 +62,8 @@ class TestViewSetContentObjectExpand(BaseTestAssertResponseMixin, BaseTestUserMi
     groups_to_create: ClassVar[dict] = {
         "Note Reader": [
             ("store", "Note", "list"),
+            ("store", "Distributor", "list"),
+            ("store", "Product", "list"),
         ],
     }
 
@@ -165,6 +167,21 @@ class TestViewSetContentObjectExpand(BaseTestAssertResponseMixin, BaseTestUserMi
             "model": "product",
         }
 
+    def test_a_row_that_the_user_may_not_list_expands_to_its_key(
+        self, client_with_permissions, notes, distributor, product
+    ):
+        self.register_viewsets()
+        client = client_with_permissions("store.list_note", "store.list_product")
+
+        response = client.get(
+            reverse("store.note-list"), data={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "content_object"}
+        )
+
+        self.assert_response(response, HTTPStatus.OK)
+        expanded = {row["text"]: row["content_object"] for row in response.data["results"]}
+        assert expanded["Note on a distributor."] == distributor.pk
+        assert expanded["Note on a product."]["id"] == product.pk
+
     def test_model_targeted_omit_only_applies_to_specified_model(self, reader_client, notes, distributor, product):
         """Model-targeted omit specifiers do not affect models they are not targeting."""
         self.register_viewsets()
@@ -245,6 +262,8 @@ class TestViewSetAnotherNoteContentObjectExpand(BaseTestAssertResponseMixin, Bas
     groups_to_create: ClassVar[dict] = {
         "Another Note Reader": [
             ("store", "Note", "list"),
+            ("store", "Distributor", "list"),
+            ("store", "Product", "list"),
         ],
     }
 
@@ -333,6 +352,8 @@ class TestViewSetNoteStaticOmitContentObjectExpand(BaseTestAssertResponseMixin, 
     groups_to_create: ClassVar[dict] = {
         "Static Omit Note Reader": [
             ("store", "Note", "list"),
+            ("store", "Distributor", "list"),
+            ("store", "Product", "list"),
         ],
     }
 

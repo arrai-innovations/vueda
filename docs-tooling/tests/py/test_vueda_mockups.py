@@ -25,6 +25,7 @@ def widgets():
     return {
         "widget-text-input": vm.text_input("name", "Mara"),
         "widget-number-input": vm.number_input("count", 3),
+        "widget-decimal-input": vm.decimal_input("price", "1.50"),
         "widget-text-textarea": vm.textarea("notes", "Hello"),
         "widget-select-dropdown": vm.select("Gold"),
         "widget-toggle": vm.toggle(True),

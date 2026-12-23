@@ -4,6 +4,7 @@ __all__ = (
     "ACKNOWLEDGE_WARNINGS_HEADER",
     "BadRequestException",
     "ConfirmationRequired",
+    "ReauthenticationRequired",
     "VuedaValidationError",
     "compute_warnings_digest",
     "debug_stack_exception_handler",
@@ -87,6 +88,11 @@ def debug_stack_exception_handler(exc, context):
             status=exc.status_code,
         )
 
+    if isinstance(exc, ReauthenticationRequired):
+        # Expected control flow, as above: the user must confirm their identity, then send the request again.
+        # The body matches the response of ``recent_auth_required``, so the client reads both the same way.
+        return Response({"detail": exc.detail}, status=exc.status_code)
+
     # switched to ValidationError, because rest flex fields raises ValidationError("Expansion depth exceeded")
     if isinstance(exc, ValidationError) and isinstance(exc.detail, list):
         # VuedaValidationErrors raise as a list are non-field errors
@@ -133,6 +139,21 @@ def _capture_unhandled_exception(exc):
         exc, client_options=client.options, mechanism={"type": "django", "handled": False}
     )
     sentry_sdk.capture_event(event, hint=hint)
+
+
+class ReauthenticationRequired(APIException):
+    """
+    Raised when a request needs a recent reauthentication that the user has not done.
+
+    ``debug_stack_exception_handler`` answers it with ``401`` and ``{"detail": "Reauthentication required"}``,
+    the response of ``vueda.core.decorators.recent_auth_required``. ``WhoIsSerializer`` reports the flow that the
+    user owes as ``auth_pending_flow``, so the client can ask for it and send the request again. The handler marks
+    the request's atomic block for rollback, so nothing that the request wrote before it is kept.
+    """
+
+    status_code = HTTPStatus.UNAUTHORIZED
+    default_detail = "Reauthentication required"
+    default_code = "reauthentication_required"
 
 
 class BadRequestException(APIException):

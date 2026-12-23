@@ -832,7 +832,13 @@ else:
             An entry that shares its name with a declared field replaces that field's value when expanded, such
             as a primary key becoming the related object. The declared field documents the unexpanded value, and
             this leaves it as it is.
+
+            A to-one entry of a ``VuedaSerializer`` is either the related object or its primary key, because the
+            response holds the key when the user may not list the row.
             """
+            # vueda.core.serializers imports this module.
+            from vueda.core.serializers import FlexFieldsWriteableNestedSerializerMixin
+
             expandable_fields = getattr(getattr(serializer, "Meta", None), "expandable_fields", None) or {}
             properties = schema.setdefault("properties", {})
             expand_param = settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]
@@ -855,7 +861,20 @@ else:
                 if field_schema is None:
                     continue
                 field_schema = safe_ref(field_schema)
-                field_schema.setdefault("description", f"Present when the `{expand_param}` query parameter names it.")
+                description = f"Present when the `{expand_param}` query parameter names it."
+                if (
+                    isinstance(serializer, FlexFieldsWriteableNestedSerializerMixin)
+                    and issubclass(field_class, serializers.BaseSerializer)
+                    and not options.get("many", False)
+                ):
+                    # A VuedaSerializer's to-one expand returns the key of a row that the user may not list.
+                    # `readOnly` and `nullable` describe the property, so they stay beside `oneOf`.
+                    property_keys = {
+                        key: field_schema.pop(key) for key in ("readOnly", "nullable") if key in field_schema
+                    }
+                    field_schema = {"oneOf": [field_schema, {"type": "integer"}, {"type": "string"}], **property_keys}
+                    description += " Holds the row's primary key when the user may not list the row."
+                field_schema.setdefault("description", description)
                 properties[name] = field_schema
 
         def resolve_serializer(

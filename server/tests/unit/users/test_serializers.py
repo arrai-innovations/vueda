@@ -1,3 +1,5 @@
+import secrets
+import string
 from typing import ClassVar
 
 import pytest
@@ -8,6 +10,7 @@ from rest_framework import status
 
 from tests.conftest import BaseTestGroupMixin
 from tests.conftest import BaseTestUserMixin
+from tests.conftest import resolve_permissions
 from tests.conftest import response_body
 from tests.utils import FakeRequest
 from tests.utils import FakeView
@@ -26,10 +29,13 @@ def test_expanding_groups_works_after_patch(api_client):
     user = User.objects.create_user(email="expand-test@domain.invalid", name="Expand Test", password="testpass")
     group = Group.objects.create(name="Editors")
     user.groups.add(group)
+    user.user_permissions.add(*resolve_permissions(["auth.list_group"]))
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.usergroup-list"), {"e": "groups"})
     assert response.status_code == status.HTTP_200_OK, response_body(response)
+    row = next(row for row in response.data["results"] if row["id"] == user.pk)
+    assert [expanded["name"] for expanded in row["groups"]] == ["Editors"]
 
 
 @pytest.mark.django_db
@@ -41,6 +47,7 @@ def test_permission_formatted_name_patch(api_client):
     """
     User = get_user_model()  # noqa: N806
     user = User.objects.create_user(email="expand-perm@domain.invalid", name="Expand Perm", password="testpass")
+    user.user_permissions.add(*resolve_permissions(["auth.list_permission"]))
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.userpermission-list"), {"e": "user_permissions"})
@@ -56,6 +63,7 @@ def test_content_type_formatted_name_patch(api_client):
     """
     User = get_user_model()  # noqa: N806
     user = User.objects.create_user(email="expand-ct@domain.invalid", name="Expand CT", password="testpass")
+    user.user_permissions.add(*resolve_permissions(["contenttypes.list_contenttype"]))
     api_client.force_authenticate(user=user)
 
     response = api_client.get(reverse("employee.permission-list"), {"e": "content_type"})
@@ -166,15 +174,23 @@ class TestUserSerializerCreate:
 
         assert welcome_email_calls == [user]
         assert user.has_usable_password() is False
-        assert user.check_password(UserSerializer.TEMPORARY_PASSWORD) is False
+        # The caller's data keeps its empty password: the serializer leaves it out of a copy.
+        assert data["password"] == ""
 
-    def test_create_user_with_manual_temporary_password_keeps_password(self):
+    def test_create_user_with_a_password_and_a_welcome_email_keeps_the_password(self, monkeypatch, settings):
+        settings.AUTH_PASSWORD_VALIDATORS = []
+        monkeypatch.setattr(get_user_model(), "send_welcome_email", lambda user: None)
+        # Four random digits, then four random lowercase and four random uppercase letters.
+        password = "".join(
+            secrets.choice(alphabet)
+            for alphabet in [string.digits] * 4 + [string.ascii_lowercase] * 4 + [string.ascii_uppercase] * 4
+        )
         data = {
-            "email": "manual-temp@domain.invalid",
-            "name": "Manual Temp",
-            "password": UserSerializer.TEMPORARY_PASSWORD,
-            "password_confirm": UserSerializer.TEMPORARY_PASSWORD,
-            "send_welcome_email_on_create": False,
+            "email": "welcome-with-password@domain.invalid",
+            "name": "Welcome With Password",
+            "password": password,
+            "password_confirm": password,
+            "send_welcome_email_on_create": True,
         }
 
         request = FakeRequest(data=data, method="POST")
@@ -185,5 +201,4 @@ class TestUserSerializerCreate:
 
         user = serializer.save()
 
-        assert user.has_usable_password() is True
-        assert user.check_password(UserSerializer.TEMPORARY_PASSWORD) is True
+        assert user.check_password(password) is True
