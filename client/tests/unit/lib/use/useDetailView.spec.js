@@ -627,6 +627,19 @@ describe("lib/use/useDetailView.js", () => {
         });
     });
 
+    describe("formLocked", () => {
+        scopedIt("is true while the form saves and while the record is retrieved", async () => {
+            const objectForm = { state: reactive({ loading: true, submitErrored: false, error: null }) };
+            props.objectForm = objectForm;
+            const { instance } = await withSetup(() => useDetailView(props, formInitialValue));
+            expect(instance.formLocked).toBe(true);
+            objectForm.state.loading = false;
+            expect(instance.formLocked).toBe(false);
+            mockInstanceObject.state.loading = true;
+            expect(instance.formLocked).toBe(true);
+        });
+    });
+
     describe("validAndActive", () => {
         scopedIt("is true when active, all required props present, and model config loaded", async () => {
             const { instance } = await withSetup(() => useDetailView(props, formInitialValue));

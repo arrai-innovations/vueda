@@ -16,6 +16,7 @@ import { ConfirmationRequiredError, RateLimitedError, ServerFeedbackError } from
 import isEmpty from "lodash-es/isEmpty.js";
 import omit from "lodash-es/omit.js";
 import { computed, nextTick, onDeactivated, onUnmounted, reactive, watch } from "vue";
+import { isNavigationFailure } from "vue-router";
 
 /**
  * @typedef {object} ActionFormProps
@@ -30,10 +31,10 @@ import { computed, nextTick, onDeactivated, onUnmounted, reactive, watch } from 
  * @property {boolean} [hasInput] - Whether the form has input fields that must be validated before submission.
  * @property {boolean} [requireModified] - When `false`, skips the "no changes detected" guard. Defaults to `true`. Set
  *  to `false` for forms that start empty (sign-in, forgot-password) where modification is not a meaningful concept.
- * @property {(reason: "success"|"cancel") => Promise<boolean|void>} [redirectTo] - Called after success or cancel.
- *  After success, the form stays locked until it unmounts, so the view it leaves cannot submit again while the
- *  destination loads. Resolve `false` when the call did not navigate away, such as when there was no destination or the
- *  router rejected the navigation, to unlock the form instead.
+ * @property {(reason: "success"|"cancel") => Promise<boolean|import('vue-router').NavigationFailure|void>} [redirectTo] -
+ *  Called after success or cancel. Resolve after the navigation finishes. After success, the form stays locked until
+ *  it unmounts, so the view it leaves cannot submit again while the destination loads. When the call does not navigate
+ *  away, resolve `false` or the navigation failure that `router.push` resolved, and the form unlocks.
  * @property {(response: any) => void} [onSubmissionSuccessHandler] - Replaces the default success toast and redirect.
  * @property {(args: { error: Error, formContext: import('@vueda/use/useForm.js').FormContext, toast: any }) => Promise<boolean>} [onSubmissionErrorHandler] -
  *  Replaces the default error toast.
@@ -57,6 +58,7 @@ import { computed, nextTick, onDeactivated, onUnmounted, reactive, watch } from 
 /**
  * @typedef {object} ActionFormRawState
  * @property {boolean} loading - Whether the action is in flight.
+ * @property {boolean} dryRun - Whether the last run was a dry run.
  * @property {boolean} errored - Whether the last action errored.
  * @property {Error|null} error - The error from the last action, if any.
  */
@@ -108,9 +110,13 @@ export function useActionForm(formContext, props) {
     /** @type {ActionFormState} */
     const localActionState = reactive({
         loading: false,
+        dryRun: false,
         errored: false,
         error: null,
     });
+    // Widgets read this state from the form context. The user has not submitted anything during a dry run.
+    // A form context that a project builds itself may not offer the method.
+    formContext.trackSubmitting?.(() => localActionState.loading && !localActionState.dryRun);
 
     const combinedError = computed(() => props.fetchState?.error || localActionState.error);
     const combinedErrored = computed(() => !!combinedError.value);
@@ -228,7 +234,7 @@ export function useActionForm(formContext, props) {
                 });
                 if (props.redirectTo) {
                     const navigated = await props.redirectTo("success");
-                    if (generation === actionGeneration && navigated !== false) {
+                    if (generation === actionGeneration && navigated !== false && !isNavigationFailure(navigated)) {
                         navigatedAway = true;
                     }
                 }
@@ -253,6 +259,7 @@ export function useActionForm(formContext, props) {
         if (!dryRun) {
             formContext.setAllTouched();
         }
+        localActionState.dryRun = !!dryRun;
         localActionState.loading = true;
         if (props.hasInput && !dryRun) {
             await nextTick();

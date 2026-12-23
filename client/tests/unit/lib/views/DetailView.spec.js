@@ -339,6 +339,45 @@ describe("lib/views/DetailView.vue", () => {
         });
     });
 
+    describe("form lock", () => {
+        for (const source of ["save", "retrieval"]) {
+            scopedIt(`locks the form and the submit button during a ${source}`, async () => {
+                const objectForm = { state: vue.reactive({ loading: false }), submit: vi.fn() };
+                const wrapper = mountWithContext({ props: { viewName: "update", objectForm } });
+                const button = wrapper.get('[data-qa="update-action-button"] [data-qa="prime-button"]');
+                expect(wrapper.get("form").attributes("aria-busy")).toBeUndefined();
+                expect(button.attributes("disabled")).toBeUndefined();
+
+                (source === "save" ? objectForm.state : instanceState).loading = true;
+                await vue.nextTick();
+                expect(wrapper.get("form").attributes()).toHaveProperty("inert");
+                expect(wrapper.get("form").attributes("aria-busy")).toBe("true");
+                expect(button.attributes("disabled")).toBeDefined();
+            });
+        }
+
+        scopedIt("passes loading for the save and formLocked for the lock to the submit-button slot", async () => {
+            const objectForm = { state: vue.reactive({ loading: false }), submit: vi.fn() };
+            const wrapper = mountWithContext({
+                props: { viewName: "update", objectForm },
+                slots: {
+                    "submit-button": `<template #submit-button="{ loading, formLocked }">
+                        <i data-qa="states">{{ !!loading }} {{ !!formLocked }}</i>
+                    </template>`,
+                },
+            });
+            const states = () => wrapper.get('[data-qa="states"]').text();
+            expect(states()).toBe("false false");
+            instanceState.loading = true;
+            await vue.nextTick();
+            expect(states()).toBe("false true");
+            instanceState.loading = false;
+            objectForm.state.loading = true;
+            await vue.nextTick();
+            expect(states()).toBe("true true");
+        });
+    });
+
     describe("Submit button", () => {
         scopedIt("labels the default update button Update and targets the form", () => {
             const wrapper = mountWithContext({ props: { viewName: "update" } });

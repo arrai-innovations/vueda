@@ -574,6 +574,9 @@ async function promptToReauthenticate({ error, pinia, router }) {
  * @property {import('@vueda/use/useConfirmationController.js').ConfirmationController} confirmation - Controller for
  *  the warning confirmation dialog.
  * @property {() => Promise<void>} submit - Submit the form.
+ * @property {import('@vueda/utils/submittedPaths.js').SubmittedRows|null} savedRows - The rows that the last submission
+ *  saved. `useFormLock` reads it to return focus to a row that the save moved. It is null until a submission succeeds,
+ *  and again from the start of the next one.
  * @property {OnSubmitNotAnyModified} onSubmitNotAnyModified - The hook to call when the form is submitted with no
  *  changes.
  * @property {OnSubmitAnyError} onSubmitAnyError - The hook to call when the form is submitted with errors.
@@ -587,6 +590,7 @@ async function promptToReauthenticate({ error, pinia, router }) {
  * This composition function bridges the gap between the generic FormContext (useForm) and data handling ObjectInstance
  *  (useObject, useObjectInstance). It provides a submit function that handles the form submission, and the state of the
  *  form. The objectForm is `loading` when the form is submitting, `instanceObject.state.loading` is not tied in.
+ *  The form context's `submitting` state has the same value, so a widget can read it.
  *  The form will warn the user if they have unsaved changes when they try to navigate away from the page.
  *  The form will also display a toast message when the form is successfully submitted or when an error occurs.
  *
@@ -601,8 +605,9 @@ async function promptToReauthenticate({ error, pinia, router }) {
  * import { useObjectInstance } from '@arrai-innovations/reactive-helpers';
  * import FormConfirmDialog from '@vueda/form/confirm/FormConfirmDialog.vue';
  * import { useForm } from '@vueda/use/useForm.js';
+ * import { useFormLock } from '@vueda/use/useFormLock.js';
  * import { useObjectForm } from '@vueda/use/useObjectForm.js';
- * import { reactive } from 'vue';
+ * import { reactive, useTemplateRef } from 'vue';
  *
  * // Component props
  * const props = defineProps({
@@ -623,9 +628,17 @@ async function promptToReauthenticate({ error, pinia, router }) {
  *
  * // Object form handling
  * const objectForm = useObjectForm({ props, formContext, instanceObject });
+ *
+ * // Locks the form while the save runs
+ * const { attrs: formLockAttrs } = useFormLock({
+ *   formElement: useTemplateRef('form'),
+ *   locked: () => objectForm.state.loading,
+ *   formContext,
+ *   savedRows: () => objectForm.savedRows,
+ * });
  * </script>
  * <template>
- *   <form @submit.prevent="objectForm.submit">
+ *   <form ref="form" v-bind="formLockAttrs" @submit.prevent="objectForm.submit">
  *     <input v-model="formContext.state.values.name" placeholder="Name" />
  *     <input v-model="formContext.state.values.age" placeholder="Age" type="number" />
  *     <button type="submit" :disabled="objectForm.state.loading || !formContext.state.anyModified">Submit</button>
@@ -670,6 +683,9 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
         pk: computed(() => instanceObject.state.pk),
         object: computed(() => instanceObject.state.object),
     });
+    // Widgets read the save's state from the form context. It is the same state, so the two always agree.
+    // A form context that a project builds itself may not offer the method.
+    formContext.trackSubmitting?.(() => state.loading);
     const confirmation = useConfirmationController({
         noConsumerWarning:
             "useObjectForm: a save returned warnings that require confirmation, but no dialog is bound " +
@@ -677,9 +693,13 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             '<FormConfirmDialog :controller="objectForm.confirmation" /> in the shell (or register a ' +
             "custom consumer via confirmation.register()) so the save can be confirmed.",
     });
+    let savedRows = null;
     const returnObject = {
         state,
         confirmation,
+        get savedRows() {
+            return savedRows;
+        },
         submit: () => {
             // prevent multiple submission.
             if (promises.submit) {
@@ -720,6 +740,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
         confirmation.cancel();
         dismissReauthenticationPrompt();
         promises.submit = null;
+        savedRows = null;
         loadingError.clearLoading();
     };
     onScopeDispose(cancelSubmission);
@@ -770,6 +791,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             return;
         }
         if (!instanceObject.state.errored) {
+            savedRows = submittedRows;
             // Read before the hook runs, while `state.pk` is still the requested lookup value.
             const changedLookupValue = isUpdate ? changedLookupValueOf(state) : undefined;
             // The record moved to its saved lookup value as soon as the update succeeded, so a `pk` change to that
@@ -873,6 +895,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
     const doSubmit = async () => {
         const generation = targetGeneration;
         try {
+            savedRows = null;
             // start 'submitting' right away, makes it useful for disabling the submit button.
             loadingError.clearError();
             loadingError.setLoading();

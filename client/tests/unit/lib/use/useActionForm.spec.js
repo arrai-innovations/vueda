@@ -1,9 +1,11 @@
 import { scopedIt, withSetup } from "@tests/unit/utils.js";
 import { mount } from "@vue/test-utils";
 import { useActionForm } from "@vueda/use/useActionForm.js";
+import { useForm } from "@vueda/use/useForm.js";
 import { ConfirmationRequiredError, RateLimitedError, ServerFeedbackError } from "@vueda/utils/errors.js";
 import flushPromises from "flush-promises";
 import { reactive } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
 
 const toastMock = vi.hoisted(() => ({
     success: vi.fn(),
@@ -91,6 +93,59 @@ describe("lib/use/useActionForm.js", () => {
         expect(actionForm.combinedError.value).toBe(null);
         expect(actionForm.combinedErrored.value).toBe(false);
         expect(actionForm.confirmDisabled.value).toBe(false);
+    });
+
+    describe("submitting state on the form context", () => {
+        scopedIt("runs the action with a form context that does not offer trackSubmitting", async () => {
+            const runAction = vi.fn(async () => ({}));
+            const actionForm = await withSetup(() => {
+                const { trackSubmitting: _, ...formContext } = useForm(reactive({ initialValues: { name: "" } }));
+                return useActionForm(formContext, reactive({ runAction }));
+            });
+            await actionForm.handleConfirm();
+            expect(runAction).toHaveBeenCalledOnce();
+        });
+
+        const setup = async (extraProps = {}) => {
+            const action = Promise.withResolvers();
+            const props = reactive({ runAction: vi.fn(() => action.promise), ...extraProps });
+            const { actionForm, formContext } = await withSetup(() => {
+                const formContext = useForm(reactive({ initialValues: { name: "" } }));
+                return { formContext, actionForm: useActionForm(formContext, props) };
+            });
+            return { action, actionForm, props, submitting: () => formContext.state.submitting };
+        };
+
+        scopedIt("is true from the submit until the action fails", async () => {
+            const { action, actionForm, submitting } = await setup();
+            expect(submitting()).toBe(false);
+            const submission = actionForm.handleConfirm();
+            expect(submitting()).toBe(true);
+            action.reject(new Error("Server unavailable"));
+            await submission;
+            expect(submitting()).toBe(false);
+        });
+
+        scopedIt("stays false while a dry run and a record fetch lock the form", async () => {
+            const fetchState = reactive({ loading: false });
+            const { action, actionForm, submitting } = await setup({ fetchState, readyToDryRun: true });
+            expect(actionForm.combinedLoading.value).toBe(true);
+            expect(submitting()).toBe(false);
+            action.resolve({});
+            await flushPromises();
+            fetchState.loading = true;
+            expect(actionForm.combinedLoading.value).toBe(true);
+            expect(submitting()).toBe(false);
+        });
+
+        scopedIt("clears when the target changes during the action", async () => {
+            const { actionForm, props, submitting } = await setup({ dryRunTarget: "first" });
+            actionForm.handleConfirm();
+            expect(submitting()).toBe(true);
+            props.dryRunTarget = "second";
+            await flushPromises();
+            expect(submitting()).toBe(false);
+        });
     });
 
     describe("Warning confirmation", () => {
@@ -458,6 +513,22 @@ describe("lib/use/useActionForm.js", () => {
             expect(actionForm.combinedLoading.value).toBe(false);
             expect(actionForm.confirmDisabled.value).toBe(false);
             expect(actionForm.cancelDisabled.value).toBe(false);
+
+            await actionForm.handleConfirm();
+            expect(runAction).toHaveBeenCalledTimes(2);
+        });
+
+        scopedIt("unlocks when the success redirect resolves the navigation failure of a blocked push", async () => {
+            const router = createRouter({
+                history: createMemoryHistory(),
+                routes: ["/", "/done"].map((path) => ({ path, component: { template: "<div />" } })),
+            });
+            await router.push("/");
+            router.beforeEach((to) => to.path !== "/done");
+            const { runAction, actionForm } = await setupRedirecting(router.push("/done"));
+
+            await actionForm.handleConfirm();
+            expect(actionForm.combinedLoading.value).toBe(false);
 
             await actionForm.handleConfirm();
             expect(runAction).toHaveBeenCalledTimes(2);

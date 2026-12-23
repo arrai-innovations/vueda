@@ -18,7 +18,7 @@
  *
  * const props = defineProps({ app: String, model: String, pk: String });
  * const formContextProps = reactive({ initialValues: {} });
- * useForm(formContextProps);
+ * const formContext = useForm(formContextProps);
  * const { modelConfig, instance, actions } = useDetailView(props, formContextProps.initialValues);
  * </script>
  * ```
@@ -45,17 +45,31 @@
  * ```
  *
  * @example Wiring the form
- * ```html
- * <error-display
- *     :error="instance.combinedError"
- *     :errored="instance.combinedErrored"
- *     :while-text="instance.combinedWhileText"
- * />
- * <form :id="instance.formId" @submit.prevent="objectForm.submit">
- *     <form-model v-bind="instance.combinedFormProps" />
- * </form>
- * <!-- Required: resolves submit-time warning confirmations (HTTP 409); without it warned saves are cancelled. -->
- * <form-confirm-dialog :controller="objectForm.confirmation" />
+ * ```vue
+ * <script setup>
+ * import { useFormLock } from "@vueda/use/useFormLock.js";
+ * import { useTemplateRef } from "vue";
+ *
+ * // Locks the form from the state that disables the submit button.
+ * const { attrs: formLockAttrs } = useFormLock({
+ *     formElement: useTemplateRef("form"),
+ *     locked: () => instance.formLocked,
+ *     formContext,
+ *     savedRows: () => objectForm.savedRows,
+ * });
+ * </script>
+ * <template>
+ *     <error-display
+ *         :error="instance.combinedError"
+ *         :errored="instance.combinedErrored"
+ *         :while-text="instance.combinedWhileText"
+ *     />
+ *     <form ref="form" v-bind="formLockAttrs" :id="instance.formId" @submit.prevent="objectForm.submit">
+ *         <form-model v-bind="instance.combinedFormProps" />
+ *     </form>
+ *     <!-- Required: resolves submit-time warning confirmations (HTTP 409); without it warned saves are cancelled. -->
+ *     <form-confirm-dialog :controller="objectForm.confirmation" />
+ * </template>
  * ```
  */
 import { assignReactiveObject, loadingCombine, useObject } from "@arrai-innovations/reactive-helpers";
@@ -136,6 +150,9 @@ import { computed, inject, reactive, ref, shallowRef, toRef, watch } from "vue";
  * @property {string} titleStr - Formatted page title derived from the view name and model verbose name. Empty until the
  *  verbose name is known.
  * @property {boolean} pageLoading - Combined loading state (model config + instance fetch).
+ * @property {boolean} formLocked - True while the form's save runs and while the view retrieves the record, including
+ *  the retrieval after a save. Each retrieval resets the form to the retrieved values, so an edit made during it would
+ *  be lost. A view locks its form and disables its submit button from this state.
  * @property {string} formId - Stable HTML `id` for the `<form>` element; use as `:id` on the form and `:form` on submit
  *  buttons.
  * @property {Error|null} combinedError - The first active error across prop validation, model config, instance fetch,
@@ -389,6 +406,7 @@ export function useDetailView(options, formInitialValue) {
     );
 
     const pageLoading = computed(() => loadingCombine(modelConfig.loading, instanceObject.state.loading));
+    const formLocked = computed(() => !!options.objectForm?.state?.loading || !!instanceObject.state.loading);
     const recordName = computed(() => instanceObject.state.object?.formatted_name || "");
     const recordNamePending = computed(
         () => hasFormattedName.value && !recordName.value && instanceObject.state.loading !== false,
@@ -485,6 +503,7 @@ export function useDetailView(options, formInitialValue) {
             validAndActive,
             titleStr,
             pageLoading,
+            formLocked,
             formId,
             combinedError,
             combinedErrored,

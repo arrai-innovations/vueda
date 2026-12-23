@@ -66,7 +66,8 @@ const toastMock = {
 vi.mock("@arrai-innovations/vue-sonner", () => ({ toast: toastMock }));
 
 const routerPush = vi.fn();
-vi.mock("vue-router", () => ({
+vi.mock("vue-router", async (importOriginal) => ({
+    ...(await importOriginal()),
     useRouter: () => ({ push: routerPush }),
 }));
 

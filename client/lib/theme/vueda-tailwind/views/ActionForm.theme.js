@@ -39,6 +39,15 @@ patchTheme({
             class: ["flex flex-col gap-1 md:gap-2 2xl:gap-4"],
         },
         /**
+         * The `<form>` element. While the action or its dry run runs, or the records that it needs load, the form
+         * carries `aria-busy="true"` and is `inert`, so the user cannot change it. `aria-busy:opacity-60` fades it to
+         * show that it is busy, and `aria-busy:delay-300` waits before fading, so a quick request does not flash. The
+         * form returns to full opacity as soon as the request ends.
+         */
+        form: {
+            class: ["transition-opacity aria-busy:opacity-60 aria-busy:delay-300"],
+        },
+        /**
          * Selected-objects panel passthrough when ActionForm renders standalone. When embedded in
          * {@api theme-key:ModelActionForm}, the inner card owns the tinted chip-strip container; this slot stays empty
          * so the parent recipe is authoritative.

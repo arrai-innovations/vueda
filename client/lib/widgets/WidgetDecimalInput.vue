@@ -73,7 +73,7 @@ function toText(value) {
 const text = ref(toText(widgetContext.state.combinedValue));
 /** The value that this widget last wrote, so that its own writes do not reformat the text while the user types. */
 let written;
-/** Whether the user typed since the input gained focus. */
+/** Whether the user typed since they last left the input. */
 let edited = false;
 
 watch(
@@ -124,11 +124,6 @@ function onUpdate(value) {
     writeText(value);
 }
 
-function onFocus() {
-    edited = false;
-    widgetContext.focus();
-}
-
 function onBlur() {
     if (edited) {
         const padded = padFraction(text.value.trim());
@@ -159,7 +154,7 @@ function onBlur() {
             @update:model-value="onUpdate"
             @beforeinput="onBeforeInput"
             @blur="onBlur"
-            @focus="onFocus"
+            @focus="widgetContext.focus"
         />
         <InputGroupAddon align="inline-end">
             {{ unit }}
@@ -182,6 +177,6 @@ function onBlur() {
         @update:model-value="onUpdate"
         @beforeinput="onBeforeInput"
         @blur="onBlur"
-        @focus="onFocus"
+        @focus="widgetContext.focus"
     />
 </template>

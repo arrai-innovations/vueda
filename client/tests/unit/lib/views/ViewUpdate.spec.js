@@ -94,6 +94,7 @@ beforeEach(async () => {
             validAndActive: true,
             titleStr: "Update Widget",
             pageLoading: false,
+            formLocked: false,
             formId: "testApp-testModel-42-update",
             combinedError: null,
             combinedErrored: false,
@@ -149,6 +150,49 @@ describe("lib/views/ViewUpdate.vue", () => {
             // If provide was not called, child injection would silently return null.
             // Verify the component set up correctly (rendered, provide wired without throwing).
             expect(wrapper.exists()).toBe(true);
+        });
+    });
+
+    describe("form lock", () => {
+        scopedIt("locks the form and the submit button from one state", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" } });
+            const submit = wrapper.get('[data-qa="update-action-buttons"] button[type="submit"]');
+            expect(wrapper.get("form").attributes("aria-busy")).toBeUndefined();
+            expect(submit.attributes("disabled")).toBeUndefined();
+
+            mockComposableResult.instance.formLocked = true;
+            await wrapper.vm.$nextTick();
+            expect(wrapper.get("form").attributes()).toHaveProperty("inert");
+            expect(wrapper.get("form").attributes("aria-busy")).toBe("true");
+            expect(submit.attributes("disabled")).toBeDefined();
+        });
+
+        scopedIt("keeps an inert attribute that the parent passes while the form is unlocked", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const wrapper = mount(ViewUpdate, { props: { app: "a", model: "m", pk: "1" }, attrs: { inert: true } });
+            expect(wrapper.get("form").attributes()).toHaveProperty("inert");
+        });
+
+        scopedIt("passes loading for the save and formLocked for the lock to the submit-button slot", async () => {
+            const { default: ViewUpdate } = await import("@vueda/views/ViewUpdate.vue");
+            const wrapper = mount(ViewUpdate, {
+                props: { app: "a", model: "m", pk: "1" },
+                slots: {
+                    "submit-button": `<template #submit-button="{ loading, formLocked }">
+                        <i data-qa="states">{{ !!loading }} {{ !!formLocked }}</i>
+                    </template>`,
+                },
+            });
+            const states = () => wrapper.get('[data-qa="states"]').text();
+            expect(states()).toBe("false false");
+            // The view fetches the record.
+            mockComposableResult.instance.formLocked = true;
+            await wrapper.vm.$nextTick();
+            expect(states()).toBe("false true");
+            mockComposableResult.objectForm.state.loading = true;
+            await wrapper.vm.$nextTick();
+            expect(states()).toBe("true true");
         });
     });
 

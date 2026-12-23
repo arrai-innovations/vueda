@@ -10,6 +10,7 @@ import LinkModelView from "@vueda/navigation/link-model-view/LinkModelView.vue";
 import PageActions from "@vueda/shell/page-title/PageActions.vue";
 import StickyBar from "@vueda/shell/sticky/StickyBar.vue";
 import "@vueda/theme/vueda-tailwind/views/ViewCreate.theme.js";
+import { useFormLock } from "@vueda/use/useFormLock.js";
 import { VIEW_FORM_PROPS } from "@vueda/use/useFormModelProps.js";
 import { usePageTitle } from "@vueda/use/usePageTitle.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
@@ -17,7 +18,7 @@ import { useViewCreate } from "@vueda/use/useViewCreate.js";
 import { groupEmphasis } from "@vueda/utils/actionVariant.js";
 import { getSentenceTitle } from "@vueda/utils/case.js";
 import omit from "lodash-es/omit.js";
-import { onMounted, toRef } from "vue";
+import { onMounted, toRef, useTemplateRef } from "vue";
 
 /**
  * Form view for creating a new model instance, including a page title, a sticky submit button
@@ -92,6 +93,13 @@ const { formContext, objectForm, instance, actions, modelConfig } = useViewCreat
 
 const theme = useTheme("ViewCreate", props);
 
+// The submit button reads the same state, so the form and the button lock and unlock together.
+const { attrs: formLockAttrs } = useFormLock({
+    formElement: useTemplateRef("form"),
+    locked: () => instance.formLocked,
+    formContext,
+});
+
 // Contribute the page title and loading state to the layout's PageTitle display.
 usePageTitle(() => ({ title: instance.titleStr, loading: instance.pageLoading }));
 
@@ -134,21 +142,18 @@ onMounted(() => {
                     class="flex flex-wrap gap-1 2xl:gap-2 w-full sm:w-fit sm:max-w-max"
                     data-qa="create-action-buttons"
                 >
+                    <!-- @slot [submit-button] Override the submit button shown in the sticky action bar. Receives `loading` and `formLocked`, which are both true while the save runs. Disable the button from `formLocked`. -->
                     <slot
                         :form="instance.formId"
+                        :form-locked="instance.formLocked"
                         label="Create"
                         :loading="objectForm.state.loading"
                         :modified="formContext.state.anyModified"
                         name="submit-button"
                         type="submit"
                     >
-                        <Button
-                            :form="instance.formId"
-                            :disabled="objectForm.state.loading"
-                            type="submit"
-                            tone="primary"
-                        >
-                            <LoadingSpinnerInline v-if="objectForm.state.loading" />
+                        <Button :form="instance.formId" :disabled="instance.formLocked" type="submit" tone="primary">
+                            <LoadingSpinnerInline v-if="instance.formLocked" />
                             Create
                         </Button>
                     </slot>
@@ -162,7 +167,13 @@ onMounted(() => {
                 :ignore-form-validation-errors="true"
                 :while-text="instance.combinedWhileText"
             />
-            <form v-bind="$attrs" :id="instance.formId" @submit.prevent="objectForm.submit">
+            <form
+                v-bind="{ ...$attrs, ...formLockAttrs }"
+                :id="instance.formId"
+                ref="form"
+                :class="theme('form')"
+                @submit.prevent="objectForm.submit"
+            >
                 <form-model v-bind="instance.combinedFormProps">
                     <template
                         v-for="(_, slot) in omit($slots, ['form-confirm-dialog-warnings', 'warning-entry'])"

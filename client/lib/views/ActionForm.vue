@@ -8,12 +8,13 @@ import FormValidationSummary from "@vueda/form/form-model/FormValidationSummary.
 import StickyBar from "@vueda/shell/sticky/StickyBar.vue";
 import "@vueda/theme/vueda-tailwind/views/ActionForm.theme.js";
 import { useActionForm } from "@vueda/use/useActionForm.js";
+import { useFormLock } from "@vueda/use/useFormLock.js";
 import { ICON_OVERRIDE_PROPS, useIcons } from "@vueda/use/useIcons.js";
 import { THEME_OVERRIDE_PROPS, useTheme } from "@vueda/use/useTheme.js";
 import { FormContextSymbol } from "@vueda/utils/symbols.js";
 import { createReusableTemplate } from "@vueuse/core";
 import uniqueId from "lodash-es/uniqueId.js";
-import { computed, inject, reactive, toRef } from "vue";
+import { computed, inject, reactive, toRef, useTemplateRef } from "vue";
 
 /**
  * Form shell that executes a server action, handles dry-run validation, shows success/error toasts, and provides
@@ -80,8 +81,9 @@ const props = defineProps({
     },
     /**
      * Async function called to navigate away after a successful action or cancel; receives `"success"` or `"cancel"` as
-     * its argument. After success, the form stays locked until it unmounts unless the function resolves `false` to
-     * report that it did not navigate away.
+     * its argument. It resolves after the navigation finishes. After success, the form stays locked until it unmounts.
+     * When the function does not navigate away, it resolves `false` or the navigation failure that `router.push`
+     * resolved, and the form unlocks.
      */
     redirectTo: {
         type: Function,
@@ -171,6 +173,12 @@ const {
     handleCancelClick,
 } = useActionForm(formContext, props);
 const theme = useTheme("ActionForm", props, reactive({ page: toRef(props, "page") }));
+// Confirm and Cancel read the same state, so the form and its buttons lock and unlock together.
+const { attrs: formLockAttrs } = useFormLock({
+    formElement: useTemplateRef("form"),
+    locked: combinedLoading,
+    formContext,
+});
 // On a page, the sticky action bar renders outside the <form>, so the confirm button names the form
 // by id. The id has to be unique on the whole page, not only within this Vue app: useId() restarts in
 // each app, and a page can run several, as the documentation does with one app per demo.
@@ -259,7 +267,13 @@ const icon = useIcons("ActionForm", props);
                     </form-validation-summary>
                     <form-message type="message" />
                 </div>
-                <form :id="formId" @submit.prevent="handleConfirm()">
+                <form
+                    v-bind="formLockAttrs"
+                    :id="formId"
+                    ref="form"
+                    :class="theme('form')"
+                    @submit.prevent="handleConfirm()"
+                >
                     <!-- Main form content area; receives `loading`, `error`, `errored`, `handleConfirm`, and `handleCancelClick` as slot props. -->
                     <slot
                         name="action-form-inner"

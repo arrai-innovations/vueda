@@ -312,6 +312,20 @@ describe("lib/views/ViewCreate.vue", () => {
             expect(emphasis).toEqual(["outline"]);
         });
 
+        scopedIt("locks the form and the submit button while the save runs", async () => {
+            mockedInject.mockReturnValueOnce({});
+            const wrapper = mount(ViewCreate, { props: { app: "app", model: "model" } });
+            const submit = wrapper.get('[data-qa="button"][data-type="submit"]');
+            expect(wrapper.get("form").attributes("aria-busy")).toBeUndefined();
+            expect(submit.attributes("disabled")).toBeUndefined();
+
+            objectForm.state.loading = true;
+            await wrapper.vm.$nextTick();
+            expect(wrapper.get("form").attributes()).toHaveProperty("inert");
+            expect(wrapper.get("form").attributes("aria-busy")).toBe("true");
+            expect(submit.attributes("disabled")).toBeDefined();
+        });
+
         scopedIt("renders FormConfirmDialog bound to the objectForm confirmation controller", () => {
             mockedInject.mockReturnValueOnce({});
             const wrapper = mount(ViewCreate, { props: { app: "app", model: "model" } });
@@ -341,6 +355,23 @@ describe("lib/views/ViewCreate.vue", () => {
             expect(button.text()).toBe("Create");
             expect(button.attributes("data-type")).toBe("submit");
             expect(button.attributes("data-form")).toBe(wrapper.get("form").attributes("id"));
+        });
+
+        scopedIt("passes loading and formLocked to the submit-button slot", async () => {
+            mockedInject.mockReturnValueOnce({});
+            const wrapper = mount(ViewCreate, {
+                props: { app: "app", model: "model" },
+                slots: {
+                    "submit-button": `<template #submit-button="{ loading, formLocked }">
+                        <i data-qa="states">{{ !!loading }} {{ !!formLocked }}</i>
+                    </template>`,
+                },
+            });
+            const states = () => wrapper.get('[data-qa="states"]').text();
+            expect(states()).toBe("false false");
+            objectForm.state.loading = true;
+            await wrapper.vm.$nextTick();
+            expect(states()).toBe("true true");
         });
 
         scopedIt("passes the Create label to the submit-button slot", () => {
