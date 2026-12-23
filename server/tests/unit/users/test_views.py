@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from http import HTTPStatus
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from django.test import RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 from hashids import Hashids
 from rest_framework.test import APIClient
 from rest_framework.test import APIRequestFactory
@@ -27,9 +29,11 @@ from tests.conftest import sign_in
 from vueda.core.tokens import Sha3PasswordResetTokenGenerator
 from vueda.user.models import GroupChange
 from vueda.user.models import TOTPDevice
+from vueda.user.serializers import UserSerializer
 from vueda.user.views import PermissionDeleteView
 from vueda.user.views import PermissionSaveView
 from vueda.user.views import VuedaForgotPasswordView
+from vueda.vdq.models import QueueItem
 
 
 GROUP_EDIT_CODENAMES = ("create_group", "update_group", "delete_permission")
@@ -204,6 +208,85 @@ class TestVuedaForgotPasswordView:
 
         assert response.status_code == HTTPStatus.NO_CONTENT
         assert sent == []
+
+    def test_emails_a_user_who_has_no_password_and_has_never_signed_in(self, sent):
+        user = get_user_model().objects.create_user(email="reset+new@domain.invalid", name="New")
+
+        response = self.request_reset(user.email)
+
+        assert not user.has_usable_password()
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sent == [(user.email, "forgot_password")]
+
+    @pytest.mark.parametrize(
+        "account",
+        [
+            pytest.param({"password": None, "last_login": timezone.now()}, id="no password, has signed in"),
+            pytest.param({"password": None, "is_system": True}, id="system user without a password"),
+            pytest.param({"password": "testpass", "is_system": True}, id="system user with a password"),
+            pytest.param({"password": None, "is_active": False}, id="inactive, no password"),
+        ],
+    )
+    def test_answers_the_same_for_an_account_that_gets_no_link(self, sent, account):
+        user = get_user_model().objects.create_user(email="reset+refused@domain.invalid", name="Refused", **account)
+
+        refused = self.request_reset(user.email)
+        unknown = self.request_reset("reset+unknown@domain.invalid")
+
+        assert (refused.status_code, refused.data) == (unknown.status_code, unknown.data)
+        assert refused.status_code == HTTPStatus.NO_CONTENT
+        assert sent == []
+
+    @pytest.mark.parametrize(
+        ("is_active", "allowed", "emails"),
+        [(True, False, 0), (True, True, 1), (False, True, 0)],
+    )
+    def test_a_project_can_override_the_rule_for_active_users(self, sent, monkeypatch, is_active, allowed, emails):
+        user_model = get_user_model()
+        # The default rule would decide the opposite for each active user.
+        last_login = timezone.now() if allowed else None
+        user = user_model.objects.create_user(
+            email="reset+override@domain.invalid", name="Override", is_active=is_active, last_login=last_login
+        )
+        assert user.can_request_password_reset() is not allowed
+        monkeypatch.setattr(user_model, "can_request_password_reset", lambda self: allowed)
+
+        response = self.request_reset(user.email)
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert len(sent) == emails
+
+    def test_a_user_whose_welcome_link_expired_sets_a_password_with_a_new_link(self, api_client, settings):
+        def set_password(email_text):
+            pk, token = re.search(r"/([^/\s]+)\?token=([^\s\"<]+)", email_text).groups()
+            password = "tangerine-Kettle-42"
+            return api_client.post(
+                reverse("reset_password"),
+                {"pk": pk, "token": token, "password": password, "password_confirm": password},
+                format="json",
+            )
+
+        serializer = UserSerializer(
+            data={"email": "reset+expired@domain.invalid", "name": "Expired", "send_welcome_email_on_create": True}
+        )
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        welcome_email = QueueItem.objects.get()
+        # A token's age is counted in whole seconds, so a negative timeout expires a token that was just made.
+        settings.PASSWORD_RESET_TIMEOUT = -1
+        expired = set_password(welcome_email.anymail.text)
+        settings.PASSWORD_RESET_TIMEOUT = 60 * 60 * 24
+
+        requested = api_client.post(reverse("forgot_password"), {"email": user.email}, format="json")
+        new_email = QueueItem.objects.exclude(pk=welcome_email.pk).get()
+        reset = set_password(new_email.anymail.html)
+
+        assert expired.status_code == HTTPStatus.BAD_REQUEST, response_body(expired)
+        assert requested.status_code == HTTPStatus.NO_CONTENT, response_body(requested)
+        assert list(new_email.anymail.to.values_list("email", flat=True)) == [user.email]
+        assert reset.status_code == HTTPStatus.NO_CONTENT, response_body(reset)
+        user.refresh_from_db()
+        assert user.check_password("tangerine-Kettle-42")
 
     def test_applies_the_cooldown_whether_or_not_an_account_matches(self, sent):
         get_user_model().objects.create_user(email="reset+active@domain.invalid", password="testpass", name="Active")

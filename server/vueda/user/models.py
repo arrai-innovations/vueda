@@ -117,6 +117,23 @@ class AbstractVUEDAUser(AbstractBaseUser, ActivatableBaseModel, FormattedNameBas
     def __str__(self):
         return f"{self.email}"
 
+    def can_request_password_reset(self) -> bool:
+        """
+        Return whether the forgot password form sends this user a password reset link.
+
+        The default accepts a user who has a usable password. It also accepts a user who has no usable password and
+        has never signed in, such as a user whose welcome link expired. An empty ``last_login`` means that the user
+        has never signed in through a session. The default refuses the system user. It also refuses a user who has
+        signed in and has no usable password.
+
+        Override this method when a user without a password signs in another way and may have an empty ``last_login``.
+        Examples are a single sign-on account that exists before its first sign-in, and an account that authenticates
+        only with API tokens. The forgot password view excludes an inactive user before it calls this method.
+        """
+        if self.is_system:
+            return False
+        return self.has_usable_password() or self.last_login is None
+
     def send_welcome_email(self) -> None:
         """Send a welcome email with a password-reset link to the user's email address."""
         self._send_reset_link_email("welcome_user")

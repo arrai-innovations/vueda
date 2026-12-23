@@ -10,7 +10,6 @@ __all__ = (
     "PermissionDeleteView",
     "PermissionOverviewView",
     "PermissionSaveView",
-    "ResendWelcomeEmailView",
     "VuedaAllAuthViewAdapter",
     "VuedaForgotPasswordView",
     "VuedaPasswordChangeView",
@@ -62,7 +61,6 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_variables
 from django.views.generic import TemplateView
-from django.views.generic.detail import SingleObjectMixin
 from hashids import Hashids
 from rest_framework import serializers
 from rest_framework import status
@@ -81,7 +79,6 @@ from vueda.core.exceptions import VuedaValidationError
 from vueda.core.open_api import conditional_extend_schema_decorator
 from vueda.core.open_api import conditional_inline_serializer
 from vueda.core.open_api import conditional_open_api_types
-from vueda.core.permissions import ObjectPermissions
 from vueda.core.reauthentication import did_recently_authenticate
 from vueda.core.reauthentication import required_flow
 from vueda.core.tokens import Sha3PasswordResetTokenGenerator
@@ -103,9 +100,6 @@ from vueda.user.serializers import ForgotPasswordSerializer
 from vueda.user.serializers import ResetPasswordSerializer
 from vueda.user.throttles import ClientIPScopedRateThrottle
 from vueda.user.throttles import throttle_code_send
-
-
-User = get_user_model()
 
 
 @conditional_extend_schema_decorator(
@@ -153,6 +147,9 @@ class VuedaForgotPasswordView(GenericAPIView):
     """
     Email a password reset link to the active account with the given address.
 
+    The user model's ``can_request_password_reset`` decides whether that account receives the email. An inactive
+    account never receives it.
+
     The response is the same whether or not an account matches, so the endpoint does not reveal
     which addresses have accounts. The one-minute cooldown applies to every address for the same
     reason. The ``forgot_password`` throttle rate limits how many requests one IP address can make.
@@ -188,7 +185,7 @@ class VuedaForgotPasswordView(GenericAPIView):
         )
         if (
             active_user is not None
-            and active_user.has_usable_password()
+            and active_user.can_request_password_reset()
             and _unicode_ci_compare(email, active_user.email)
         ):
             context = {
@@ -320,37 +317,6 @@ class VuedaPasswordChangeView(PasswordChangeView):
 
     throttle_classes = (ClientIPScopedRateThrottle,)
     throttle_scope = "change_password"
-
-
-@conditional_extend_schema_decorator(
-    summary="Resend welcome email",
-)
-class ResendWelcomeEmailView(SingleObjectMixin, APIView):
-    permission_classes = (IsAuthenticated, ObjectPermissions)
-    model = User
-    queryset = User.objects.all()
-    action = f"{User.__class__.__name__}.create_user"
-
-    def post(self, request, *args, **kwargs):
-        try:
-            user = self.get_object()
-        except Exception as e:
-            return Response(
-                {"result": "error", "message": str(e)},
-                content_type="application/json",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        try:
-            user.send_welcome_email()
-        except Exception as e:
-            return Response(
-                {"result": "error", "message": str(e)},
-                content_type="application/json",
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-        return Response({"result": "success", "message": "Welcome email resent."}, content_type="application/json")
 
 
 class PermissionOverviewView(LogoutMixin, PermissionRequiredMixin, TemplateView):
