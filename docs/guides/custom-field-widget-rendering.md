@@ -132,26 +132,7 @@ A slot name must match exactly, including the dotted name and the `filter-` pref
 
 ## Lay Out the Fields Yourself
 
-`FormModel`'s [`fields`]{@api vue:component:FormModel:slot:fields} slot replaces the loop that renders each field. Use it to group fields into sections or grids. Render each field with {@api vue:component:FormModelField}, which receives the per-field slots that you pass to `FormModel` or to a view:
-
-```vue
-<FormModel app="shop" model="purchaseorder">
-    <template #fields="{ fieldNames, formModel }">
-        <FormSection v-for="name in fieldNames" :key="name">
-            <FormModelField :form-model="formModel" :form-model-name="name" />
-        </FormSection>
-    </template>
-    <template #widget(sku)="slotProps">
-        <SkuPicker v-bind="slotProps.widgetProps" />
-    </template>
-</FormModel>
-```
-
-`FormModelField` accepts every `FieldRenderer` prop. A slot that you pass to `FormModelField` directly wins over the form's slot with the same name.
-
-A plain `FieldRenderer` does not receive the form's per-field slots. When a `fields` layout renders no `FormModelField` and the form has per-field slots, `FormModel` throws in development and logs a console warning in production. To use a plain `FieldRenderer`, declare the per-field slots on it instead of on the form.
-
-The `fields` slot also binds `allFieldProps`, the merged field props for every field, and `allWidgetProps`, the same for widgets. `FormModelField` already applies both. Do not pass an `allFieldProps` entry to its `fieldProps` prop, because that prop wins over the merged entry and applies it a second time.
+`FormModel`'s [`fields`]{@api vue:component:FormModel:slot:fields} slot replaces the loop that renders each field. Render each field in it with {@api vue:component:FormModelField}, which receives the per-field slots that you pass to `FormModel` or to a view. [Arrange the Fields of a Form](./arrange-form-fields.md) shows how to group fields into sections and set their widths.
 
 ## Write a Custom Widget
 
@@ -271,7 +252,7 @@ The outer key is the `typeSerializer`, and the inner key is the `typeModel`. An 
 
 **A slot override loses your label, help, or message slots.** The slot renders the default component without passing `slotProps.slots` through. Add the passthrough shown in [Replace One Field with a Slot](#replace-one-field-with-a-slot).
 
-**A form with a `fields` slot throws `renders no FormModelField`.** The layout renders a plain `FieldRenderer`, so the form's per-field slots cannot reach the fields. Render each field with `FormModelField`, as in [Lay Out the Fields Yourself](#lay-out-the-fields-yourself).
+**A form with a `fields` slot throws `renders no FormModelField`.** The layout renders a plain `FieldRenderer`, so the form's per-field slots cannot reach the fields. Render each field with `FormModelField`, as in [Arrange One Form](./arrange-form-fields.md#arrange-one-form).
 
 **A form throws `is not a field of the form`.** A `field(<path>)` or `widget(<path>)` slot names a field that the form does not render. Check the slot name against the form's `fields`.
 
