@@ -10,6 +10,7 @@ import "./WidgetDuration.theme.js";
 import "./WidgetFile.theme.js";
 import "./WidgetGenericAutoComplete.theme.js";
 import "./WidgetHtml.theme.js";
+import "./WidgetHtmlLinkPanel.theme.js";
 import "./WidgetImage.theme.js";
 import "./WidgetJson.theme.js";
 import "./WidgetLabel.theme.js";
@@ -38,6 +39,7 @@ export default {
     WidgetGenericAutoComplete: {},
     // ---------- Rich content widgets ----------
     WidgetHtml: {},
+    WidgetHtmlLinkPanel: {},
     WidgetImage: {},
     WidgetJson: {},
     // ---------- Read-only and labels ----------

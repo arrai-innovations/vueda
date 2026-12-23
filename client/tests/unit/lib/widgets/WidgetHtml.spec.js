@@ -67,7 +67,7 @@ vi.mock("@tiptap/vue-3", async () => {
     };
 });
 
-vi.mock("@tiptap/starter-kit", () => ({ default: {} }));
+vi.mock("@tiptap/starter-kit", () => ({ default: { configure: () => ({ name: "starterKit" }) } }));
 
 const fieldContext = {
     state: reactive({

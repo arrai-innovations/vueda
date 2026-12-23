@@ -1,13 +1,31 @@
 import { scopedIt } from "@tests/unit/utils.js";
+import TextAlign from "@tiptap/extension-text-align";
 import { EditorContent } from "@tiptap/vue-3";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import FormField from "@vueda/form/form-model/FormField.vue";
 import { useForm } from "@vueda/use/useForm.js";
 import { FieldContextSymbol } from "@vueda/utils/symbols.js";
 import WidgetHtml from "@vueda/widgets/WidgetHtml.vue";
+import {
+    clearWidgetHtmlConfigOverrides,
+    linkToolbarItem,
+    overrideWidgetHtmlConfig,
+} from "@vueda/widgets/widgetHtmlConfig.js";
 import { defineComponent, h, reactive } from "vue";
 
 enableAutoUnmount(afterEach);
+afterEach(() => clearWidgetHtmlConfigOverrides());
+
+// jsdom has no layout. ProseMirror measures the cursor when a toolbar command scrolls it into view.
+beforeAll(() => {
+    Range.prototype.getClientRects = () => [];
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    Element.prototype.getClientRects ??= () => [];
+});
+afterAll(() => {
+    delete Range.prototype.getClientRects;
+    delete Range.prototype.getBoundingClientRect;
+});
 
 const makeFieldContext = () => ({
     state: reactive({
@@ -179,6 +197,240 @@ describe("lib/widgets/WidgetHtml.vue", () => {
 
             expect(form.state.values.html).toBe("<p>changed before mount</p>");
             expect(editor.getHTML()).toBe("<p>changed before mount</p>");
+        });
+
+        describe("Default config", () => {
+            scopedIt("renders the default toolbar", async () => {
+                const { wrapper } = await mountInForm({ html: "<p>saved text</p>" });
+
+                const items = [...wrapper.get('[data-qa="widget-html-toolbar"]').element.children].map((element) =>
+                    element.tagName === "BUTTON"
+                        ? [element.title, element.innerHTML.trim(), element.getAttribute("aria-pressed")]
+                        : element.getAttribute("role"),
+                );
+
+                expect(items).toEqual([
+                    ["Bold", "<strong>B</strong>", "false"],
+                    ["Italic", "<em>I</em>", "false"],
+                    ["Underline", "<u>U</u>", "false"],
+                    ["Strikethrough", "<s>S</s>", "false"],
+                    "separator",
+                    ["Heading 1", "H1", "false"],
+                    ["Heading 2", "H2", "false"],
+                    "separator",
+                    ["Bullet list", "•", "false"],
+                    ["Ordered list", "1.", "false"],
+                    "separator",
+                    ["Blockquote", "“", "false"],
+                    ["Code block", "&lt;/&gt;", "false"],
+                ]);
+            });
+
+            [
+                ["Bold", "<p><strong>text</strong></p>"],
+                ["Italic", "<p><em>text</em></p>"],
+                ["Underline", "<p><u>text</u></p>"],
+                ["Strikethrough", "<p><s>text</s></p>"],
+                ["Heading 1", "<h1>text</h1>"],
+                ["Heading 2", "<h2>text</h2>"],
+                ["Bullet list", "<ul><li><p>text</p></li></ul>"],
+                ["Ordered list", "<ol><li><p>text</p></li></ol>"],
+                ["Blockquote", "<blockquote><p>text</p></blockquote>"],
+                ["Code block", "<pre><code>text</code></pre>"],
+            ].forEach(([title, html]) => {
+                scopedIt(`saves the ${title} button's markup and shows the button as pressed`, async () => {
+                    const { wrapper, form, editor } = await mountInForm({ html: "<p>text</p>" });
+                    const button = wrapper.get(`button[title="${title}"]`);
+
+                    editor.commands.setTextSelection({ from: 1, to: 5 });
+                    await button.trigger("click");
+                    await flushPromises();
+
+                    expect(form.state.values.html.replace(/<p><\/p>$/, "")).toBe(html);
+                    // Tiptap publishes its editor state on an animation frame.
+                    await vi.waitFor(() => expect(button.attributes("aria-pressed")).toBe("true"));
+                });
+            });
+
+            scopedIt("keeps a link and its attributes when the user edits the content", async () => {
+                const { form, editor } = await mountInForm({
+                    html: '<p>See <a href="https://example.com">the site</a></p>',
+                });
+
+                editor.commands.insertContentAt(1, "Please ");
+                await flushPromises();
+
+                expect(form.state.values.html).toBe(
+                    '<p>Please See <a target="_blank" rel="noopener noreferrer nofollow" href="https://example.com">the site</a></p>',
+                );
+            });
+        });
+
+        describe("Site-wide config", () => {
+            scopedIt("keeps an existing alignment when the user edits the content", async () => {
+                overrideWidgetHtmlConfig((config) => ({
+                    ...config,
+                    extensions: [...config.extensions, TextAlign.configure({ types: ["heading", "paragraph"] })],
+                }));
+                const { form, editor } = await mountInForm({ html: '<p style="text-align: center">text</p>' });
+
+                editor.commands.insertContentAt(1, "saved ");
+                await flushPromises();
+
+                expect(form.state.values.html).toBe('<p style="text-align: center;">saved text</p>');
+            });
+
+            scopedIt("disables a configured item while the widget is disabled", async () => {
+                const command = vi.fn();
+                overrideWidgetHtmlConfig((config) => ({
+                    ...config,
+                    toolbar: [{ key: "stamp", title: "Stamp", label: () => "Stamp", command }],
+                }));
+                const { wrapper, editor } = await mountInForm({ html: "" });
+                const button = wrapper.get('button[title="Stamp"]');
+
+                await button.trigger("click");
+                expect(command).toHaveBeenCalledExactlyOnceWith(editor);
+                expect(button.attributes("aria-pressed")).toBeUndefined();
+
+                const { wrapper: disabled } = await mountInForm({ html: "" }, { widgetProps: { disabled: true } });
+                expect(disabled.get('button[title="Stamp"]').attributes("disabled")).toBeDefined();
+            });
+        });
+
+        describe("Link item", () => {
+            const LINK = 'target="_blank" rel="noopener noreferrer nofollow"';
+            const mountWithLink = async (html, widgetProps = {}) => {
+                overrideWidgetHtmlConfig((config) => ({ ...config, toolbar: [...config.toolbar, linkToolbarItem] }));
+                const mounted = await mountInForm({ html }, { widgetProps });
+                const { wrapper } = mounted;
+                const panel = () => wrapper.find('[data-qa="widget-html-link-panel"]');
+                const part = (name) => wrapper.find(`[data-qa="widget-html-link-panel-${name}"]`);
+                const open = () => wrapper.get('button[title="Link"]').trigger("click");
+                const applyAddress = async (address) => {
+                    await part("input").setValue(address);
+                    await part("input").trigger("keydown", { key: "Enter" });
+                    await flushPromises();
+                };
+                return { ...mounted, panel, part, open, applyAddress };
+            };
+
+            scopedIt("adds a link to the selected text and closes the panel", async () => {
+                const { form, editor, panel, open, applyAddress } = await mountWithLink("<p>See the site</p>");
+
+                editor.commands.setTextSelection({ from: 5, to: 13 });
+                await open();
+                await applyAddress("https://example.com");
+
+                expect(form.state.values.html).toBe(`<p>See <a ${LINK} href="https://example.com">the site</a></p>`);
+                expect(panel().exists()).toBe(false);
+            });
+
+            scopedIt("inserts the address as linked text when no text is selected", async () => {
+                const { form, editor, open, applyAddress } = await mountWithLink("<p>See</p>");
+
+                editor.commands.setTextSelection(4);
+                await open();
+                await applyAddress("$reset_link");
+                editor.commands.insertContent(" now");
+                await flushPromises();
+
+                expect(form.state.values.html).toBe(`<p>See<a ${LINK} href="$reset_link">$reset_link</a> now</p>`);
+            });
+
+            scopedIt("edits the whole link at the cursor", async () => {
+                const { form, editor, part, open, applyAddress } = await mountWithLink(
+                    '<p>See <a href="https://example.com/old">the site</a></p>',
+                );
+
+                editor.commands.setTextSelection(8);
+                await open();
+                expect(part("input").element.value).toBe("https://example.com/old");
+                await applyAddress("https://example.com/new");
+
+                expect(form.state.values.html).toBe(
+                    `<p>See <a ${LINK} href="https://example.com/new">the site</a></p>`,
+                );
+            });
+
+            scopedIt("removes the whole link at the cursor", async () => {
+                const { form, editor, part, open } = await mountWithLink(
+                    '<p>See <a href="https://example.com">the site</a></p>',
+                );
+
+                editor.commands.setTextSelection(8);
+                await open();
+                await part("remove").trigger("click");
+                await flushPromises();
+
+                expect(form.state.values.html).toBe("<p>See the site</p>");
+            });
+
+            [
+                ["example.com/a", "https://example.com/a"],
+                ["help@domain.invalid", "mailto:help@domain.invalid"],
+                ["mailto:$support_email", "mailto:$support_email"],
+                ["$login_url", "$login_url"],
+                ["/faq", "/faq"],
+                ["#top", "#top"],
+            ].forEach(([typed, saved]) => {
+                scopedIt(`saves the address ${typed} as ${saved}`, async () => {
+                    const { form, editor, open, applyAddress } = await mountWithLink("<p>text</p>");
+
+                    editor.commands.selectAll();
+                    await open();
+                    await applyAddress(typed);
+
+                    expect(form.state.values.html).toBe(`<p><a ${LINK} href="${saved}">text</a></p>`);
+                });
+            });
+
+            scopedIt("rejects an address that Link's isAllowedUri refuses", async () => {
+                const { form, editor, part, open, applyAddress } = await mountWithLink("<p>text</p>");
+
+                editor.commands.selectAll();
+                await open();
+                await applyAddress("javascript:alert(1)");
+
+                expect(form.state.values.html).toBe("<p>text</p>");
+                expect(part("error").text()).toContain("Address is not allowed.");
+                expect(part("input").attributes("aria-invalid")).toBe("true");
+                expect(part("input").attributes("aria-describedby")).toBe(part("error").attributes("id"));
+
+                await part("input").setValue("https://example.com");
+                expect(part("error").exists()).toBe(false);
+            });
+
+            scopedIt("rejects a link inside a code block", async () => {
+                const { form, editor, part, open, applyAddress } = await mountWithLink(
+                    "<pre><code>text</code></pre><p>after</p>",
+                );
+
+                editor.commands.setTextSelection(2);
+                await open();
+                await applyAddress("https://example.com");
+
+                expect(form.state.values.html).toBe("<pre><code>text</code></pre><p>after</p>");
+                expect(part("error").text()).toContain("Links are not available here.");
+            });
+
+            scopedIt("closes the panel and disables the button when the widget becomes disabled", async () => {
+                const widgetProps = reactive({ disabled: false });
+                const { wrapper, panel, open } = await mountWithLink("<p>text</p>", widgetProps);
+
+                await open();
+                expect(panel().exists()).toBe(true);
+                expect(wrapper.get('button[title="Link"]').attributes("aria-expanded")).toBe("true");
+                widgetProps.disabled = true;
+                await flushPromises();
+
+                expect(panel().exists()).toBe(false);
+                expect(wrapper.get('button[title="Link"]').attributes("disabled")).toBeDefined();
+
+                widgetProps.disabled = false;
+                await flushPromises();
+                expect(panel().exists()).toBe(false);
+            });
         });
 
         describe("Field wiring", () => {

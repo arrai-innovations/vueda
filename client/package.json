@@ -45,6 +45,7 @@
     "@arrai-innovations/vue-sonner": "^2.0.11",
     "@rollup/plugin-strip": "^3.0.4",
     "@tailwindcss/vite": "^4.2.1",
+    "@tiptap/extension-text-align": "^3.31.3",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vitest/browser-playwright": "^5.1.2",
     "@vitest/coverage-istanbul": "^5.1.2",
