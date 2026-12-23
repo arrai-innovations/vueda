@@ -153,7 +153,7 @@ apps also commit generated migrations that other tests read, and they show what 
 
 - `erring/migrations/0002_workflow_migrations_2026_03_24.py`
 - `store/migrations/0002_workflow_migrations_2024_08_13.py`
-- `store/migrations/0010_workflow_migrations_2026_10_29.py`
+- `store/migrations/0009_workflow_migrations_2026_10_29.py`
 
 When the code that generated migrations copy changes, refresh them:
 
