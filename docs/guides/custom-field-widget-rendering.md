@@ -25,6 +25,7 @@ This guide shows how to replace the component that VUEDA renders for a form or f
 | The markup around one field in one rendered form   | [A slot](#replace-one-field-with-a-slot)         |
 | The layout of all fields in one rendered form      | [A `fields` slot](#lay-out-the-fields-yourself)  |
 | Every field of one type, in every model            | [A type mapping](#map-a-field-type-to-a-widget)  |
+| The rich text editor's extensions and toolbar      | [Editor config](#configure-the-rich-text-editor) |
 
 ## Set an Override in Model Config
 
@@ -230,6 +231,94 @@ mergeDefaultFieldMappings({
 ```
 
 The outer key is the `typeSerializer`, and the inner key is the `typeModel`. An entry keyed by a subclass's own serializer type wins over the entry of the stock type that it inherits from. The entry marked [`default`]{@api js:property:@arrai-innovations/vueda/utils/fieldMappings#FieldMappingEntry.default} applies when `typeModel` is empty. An entry can also set [`readOnlyWidget`]{@api js:property:@arrai-innovations/vueda/utils/fieldMappings#FieldMappingEntry.readOnlyWidget} for read-only rendering, and [`widgetProps`]{@api js:property:@arrai-innovations/vueda/utils/fieldMappings#FieldMappingEntry.widgetProps} or [`fieldProps`]{@api js:property:@arrai-innovations/vueda/utils/fieldMappings#FieldMappingEntry.fieldProps}.
+
+## Configure the Rich Text Editor
+
+{@api vue:component:WidgetHtml} edits rich text with [Tiptap](https://tiptap.dev/docs). Its config holds the Tiptap extensions, the toolbar items, and the tags and attributes that {@api vue:component:WidgetPreviewableTemplate} keeps in its preview. {@api js:interface:@arrai-innovations/vueda/widgets/widgetHtmlConfig#WidgetHtmlConfig} lists the four arrays.
+
+Tiptap drops markup that no loaded extension recognizes. When a user edits a field that holds such markup, the save removes it. Add the extension before you move existing content into the field.
+
+You state a change as a function. It receives the config so far and returns the full config, so spread the config that it receives and replace the arrays that you change.
+
+### Change Every Editor
+
+This example adds text alignment, a third heading level, and the built-in Link item:
+
+1. Install the extension at the same version as the `@tiptap/core` package that VUEDA installs. Tiptap extensions require a matching core version.
+2. Call {@api js:function:@arrai-innovations/vueda/widgets/widgetHtmlConfig#overrideWidgetHtmlConfig} in your client entry, before the app mounts.
+
+```js
+import TextAlign from "@tiptap/extension-text-align";
+import { linkToolbarItem, overrideWidgetHtmlConfig } from "@vueda/widgets/widgetHtmlConfig.js";
+
+const alignItem = (alignment, label) => ({
+    key: `align-${alignment}`,
+    title: `Align ${alignment}`,
+    label: () => label,
+    isActive: (editor) => editor.isActive({ textAlign: alignment }),
+    command: (editor) => editor.chain().focus().setTextAlign(alignment).run(),
+});
+
+overrideWidgetHtmlConfig((config) => ({
+    ...config,
+    extensions: [
+        ...config.extensions.map((extension) =>
+            extension.name === "starterKit" ? extension.configure({ heading: { levels: [1, 2, 3] } }) : extension,
+        ),
+        TextAlign.configure({ types: ["heading", "paragraph"] }),
+    ],
+    toolbar: [
+        ...config.toolbar,
+        "separator",
+        alignItem("left", "Left"),
+        alignItem("center", "Center"),
+        "separator",
+        linkToolbarItem,
+    ],
+    allowedAttributes: [...config.allowedAttributes, "style"],
+}));
+```
+
+- Call `configure` on the StarterKit entry that the function receives, as the example does. A new `StarterKit.configure(...)` loses VUEDA's own settings, such as the one that keeps a clicked link from opening.
+- Add each tag and attribute that a new extension writes to `allowedTags` and `allowedAttributes`, or the preview drops them. TextAlign writes a `style` attribute, so the example allows it.
+- StarterKit already loads the Link and Underline extensions. Do not add them again.
+- {@api js:property:@arrai-innovations/vueda/widgets/widgetHtmlConfig#linkToolbarItem} adds, edits, and removes links. It accepts a `$name` template tag as an address, and it adds `https://` to an address such as `example.com`. The Link extension's `isAllowedUri` option decides which addresses the item accepts.
+- {@api js:interface:@arrai-innovations/vueda/widgets/widgetHtmlConfig#WidgetHtmlToolbarItem} describes the properties of a toolbar item.
+
+### Change One Field
+
+Pass a function as the [`editorConfig`]{@api vue:component:WidgetHtml:prop:editorConfig} prop through `widgetProps`. This example removes one button from one field:
+
+```js
+modelConfigStore.setConfig(
+    { app: "faq", model: "entry" },
+    {
+        widgetComponents: { answer: "WidgetHtml" },
+        widgetProps: {
+            answer: {
+                editorConfig: (config) => ({
+                    ...config,
+                    toolbar: config.toolbar.filter((item) => item.key !== "heading1"),
+                }),
+            },
+        },
+    },
+);
+```
+
+`WidgetPreviewableTemplate` takes the same [`editorConfig`]{@api vue:component:WidgetPreviewableTemplate:prop:editorConfig} prop. It applies the function to its rich text editor and to its preview.
+
+Return Tiptap extensions from the function. Do not store an extension in `widgetProps` itself, because the model config store copies its values and keeps them in reactive state.
+
+### Order of the Layers
+
+VUEDA applies the layers in this order:
+
+1. The defaults.
+2. The functions that you passed to `overrideWidgetHtmlConfig`, in the order of the calls.
+3. The field's `editorConfig`. A function from view props replaces the one from model config.
+
+The widget resolves the config once, when it mounts. A function that you register later applies only to editors that mount after it. In a test, call {@api js:function:@arrai-innovations/vueda/widgets/widgetHtmlConfig#clearWidgetHtmlConfigOverrides} to remove the registered functions.
 
 ## Check the Result
 
