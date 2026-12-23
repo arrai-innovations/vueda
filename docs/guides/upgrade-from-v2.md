@@ -39,7 +39,7 @@ Export your own `Historical*` tables before you apply those migrations, so that 
 Server v3 requires Python 3.12 to 3.14, Django 6.1, and Django REST framework 3.18 or later. It installs from the public PyPI index as `vueda`. Remove any private index and source binding for `vueda` from your `pyproject.toml`. The beta is a prerelease. A version range selects it, and every other package resolves to a final release:
 
 ```bash
-uv add "vueda>=3.0.0b5,<4" "psycopg[binary]"
+uv add "vueda>=3.0.0b6,<4" "psycopg[binary]"
 ```
 
 VUEDA requires psycopg 3, the PostgreSQL driver, and your project chooses its build:
@@ -332,7 +332,7 @@ v3 fixes these v2 defects. Each one may need a review of data or accounts that v
 
 - **Public signup.** Server v2 mounted every allauth headless route, including `vueda.user/_allauth/browser/v1/auth/signup`. Anyone could create an account and get a signed-in session. Review accounts that nobody on your side created. Server v3 does not mount the allauth routes. Do not mount allauth's signup route yourself: VUEDA's account adapter leaves signup open, so a mounted signup route accepts new accounts.
 - **Nested writes across parents.** Server v2 looked up nested child rows by primary key across the whole child table. A user who could update one parent could move another parent's child row into it and change it. Review child rows whose parent changed.
-- **Nested writes to related models** skipped the related model's permissions.
+- **Nested writes to related models** skipped the related model's permissions. A user who could update only a parent could change any related row, including a user's password or email when the parent's serializer nested `UserSerializer`. Review changes to related rows and user accounts that came through a parent.
 - **State permission bypass.** On a viewset that used `HasWorkflowViewMixin`, any `StatePermission` row on the model's workflow let every authenticated user pass the model permission checks. That covered list, create, and other actions that do not fetch one object. The workflow endpoints skipped their model check in the same case. Transitions also ignored object `read`.
 - **Password hashes in history.** `AbstractVUEDAUserWithHistory` recorded password hashes, and the v2 history endpoints and `history` expand could return them to anyone who could read the user.
 - **Forgot-password enumeration.** Server v2 answered "Email not found" for unknown addresses.
@@ -346,6 +346,9 @@ v3 fixes these v2 defects. Each one may need a review of data or accounts that v
 - **Anymail webhooks.** On the Mailgun backend, the tracking endpoints of providers other than Mailgun accepted unauthenticated events.
 - **VDQ email attachments.** If your project mounted VDQ's URLs, any signed-in user could download any stored email attachment by ID. Review access logs for downloads from `vueda.vdq/attachments/<id>/` by users who could not read the linked emails. [GHSA-rc6x-jw9g-2f33](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-rc6x-jw9g-2f33) describes the exposure.
 - **User and group changes through `UserSerializer`.** A user who could update users could change a superuser's password or email, and add any group to any account, including their own. Review password, email, and group changes that a user who is not a superuser made to other accounts or to their own groups. [GHSA-8356-47pq-5ph8](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8356-47pq-5ph8) describes the problem.
+- **Placeholder passwords.** A user write that asked for a welcome email and sent no password could leave the account with a password that is public in VUEDA's source. This happened when a serializer nested `UserSerializer`, or created users with `many=True`. Upgrading does not repair those accounts. Run the script in [GHSA-8wvc-6mj5-g8vp](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8wvc-6mj5-g8vp), which finds each one and replaces its password, before you ask its user to reset it.
+- **Hidden rows in nested writes.** A user who could update a parent could change, unlink, or delete related rows that they could not list. Review deletions and changes of related rows by users who could not list them. [GHSA-5qgf-34xp-3qgq](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-5qgf-34xp-3qgq) describes the problem.
+- **Hidden rows in expands.** An expand returned related records, such as a customer's user account, without checking the user's permission on them. Review access logs for requests whose `e` parameter names a relation that the user could not list, or holds a wildcard. [GHSA-w6cq-49fp-x22w](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-w6cq-49fp-x22w) describes the problem.
 - **Group migrations** deleted a group, with its user memberships, when it lost its last permission.
 - **Client caches** kept the previous user's metadata, choices, and workflow data after a sign-out without a page reload. The server still checked every request.
 

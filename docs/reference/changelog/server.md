@@ -13,6 +13,43 @@ Use this page for changes that affect server package consumers: Django apps, set
 
 <!-- towncrier release notes start -->
 
+## v3.0.0b6 (2026-12-22)
+
+### Breaking Changes
+
+#### Permissions
+
+- **Related rows that an expand returns** ([GHSA-w6cq-49fp-x22w](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-w6cq-49fp-x22w)) ([#813](https://github.com/arrai-innovations/vueda/issues/813)):
+    - An expand (`e`) returns a related row's fields only to a user who may list that row on the related model, under the rule that writes use for the rows that they link. A to-one or generic foreign key expand of any other row returns its primary key in place of the object, and a to-many expand leaves the row out. The rule applies at each level of a dotted expand, on `list`, `retrieve`, and write responses.
+      _Give `list` on each related model to the roles that read its fields through an expand. In your own client code, accept a primary key where an expanded object was. [Related Rows That an Expand Returns](../../core-concepts/field-and-expand-semantics.md#related-rows-that-an-expand-returns) describes the rule._
+- **Nested writes and the rows that a user may not list** ([GHSA-5qgf-34xp-3qgq](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-5qgf-34xp-3qgq)) ([#942](https://github.com/arrai-innovations/vueda/issues/942)):
+    - A nested write changes, unlinks, or removes only the related rows that the user may list on the related model. Every other related row keeps its data and its link, even when the body leaves the row out or sends `null` for a reverse one-to-one relation. A child row whose primary key matches none of the parent's rows that the user may list answers `400`, where it created a new row before.
+      _Give `list` on each child model to the roles that edit its rows inside a parent. Leave the primary key out of a row that a client wants to create. Move an override of drf-writable-nested's `delete_reverse_relations_if_need` to `perform_nested_delete_or_update`. [Rows That the User May Not List](../../core-concepts/nested-write-compatibility.md#rows-that-the-user-may-not-list) describes the rule and how a field can opt out of it._
+
+#### Auth and users
+
+- **`UserSerializer` checks passwords against the account, and the default validators are stricter** ([#978](https://github.com/arrai-innovations/vueda/issues/978)):
+    - `UserSerializer.validate` now runs `AUTH_PASSWORD_VALIDATORS` with the email and name that the write leaves, and compares `password_confirm` with `password`. VUEDA's default list adds `UserAttributeSimilarityValidator` and `NumericPasswordValidator`, so new passwords that resemble the email or name, or that hold only digits, fail. Existing passwords keep working.
+      _A subclass that overrides `validate` must call `super().validate(attrs)`, or its writes skip these checks. `validate_password` and `validate_password_confirm` remain as hooks that return the value. Remove any use of `UserSerializer.TEMPORARY_PASSWORD`, which is gone. If your project sets its own `AUTH_PASSWORD_VALIDATORS`, add `UserAttributeSimilarityValidator` with `"OPTIONS": {"user_attributes": ("email", "name")}` to get the similarity check._
+- **Creating a user, setting a password, or changing an email through `UserSerializer` requires a recent reauthentication** ([#982](https://github.com/arrai-innovations/vueda/issues/982)):
+    - A user signed in through a session who creates a user, sets a password, or changes the email address of an existing user through `UserSerializer` must have reauthenticated within `ACCOUNT_REAUTHENTICATION_TIMEOUT`. Otherwise the write answers `401` with `Reauthentication required`, or `403` for a user who has to set their own password first. A user who changes their own password this way now stays signed in, and their other sessions end.
+      _Upgrade the client together with the server: VUEDA's create and update forms then ask for the reauthentication. Any other client that writes users this way must send the user to reauthenticate when it receives that response, then send the write again. A `UserSerializer` subclass that refused self-service password changes for this reason can drop that rule._
+
+### Features
+
+#### Field types
+
+- **Labels of relation fields marked `read_only=True`** ([#622](https://github.com/arrai-innovations/vueda/issues/622)):
+    - Model info reports `labels_from_choices` and `opens_related_row` for each relation field marked `read_only=True` that names its related model. `labels_from_choices` is `true` for a primary key or slug relation. The field choices endpoint then labels the values that a request passes in `value`, from the related rows that the user may list.
+
+### Fixes
+
+#### Auth and users
+
+- **A welcome-email user write no longer stores a known placeholder password** ([GHSA-8wvc-6mj5-g8vp](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-8wvc-6mj5-g8vp)) ([#978](https://github.com/arrai-innovations/vueda/issues/978)):
+    - A user write that set `send_welcome_email_on_create` and sent no password could store `TEMPORARY_DUMMY_PASSWORD` as a working password. That happened in a create or update of a nested user, such as a customer form that also writes its user, and in a `many=True` create. Such a write now sets no password, so a new user has an unusable password until they follow the welcome email.
+      _Upgrading does not repair an account that already has the placeholder. If your project writes users through a nested serializer or with `many=True`, run the script in the advisory. It finds each affected account and replaces its password. Then ask those users to reset their passwords._
+
 ## v3.0.0b5 (2026-12-17)
 
 ### Breaking Changes
