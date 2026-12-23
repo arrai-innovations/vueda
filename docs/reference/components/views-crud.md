@@ -100,13 +100,19 @@ The create, read, and update views put their submit, action, and transition butt
 {@api vue:component:ViewList} is the entry point for a model. From top to bottom it shows:
 
 - the page title, with a button per list-level action (such as Create) in the title row;
-- an under-actions bar with the Filters and Sort triggers and the search box;
+- an under-actions bar with the Filters and Sort triggers, a bulk actions menu in the card layout, and the search box;
 - a constraints band with the active scope, filter, and sort chips, shown only while one is active;
 - an {@api vue:component:ObjectsGrid} with the records;
-- a bulk-actions strip while rows are selected;
+- in the table layout, a bulk-actions strip while rows are selected;
 - a pagination footer.
 
 The columns come from the [model config]{@term Model Config}'s `displayFields` (see {@term View Field Lists}). By default that is every field except the pk, hidden fields, and fields that the model info leaves out of the list. Each cell renders through a {@term Column Adapter}; [Customize List Column Rendering](../../guides/customize-list-column-rendering.md) lists them. The list saves the reader's page size, sort, filters, and hidden columns in the browser for each app and model; [Configure CRUD Views](../../guides/configure-crud-views.md#list-preferences) describes these list preferences.
+
+Bulk actions and workflow transitions follow the grid's layout, which [`tableBreakpoint`]{@api vue:component:ViewList:prop:tableBreakpoint} picks. In the table layout, a bar above the pagination footer shows them as buttons while rows are selected. The `bulk-action-button` and `workflow-action-button` slots replace those buttons, so they apply to the table layout only. The `button` slot also replaces bulk and workflow buttons in the table layout only. It replaces targetless action buttons, such as Create, in both layouts.
+
+In the card layout, a {@api vue:component:BulkActionsMenu} after Sort has an Actions trigger that opens a menu. Even before any row is selected, the menu lists the bulk actions under a "Bulk actions" heading and the transitions under a "Workflow" heading. A line at the top of the menu asks the reader to select rows, and its items stay unavailable until they do. Once rows are selected, the trigger and that line show how many, and an item opens the same view as the matching bar button. While rows are selected, the toolbar stays on screen as the reader scrolls down.
+
+The trigger appears when [`actions.settled`]{@api js:property:@arrai-innovations/vueda/use/useViewList#ViewListActionsGroup.settled} first becomes true. That is when both the permitted actions and the workflow transitions have loaded, so the menu shows its full set from the start. The trigger stays while either source loads again. When the list's app or model changes, the trigger hides until both sources have loaded for the new model. A switch between the layouts keeps the selection and closes an open menu.
 
 The demo below is the live component against 28 offline records. Every control works.
 
@@ -127,7 +133,7 @@ The demo below is the live component against 28 offline records. Every control w
     <span>cell values: text, date-time, and model-link column adapters print the stored value, so <code>enterprise</code> stays <code>enterprise</code></span>
     <span>toolbar: the Filters and Sort triggers sit in the under-actions bar; each add menu lists only fields not applied yet</span>
     <span>constraints band: filter chips are primary-tinted, sort chips neutral; column headers do not sort</span>
-    <span>selection: ticking a row opens the bulk-actions strip above the pagination footer, with the selection count and the bulk actions</span>
+    <span>selection: in the card layout, the toolbar's Actions menu lists the bulk actions, and ticking a row puts the selection count on its trigger. In the table layout, ticking a row opens the bulk-actions strip above the pagination footer</span>
     <span>pagination: range read-out, rows-per-page selector (<code>All</code> loads every page), and navigation</span>
     <span>theme keys: {@api theme-key:ViewList}, {@api theme-key:ObjectsGrid}, {@api theme-key:FilterChip} · source: <code>ViewList.vue</code></span>
   </footer>

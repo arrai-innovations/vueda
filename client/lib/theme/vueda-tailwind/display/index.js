@@ -8,6 +8,7 @@ import "./AvatarFallback.theme.js";
 import "./AvatarImage.theme.js";
 import "./Badge.theme.js";
 import "./BooleanDisplay.theme.js";
+import "./BulkActionsMenu.theme.js";
 import "./ClickToCopyText.theme.js";
 import "./ConsequencesBullets.theme.js";
 import "./ConstraintsBar.theme.js";
@@ -70,6 +71,7 @@ export default {
     // ---------- Menus ----------
     ResponsiveMenu: {},
     FieldPickerMenuList: {},
+    BulkActionsMenu: {},
     // ---------- Constraints band ----------
     ConstraintsBar: {},
     // ---------- Scopes ----------
