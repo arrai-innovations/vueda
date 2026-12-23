@@ -16,7 +16,13 @@ const ResponsiveMenuStub = defineComponent({
                     { ref: trigger, "data-qa": props.triggerQa, onClick: () => emit("update:open", !props.open) },
                     [props.label, slots.indicator ? slots.indicator() : h("i", { "data-qa": "caret" })],
                 ),
-                props.open ? h("div", { "data-qa": props.contentQa }, slots.default?.()) : null,
+                // Like the real dialog, the panel takes focus itself and holds a Close button beside the slotted body.
+                props.open
+                    ? h("div", { "data-qa": "menu-panel", tabindex: "-1" }, [
+                          h("div", { "data-qa": props.contentQa }, slots.default?.()),
+                          h("button", { "data-qa": "menu-close", onClick: () => emit("update:open", false) }, "Close"),
+                      ])
+                    : null,
             ]);
     },
 });
@@ -157,6 +163,22 @@ describe("lib/display/bulk-actions/BulkActionsMenu.vue", () => {
         await openMenu(wrapper);
         items(wrapper)[0].element.focus();
         expect(wrapper.vm.hasFocus()).toBe(true);
+        wrapper.unmount();
+    });
+
+    scopedIt("reports focus on the parts of the open menu around its body", async () => {
+        const wrapper = mountMenu({}, { attachTo: document.body });
+        await openMenu(wrapper);
+        for (const qa of ["menu-panel", "menu-close"]) {
+            const part = wrapper.get(`[data-qa="${qa}"]`);
+            part.element.focus();
+            expect(document.activeElement).toBe(part.element);
+            expect(wrapper.vm.hasFocus()).toBe(true);
+        }
+
+        await wrapper.get('[data-qa="menu-close"]').trigger("click");
+        await nextTick();
+        expect(wrapper.vm.hasFocus()).toBe(false);
         wrapper.unmount();
     });
 });

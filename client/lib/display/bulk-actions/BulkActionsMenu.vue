@@ -107,14 +107,13 @@ const pick = (value) => {
 };
 
 const menu = useTemplateRef("menu");
-const body = useTemplateRef("body");
 defineExpose({
     /** Moves focus to the trigger button. */
     focus: () => menu.value?.triggerElement()?.focus(),
-    /** Whether focus is on the trigger button or inside the open menu. */
+    /** Whether focus belongs to the menu: true while the menu is open, or while the trigger button has focus. */
     hasFocus: () => {
-        const focused = document.activeElement;
-        return Boolean(focused) && (focused === menu.value?.triggerElement() || Boolean(body.value?.contains(focused)));
+        const trigger = menu.value?.triggerElement();
+        return open.value || (Boolean(trigger) && document.activeElement === trigger);
     },
 });
 </script>
@@ -133,9 +132,7 @@ defineExpose({
                 {{ selectedCount }}<span :class="theme('countLabel')">{{ ` ${countLabel}` }}</span>
             </span>
         </template>
-        <div ref="body">
-            <p :class="theme('status')" data-qa="bulk-actions-menu-status">{{ status }}</p>
-            <FieldPickerMenuList :items="heldItems ?? items" qa="bulk-actions-menu" @pick="pick" />
-        </div>
+        <p :class="theme('status')" data-qa="bulk-actions-menu-status">{{ status }}</p>
+        <FieldPickerMenuList :items="heldItems ?? items" qa="bulk-actions-menu" @pick="pick" />
     </ResponsiveMenu>
 </template>
