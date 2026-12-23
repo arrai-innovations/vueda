@@ -699,6 +699,8 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
     const router = useRouter();
     const pinia = getActivePinia();
     let reauthenticationPrompted = false;
+    // Outlives the prompt: true from a refusal until a save succeeds.
+    let reauthenticationOwed = false;
     const dismissReauthenticationPrompt = () => {
         if (reauthenticationPrompted) {
             reauthenticationPrompted = false;
@@ -773,6 +775,14 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             // The record moved to its saved lookup value as soon as the update succeeded, so a `pk` change to that
             // value keeps the form's state, whether the hook, the route, or the callback below makes it.
             savedLookupValue = changedLookupValue;
+            if (reauthenticationOwed) {
+                reauthenticationOwed = false;
+                // The user confirmed their identity in another tab, so this tab's store still names the flow. A route
+                // guard waits for this request, so the redirect after the save does not ask for it again.
+                storeUser(pinia)
+                    .fetchCurrentUser({ preserveError: true })
+                    .catch(() => {});
+            }
             try {
                 await returnObject.onSubmissionSuccess({ formContext, toast, router, isUpdate, state });
             } finally {
@@ -844,6 +854,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
         }
         if (prompted) {
             reauthenticationPrompted = true;
+            reauthenticationOwed = true;
             return;
         }
         const handled = await returnObject.onSubmissionError({ error, formContext, toast, isUpdate, state });

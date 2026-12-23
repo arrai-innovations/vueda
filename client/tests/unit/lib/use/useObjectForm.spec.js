@@ -205,6 +205,15 @@ describe("lib/use/useObjectForm.js", () => {
             expect(save).toHaveBeenCalledTimes(2);
             expect(save.mock.calls[1][0].object.password).toBe("a-new-password");
             expect(objectForm.onSubmissionSuccess).toHaveBeenCalledOnce();
+            // The confirmation happened in another tab, so this tab reloads the user before it redirects.
+            expect(mockUserStore.fetchCurrentUser).toHaveBeenCalledTimes(2);
+            expect(mockUserStore.fetchCurrentUser.mock.invocationCallOrder[1]).toBeLessThan(
+                objectForm.onSubmissionSuccess.mock.invocationCallOrder[0],
+            );
+
+            await objectForm.submit();
+
+            expect(mockUserStore.fetchCurrentUser).toHaveBeenCalledTimes(2);
             open.mockRestore();
         });
 
