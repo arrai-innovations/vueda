@@ -1,0 +1,3 @@
+- **CSRF check on the sign-in and two-factor routes (`login/`, `2fa/authenticate/`, `reauthenticate/`, `2fa/reauthenticate/`, `2fa/recovery-codes/`)**:
+    - These routes now refuse a request without a valid CSRF token, as Django's CSRF middleware refuses any other form. Before, they accepted cross-site requests, so another site could sign a visitor in to the attacker's account. `who-is` now sets the CSRF cookie for a visitor who has not signed in, so that the first sign-in request can carry the token.
+      _A client other than VUEDA's own must read the CSRF cookie and send it in the `X-CSRFToken` header on these routes._

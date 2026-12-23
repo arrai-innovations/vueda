@@ -704,6 +704,21 @@ class PermissionSaveView(PermissionRequiredMixin, View):
 
 
 class VuedaAllAuthViewAdapter(APIView):
+    """
+    Run a django-allauth headless view through Django's own dispatch, and keep Django's CSRF check on it.
+
+    Django REST framework's ``APIView.as_view`` marks every view as exempt from Django's CSRF middleware, because
+    DRF checks CSRF itself during authentication. This adapter skips DRF's dispatch, so DRF's check never runs.
+    ``as_view`` therefore removes the exemption, and the CSRF middleware checks these views the same way that
+    allauth's own browser routes are checked.
+    """
+
+    @classmethod
+    def as_view(cls, **initkwargs):
+        view = super().as_view(**initkwargs)
+        view.csrf_exempt = False
+        return view
+
     def dispatch(self, request, *args, **kwargs):
         return View.dispatch(self, request, *args, **kwargs)
 

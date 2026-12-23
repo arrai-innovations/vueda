@@ -717,3 +717,46 @@ class TestChangePasswordLimit:
         assert_matches_documented_response(response, "/vueda.user/change_password/", "post")
         reauth_user.refresh_from_db()
         assert reauth_user.check_password("test-pass")
+
+
+ALLAUTH_ROUTE_NAMES = ("login2", "authenticate", "reauthenticate", "mfa_reauthenticate", "recovery_codes")
+
+
+@pytest.mark.django_db
+class TestAllAuthRoutesCheckCsrf:
+    """
+    The allauth sign-in and second-factor routes that VUEDA mounts go through Django's CSRF check, and a visitor who
+    has not signed in can get the token from who-is.
+    """
+
+    @pytest.mark.parametrize("route_name", ALLAUTH_ROUTE_NAMES)
+    def test_refuses_a_post_without_the_csrf_token(self, reauth_user, route_name):
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(reauth_user)
+
+        response = client.post(reverse(route_name), {}, format="json")
+
+        assert response.status_code == HTTPStatus.FORBIDDEN, response_body(response)
+        assert b"CSRF verification failed" in response.content
+
+    def test_who_is_sets_the_csrf_cookie_for_a_visitor_who_has_not_signed_in(self, settings):
+        client = APIClient(enforce_csrf_checks=True)
+
+        response = client.get(reverse("who-is"), format="json")
+
+        assert response.status_code == HTTPStatus.OK, response_body(response)
+        assert settings.CSRF_COOKIE_NAME in response.cookies
+
+    def test_signs_in_with_the_token_that_who_is_set(self, reauth_user, settings):
+        client = APIClient(enforce_csrf_checks=True)
+        client.get(reverse("who-is"), format="json")
+        token = client.cookies[settings.CSRF_COOKIE_NAME].value
+
+        response = client.post(
+            reverse("login2"),
+            {"email": reauth_user.email, "password": "test-pass"},
+            format="json",
+            HTTP_X_CSRFTOKEN=token,
+        )
+
+        assert response.status_code == HTTPStatus.OK, response_body(response)
