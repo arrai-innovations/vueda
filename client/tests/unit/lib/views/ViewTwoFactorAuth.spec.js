@@ -332,6 +332,20 @@ describe("lib/views/ViewTwoFactorAuth.vue", () => {
             expect(userStore.sendTwoFactorAuthenticationCode).toHaveBeenLastCalledWith({ method: "email" });
             wrapper.unmount();
         });
+
+        scopedIt("the send button requests a code without submitting the form around it", async () => {
+            formValues.method = "email";
+            const onSubmit = vi.fn((event) => event.preventDefault());
+            // The stubbed method select is required and empty, so native validation would block every submit.
+            const wrapper = mount(() => h("form", { novalidate: true, onSubmit }, h(ViewTwoFactorAuth)), {
+                attachTo: document.body,
+            });
+            await wrapper.get('[data-qa="view-two-factor-auth-resend"]').trigger("click");
+            await flushPromises();
+            expect(userStore.sendTwoFactorAuthenticationCode).toHaveBeenCalledTimes(1);
+            expect(onSubmit).not.toHaveBeenCalled();
+            wrapper.unmount();
+        });
     });
 
     describe("Authentication submission", () => {

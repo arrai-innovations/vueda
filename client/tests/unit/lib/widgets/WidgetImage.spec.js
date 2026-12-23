@@ -107,6 +107,20 @@ describe("lib/widgets/WidgetImage.vue", () => {
         expect(wrapper.findComponent(ControlFileUploadStub).exists()).toBe(true);
     });
 
+    scopedIt("removes the image inside a form without submitting the form", async () => {
+        const onSubmit = vi.fn((event) => event.preventDefault());
+        const wrapper = mount(() => h("form", { onSubmit }, h(WidgetImage)), {
+            ...mountOptions,
+            attachTo: document.body,
+        });
+        widgetContext.state.combinedValue = "/media/cat.jpg";
+        await nextTick();
+        await wrapper.get('[data-qa="image-remove"]').trigger("click");
+        expect(widgetContext.state.combinedValue).toBe(null);
+        expect(onSubmit).not.toHaveBeenCalled();
+        wrapper.unmount();
+    });
+
     scopedIt("calls ignore for persisted {name, url} values and removeIgnore for File uploads", async () => {
         const fieldState = reactive({ value: undefined });
         const ignoreFn = vi.fn();

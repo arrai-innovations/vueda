@@ -109,7 +109,7 @@ const fileURL = computed(() => {
                     >{{ fileName }}</a
                 >
                 <div :class="theme('buttonGroup')">
-                    <Button emphasis="ghost" size="icon-sm" data-qa="file-remove" @click="onRemoveFile">
+                    <Button type="button" emphasis="ghost" size="icon-sm" data-qa="file-remove" @click="onRemoveFile">
                         <component
                             :is="icon('close').component"
                             v-if="icon('close')"

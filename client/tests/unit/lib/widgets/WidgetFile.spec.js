@@ -109,6 +109,19 @@ describe("lib/widgets/WidgetFile.vue", () => {
         expect(widgetState.combinedValue).toBe(null);
     });
 
+    scopedIt("removes the file inside a form without submitting the form", async () => {
+        widgetState.combinedValue = { name: "doc.pdf", url: "/d" };
+        const onSubmit = vi.fn((event) => event.preventDefault());
+        const wrapper = mount(() => h("form", { onSubmit }, h(WidgetFile)), {
+            ...mountOptions,
+            attachTo: document.body,
+        });
+        await wrapper.get('[data-qa="file-remove"]').trigger("click");
+        expect(widgetState.combinedValue).toBe(null);
+        expect(onSubmit).not.toHaveBeenCalled();
+        wrapper.unmount();
+    });
+
     scopedIt("opens an unsaved File via an object URL in a new tab", async () => {
         // jsdom does not implement the object-URL APIs, so define them for this test.
         const originalCreate = URL.createObjectURL;

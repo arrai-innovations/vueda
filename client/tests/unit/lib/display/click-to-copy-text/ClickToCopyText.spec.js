@@ -54,4 +54,17 @@ describe("lib/display/click-to-copy-text/ClickToCopyText.vue", () => {
         await flushPromises();
         expect(toastMock.success).toHaveBeenCalledWith("done");
     });
+
+    scopedIt("copies text inside a form without submitting the form", async () => {
+        const onSubmit = vi.fn((event) => event.preventDefault());
+        const wrapper = mount(() => h("form", { onSubmit }, h(ClickToCopyText, { text: "foo" })), {
+            attachTo: document.body,
+        });
+        await wrapper.get("button[data-qa='copy-button']").trigger("click");
+        await flushPromises();
+        expect(copySpy).toHaveBeenCalledWith("foo");
+        expect(toastMock.success).toHaveBeenCalledWith("foo copied");
+        expect(onSubmit).not.toHaveBeenCalled();
+        wrapper.unmount();
+    });
 });
