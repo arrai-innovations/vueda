@@ -15,6 +15,7 @@ __all__ = (
 
 import copy
 from collections.abc import Mapping
+from functools import partial
 
 from allauth.mfa.models import Authenticator
 from dj_rest_auth.app_settings import api_settings as rest_auth_settings
@@ -517,7 +518,8 @@ class UserSerializer(VuedaSerializer):
         if requester is None or requester.pk != user.pk or not _signed_in_by_session(request, requester):
             return
         if not rest_auth_settings.LOGOUT_ON_PASSWORD_CHANGE:
-            update_session_auth_hash(request, user)
+            # A session in the cache does not roll back with the database, so it changes only once the password has.
+            transaction.on_commit(partial(update_session_auth_hash, request, user))
 
 
 class GroupSerializer(serializers.ModelSerializer):

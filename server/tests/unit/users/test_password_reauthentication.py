@@ -26,6 +26,7 @@ from rest_framework.test import force_authenticate
 from tests.conftest import reauthenticate_with_password
 from tests.store.models import Customer
 from tests.utils import FakeRequest
+from vueda.core.exceptions import VuedaValidationError
 from vueda.core.serializers import VuedaSerializer
 from vueda.core.viewsets import VuedaViewSet
 from vueda.info import registration
@@ -141,18 +142,40 @@ def test_a_recent_reauthentication_lets_a_write_set_a_password(signed_in, actor,
     assert User.objects.get(pk=actor.pk).check_password(new_password)
 
 
+class RefusedCustomerSerializer(VuedaSerializer):
+    """Saves the nested user, then refuses the write."""
+
+    user = UserSerializer()
+
+    class Meta(VuedaSerializer.Meta):
+        model = Customer
+        fields = ["id", "user"]
+
+    def update(self, instance, validated_data):
+        super().update(instance, validated_data)
+        raise VuedaValidationError({"non_field_errors": ["Refused after the user saved."]})
+
+
+class RefusedCustomerViewSet(VuedaViewSet):
+    queryset = Customer.objects.all()
+    serializer_class = RefusedCustomerSerializer
+
+
 @pytest.fixture
 def session_client(settings):
     """A client whose requests go through real URLs and ``SessionAuthentication``."""
     urlconf = ModuleType("tests.unit.users.reauthentication_urls")
     urlconf.urlpatterns = [
         path("users/<int:pk>/", UserViewSet.as_view({"get": "retrieve", "patch": "partial_update"})),
+        path("refused-customers/<int:pk>/", RefusedCustomerViewSet.as_view({"patch": "partial_update"})),
         path("", include(settings.ROOT_URLCONF)),
     ]
     settings.ROOT_URLCONF = urlconf
     return APIClient()
 
 
+# The session changes when the request commits, so the test needs a transaction that commits.
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(("logout_on_change", "next_status"), [(False, HTTPStatus.OK), (True, HTTPStatus.FORBIDDEN)])
 def test_changing_one_s_own_password_keeps_the_session_as_the_change_password_route_does(
     session_client, actor, actor_password, monkeypatch, logout_on_change, next_status
@@ -172,6 +195,27 @@ def test_changing_one_s_own_password_keeps_the_session_as_the_change_password_ro
     assert session_client.get(f"/users/{actor.pk}/").status_code == next_status
     # The user's other sessions end either way.
     assert other_session.get(f"/users/{actor.pk}/").status_code == HTTPStatus.FORBIDDEN
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_refused_write_keeps_the_session_and_the_password(session_client, actor, actor_password):
+    actor.user_permissions.add(
+        *Permission.objects.filter(codename__in=["update_customer", f"list_{User._meta.model_name}"])
+    )
+    customer = Customer.objects.create(user=actor)
+    session_client.force_login(actor)
+    reauthenticate_with_password(session_client, password=actor_password)
+
+    response = session_client.patch(
+        f"/refused-customers/{customer.pk}/",
+        {"user": {"id": actor.pk, "password": generated_password()}},
+        format="json",
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST, response.data
+    assert "Refused after the user saved." in str(response.data)
+    assert User.objects.get(pk=actor.pk).check_password(actor_password)
+    assert session_client.get(f"/users/{actor.pk}/").status_code == HTTPStatus.OK
 
 
 def test_changing_another_user_s_password_ends_their_session(session_client, actor, actor_password, target_user):
@@ -288,6 +332,19 @@ def test_a_write_without_a_signed_in_user_needs_no_reauthentication(user):
     serializer = UserSerializer(context={"request": request})
 
     serializer._check_recent_reauthentication({"password": generated_password()})
+
+
+def test_a_write_without_a_request_creates_a_user_and_changes_a_password():
+    created = UserSerializer(data=NEW_USER, context={})
+    assert created.is_valid(), created.errors
+    user = created.save()
+    password = generated_password()
+
+    updated = UserSerializer(user, data={"password": password}, partial=True, context={})
+    assert updated.is_valid(), updated.errors
+    updated.save()
+
+    assert User.objects.get(pk=user.pk).check_password(password)
 
 
 @pytest.fixture
