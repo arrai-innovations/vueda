@@ -1747,10 +1747,7 @@ class TestExpandingThroughRegisteredSerializer(BaseTestAssertResponseMixin):
         } == frozenset(response.data.keys())
         assert isinstance(response.data["customer"], int)
         assert isinstance(response.data["order_items"], list)
-        assert {"id", "customer_order", "product_option", "quantity", "formatted_name", "object_revision"} == frozenset(
-            response.data["order_items"][0].keys()
-        )
-        assert isinstance(response.data["order_items"][0]["customer_order"], int)
+        assert {"id", "product_option", "quantity"} == frozenset(response.data["order_items"][0].keys())
         assert isinstance(response.data["order_items"][0]["product_option"], dict)
         assert {
             "product",
@@ -1758,12 +1755,9 @@ class TestExpandingThroughRegisteredSerializer(BaseTestAssertResponseMixin):
             "id",
             "disabled",
             "price",
-            "formatted_name",
             "option_type",
             "name",
             "sku",
-            "quantity_available",
-            "object_revision",
         } == frozenset(response.data["order_items"][0]["product_option"])
         assert isinstance(response.data["order_items"][0]["product_option"]["product"], dict)
 
@@ -3346,7 +3340,10 @@ class TestNoExtraFieldsFormattedNameLookupExpression(
             reverse(
                 "store.ordercompositepk-detail",
                 kwargs={"pk": order_item.order.pk},
-                query={settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "order_items_composite_pks"},
+                query={
+                    settings.REST_FLEX_FIELDS2["EXPAND_PARAM"]: "order_items_composite_pks",
+                    settings.REST_FLEX_FIELDS2["FIELDS_PARAM"]: "*,order_items_composite_pks.formatted_name",
+                },
             ),
             data={"formatted_name": str(order_item.order.order_number)},
             format="json",

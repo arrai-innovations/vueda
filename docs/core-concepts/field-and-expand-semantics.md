@@ -34,9 +34,9 @@ The response holds `id`, `name`, and `owner`. The `owner` value is an object wit
 A dotted name selects a field one level down: `owner.name` is the `name` field of the expanded `owner` object. The server applies these rules at each level:
 
 - **Expanded relations stay in the response.** A relation named in `e` is returned even when `f` leaves out its name or `om` names it.
-- **Sub-fields default to all.** When `f` names no sub-field of an expanded relation, the expanded object carries every field that its serializer declares.
-- **Named sub-fields are the whole set.** When `f` names sub-fields, the expanded object carries only those. The server does not add the related object's primary key, so to identify the object, a request names its pk too, as `owner.id` does above.
-- **Wildcards apply to one level.** `*` and `~all` select every field in `f`, or every permitted expand in `e`, at the level where they appear. `owner.*` selects every field of `owner`. `*.*` is not valid and returns a `400`.
+- **Sub-fields default to the expand's own list.** An `expandable_fields` entry can pass its own `f` list, such as `"owner": (UserSerializer, {"f": ["id", "name"]})`. When the request's `f` names no sub-field of an expanded relation, the expanded object carries the fields in that list. When the entry passes no `f` list, the expanded object carries every field that its serializer declares.
+- **Named sub-fields are the whole set.** When `f` names sub-fields, the expanded object carries only those. A name outside the entry's own `f` list returns a `400`. On an action that does not [check `f`](#validation-of-f-and-e), the response leaves out each name outside the list. When the request names no field in the list, the object carries the whole list. Under a [generic foreign key expand](#generic-foreign-key-expands), the server does not check `f` names on any action, so a name outside the list is left out in the same way and returns no `400`. The server does not add the related object's primary key, so to identify the object, a request names its pk too, as `owner.id` does above.
+- **Wildcards apply to one level.** `*` and `~all` select every field in `f`, or every permitted expand in `e`, at the level where they appear. `owner.*` selects every field of `owner`, which is every field in the entry's own `f` list when the entry passes one. In `e`, `owner.*` expands every relation of `owner` that the list holds. `*.*` is not valid and returns a `400`.
 - **`available_actions` is top-level only.** An expanded object never carries {@term Available Actions}, and `f=owner.available_actions` returns a `400`.
 
 The server rejects any `e`, `f`, or `om` path deeper than {@api ext:drf-flex-fields2:rest_flex_fields2.config.MAXIMUM_EXPANSION_DEPTH}, which VUEDA sets to `4`. The response is a `400` with `Expansion depth exceeded` under `non_field_errors`.
@@ -98,7 +98,7 @@ The canonical serializer produces descriptors only when it inherits {@api py:cla
 
 The client stores the section as {@api js:property:@arrai-innovations/vueda/stores/storeModelInfo#ModelInfo.expand}, a list of {@api js:interface:@arrai-innovations/vueda/stores/storeModelInfo#ExpandInfo} objects. [Server-Client Metadata Contract](./server-client-metadata-contract#client-normalization) describes how the client renames and camelCases the keys.
 
-A view's default {@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand} is empty, so a view requests an expand only when its model config names one. The client still keeps every descriptor in `expandDetails`. The list and detail views send the configured `expand` as `e`. The create and update views send each configured expand whose form value is set as `nw`, and they send no `e` on a save. The default field lists name no sub-fields, so each expanded object arrives with all of its fields.
+A view's default {@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.expand} is empty, so a view requests an expand only when its model config names one. The client still keeps every descriptor in `expandDetails`. The list and detail views send the configured `expand` as `e`. The create and update views send each configured expand whose form value is set as `nw`, and they send no `e` on a save. The default field lists name no sub-fields, so each expanded object arrives with the fields in its entry's own `f` list. An expand whose entry passes no `f` list arrives with all of its fields.
 
 For each name in a view's `expand`, the client copies the descriptor's `f` entries into {@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.fieldDetails} under dotted keys, such as `owner.name`. The server uses the same names in `f`, so a per-field override for an expanded sub-field uses that key. A view whose `expand` is empty gets no dotted keys. Building the config checks each view's `expand` and dotted field list entries, and throws one error that names each problem:
 
@@ -179,6 +179,7 @@ On `list`, `retrieve`, `create`, `update`, and `partial_update`, [`validate_flex
 
 - An unknown `f` name returns a `400` keyed by that name. The message starts with `Invalid field.` and lists the valid fields and wildcards.
 - An unknown or unpermitted `e` name returns a `400` keyed by that name. The message starts with `Invalid expands.`, then lists the permitted expands or says `No expands are permitted.`
+- A nested expand of a relation that its parent entry's own `f` list leaves out is unknown. For example, `e=owner.group` returns a `400` when the `owner` entry's list leaves out `group`.
 - `f=pk` returns a `400`, because `pk` is not a serializer field name.
 - The server does not check `om` values.
 
