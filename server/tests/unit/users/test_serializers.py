@@ -1,3 +1,5 @@
+import secrets
+import string
 from typing import ClassVar
 
 import pytest
@@ -172,15 +174,23 @@ class TestUserSerializerCreate:
 
         assert welcome_email_calls == [user]
         assert user.has_usable_password() is False
-        assert user.check_password(UserSerializer.TEMPORARY_PASSWORD) is False
+        # The caller's data keeps its empty password: the serializer leaves it out of a copy.
+        assert data["password"] == ""
 
-    def test_create_user_with_manual_temporary_password_keeps_password(self):
+    def test_create_user_with_a_password_and_a_welcome_email_keeps_the_password(self, monkeypatch, settings):
+        settings.AUTH_PASSWORD_VALIDATORS = []
+        monkeypatch.setattr(get_user_model(), "send_welcome_email", lambda user: None)
+        # Four random digits, then four random lowercase and four random uppercase letters.
+        password = "".join(
+            secrets.choice(alphabet)
+            for alphabet in [string.digits] * 4 + [string.ascii_lowercase] * 4 + [string.ascii_uppercase] * 4
+        )
         data = {
-            "email": "manual-temp@domain.invalid",
-            "name": "Manual Temp",
-            "password": UserSerializer.TEMPORARY_PASSWORD,
-            "password_confirm": UserSerializer.TEMPORARY_PASSWORD,
-            "send_welcome_email_on_create": False,
+            "email": "welcome-with-password@domain.invalid",
+            "name": "Welcome With Password",
+            "password": password,
+            "password_confirm": password,
+            "send_welcome_email_on_create": True,
         }
 
         request = FakeRequest(data=data, method="POST")
@@ -191,5 +201,4 @@ class TestUserSerializerCreate:
 
         user = serializer.save()
 
-        assert user.has_usable_password() is True
-        assert user.check_password(UserSerializer.TEMPORARY_PASSWORD) is True
+        assert user.check_password(password) is True

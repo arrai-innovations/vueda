@@ -258,3 +258,17 @@ def test_streams_does_not_duplicate_listed_stream_apps():
     assert defaults["THIRD_PARTY_APPS"].count("object_streams") == 1
     assert defaults["VUEDA_APPS"].count("vueda.workflow.streams") == 1
     assert len(defaults["INSTALLED_APPS"]) == len(set(defaults["INSTALLED_APPS"]))
+
+
+def test_the_password_validators_include_every_validator_that_django_ships():
+    validators = get_defaults(_env())["AUTH_PASSWORD_VALIDATORS"]
+
+    assert [validator["NAME"] for validator in validators] == [
+        "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "django.contrib.auth.password_validation.CommonPasswordValidator",
+        "django.contrib.auth.password_validation.NumericPasswordValidator",
+        "pwned_passwords_django.validators.PwnedPasswordsValidator",
+    ]
+    # VUEDA's user model has one name field, which Django's default attributes leave out.
+    assert validators[0]["OPTIONS"] == {"user_attributes": ("email", "name")}
