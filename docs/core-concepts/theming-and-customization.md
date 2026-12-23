@@ -128,7 +128,7 @@ The `themeOverride` key in a theme entry holds a partial theme for the component
 2. It resolves each listed slot in the same way, and puts those classes first.
 3. It appends the slot's own classes from the default, then from the project override, then from the scoped override.
 4. It applies keys set to `false`, which remove the named classes.
-5. It passes the remaining classes to the registered class merger, if a theme has registered one.
+5. It passes the remaining classes to the active class merger, if there is one.
 
 A class merger is a function that takes a class string and returns it with conflicting classes resolved. The built-in `vueda-tailwind` theme registers a merger built on `tailwind-merge`. When two utilities set the same CSS property under the same variant, the merger keeps the later one. A `themeOverride` with `bg-amber-500` therefore replaces the default `bg-secondary`. The default `hover:bg-secondary-hover` stays unless the override also sets a hover background. Utilities that set different properties stay together, such as `text-heading` (font size) and `text-foreground` (color).
 
@@ -138,7 +138,11 @@ Without a class merger, every active class stays in the result. When two classes
 
 A component's `class` prop takes no part in this resolution. The component adds those classes after `useTheme` returns, so they do not replace theme classes. To replace a theme class on one instance, use a `themeOverride`.
 
-Another theme can register its own merger with [`setClassMerger`]{@api js:function:@arrai-innovations/vueda/use/themeRegistry#setClassMerger}, and `setClassMerger(null)` removes the merger. `patchTheme` and `overrideTheme` also apply the merger when they combine class values, so a theme registers its merger before its defaults. The `@vueda/use` theme modules do not import the Tailwind merger. Each `vueda-tailwind` theme module imports it, and each built-in component imports its theme module, so an application that uses built-in components bundles the merger.
+An application can register its own merger with [`setClassMerger`]{@api js:function:@arrai-innovations/vueda/use/themeRegistry#setClassMerger}. That merger replaces the built-in one, whether the call runs before or after a built-in theme module loads. `setClassMerger(null)` selects plain class combining, and that choice also stays in effect when a built-in theme module loads later. When `setClassMerger` runs more than once, the last call wins. A theme other than the built-in one also registers its merger with `setClassMerger`, so its call counts as one of these.
+
+`patchTheme` and `overrideTheme` also apply the active merger when they combine class values. A class that a merger removes at that point stays removed after another merger replaces it. For this reason, a theme registers its merger before its defaults. An application's merger also applies to the built-in defaults as they register if its `setClassMerger` call runs before the theme modules load. On the eager path, that call sits in a module that `main.js` imports before the aggregate module.
+
+The `@vueda/use` theme modules do not import the Tailwind merger. Each `vueda-tailwind` theme module imports it, and each built-in component imports its theme module, so an application that uses built-in components bundles the merger.
 
 ## Reserved z-index bands
 

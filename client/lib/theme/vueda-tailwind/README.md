@@ -776,9 +776,10 @@ arrays must be authored:
 
 Every component theme imports `patchTheme` from this theme's `registry.js`,
 which installs the merger before registering defaults. This keeps aggregate,
-family, and per-component imports consistent. Core and other themes do not
-import the Tailwind merger. The component's plain `class` prop stays outside
-this path; use `theme-override` to replace a default utility.
+family, and per-component imports consistent. A merger that the application
+registers with `setClassMerger` replaces this one in any load order. Core and
+other themes do not import the Tailwind merger. The component's plain `class`
+prop stays outside this path; use `theme-override` to replace a default utility.
 
 The first rule is enforced by `tests/unit/lib/theme/classClobberGuard.spec.js`,
 which resolves every registered slot across a grid of prop values and fails

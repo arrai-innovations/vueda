@@ -36,21 +36,44 @@ export const defaultTheme = shallowRef({});
 export const projectTheme = shallowRef({});
 
 /** @type {import('vue').ShallowRef<((classes: string) => string)|null>} */
-const classMerger = shallowRef(null);
+const defaultClassMerger = shallowRef(null);
 
 /**
- * Register the active theme's CSS conflict rules. Pass null to restore plain
- * class combining. Theme data and the merger are configured independently.
+ * The merger that `setClassMerger` registered. `undefined` means that no call
+ * has run, so the default merger applies. `null` selects plain class combining.
+ *
+ * @type {import('vue').ShallowRef<((classes: string) => string)|null|undefined>}
+ */
+const classMerger = shallowRef(undefined);
+
+/**
+ * Register the CSS conflict rules that remove conflicting classes when theme
+ * layers combine. The merger replaces the built-in theme's merger, whether the
+ * call runs before or after a built-in theme module loads. Pass null to select
+ * plain class combining. Theme data and the merger are configured independently.
  *
  * @param {((classes: string) => string)|null} merger - Receives active classes after false-key removals.
  * @returns {void}
  */
 export function setClassMerger(merger) {
-    classMerger.value = merger;
+    classMerger.value = merger ?? null;
 }
 
 /**
- * Combine class values, then apply the active theme's conflict rules.
+ * Register the merger that a built-in theme supplies. It applies until
+ * `setClassMerger` runs. Theme modules can load after the application's own
+ * setup, so they register here to leave the application's choice in place.
+ *
+ * @private
+ * @param {(classes: string) => string} merger - Receives active classes after false-key removals.
+ * @returns {void}
+ */
+export function setDefaultClassMerger(merger) {
+    defaultClassMerger.value = merger;
+}
+
+/**
+ * Combine class values, then apply the active class merger.
  * Keep false keys in intermediate objects so removals survive theme layering
  * and can still remove classes supplied by composed slots at resolution time.
  *
@@ -59,7 +82,7 @@ export function setClassMerger(merger) {
  */
 export function combineThemeClasses(...classes) {
     const combined = combineClasses(...classes);
-    const merger = classMerger.value;
+    const merger = classMerger.value === undefined ? defaultClassMerger.value : classMerger.value;
     if (!merger) {
         return combined;
     }
