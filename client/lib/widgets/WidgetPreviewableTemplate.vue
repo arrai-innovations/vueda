@@ -9,12 +9,15 @@ import WidgetHtml from "@vueda/widgets/WidgetHtml.vue";
 import WidgetTextInput from "@vueda/widgets/WidgetTextInput.vue";
 import WidgetTextTextarea from "@vueda/widgets/WidgetTextTextarea.vue";
 import get from "lodash-es/get.js";
+import isObject from "lodash-es/isObject.js";
+import isPlainObject from "lodash-es/isPlainObject.js";
 import omit from "lodash-es/omit.js";
 import { computed, inject } from "vue";
 
 /**
  * A widget that combines an editable input (HTML editor, plain input, or textarea) with a live
- * preview pane that substitutes `$variable` placeholders using dependency data.
+ * preview pane that substitutes `$variable` placeholders using dependency data. The preview shows each
+ * tag's sample value, and it shows no text for a tag that has no sample value.
  */
 defineOptions({
     inheritAttrs: false,
@@ -36,7 +39,11 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
-    /** The dependency key whose value supplies the tag substitution data for the preview. */
+    /**
+     * The dependency key whose value supplies the tag substitution data for the preview. That value is an object
+     * keyed by tag name, such as `name` for the tag `$name`. Each entry is an object with a `description` and a
+     * `value`, or a plain value such as `"Ana"`. The preview inserts the entry's `value`, or the plain value itself.
+     */
     tagsKey: {
         type: String,
         default: "preview_tag_data",
@@ -53,13 +60,24 @@ const widgetContext = useWidget(props, emit);
 const tagsData = computed(() => {
     return widgetContext.state.dependencyValues[props.tagsKey];
 });
+/**
+ * @param {*} value - A tag's sample value.
+ * @returns {string} The text that the preview inserts. An object has no text form, so it gives empty text.
+ */
+const sampleText = (value) => {
+    if (Array.isArray(value)) {
+        return value.map(sampleText).join(",");
+    }
+    return value == null || isObject(value) ? "" : String(value);
+};
 const renderedContent = computed(() => {
     const value = widgetContext.state.combinedValue;
     // A field with no value previews as empty text. A number or array value previews as its string form.
     let text = value == null ? "" : String(value);
     if (tagsData.value) {
         text = text.replace(/\$(\w+)/g, (match, varName) => {
-            return get(tagsData.value, varName, "");
+            const entry = get(tagsData.value, varName);
+            return sampleText(isPlainObject(entry) ? entry.value : entry);
         });
     }
     return sanitizeMessage(text);

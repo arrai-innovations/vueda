@@ -2522,8 +2522,9 @@ class VuedaReadonlySerializer(VuedaSerializer, metaclass=MakeReadonly):
 class EmailSettingsBaseSerializer(VuedaSerializer):
     """
     Serializer base for ``EmailTemplateBase`` subclasses. Uses ``TemplatedTextField``
-    for subject and body (supports Django template syntax) and ``TemplateTagsDataField``
-    for the preview legend.
+    for subject and body, which can hold the ``$name`` tags that ``render_template()``
+    replaces. Uses ``TemplateTagsDataField`` for ``preview_tag_data``, which gives the
+    tag legend its descriptions and the template preview its sample values.
     """
 
     subject = TemplatedTextField()

@@ -844,8 +844,20 @@ class SingletonModel(VuedaModel):
 class EmailTemplateBase(VuedaModel):
     """
     Abstract base for editable email templates. Stores subject, plain-text body,
-    sender address, default BCC addresses, and a ``preview_tag_data`` JSON blob
-    used to render the template preview in the admin UI.
+    sender address, default BCC addresses, and a ``preview_tag_data`` JSON object
+    that describes the ``$name`` tags for the template's editing form.
+
+    ``preview_tag_data`` is keyed by tag name, without the ``$``. Each entry is an
+    object with a ``description`` and a ``value``, or a plain value:
+
+    ```json
+    {"name": {"description": "Customer name", "value": "Ana"}, "city": "Edmonton"}
+    ```
+
+    The form's tag legend shows the ``description`` beside the tag. It shows the tag
+    alone when the entry has no ``description``. The template preview inserts the
+    ``value``, or the plain value itself. It inserts empty text for an entry that has
+    a ``description`` and no ``value``. ``render_template()`` does not read this field.
     """
 
     subject = models.CharField(max_length=255)
