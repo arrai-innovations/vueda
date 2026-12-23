@@ -65,14 +65,21 @@ patchTheme({
             class: ["contents"],
         },
         /**
-         * Class forwarded to the embedded {@api theme-key:ObjectsGrid.root}. Suppresses the grid's own card edge and
-         * radius so the ViewList strips above and below own the visible chrome; the grid renders as a flush slab
-         * between the filter strip and the pagination strip. The edge is the `hairline` inset box-shadow, not a border,
-         * so it takes `!shadow-none`: a plain `shadow-none` and `hairline` are both single-class utilities, and
-         * stylesheet order, not array order, would pick the winner.
+         * Class forwarded to the embedded {@api theme-key:ObjectsGrid.root}. Removes the grid's own radius and hairline
+         * edge, so that the table meets the edges of the content area and the strips above and below frame it. Both
+         * classes are marked important. The grid's own radius and hairline classes have the same specificity as the
+         * plain forms, so stylesheet order would otherwise pick the winner.
          */
         objectsGrid: {
-            class: ["w-full rounded-none !shadow-none"],
+            class: ["w-full !rounded-none !shadow-none"],
+        },
+        /**
+         * Class forwarded to the embedded {@api theme-key:PaginationFooter.root}. Removes the bottom radius of
+         * {@api theme-key:NavigationPaginationBar.root}, because no card surrounds the bar in this view. The class is
+         * marked important so that it applies regardless of stylesheet order.
+         */
+        paginationFooter: {
+            class: ["!rounded-none"],
         },
         /**
          * Strip beneath the title row that holds the search input and the column-hiding select. Card-toned with a

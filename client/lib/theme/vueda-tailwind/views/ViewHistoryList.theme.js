@@ -21,6 +21,23 @@ patchTheme({
             class: [],
         },
         /**
+         * Class forwarded to the embedded {@api theme-key:ObjectsGrid.root}. Removes the grid's own radius and hairline
+         * edge, so that the table meets the edges of the content area and the strips above and below frame it. Both
+         * classes are marked important. The grid's own radius and hairline classes have the same specificity as the
+         * plain forms, so stylesheet order would otherwise pick the winner.
+         */
+        objectsGrid: {
+            class: ["w-full !rounded-none !shadow-none"],
+        },
+        /**
+         * Class forwarded to the embedded {@api theme-key:PaginationFooter.root}. Removes the bottom radius of
+         * {@api theme-key:NavigationPaginationBar.root}, because no card surrounds the bar in this view. The class is
+         * marked important so that it applies regardless of stylesheet order.
+         */
+        paginationFooter: {
+            class: ["!rounded-none"],
+        },
+        /**
          * Row passthrough forwarded to the embedded {@api theme-key:ObjectsGrid.bodyRow}. Paints a 2 px primary
          * left-stripe on the first cell of every row that belongs to a revision (both `data-rev-start` and
          * `data-rev-child`), so a multi-row revision reads as a single grouped band. The card surrounding the grid

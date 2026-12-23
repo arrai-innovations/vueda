@@ -762,6 +762,7 @@ onMounted(() => {
             <pagination-footer
                 v-model:current-page="list.listState.currentPage"
                 v-model:per-page="list.listState.perPage"
+                :class="theme('paginationFooter')"
                 :loading="list.instanceList.state.loading"
                 :rows="pagination.paginateInfo?.perPage"
                 :total-records="pagination.paginateInfo?.totalRecords"
