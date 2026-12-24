@@ -124,4 +124,4 @@ Three Vite build-time variables configure the client:
 
 **Reverse mapping set after the import.** If a reverse mapping is set after `patch_django` is imported, `ObjectPermissions.perms_map` keeps the entries selected at import. Its HTTP method checks then disagree with the mapping in effect. `DynamicObjectPermissions` and `WorkflowObjectPermissions` are unaffected.
 
-**CSRF cookie name missing or wrong.** When `VITE_CSRF_COOKIE_NAME` is unset or differs from `CSRF_COOKIE_NAME`, the client sends no valid token. The server's CSRF check then answers `403` to `POST`, `PUT`, `PATCH`, and `DELETE` requests. `GET` requests still work, so the application looks healthy until the first write.
+**CSRF cookie name missing or wrong.** When `VITE_CSRF_COOKIE_NAME` is unset or differs from `CSRF_COOKIE_NAME`, the client sends no valid token. The server's CSRF check then answers `403` to `POST`, `PUT`, `PATCH`, and `DELETE` requests, sign-in included. Pages that load with `GET` still work, so the first sign-in fails with `403` even though the rest of the application looks healthy.
