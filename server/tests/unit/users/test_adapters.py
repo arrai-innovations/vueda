@@ -53,10 +53,11 @@ def test_send_sms_sends_message(settings, monkeypatch):
 
     captured = {}
 
-    def fake_add_sms(*, sender, receiver, body):
+    def fake_add_sms(*, sender, receiver, body, email_code):
         captured["sender"] = sender
         captured["receiver"] = receiver
         captured["body"] = body
+        captured["email_code"] = email_code
 
     monkeypatch.setattr("vueda.user.adapters.render_to_string", record_render_to_string)
     monkeypatch.setattr("vueda.vdq.schedulers.add_sms", fake_add_sms)
@@ -76,6 +77,7 @@ def test_send_sms_sends_message(settings, monkeypatch):
     receiver = captured["receiver"]
 
     assert captured["body"] == "Use code 123456"
+    assert captured["email_code"] == "totp_code"
     assert sender.name == "SYSTEM"
     assert sender.cell == "+18005550100"
     assert receiver.name == "Test User"
@@ -117,9 +119,11 @@ def test_send_mail_sends_message(settings, monkeypatch):
         bcc,
         reply_to,
         attachments,
+        email_code,
     ):
         captured.update(
             {
+                "email_code": email_code,
                 "sender": sender,
                 "to": to,
                 "subject": subject,
@@ -157,6 +161,7 @@ def test_send_mail_sends_message(settings, monkeypatch):
     assert captured["bcc"] is None
     assert captured["reply_to"] is None
     assert captured["attachments"] is None
+    assert captured["email_code"] == "totp_code"
     assert Sender.objects.filter(email="no-reply@domain.invalid").count() == 1
     assert Receiver.objects.filter(email="user@domain.invalid").count() == 1
 

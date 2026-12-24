@@ -11,6 +11,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.transaction import atomic
 from rest_framework import status as drf_status
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 
@@ -75,20 +76,27 @@ class DefaultSentItemViewSet(VuedaReadOnlyViewSet):
     @atomic
     @action(detail=True, bulk=True, methods=["post"])
     def resend(self, request, **kwargs):
-        if self.get_lookup_value() is not None:
-            queue_item = self.get_object()
-            new_queue_item = queue_item.clone()
-            schedule_queue_item(new_queue_item)
+        """
+        Queue a copy of each sent item to be sent again.
 
+        An item whose content has expired, such as a password reset email whose link has expired, cannot be sent
+        again. The request then answers ``400`` and queues nothing.
+        """
+        if self.get_lookup_value() is not None:
+            queue_items = [self.get_object()]
         else:
-            with transaction.atomic():
-                serializer = PrimaryKeyListSerializer(data=request.data)
-                serializer.is_valid(raise_exception=True)
-                pks = serializer.validated_data["pks"]
-                for pk in pks:
-                    queue_item = get_object_or_404(self.queryset, pk=pk)
-                    new_queue_item = queue_item.clone()
-                    schedule_queue_item(new_queue_item)
+            serializer = PrimaryKeyListSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            queue_items = [get_object_or_404(self.queryset, pk=pk) for pk in serializer.validated_data["pks"]]
+
+        expired = [queue_item.pk for queue_item in queue_items if queue_item.content_expired()]
+        if expired:
+            raise ValidationError(
+                {"pks": [f"The content of sent item {pk} has expired, so it cannot be sent again." for pk in expired]}
+            )
+        with transaction.atomic():
+            for queue_item in queue_items:
+                schedule_queue_item(queue_item.clone())
 
         return Response(status=drf_status.HTTP_200_OK, data={"message": "Successfully Queued."})
 

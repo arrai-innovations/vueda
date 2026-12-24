@@ -237,7 +237,7 @@ def test_private_attachment_view_returns_file(
 ):
     if done:
         queued_email_with_detail.fast_transition("cancel")
-    client = client_with_permissions(f"vueda_vdq.{permission}")
+    client = client_with_permissions(f"vueda_vdq.{permission}", "vueda_vdq.read_security_content")
 
     response = client.get(attachment_url)
 
@@ -301,7 +301,7 @@ def test_private_attachment_view_requires_read_access_to_a_linked_row(
             return obj.pk == other.pk
 
     monkeypatch.setattr(QueueItem, "RowLevelPermissions", OnlyOtherItem, raising=False)
-    client = client_with_permissions("vueda_vdq.read_queueitem")
+    client = client_with_permissions("vueda_vdq.read_queueitem", "vueda_vdq.read_security_content")
     response = client.get(attachment_url)
     assert response.status_code == HTTPStatus.NOT_FOUND, response_body(response)
 
@@ -403,7 +403,7 @@ def test_private_attachment_view_applies_state_permissions(
         grant_or_deny=grant,
     )
     permissions = [] if grant else ["vueda_vdq.read_queueitem"]
-    client = client_with_permissions(*permissions, groups=[group.name])
+    client = client_with_permissions(*permissions, "vueda_vdq.read_security_content", groups=[group.name])
     response = client.get(attachment_url)
     expected = HTTPStatus.OK if grant else HTTPStatus.NOT_FOUND
     assert response.status_code == expected, response_body(response)

@@ -146,13 +146,28 @@ Done states decide which endpoint lists an item, which items the resend endpoint
 
 **Queue and sent-item endpoints.** The [queue item list]{@api rest:endpoint:GET:/vueda.vdq/queueitem/} leaves out done items, and retrieving a queue item by ID works in any state. {@api py:class:vueda.vdq.models.SentItem} is a proxy model of the same table. Its manager keeps only done items, so the [sent item list]{@api rest:endpoint:GET:/vueda.vdq/sentitem/} and sent item retrieval show only done items. Both default viewsets subclass {@api py:class:vueda.core.viewsets.VuedaReadOnlyViewSet} and accept no writes. The `SEND_QUEUE_VIEWSET` and `SENT_ITEM_VIEWSET` settings can replace them. A replacement that combines {@api py:class:vueda.core.viewsets.VuedaViewSet} with {@api ext:drf:rest_framework.viewsets.ReadOnlyModelViewSet} emits a `RuntimeWarning` when Python defines the class.
 
-**Resend.** The [single]{@api rest:endpoint:POST:/vueda.vdq/sentitem/{id}/resend/} and [bulk]{@api rest:endpoint:POST:/vueda.vdq/sentitem/resend/} resend endpoints call [`SentItem.clone`]{@api py:function:vueda.vdq.models.SentItem.clone} on each sent item and schedule the copy. Both check one permission, `vueda_vdq.can_resend`. The copy is a new queue item in `queued` with the same sender, receiver, method, and content. For email, it also gets the `to`, `cc`, and `reply_to` rows and shares the original's attachment rows. The copy has no origin link.
+**Resend.** The [single]{@api rest:endpoint:POST:/vueda.vdq/sentitem/{id}/resend/} and [bulk]{@api rest:endpoint:POST:/vueda.vdq/sentitem/resend/} resend endpoints call [`SentItem.clone`]{@api py:function:vueda.vdq.models.SentItem.clone} on each sent item and schedule the copy. Both check one permission, `vueda_vdq.can_resend`. The copy is a new queue item in `queued` with the same sender, receiver, method, and content. It also keeps the original's email code, category, initiator, and content expiry time. For email, it also gets the `to`, `cc`, and `reply_to` rows and shares the original's attachment rows. The copy has no origin link. Both endpoints refuse an item whose content has expired with `400`, and then resend nothing.
 
 **Attachment cleanup.** With `VDQ_MAX_FILES_AGE_IN_SECONDS = 0`, an item that enters a done state deletes the file of each of its attachments whose linked items are all done. The attachment row stays. A {@term Dry Run} transition deletes nothing. With any other value, or with the setting unset, VDQ keeps attachment files.
 
+## Message Content Access
+
+A queue item's content is an email's `text`, `html`, and attachments, or an SMS `body`. The permissions that list or read a queue item do not show its content. The rest of the item stays visible: the sender, receiver, subject, state, and times.
+
+Each item stores an email category, which the item's email code selects through {@api py:module:vueda.vdq.registry} when the item is queued. {@api py:function:vueda.vdq.registry.may_read_content} shows the content to a user only when all of these hold:
+
+- The item's category is registered. An item whose category is no longer registered shows its content to nobody, superusers included. An item that nothing classified is in the `security` category: one queued with a code that is not registered or with no code, one queued before VDQ had categories, and one inserted without `add_email` or `add_sms`, because the column's database default is `security`.
+- The content has not expired. `content_expires_at` is set when the item is queued, from the email's registered `content_expires_after`.
+- The user holds the category's content permission.
+- The category has no content policy, or its policy allows the user.
+
+The serializers, the attachment download endpoint, the send task, and resend all apply the expiry. The send task moves an item whose content expired before it was sent to `errored`. The `vdq.delete_expired_content` Celery task runs every 5 minutes. It empties the `text`, `html`, and `body` of expired items, removes their attachment links, deletes attachments that no other item links, and sets `content_deleted_at`. The content was never history-tracked: only the queue item, sender, and receiver tables have history, and none of them stores content.
+
+The check covers VUEDA's own serializers. A project that replaces them through `QUEUE_ITEM_SERIALIZER` or `SENT_ITEM_SERIALIZER` and expands `anymail` or `sms` with serializers of its own must call {@api py:function:vueda.vdq.registry.may_read_content} itself.
+
 ## Attachment Downloads
 
-{@api py:class:vueda.vdq.views.PrivateAttachmentView} serves {@api rest:endpoint:GET:/vueda.vdq/attachments/{id}/} only to a signed-in user who can read a linked queue item or sent item. When several items share the file, the user needs access to at least one of them.
+{@api py:class:vueda.vdq.views.PrivateAttachmentView} serves {@api rest:endpoint:GET:/vueda.vdq/attachments/{id}/} only to a signed-in user who can read a linked queue item or sent item, and who may read that item's content, as [Message Content Access](#message-content-access) describes. When several items share the file, the user needs access to at least one of them.
 
 VDQ checks the querysets and permissions of the configured detail viewsets, including row and workflow state rules. By default, `vueda_vdq.read_queueitem` covers items in any state. `vueda_vdq.read_sentitem` covers only done items. Neither list permission nor resend permission grants download access on its own.
 

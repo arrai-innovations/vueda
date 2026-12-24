@@ -317,6 +317,9 @@
         "PAGE_SIZE_QUERY_PARAM": {
             "description": "Query parameter for the requested page size. Server schemas and request validation use this name. A change requires a matching client constant change."
         },
+        "PASSWORD_RESET_TIMEOUT": {
+            "description": "Lifetime in seconds of password reset and welcome links. The factory sets one day. VDQ also stops showing the content of the forgot_password and welcome_user emails after this many seconds."
+        },
         "PERMISSION_NAMES_MAPPING": {
             "description": "Maps Django permission verbs to VUEDA CRUDL verbs (create, read, update, delete, and list). The factory remaps add, change, and view. Runtime authorization and metadata read this mapping. Set it before importing vueda.core.patch_django; changing it does not rename existing permission rows."
         },

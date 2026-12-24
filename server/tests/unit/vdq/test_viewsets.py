@@ -485,7 +485,11 @@ def test_field_limited_list_limits_the_fields_of_each_expanded_detail(
 ):
     _sms_item(sms_sender, sms_receiver, sent=sent)
     api_client = client_with_permissions(
-        permission, "vueda_vdq.list_smsqueueitem", "vueda_vdq.list_sender", "vueda_vdq.list_receiver"
+        permission,
+        "vueda_vdq.list_smsqueueitem",
+        "vueda_vdq.list_sender",
+        "vueda_vdq.list_receiver",
+        "vueda_vdq.read_security_content",
     )
 
     response = api_client.get(
