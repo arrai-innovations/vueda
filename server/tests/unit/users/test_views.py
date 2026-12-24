@@ -197,6 +197,33 @@ class TestVuedaForgotPasswordView:
         assert response.status_code == HTTPStatus.NO_CONTENT
         assert sent == [("reset+active@domain.invalid", "forgot_password")]
 
+    def test_emails_the_stored_address_when_the_typed_address_differs_in_case(self, sent):
+        get_user_model().objects.create_user(email="reset+case@domain.invalid", password="testpass", name="Case")
+
+        response = self.request_reset("RESET+Case@domain.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sent == [("reset+case@domain.invalid", "forgot_password")]
+
+    @pytest.mark.parametrize(
+        ("stored", "typed"),
+        [
+            ("sam@domain.invalid", "\u017fam@domain.invalid"),
+            ("kim@domain.invalid", "\u212aim@domain.invalid"),
+            ("ian@domain.invalid", "\u0131an@domain.invalid"),
+            ("ian@domain.invalid", "\u0130an@domain.invalid"),
+        ],
+        ids=["long-s", "kelvin-sign", "dotless-i", "capital-i-with-dot"],
+    )
+    def test_refuses_a_look_alike_address_and_sends_nothing(self, sent, stored, typed):
+        get_user_model().objects.create_user(email=stored, password="testpass", name="Real")
+
+        response = self.request_reset(typed)
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert "email" in response.data
+        assert sent == []
+
     @pytest.mark.parametrize("is_active", [False, None])
     def test_answers_the_same_for_an_inactive_or_unknown_address(self, sent, is_active):
         if is_active is not None:
@@ -296,6 +323,26 @@ class TestVuedaForgotPasswordView:
             assert self.request_reset(email).status_code == HTTPStatus.TOO_MANY_REQUESTS
 
         assert sent == [("reset+active@domain.invalid", "forgot_password")]
+
+    def test_applies_one_cooldown_to_every_spelling_that_matches_the_same_account(self, sent):
+        get_user_model().objects.create_user(email="reset+fold@domain.invalid", password="testpass", name="Fold")
+
+        first = self.request_reset("reset+fold@domain.invalid")
+        # U+FF44 is a fullwidth "d". The account lookup folds it onto "d", so it names the same account.
+        second = self.request_reset("reset+fold@\uff44omain.invalid")
+
+        assert first.status_code == HTTPStatus.NO_CONTENT
+        assert second.status_code == HTTPStatus.TOO_MANY_REQUESTS
+        assert sent == [("reset+fold@domain.invalid", "forgot_password")]
+
+    # Memcached refuses a key with a space, and the other backends warn. The warning fails this test.
+    @pytest.mark.filterwarnings("error::django.core.cache.backends.base.CacheKeyWarning")
+    def test_answers_an_address_whose_domain_folds_to_a_space(self, sent):
+        # U+2002 is an en space. Django's validator accepts it in the domain, and NFKC folds it to an ASCII space.
+        response = self.request_reset("reset+space@do\u2002main.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sent == []
 
     def test_refuses_one_ip_address_past_twenty_requests_an_hour_whatever_x_forwarded_for_claims(
         self, api_client, sent, assert_matches_documented_response

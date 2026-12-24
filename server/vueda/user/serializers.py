@@ -46,6 +46,7 @@ from vueda.core.serializers import VuedaExpandableFieldsSerializerMixin
 from vueda.core.serializers import VuedaSerializer
 from vueda.user.fields import TOTPMethodChoiceField
 from vueda.user.models import TOTPDevice
+from vueda.user.validators import validate_ascii_email_local_part
 
 
 User = get_user_model()
@@ -297,6 +298,19 @@ class UserSerializer(VuedaSerializer):
         if refused:
             raise PermissionDenied("You may not change a user who holds permissions that you do not hold.")
 
+    def validate_email(self, value):
+        """
+        Refuse a new address with a non-ASCII character before the ``@``, as ``validate_ascii_email_local_part``
+        describes. An unchanged address passes, so a user whose stored address predates the rule can still be edited.
+        """
+        saved = self._saved_user()
+        if saved is None or saved.email != value:
+            try:
+                validate_ascii_email_local_part(value)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(exc.messages, code="email_local_part_not_ascii") from exc
+        return value
+
     def validate_groups(self, groups):
         """
         Return ``groups`` when the requesting user may make each group change that it describes.
@@ -529,7 +543,7 @@ class GroupSerializer(serializers.ModelSerializer):
 
 
 class ForgotPasswordSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    email = serializers.EmailField(validators=[validate_ascii_email_local_part])
 
 
 class ResetPasswordSerializer(serializers.Serializer):
