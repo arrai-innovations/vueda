@@ -396,6 +396,23 @@ class TestVuedaForgotPasswordView:
         assert response.status_code == HTTPStatus.NO_CONTENT
         assert sent == [("reset+two@domain.invalid", "forgot_password")]
 
+    def test_answers_and_waits_the_same_when_the_account_check_fails(self, sent, monkeypatch, settings, caplog):
+        settings.VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = 1.0
+        get_user_model().objects.create_user(email="reset+check@domain.invalid", password="testpass", name="Check")
+
+        def fail_check(user):
+            raise RuntimeError("a project's own rule failed")
+
+        monkeypatch.setattr(get_user_model(), "can_request_password_reset", fail_check)
+        sleeps = self.fake_clock(monkeypatch, elapsed=0.25)
+
+        response = self.request_reset("reset+check@domain.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sleeps == [pytest.approx(0.75)]
+        assert sent == []
+        assert "could not be sent" in caplog.text
+
     def test_a_failed_account_lookup_is_not_hidden(self, sent, monkeypatch):
         def fail_lookup(**lookup):
             raise OperationalError("database is down")
