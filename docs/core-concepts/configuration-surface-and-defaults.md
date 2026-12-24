@@ -41,6 +41,7 @@ After reading keys, `get_defaults` computes these settings:
 - `VUEDA_APPS` must include `vueda.history`, because the migrations of every app with a tracked model depend on it. Without it, `get_defaults` raises `ImproperlyConfigured`.
 - {@api py:class:vueda.history.middleware.VuedaHistoryMiddleware} goes into {@api ext:django:setting:MIDDLEWARE} directly after Django's `AuthenticationMiddleware`, since it reads `request.user`. The system checks `vueda_history.W001` and `vueda_history.W002` report a project that removes it or moves it before authentication.
 - `PGHISTORY_APPEND_ONLY` is `True` and `PGHISTORY_CREATED_AT_FUNCTION` is `"clock_timestamp()"`. The shipped migrations write both into their trigger SQL, so `get_defaults` sets them unconditionally.
+- `PGHISTORY_FIELD` is `pghistory.Field(null=True)`, so every copied event column allows NULL. The shipped migrations hold the event fields that it produces, so `get_defaults` sets it unconditionally.
 - The `default` database gets [`ATOMIC_REQUESTS`]{@api ext:django:setting:DATABASE-ATOMIC_REQUESTS} set to `True` and `CONN_MAX_AGE` set to `0`. On a PostgreSQL-family engine it also gets the `REPEATABLE READ` isolation level.
 - When `drf_spectacular` is importable, `get_defaults` adds it to the third-party apps, sets VUEDA's schema class in `REST_FRAMEWORK`, and adds `SPECTACULAR_SETTINGS`. Removing the package later removes these settings.
 

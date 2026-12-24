@@ -257,7 +257,13 @@ class TestHistoryActionGroups(BaseTestAssertResponseMixin, BaseTestUserMixin, Ba
         named append-only ignore the purge guide uses.
         """
         event_model = type(instance).pgh_event_model
-        snapshot = {field.attname: getattr(instance, field.attname) for field in type(instance)._meta.concrete_fields}
+        # History leaves some fields out of the event model, such as every generated field.
+        recorded = {field.attname for field in event_model._meta.concrete_fields}
+        snapshot = {
+            field.attname: getattr(instance, field.attname)
+            for field in type(instance)._meta.concrete_fields
+            if field.attname in recorded
+        }
         event = event_model.objects.create(pgh_label="update", pgh_obj_id=instance.pk, **snapshot)
         with pgtrigger.ignore(f"{event_model._meta.label}:append_only"):
             event_model.objects.filter(pk=event.pk).update(pgh_created_at=recorded_at)

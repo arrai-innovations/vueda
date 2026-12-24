@@ -18,6 +18,7 @@ from typing import TypeVar
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db.backends.postgresql.psycopg_any import IsolationLevel
+from pghistory import config as pghistory_config
 
 
 _T = TypeVar("_T")
@@ -554,6 +555,11 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
     # override would diverge from the trigger SQL in the shipped migrations, so this is not a
     # setdefault.
     return_dict["PGHISTORY_APPEND_ONLY"] = True
+    # An event column must accept every value that its tracked column has ever accepted, because
+    # append-only rows cannot be rewritten to meet a stricter rule. Every copied event field therefore
+    # allows NULL. track_model() also drops the length and precision limits, and keeps pgh_obj
+    # NOT NULL. This is written into the shipped migrations, so it is not a setdefault.
+    return_dict["PGHISTORY_FIELD"] = pghistory_config.Field(null=True)
     # Stamp each event with the moment of its own write. pghistory's default, NOW(), is the
     # transaction's start time, which would give every event of one request the same timestamp and
     # leave the history API unable to order them. Grouping does not need that shared time: a

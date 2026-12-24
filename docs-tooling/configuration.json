@@ -326,6 +326,9 @@
         "PGHISTORY_CREATED_AT_FUNCTION": {
             "description": "Uses clock_timestamp() so each event records its write time, rather than the transaction start time. This matches the trigger operations in shipped migrations."
         },
+        "PGHISTORY_FIELD": {
+            "description": "Lets every event column that pghistory copies from a tracked field allow NULL, so a migration that makes a tracked field stricter succeeds on a database with history. The factory sets this to match the event fields in shipped migrations. It reaches every event model, including one that a project builds with pghistory.track itself."
+        },
         "QUEUE_ITEM_SERIALIZER": {
             "description": "Serializer class object for queued items, selected at module import time. Supply the class itself, not a dotted import string."
         },

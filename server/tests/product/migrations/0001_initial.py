@@ -186,19 +186,11 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True, expression=models.F("name"), output_field=models.CharField()
-                    ),
-                ),
-                ("name", models.CharField(max_length=255)),
-                ("available_for_sale", models.BooleanField(db_default=True)),
+                ("name", models.CharField(null=True)),
+                ("available_for_sale", models.BooleanField(db_default=True, null=True)),
                 (
                     "buzz_words",
-                    django.contrib.postgres.fields.ArrayField(
-                        base_field=models.CharField(blank=True, max_length=255), null=True
-                    ),
+                    django.contrib.postgres.fields.ArrayField(base_field=models.CharField(blank=True), null=True),
                 ),
             ],
             options={
@@ -245,9 +237,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."available_for_sale" IS DISTINCT FROM (NEW."available_for_sale") OR OLD."buzz_words" IS DISTINCT FROM (NEW."buzz_words") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."name" IS DISTINCT FROM (NEW."name"))',
                     func='INSERT INTO "product_productevent" ("available_for_sale", "buzz_words", "id", "name", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id") VALUES (NEW."available_for_sale", NEW."buzz_words", NEW."id", NEW."name", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id"); RETURN NULL;',
-                    hash="97d77f914e667d306e4f1189730e08813288e18b",
+                    hash="6d11e794be83ba11a5e5d5f83fa45c565cb3799f",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_57ecc",
                     table="product_product",

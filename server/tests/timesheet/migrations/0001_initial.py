@@ -125,36 +125,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("date", models.DateField()),
-                ("hours", models.DecimalField(decimal_places=2, max_digits=5)),
-                (
-                    "formatted_name",
-                    models.GeneratedField(
-                        db_persist=True,
-                        expression=django.db.models.functions.text.Concat(
-                            django.db.models.functions.comparison.Cast(
-                                django.db.models.functions.datetime.Extract(models.F("date"), "year"),
-                                output_field=models.CharField(),
-                            ),
-                            models.Value("/"),
-                            django.db.models.functions.comparison.Cast(
-                                django.db.models.functions.datetime.Extract(models.F("date"), "month"),
-                                output_field=models.CharField(),
-                            ),
-                            models.Value("/"),
-                            django.db.models.functions.comparison.Cast(
-                                django.db.models.functions.datetime.Extract(models.F("date"), "day"),
-                                output_field=models.CharField(),
-                            ),
-                            models.Value(" - "),
-                            django.db.models.functions.comparison.Cast(
-                                models.F("hours"), output_field=models.CharField()
-                            ),
-                            models.Value(" hours"),
-                        ),
-                        output_field=models.CharField(),
-                    ),
-                ),
+                ("date", models.DateField(null=True)),
+                ("hours", models.DecimalField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -167,8 +139,8 @@ class Migration(migrations.Migration):
                 ("pgh_created_at", models.DateTimeField(auto_now_add=True)),
                 ("pgh_label", models.TextField(help_text="The event label.")),
                 ("id", models.IntegerField()),
-                ("period_start", models.DateField()),
-                ("period_end", models.DateField()),
+                ("period_start", models.DateField(null=True)),
+                ("period_end", models.DateField(null=True)),
             ],
             options={
                 "abstract": False,
@@ -200,6 +172,7 @@ class Migration(migrations.Migration):
             name="timesheet",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -211,6 +184,7 @@ class Migration(migrations.Migration):
             name="employee",
             field=models.ForeignKey(
                 db_constraint=False,
+                null=True,
                 on_delete=django.db.models.deletion.DO_NOTHING,
                 related_name="+",
                 related_query_name="+",
@@ -325,9 +299,9 @@ class Migration(migrations.Migration):
             trigger=pgtrigger.compiler.Trigger(
                 name="update_update",
                 sql=pgtrigger.compiler.UpsertTriggerSql(
-                    condition="WHEN (OLD.* IS DISTINCT FROM NEW.*)",
+                    condition='WHEN (OLD."date" IS DISTINCT FROM (NEW."date") OR OLD."hours" IS DISTINCT FROM (NEW."hours") OR OLD."id" IS DISTINCT FROM (NEW."id") OR OLD."timesheet_id" IS DISTINCT FROM (NEW."timesheet_id"))',
                     func='INSERT INTO "timesheet_timesheetentryevent" ("date", "hours", "id", "pgh_context_id", "pgh_created_at", "pgh_label", "pgh_obj_id", "timesheet_id") VALUES (NEW."date", NEW."hours", NEW."id", _pgh_attach_context(), clock_timestamp(), \'update\', NEW."id", NEW."timesheet_id"); RETURN NULL;',
-                    hash="b06cc305cc7d1587585123a1f8c7421c71829697",
+                    hash="f8ce50d5f1c18fd8d2226ef8fe12f944c770329a",
                     operation="UPDATE",
                     pgid="pgtrigger_update_update_f51b8",
                     table="timesheet_timesheetentry",
