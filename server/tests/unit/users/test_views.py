@@ -11,7 +11,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.db import OperationalError
 from django.test import RequestFactory
+from django.urls import resolve
 from django.urls import reverse
 from django.utils import timezone
 from hashids import Hashids
@@ -343,6 +345,97 @@ class TestVuedaForgotPasswordView:
 
         assert response.status_code == HTTPStatus.NO_CONTENT
         assert sent == []
+
+    @staticmethod
+    def fake_clock(monkeypatch, elapsed):
+        """Make the view's clock report ``elapsed`` seconds for the request, and return the list of sleeps."""
+        readings = iter((100.0, 100.0 + elapsed))
+        sleeps = []
+        monkeypatch.setattr(
+            "vueda.user.views.time", SimpleNamespace(monotonic=lambda: next(readings), sleep=sleeps.append)
+        )
+        return sleeps
+
+    @pytest.mark.parametrize("account_matches", [True, False])
+    def test_pads_every_answer_to_the_minimum_response_time(self, sent, monkeypatch, settings, account_matches):
+        settings.VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = 1.0
+        if account_matches:
+            get_user_model().objects.create_user(email="reset+pad@domain.invalid", password="testpass", name="Pad")
+        sleeps = self.fake_clock(monkeypatch, elapsed=0.25)
+
+        response = self.request_reset("reset+pad@domain.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sleeps == [pytest.approx(0.75)]
+        assert len(sent) == (1 if account_matches else 0)
+
+    def test_answers_and_waits_the_same_when_sending_the_email_fails(self, monkeypatch, settings, caplog):
+        settings.VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = 1.0
+        get_user_model().objects.create_user(email="reset+fail@domain.invalid", password="testpass", name="Fail")
+
+        class FailingAdapter:
+            def send_mail(self, to_email, to_name, code, context):
+                raise ConnectionRefusedError("mail server down")
+
+        monkeypatch.setattr("vueda.user.views.get_adapter", FailingAdapter)
+        sleeps = self.fake_clock(monkeypatch, elapsed=0.25)
+
+        response = self.request_reset("reset+fail@domain.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sleeps == [pytest.approx(0.75)]
+        assert "could not be sent" in caplog.text
+
+    def test_emails_the_account_whose_address_matches_when_a_look_alike_domain_also_matches(self, sent):
+        get_user_model().objects.create_user(email="reset+two@domain.invalid", password="testpass", name="Real")
+        # U+0131 is a dotless i. The case-insensitive lookup matches this domain too, and it is created last.
+        get_user_model().objects.create_user(email="reset+two@doma\u0131n.invalid", password="testpass", name="Other")
+
+        response = self.request_reset("reset+two@domain.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sent == [("reset+two@domain.invalid", "forgot_password")]
+
+    def test_answers_and_waits_the_same_when_the_account_check_fails(self, sent, monkeypatch, settings, caplog):
+        settings.VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = 1.0
+        get_user_model().objects.create_user(email="reset+check@domain.invalid", password="testpass", name="Check")
+
+        def fail_check(user):
+            raise RuntimeError("a project's own rule failed")
+
+        monkeypatch.setattr(get_user_model(), "can_request_password_reset", fail_check)
+        sleeps = self.fake_clock(monkeypatch, elapsed=0.25)
+
+        response = self.request_reset("reset+check@domain.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sleeps == [pytest.approx(0.75)]
+        assert sent == []
+        assert "could not be sent" in caplog.text
+
+    def test_a_failed_account_lookup_is_not_hidden(self, sent, monkeypatch):
+        def fail_lookup(**lookup):
+            raise OperationalError("database is down")
+
+        monkeypatch.setattr(get_user_model().objects, "filter", fail_lookup)
+
+        response = self.request_reset("reset+unknown@domain.invalid")
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+        assert sent == []
+
+    def test_the_routed_view_runs_outside_the_request_transaction(self):
+        # With ATOMIC_REQUESTS, a transaction around the whole view would stay open while the view waits.
+        assert "default" in resolve(reverse("forgot_password")).func._non_atomic_requests
+
+    def test_does_not_wait_when_the_request_already_took_the_minimum(self, sent, monkeypatch, settings):
+        settings.VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = 1.0
+        sleeps = self.fake_clock(monkeypatch, elapsed=1.5)
+
+        response = self.request_reset("reset+slow@domain.invalid")
+
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert sleeps == []
 
     def test_refuses_one_ip_address_past_twenty_requests_an_hour_whatever_x_forwarded_for_claims(
         self, api_client, sent, assert_matches_documented_response

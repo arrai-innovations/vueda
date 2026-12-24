@@ -63,6 +63,8 @@ A {@term Dry Run} request also rolls back, after the action body returns. Two ca
 - A view that returns an error response directly, without raising, commits the writes it made, whatever the status code.
 - Writes to a database without `ATOMIC_REQUESTS` commit, because only databases with the flag set take part. `get_defaults` sets the flag on the `default` entry it returns, so a project that replaces that entry or adds another database sets the flag itself.
 
+One VUEDA view runs outside the request transaction. {@api py:class:vueda.user.views.VuedaForgotPasswordView} runs its database work in a transaction of its own, then waits for `VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS` before it answers. A transaction around the whole request would hold a database connection idle for that wait.
+
 ## Wire Query Parameter Namespace
 
 The server and client use the same fixed query parameter names, called {@term Wire Query Parameters}. Server settings define each name, and the client holds a matching constant in {@api js:module:@arrai-innovations/vueda/utils/constants}:

@@ -20,7 +20,9 @@ __all__ = (
 
 import hashlib
 import json
+import logging
 import operator
+import time
 import unicodedata
 
 from allauth.account.internal.stagekit import get_pending_stage
@@ -46,6 +48,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Case
 from django.db.models import CharField
 from django.db.models import F
@@ -104,6 +107,9 @@ from vueda.user.throttles import ClientIPScopedRateThrottle
 from vueda.user.throttles import throttle_code_send
 
 
+logger = logging.getLogger(__name__)
+
+
 @conditional_extend_schema_decorator(
     summary="Get logged in user info",
 )
@@ -152,9 +158,10 @@ class VuedaForgotPasswordView(GenericAPIView):
     The user model's ``can_request_password_reset`` decides whether that account receives the email. An inactive
     account never receives it. The email goes to the address stored on the account, not to the address as typed.
 
-    The response is the same whether or not an account matches, so the endpoint does not reveal
-    which addresses have accounts. The one-minute cooldown applies to every address for the same
-    reason. The ``forgot_password`` throttle rate limits how many requests one IP address can make.
+    The response is the same whether or not an account matches, so the endpoint does not reveal which addresses have
+    accounts. It also takes at least ``VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS`` to answer, so that the time that
+    building and sending the email takes does not reveal it either. The one-minute cooldown applies to every address
+    for the same reason. The ``forgot_password`` throttle rate limits how many requests one IP address can make.
     """
 
     serializer_class = ForgotPasswordSerializer
@@ -162,7 +169,14 @@ class VuedaForgotPasswordView(GenericAPIView):
     throttle_classes = (ClientIPScopedRateThrottle,)
     throttle_scope = "forgot_password"
 
+    @classmethod
+    def as_view(cls, **initkwargs):
+        # ATOMIC_REQUESTS would wrap the whole request, including the wait, in one transaction, and hold a database
+        # connection idle for that time. post() opens its own transaction for the database work and waits after it.
+        return transaction.non_atomic_requests(super().as_view(**initkwargs))
+
     def post(self, request, *args, **kwargs):
+        started = time.monotonic()
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         email = serializer.validated_data["email"]
@@ -179,30 +193,58 @@ class VuedaForgotPasswordView(GenericAPIView):
             )
         cache.set(cache_key, True, timeout=60)
 
-        active_user = (
-            get_user_model()
-            .objects.filter(
-                **{
-                    "email__iexact": email,
-                    "is_active": True,
-                }
-            )
-            .first()
-        )
-        if (
-            active_user is not None
-            and active_user.can_request_password_reset()
-            and _unicode_ci_compare(email, active_user.email)
-        ):
-            context = {
-                "user": active_user,
-                "reset_url": active_user.generate_reset_url(),
-            }
-            # Send to the stored address, never to the typed one: a typed address that differs from the stored
-            # one can still match it case-insensitively, yet name a different mailbox.
-            get_adapter().send_mail(active_user.email, active_user.name, "forgot_password", context)
+        with transaction.atomic():
+            # The lookup runs for every address, so an error from it reveals nothing. It answers 500, as before.
+            active_user = _account_that_the_address_names(email)
 
+        if active_user is not None:
+            try:
+                # Everything after the lookup runs only for an account that matched, so a failure in it would reveal
+                # the account. That includes a project's own can_request_password_reset() and the callbacks that
+                # this transaction's commit runs, such as the VDQ publishing the email, so the commit happens here.
+                with transaction.atomic():
+                    if active_user.can_request_password_reset():
+                        _send_reset_link(active_user)
+            except Exception:
+                logger.exception("The forgot password email could not be sent.")
+
+        _wait_for_minimum_response_time(started)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _account_that_the_address_names(email: str):
+    """Return the active account that ``email`` names. Returns ``None`` when no account matches."""
+    # The case-insensitive lookup can match more than one account, such as an address whose domain differs only in
+    # a dotless i. Like Django's PasswordResetForm, keep only an account whose address matches under Unicode case
+    # folding.
+    candidates = get_user_model().objects.filter(**{"email__iexact": email, "is_active": True})
+    return next((user for user in candidates if _unicode_ci_compare(email, user.email)), None)
+
+
+def _send_reset_link(active_user) -> None:
+    """Email a reset link to ``active_user``."""
+    context = {
+        "user": active_user,
+        "reset_url": active_user.generate_reset_url(),
+    }
+    # Send to the stored address, never to the typed one: a typed address that differs from the stored one can still
+    # match it case-insensitively, yet name a different mailbox.
+    get_adapter().send_mail(active_user.email, active_user.name, "forgot_password", context)
+
+
+def _wait_for_minimum_response_time(started: float) -> None:
+    """
+    Sleep until ``VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS`` have passed since ``started``.
+
+    ``started`` is a ``time.monotonic()`` value from the start of the request.
+
+    Building and sending a reset email makes a request for an existing account slower than one for an unknown
+    address. Answering both no sooner than the minimum hides that difference. A mail server that is slower than the
+    minimum still shows it.
+    """
+    remaining = settings.VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS - (time.monotonic() - started)
+    if remaining > 0:
+        time.sleep(remaining)
 
 
 @conditional_extend_schema_decorator(
