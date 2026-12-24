@@ -61,7 +61,7 @@ def list_queue(client, expand):
 
 class TestVuedaRegistrations:
     def test_vueda_emails_that_carry_a_secret_are_security_emails(self):
-        for code in ("forgot_password", "welcome_user", "totp_code"):
+        for code in ("forgot_password", "password_reset", "welcome_user", "totp_code"):
             assert registry.email_category_name(code) == registry.SECURITY_CATEGORY
 
     def test_an_unregistered_email_code_is_a_standard_email(self):
@@ -73,7 +73,7 @@ class TestVuedaRegistrations:
         settings.PASSWORD_RESET_TIMEOUT = 600
         queued = timezone.now()
 
-        for code in ("forgot_password", "welcome_user"):
+        for code in ("forgot_password", "password_reset", "welcome_user"):
             assert registry.content_expires_at(code, queued) == queued + timedelta(seconds=600)
 
     def test_sign_in_code_content_expires_with_the_code(self, settings):

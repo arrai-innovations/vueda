@@ -55,7 +55,8 @@ def register_vueda_emails():
     """
     Register VUEDA's two email categories and the emails that VUEDA sends itself.
 
-    The reset and welcome links stay valid for ``PASSWORD_RESET_TIMEOUT`` seconds, and a sent sign-in code for
+    The reset links, from the forgot password form or from staff, and the welcome link stay valid for
+    ``PASSWORD_RESET_TIMEOUT`` seconds, and a sent sign-in code for
     ``VUEDA_MFA_SENT_CODE_TIMEOUT`` seconds, so their content expires at the same time. A project moves these emails
     into its own categories with ``override_email_category``.
     """
@@ -63,4 +64,7 @@ def register_vueda_emails():
     register_email_category(SECURITY_CATEGORY, content_permission="vueda_vdq.read_security_content")
     register_email("forgot_password", category=SECURITY_CATEGORY, content_expires_after=_password_reset_timeout)
     register_email("welcome_user", category=SECURITY_CATEGORY, content_expires_after=_password_reset_timeout)
+    # The password reset link that a member of staff sends. A project whose adapter does not send it yet is not
+    # affected by registering it.
+    register_email("password_reset", category=SECURITY_CATEGORY, content_expires_after=_password_reset_timeout)
     register_email("totp_code", category=SECURITY_CATEGORY, content_expires_after=_sent_code_timeout)

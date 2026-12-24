@@ -187,11 +187,11 @@ Each queue item has an email category. The category names the permission that a 
 
 VUEDA registers two categories, `standard` and `security`, and the emails that it sends itself, in {@api py:function:vueda.vdq.apps.register_vueda_emails}:
 
-| Email code                        | Category   | Content permission                | Content expires after         |
-| --------------------------------- | ---------- | --------------------------------- | ----------------------------- |
-| `forgot_password`, `welcome_user` | `security` | `vueda_vdq.read_security_content` | `PASSWORD_RESET_TIMEOUT`      |
-| `totp_code`, by email or SMS      | `security` | `vueda_vdq.read_security_content` | `VUEDA_MFA_SENT_CODE_TIMEOUT` |
-| Any other code, or none           | `standard` | `vueda_vdq.read_standard_content` | Never                         |
+| Email code                                          | Category   | Content permission                | Content expires after         |
+| --------------------------------------------------- | ---------- | --------------------------------- | ----------------------------- |
+| `forgot_password`, `password_reset`, `welcome_user` | `security` | `vueda_vdq.read_security_content` | `PASSWORD_RESET_TIMEOUT`      |
+| `totp_code`, by email or SMS                        | `security` | `vueda_vdq.read_security_content` | `VUEDA_MFA_SENT_CODE_TIMEOUT` |
+| Any other code, or none                             | `standard` | `vueda_vdq.read_standard_content` | Never                         |
 
 A project cannot change these two categories. To register a category of its own, and the emails in it, call the registry functions from the project's `AppConfig.ready()`:
 
