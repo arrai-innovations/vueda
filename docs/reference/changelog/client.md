@@ -13,6 +13,54 @@ Use this page for changes that affect client package consumers: public Vue compo
 
 <!-- towncrier release notes start -->
 
+## v3.0.0-beta.7 (2026-12-24)
+
+### Breaking Changes
+
+#### Lists and querying
+
+- **`ViewList` card layout offers bulk actions from a toolbar `BulkActionsMenu`** ([#888](https://github.com/arrai-innovations/vueda/issues/888)):
+    - In the card layout, `ViewList` renders no bulk actions bar: a `BulkActionsMenu` after Sort lists the bulk actions and workflow transitions before any row is selected, shows the selection count once rows are, and opens the same views as the bar's buttons. The table layout keeps the bar, and `tableBreakpoint` decides which of the two a list shows. [ViewList](../components/views-crud.md#viewlist) describes the menu.
+      _The card layout has no replacement for custom button content: `bulk-action-button` and `workflow-action-button` slot content no longer renders there, and a `button` slot no longer replaces bulk or workflow buttons there. Either accept the menu's own items, or set `tableBreakpoint="xs"` to keep the table layout, its bar, and its slots at every width. Code that looks up the `view-list-bulk-actions` element in the card layout, such as an end-to-end test, must look up `bulk-actions-menu-trigger` instead._
+
+### Features
+
+#### Lists and querying
+
+- **`useViewList` reports when its selection actions have loaded (`actions.settled`)** ([#888](https://github.com/arrai-innovations/vueda/issues/888)):
+    - `actions.settled` is true once both the permitted actions and the workflow transitions have loaded, and false while either loads. A custom list shell can wait for it to show the full set of bulk actions and transitions at once.
+
+#### Forms and validation
+
+- **Row layouts in stacked inlines** ([#346](https://github.com/arrai-innovations/vueda/issues/346)):
+    - Fill the `field(<relation>)fields` slot of a form or view to arrange the fields of each row in a stacked or singular inline, with sections, `FormGrid` columns, and per-field widths. Fill `fieldset-fields` to use one layout for every such inline in the form. [Arrange the Fields in Each Row](../../guides/render-relations-as-inlines.md#arrange-the-fields-in-each-row) shows an example.
+
+#### Components and theming
+
+- **`BulkActionsMenu` component** ([#888](https://github.com/arrai-innovations/vueda/issues/888)):
+    - A toolbar menu of the bulk actions and workflow transitions that apply to selected rows, which `ViewList` uses in its card layout. It takes `bulkActions`, `transitions`, and `selectedCount`, plus a prop for each piece of its text, and emits `pick` with the chosen action's name. [ViewList](../components/views-crud.md#viewlist) describes how it behaves.
+- **`ResponsiveMenu` trigger indicator and grouped, unavailable `FieldPickerMenuList` rows** ([#888](https://github.com/arrai-innovations/vueda/issues/888)):
+    - `ResponsiveMenu` takes an `indicator` slot that replaces the caret at the end of its trigger, and exposes `triggerElement()`. `FieldPickerMenuList` items take a `group`, which renders the rows under a heading per group, and `disabled`, which marks a row `aria-disabled="true"` and keeps it focusable without emitting `pick`.
+
+### Fixes
+
+#### Forms and validation
+
+- **Buttons that submitted the form around them (`ClickToCopyText`, `WidgetFile`, `WidgetImage`, `ViewTwoFactorAuth`)** ([#898](https://github.com/arrai-innovations/vueda/issues/898)):
+    - The copy button, **Remove file**, **Remove image**, and the button that sends a two-factor code no longer submit the enclosing form. On an update form, a click on **Remove file** or **Remove image** could save the record before the user chose to save it.
+- **Action forms open without field errors (`ActionForm`, `ModelActionForm`, `ViewAction`)** ([#935](https://github.com/arrai-innovations/vueda/issues/935)):
+    - An empty required field shows its error after the user submits the form, instead of when the form opens. The confirm button is therefore enabled when the form opens. Without `hasInput`, the first submit sends the action even when a required field is empty.
+      _Pass `has-input` to each action form that has required fields, so that the form checks them before it sends the action. Also pass `:require-modified="false"` if the user may submit the form without changing a field._
+
+#### Field types
+
+- **Date and time limits through `widgetProps`** ([#1006](https://github.com/arrai-innovations/vueda/issues/1006)):
+    - A `minValue` or `maxValue` in `widgetProps` now limits a date, date range, time, or time range field, from model config or from a view prop. Any class instance in `widgetProps` or `fieldProps` now reaches the component with its methods.
+      _Remove any wrapper widget whose only purpose is to set these limits, and set them in `widgetProps`._
+- **Sample values and descriptions in `preview_tag_data` (`WidgetPreviewableTemplate`, `WidgetTemplateLegend`)** ([#1007](https://github.com/arrai-innovations/vueda/issues/1007)):
+    - An entry can hold both a description and a sample value, as in `{"name": {"description": "Customer name", "value": "Ana"}}`. The legend shows the description, and the preview inserts the value. A plain value such as `{"name": "Ana"}` still works, and the legend then shows the tag alone.
+      _Add a `value` to each entry that has a `description`, so that the preview shows sample text for the tag._
+
 ## v3.0.0-beta.6 (2026-12-22)
 
 ### Breaking Changes
