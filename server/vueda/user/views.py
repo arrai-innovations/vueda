@@ -18,8 +18,10 @@ __all__ = (
     "totp_code",
 )
 
+import hashlib
 import json
 import operator
+import unicodedata
 
 from allauth.account.internal.stagekit import get_pending_stage
 from allauth.account.stages import LoginStageController
@@ -148,7 +150,7 @@ class VuedaForgotPasswordView(GenericAPIView):
     Email a password reset link to the active account with the given address.
 
     The user model's ``can_request_password_reset`` decides whether that account receives the email. An inactive
-    account never receives it.
+    account never receives it. The email goes to the address stored on the account, not to the address as typed.
 
     The response is the same whether or not an account matches, so the endpoint does not reveal
     which addresses have accounts. The one-minute cooldown applies to every address for the same
@@ -165,7 +167,11 @@ class VuedaForgotPasswordView(GenericAPIView):
         serializer.is_valid(raise_exception=True)
         email = serializer.validated_data["email"]
 
-        cache_key = f"password-forgot-cooldown:{email.lower()}"
+        # Every spelling that matches the same account must share one key: the account lookup folds case and
+        # compatibility characters, such as a fullwidth letter in the domain, so the key folds them the same way.
+        # The folded address is hashed, because folding can produce a space, which cache backends refuse in a key.
+        folded = unicodedata.normalize("NFKC", email).casefold()
+        cache_key = f"password-forgot-cooldown:{hashlib.sha256(folded.encode()).hexdigest()}"
         if cache.get(cache_key):
             return Response(
                 {"detail": "You must wait before requesting another password reset."},
@@ -192,7 +198,9 @@ class VuedaForgotPasswordView(GenericAPIView):
                 "user": active_user,
                 "reset_url": active_user.generate_reset_url(),
             }
-            get_adapter().send_mail(email, active_user.name, "forgot_password", context)
+            # Send to the stored address, never to the typed one: a typed address that differs from the stored
+            # one can still match it case-insensitively, yet name a different mailbox.
+            get_adapter().send_mail(active_user.email, active_user.name, "forgot_password", context)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
