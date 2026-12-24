@@ -279,6 +279,7 @@ export function useActionForm(formContext, props) {
 
         localActionState.errored = false;
         localActionState.error = null;
+        formContext.recordSubmission();
         try {
             await performAction({ formValues: formContext.state.submittingValues, dryRun }, dryRun, generation);
         } finally {

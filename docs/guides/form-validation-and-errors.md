@@ -82,6 +82,7 @@ async function submit() {
     if (blockingErrors.length) {
         return;
     }
+    formContext.recordSubmission();
     try {
         await submitFn(formContext.state.submittingValues);
     } catch (error) {
@@ -97,11 +98,12 @@ async function submit() {
 1. [`setAllTouched`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.setAllTouched} and `await nextTick()` let the required and `validate` checks run on fields that the user never touched.
 2. Errors under the `server` code do not block, so the user can resubmit and the server checks again. Errors on an {@term Ignored Field} do not block either.
 3. [`submittingValues`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContextRawState.submittingValues} leaves ignored fields out of the payload.
-4. [`handleServerFormValidationError`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.handleServerFormValidationError} writes the response's errors into the form as {@term Server Feedback}. A `ConfirmationRequiredError` belongs to the confirmation flow in [Require Confirmation Before a Write](require-write-confirmation.md).
+4. [`recordSubmission`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.recordSubmission} copies the values that the request sends. A field's server errors stay until the user leaves it with a value that differs from this copy.
+5. [`handleServerFormValidationError`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.handleServerFormValidationError} writes the response's errors into the form as {@term Server Feedback}. A `ConfirmationRequiredError` belongs to the confirmation flow in [Require Confirmation Before a Write](require-write-confirmation.md).
 
 ## Clear Related Server Errors on Blur
 
-A field's server errors clear when the field blurs. When one field's value causes a server error on another field, set [`clearServerErrorDependents`]{@api vue:component:FormField:prop:clearServerErrorDependents} on the field that the user edits. `$parent` stands for the parent path of the blurred field, so inside an {@term Inline} it names the same row.
+A field's server errors clear when the user changes its value and leaves the field. They stay when the user leaves the field with the value that the last request sent. When one field's value causes a server error on another field, set [`clearServerErrorDependents`]{@api vue:component:FormField:prop:clearServerErrorDependents} on the field that the user edits. `$parent` stands for the parent path of the blurred field, so inside an {@term Inline} it names the same row.
 
 Set it in the model config's [`fieldProps`]{@api js:property:@arrai-innovations/vueda/stores/storeModelConfig#ModelConfig.fieldProps} with [`setConfig`]{@api js:method:@arrai-innovations/vueda/stores/storeModelConfig#storeModelConfig.setConfig}, keyed by field path. The [`fieldProps` prop of `FormModel`]{@api vue:component:FormModel:prop:fieldProps} takes the same map:
 
@@ -120,7 +122,7 @@ storeModelConfig().setConfig(
 );
 ```
 
-Blurring `line_items[2].sku` clears the server errors on `line_items[2].quantity` and `line_items[2].price`. Clearing goes one step: the dependents' own dependents keep their errors.
+Changing `line_items[2].sku` and leaving it clears the server errors on `line_items[2].quantity` and `line_items[2].price`. Clearing goes one step: the dependents' own dependents keep their errors.
 
 ## Show Form-Level and Field Errors
 
@@ -227,7 +229,7 @@ Write one branch per object shape that your server sends.
 
 - Submitting invalid data shows each error under its field.
 - Non-field errors appear in the form's `FormMessage`.
-- Blurring a field that had a server error clears that error.
+- Leaving a field that has a server error keeps the error while the field holds its submitted value. Changing the value and leaving the field clears the error.
 - With only server errors left, submitting sends the request again.
 - In `ViewCreate`, `ViewUpdate`, or another `useObjectForm` form, an empty required field blocks submission with a "Pre-save Validation Failed" toast. [Form State and Validation Lifecycle](../core-concepts/form-state-and-validation-lifecycle.md) describes when `ActionForm` blocks on local errors.
 - Structured non-field objects render through your `FormMessage` slot override, or as `name: value` lines without one.
@@ -237,6 +239,6 @@ Write one branch per object shape that your server sends.
 
 **Form feedback is empty after a failed request.** Check the response status. Only a 400 on a write becomes `FormValidationError`. A 403, a 500, or any error on a read becomes `FetchError` or {@api js:class:@arrai-innovations/vueda/utils/errors#ListFilterError}, which never reaches form state. [Error and Validation Contract](../core-concepts/error-and-validation-contract.md) lists the class that each adapter throws.
 
-**Server errors do not clear after editing a field.** Blur clears them, and a value change alone does not. Check that the field component calls [`FieldContext.blur()`]{@api js:property:@arrai-innovations/vueda/use/useField#FieldContext.blur} when its input loses focus.
+**Server errors do not clear after editing a field.** They clear when the field blurs with a value that differs from the submitted one. A value change alone does not clear them. Check that the field component calls [`FieldContext.blur()`]{@api js:property:@arrai-innovations/vueda/use/useField#FieldContext.blur} when its input loses focus.
 
 **A custom submit handler does not block on local errors.** Call `setAllTouched()` and `await nextTick()` before reading the errors, as in [Ingest Server Errors in a Custom Submit Handler](#ingest-server-errors-in-a-custom-submit-handler).

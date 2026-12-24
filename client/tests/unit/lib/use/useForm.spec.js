@@ -1625,6 +1625,264 @@ describe("lib/use/useForm.js", () => {
                     expect(formContext.state.messages).toEqual({});
                 });
             });
+            describe("recordSubmission", () => {
+                const initialValues = { mrr: "1200", account: "Acme", rows: [{ q: 1 }] };
+
+                scopedIt("starts with no recorded submission", () => {
+                    const { formContext } = getForm({ initialValues: cloneDeep(initialValues) });
+                    expect(formContext.state.lastSubmission).toBeNull();
+                });
+                scopedIt("copies the values and the submit-as-null marks", () => {
+                    const { formContext } = getForm({ initialValues: cloneDeep(initialValues) });
+                    formContext.submitAsNull("account");
+
+                    formContext.recordSubmission();
+
+                    expect(formContext.state.lastSubmission).toEqual({
+                        values: initialValues,
+                        submittedAsNull: { account: true },
+                        removedItems: [],
+                    });
+                });
+                scopedIt("keeps the copy when the form changes after the request", () => {
+                    const { formContext } = getForm({ initialValues: cloneDeep(initialValues) });
+                    formContext.recordSubmission();
+
+                    formContext.updateValue("mrr", "900");
+                    formContext.updateValue("rows[0].q", 2);
+                    formContext.submitAsNull("account");
+
+                    expect(formContext.state.lastSubmission).toEqual({
+                        values: initialValues,
+                        submittedAsNull: {},
+                        removedItems: [],
+                    });
+                });
+                scopedIt("stores a copy that Vue does not track", () => {
+                    const { formContext } = getForm({ initialValues: cloneDeep(initialValues) });
+                    formContext.recordSubmission();
+
+                    expect(vue.isProxy(formContext.state.lastSubmission)).toBe(false);
+                    expect(vue.isProxy(formContext.state.lastSubmission.values.rows)).toBe(false);
+                });
+                scopedIt("replaces the copy on each request", () => {
+                    const { formContext } = getForm({ initialValues: cloneDeep(initialValues) });
+                    formContext.recordSubmission();
+                    formContext.updateValue("mrr", "900");
+
+                    formContext.recordSubmission();
+
+                    expect(formContext.state.lastSubmission.values.mrr).toBe("900");
+                });
+                scopedIt("drops the copy when new initial values reset the form", async () => {
+                    const { formProps, formContext } = getForm({ initialValues: cloneDeep(initialValues) });
+                    formContext.recordSubmission();
+
+                    formProps.initialValues = { ...cloneDeep(initialValues), mrr: "900" };
+                    await flushPromises();
+
+                    expect(formContext.state.lastSubmission).toBeNull();
+                });
+            });
+            describe("clearChangedServerErrors", () => {
+                const serverFeedback = () =>
+                    new ServerFeedbackError("Server feedback", {
+                        errors: { mrr: ["MRR error"], account: ["Account error"], "rows.0.q": ["Row error"] },
+                        messages: { mrr: ["MRR warning"] },
+                    });
+                const submittedForm = () => {
+                    const { formContext } = getForm({
+                        initialValues: { mrr: "1200", account: "Acme", rows: [{ q: 1 }] },
+                    });
+                    formContext.recordSubmission();
+                    formContext.handleServerFormValidationError(serverFeedback());
+                    return formContext;
+                };
+
+                scopedIt("keeps the server feedback on a field that still holds its submitted value", () => {
+                    const formContext = submittedForm();
+
+                    formContext.clearChangedServerErrors("mrr");
+
+                    expect(formContext.state.errors.mrr).toEqual({ server: ["MRR error"] });
+                    expect(formContext.state.messages.mrr).toEqual({ server: ["MRR warning"] });
+                });
+                scopedIt("keeps the feedback on a field that changed and changed back", () => {
+                    const formContext = submittedForm();
+                    formContext.updateValue("mrr", "900");
+                    formContext.updateValue("mrr", "1200");
+
+                    formContext.clearChangedServerErrors("mrr");
+
+                    expect(formContext.state.errors.mrr).toEqual({ server: ["MRR error"] });
+                });
+                scopedIt("clears the server feedback on a field that differs from its submitted value", () => {
+                    const formContext = submittedForm();
+                    formContext.updateValue("mrr", "900");
+
+                    formContext.clearChangedServerErrors("mrr");
+
+                    expect(formContext.state.errors.mrr).toBeUndefined();
+                    expect(formContext.state.messages.mrr).toBeUndefined();
+                    expect(formContext.state.errors.account).toEqual({ server: ["Account error"] });
+                });
+                scopedIt("clears the dependents' feedback along with a changed field's", () => {
+                    const formContext = submittedForm();
+                    formContext.updateValue("mrr", "900");
+
+                    formContext.clearChangedServerErrors("mrr", ["account"]);
+
+                    expect(formContext.state.errors.mrr).toBeUndefined();
+                    expect(formContext.state.errors.account).toBeUndefined();
+                });
+                scopedIt("keeps the dependents' feedback while the field holds its submitted value", () => {
+                    const formContext = submittedForm();
+
+                    formContext.clearChangedServerErrors("mrr", ["account"]);
+
+                    expect(formContext.state.errors.account).toEqual({ server: ["Account error"] });
+                });
+                scopedIt("compares a row field by its path", () => {
+                    const formContext = submittedForm();
+
+                    formContext.clearChangedServerErrors("rows[0].q");
+                    expect(formContext.state.errors["rows[0].q"]).toEqual({ server: ["Row error"] });
+
+                    formContext.updateValue("rows[0].q", 2);
+                    formContext.clearChangedServerErrors("rows[0].q");
+                    expect(formContext.state.errors["rows[0].q"]).toBeUndefined();
+                });
+                scopedIt("clears the feedback when the field's submit-as-null mark changed", () => {
+                    const formContext = submittedForm();
+                    formContext.submitAsNull("account");
+
+                    formContext.clearChangedServerErrors("account");
+
+                    expect(formContext.state.errors.account).toBeUndefined();
+                });
+                scopedIt("clears the feedback when no request was recorded", () => {
+                    const { formContext } = getForm({ initialValues: { mrr: "1200" } });
+                    formContext.handleServerFormValidationError(
+                        new ServerFeedbackError("Server feedback", { errors: { mrr: ["MRR error"] }, messages: {} }),
+                    );
+
+                    formContext.clearChangedServerErrors("mrr");
+
+                    expect(formContext.state.errors.mrr).toBeUndefined();
+                });
+                describe("after a list item is removed", () => {
+                    // Submits `rows`, then returns a server error on each of `errorPaths`.
+                    const submittedRows = (rows, errorPaths) => {
+                        const { formContext } = getForm({ initialValues: { rows } });
+                        formContext.recordSubmission();
+                        formContext.handleServerFormValidationError(
+                            new ServerFeedbackError("Server feedback", {
+                                errors: Object.fromEntries(errorPaths.map((path) => [path, [`${path} error`]])),
+                                messages: {},
+                            }),
+                        );
+                        return formContext;
+                    };
+
+                    scopedIt("keeps the feedback on an unchanged field in a later row", () => {
+                        const formContext = submittedRows([{ q: 1 }, { q: 5 }], ["rows[1].q"]);
+                        formContext.removeArrayItem("rows", 0);
+
+                        formContext.clearChangedServerErrors("rows[0].q");
+
+                        expect(formContext.state.errors["rows[0].q"]).toEqual({ server: ["rows[1].q error"] });
+                    });
+                    scopedIt("clears the feedback on a later row's field that takes the removed row's value", () => {
+                        const formContext = submittedRows([{ q: 1 }, { q: 5 }], ["rows[1].q"]);
+                        formContext.removeArrayItem("rows", 0);
+                        formContext.updateValue("rows[0].q", 1);
+
+                        formContext.clearChangedServerErrors("rows[0].q");
+
+                        expect(formContext.state.errors["rows[0].q"]).toBeUndefined();
+                    });
+                    scopedIt("keeps the feedback on an unchanged field in an earlier row", () => {
+                        const formContext = submittedRows([{ q: 1 }, { q: 5 }], ["rows[0].q"]);
+                        formContext.removeArrayItem("rows", 1);
+
+                        formContext.clearChangedServerErrors("rows[0].q");
+
+                        expect(formContext.state.errors["rows[0].q"]).toEqual({ server: ["rows[0].q error"] });
+                    });
+                    scopedIt("follows a row through several removals", () => {
+                        const formContext = submittedRows([{ q: 1 }, { q: 2 }, { q: 3 }, { q: 4 }], ["rows[3].q"]);
+                        formContext.removeArrayItem("rows", 1);
+                        formContext.removeArrayItem("rows", 0);
+
+                        formContext.clearChangedServerErrors("rows[1].q");
+                        expect(formContext.state.errors["rows[1].q"]).toEqual({ server: ["rows[3].q error"] });
+
+                        formContext.updateValue("rows[1].q", 2);
+                        formContext.clearChangedServerErrors("rows[1].q");
+                        expect(formContext.state.errors["rows[1].q"]).toBeUndefined();
+                    });
+                    scopedIt("follows a nested row through removals in both lists", () => {
+                        const formContext = submittedRows(
+                            [{ lines: [{ q: 1 }] }, { lines: [{ q: 2 }, { q: 3 }] }],
+                            ["rows[1].lines[1].q"],
+                        );
+                        formContext.removeArrayItem("rows[1].lines", 0);
+                        formContext.removeArrayItem("rows", 0);
+
+                        formContext.clearChangedServerErrors("rows[0].lines[0].q");
+                        expect(formContext.state.errors["rows[0].lines[0].q"]).toEqual({
+                            server: ["rows[1].lines[1].q error"],
+                        });
+
+                        formContext.updateValue("rows[0].lines[0].q", 2);
+                        formContext.clearChangedServerErrors("rows[0].lines[0].q");
+                        expect(formContext.state.errors["rows[0].lines[0].q"]).toBeUndefined();
+                    });
+                    scopedIt("compares a later row's submit-as-null mark with its own submitted mark", () => {
+                        const { formContext } = getForm({ initialValues: { rows: [{ q: 1 }, { q: 5 }] } });
+                        formContext.submitAsNull("rows[1].q");
+                        formContext.recordSubmission();
+                        formContext.handleServerFormValidationError(
+                            new ServerFeedbackError("Server feedback", {
+                                errors: { "rows[1].q": ["bad"] },
+                                messages: {},
+                            }),
+                        );
+                        formContext.removeArrayItem("rows", 0);
+
+                        formContext.clearChangedServerErrors("rows[0].q");
+
+                        expect(formContext.state.errors["rows[0].q"]).toEqual({ server: ["bad"] });
+                    });
+                    scopedIt("clears the feedback on the list itself", () => {
+                        const formContext = submittedRows([{ q: 1 }, { q: 5 }], ["rows"]);
+                        formContext.removeArrayItem("rows", 0);
+
+                        formContext.clearChangedServerErrors("rows");
+
+                        expect(formContext.state.errors.rows).toBeUndefined();
+                    });
+                    scopedIt("compares with the rows of the latest request", () => {
+                        const formContext = submittedRows([{ q: 1 }, { q: 5 }, { q: 9 }], []);
+                        formContext.removeArrayItem("rows", 0);
+                        formContext.recordSubmission();
+                        formContext.handleServerFormValidationError(
+                            new ServerFeedbackError("Server feedback", {
+                                errors: { "rows[0].q": ["bad"] },
+                                messages: {},
+                            }),
+                        );
+
+                        formContext.clearChangedServerErrors("rows[0].q");
+
+                        expect(formContext.state.errors["rows[0].q"]).toEqual({ server: ["bad"] });
+                    });
+                });
+                scopedIt("throws without a field name", () => {
+                    const formContext = submittedForm();
+                    expect(() => formContext.clearChangedServerErrors()).toThrow("No name provided");
+                });
+            });
         });
         describe("Touch & Focus Management", () => {
             describe("setTouched", () => {

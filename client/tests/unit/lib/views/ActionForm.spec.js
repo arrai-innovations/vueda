@@ -144,6 +144,8 @@ function createFormContext(overrides = {}) {
         setAllTouched: vi.fn(),
         handleServerFormValidationError: vi.fn(),
         clearServerErrors: vi.fn(),
+        clearChangedServerErrors: vi.fn(),
+        recordSubmission: vi.fn(),
         isErrorShownInPlace: (path) => path === NON_FIELD_ERRORS_KEY || !!state.showsErrors?.[path],
         ...overrides.methods,
     };

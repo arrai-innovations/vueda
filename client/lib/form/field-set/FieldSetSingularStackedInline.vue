@@ -72,12 +72,12 @@ const holdsOnlyKey = computed(() => isRelatedKey(fieldSetContext.state.value));
 const canRemove = computed(() => !fieldSetContext.state.required);
 const markedForRemoval = ref(false);
 const setMarkedForRemoval = (marked) => {
-    fieldSetContext.blur();
     if (marked) {
         fieldSetContext.submitAsNull();
     } else {
         fieldSetContext.removeSubmitAsNull();
     }
+    fieldSetContext.blur();
     markedForRemoval.value = !!marked;
 };
 const clearMark = () => {
@@ -114,8 +114,8 @@ const addInline = () => {
     if (!fieldSetInline.state.internalVisible) {
         fieldSetInline.setVisibility(true);
     }
-    fieldSetContext.blur();
     fieldSetContext.state.value = fieldSetInline.getEmptyFieldObject();
+    fieldSetContext.blur();
 };
 
 watch(
@@ -133,8 +133,8 @@ watch(
 );
 
 const clearField = () => {
-    fieldSetContext.blur();
     fieldSetContext.state.value = null;
+    fieldSetContext.blur();
 };
 
 /* todo: this field seems very copy and pasted from FieldSetStackedInline, could

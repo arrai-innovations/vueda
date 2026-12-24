@@ -578,7 +578,7 @@ Registering a model with `register_serializer` and no viewset. The model gets fi
 
 ## Server Feedback
 
-Validation errors and {@term Warning Confirmation} warnings from the server, stored in the {@term Form Context} under the reserved `server` code. Local validation cannot write that code. A field's server feedback clears when the field blurs, and remaining server errors do not block the next submit.
+Validation errors and {@term Warning Confirmation} warnings from the server, stored in the {@term Form Context} under the reserved `server` code. Local validation cannot write that code. A field's server feedback clears when the user changes the field's value and leaves the field. Remaining server errors do not block the next submit.
 
 - Names: [`ServerFeedbackError`]{@api js:class:@arrai-innovations/vueda/utils/errors#ServerFeedbackError}; [`FormValidationError`]{@api js:class:@arrai-innovations/vueda/utils/errors#FormValidationError}; [`handleServerFormValidationError`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.handleServerFormValidationError}; [`clearServerErrors`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.clearServerErrors}
 - Described in: [Form State and Validation Lifecycle](../core-concepts/form-state-and-validation-lifecycle.md#server-validation-ingestion-and-clearing)

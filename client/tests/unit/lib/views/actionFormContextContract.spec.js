@@ -171,6 +171,8 @@ describe("lib/**/*.vue", () => {
                 focus: vi.fn(),
                 blur: vi.fn(),
                 clearServerErrors: vi.fn(),
+                clearChangedServerErrors: vi.fn(),
+                recordSubmission: vi.fn(),
                 registerIsModifiedHook: vi.fn(() => "modified-hook"),
                 unregisterIsModifiedHook: vi.fn(),
                 registerIsRequiredHook: vi.fn(() => "required-hook"),

@@ -13,7 +13,7 @@ import isEqual from "lodash-es/isEqual.js";
 import omit from "lodash-es/omit.js";
 import set from "lodash-es/set.js";
 import update from "lodash-es/update.js";
-import { computed, provide, reactive, readonly, ref, toRef, watch } from "vue";
+import { computed, markRaw, provide, reactive, readonly, ref, toRaw, toRef, watch } from "vue";
 
 /**
  * @module use/useForm
@@ -45,6 +45,8 @@ import { computed, provide, reactive, readonly, ref, toRef, watch } from "vue";
  * @property {string|null} focused - The currently focused field (if any).
  * @property {boolean} submitted - Whether the form has had a submission attempt (set by setAllTouched, cleared by
  *  reset).
+ * @property {FormSubmission|null} lastSubmission - The values that the last request sent, as `recordSubmission` copied
+ *  them. `null` before the first request and after a reset.
  *
  * // *** Tracking & Modification ***
  * @property {import('@vueda/use/useReactiveHookRegistry.js').ComputedAggregates} modified - Tracks modified fields.
@@ -77,6 +79,14 @@ import { computed, provide, reactive, readonly, ref, toRef, watch } from "vue";
  * @property {boolean} renderErrored - Whether any field in the form failed to render.
  * @property {Error|null} renderError - The error of the first field in `renderFailures`, or `null` when no field
  *  failed.
+ */
+
+/**
+ * @typedef {object} FormSubmission
+ * @property {FieldValues} values - A copy of the form's values when the request was sent.
+ * @property {{[path: string]: true}} submittedAsNull - A copy of the paths that the request sent as `null`.
+ * @property {{name: string, index: number}[]} removedItems - The list items that `removeArrayItem` removed since the
+ *  copy, oldest first. Each entry holds the list's path and the item's index at the time of its removal.
  */
 
 /**
@@ -147,6 +157,21 @@ const deleteValue = (state, name) => {
 };
 
 /**
+ * Splits a path at its index in a list.
+ *
+ * @param {string} path
+ * @param {string} listName - The list's path.
+ * @returns {{index: number, rest: string}|null} The item's index and the path under the item. It is null when the path
+ *  is outside the list's items.
+ * @private
+ */
+const splitItemPath = (path, listName) => {
+    const prefix = `${listName}[`;
+    const match = path.startsWith(prefix) ? path.slice(prefix.length).match(/^(\d+)\](.*)$/) : null;
+    return match && { index: Number(match[1]), rest: match[2] };
+};
+
+/**
  * Remove an array entry and move indexed feedback and interaction state with
  * the surviving values. Initial values retain their original indexes so the
  * resulting edits remain visible to modification tracking.
@@ -162,20 +187,14 @@ const removeArrayItem = (state, name, index) => {
     if (!Array.isArray(values) || !Number.isInteger(index) || index < 0 || index >= values.length) {
         return;
     }
-    const prefix = `${name}[`;
+    state.lastSubmission?.removedItems.push({ name, index });
     /** @param {string} path @returns {string|null} */
     const shiftedPath = (path) => {
-        if (!path.startsWith(prefix)) {
+        const item = splitItemPath(path, name);
+        if (!item || item.index < index) {
             return path;
         }
-        const match = path.slice(prefix.length).match(/^(\d+)\](.*)$/);
-        if (!match || Number(match[1]) < index) {
-            return path;
-        }
-        if (Number(match[1]) === index) {
-            return null;
-        }
-        return `${prefix}${Number(match[1]) - 1}]${match[2]}`;
+        return item.index === index ? null : `${name}[${item.index - 1}]${item.rest}`;
     };
     for (const collection of [state.errors, state.messages, state.touched, state.ignored, state.submittedAsNull]) {
         const entries = Object.entries(collection);
@@ -499,6 +518,74 @@ const clearServerErrors = (state, name, clearServerErrorDependents = []) => {
 };
 
 /**
+ * Copies the form's values as the ones that a request sends. Server errors and messages describe these values, so a
+ * field keeps them until it differs from this copy.
+ *
+ * @param {FormContextState} state
+ * @private
+ */
+const recordSubmission = (state) => {
+    // Nothing renders the copy, so it stays raw and Vue does not track it.
+    state.lastSubmission = markRaw({
+        values: cloneDeep(toRaw(state.values)),
+        submittedAsNull: { ...state.submittedAsNull },
+        removedItems: [],
+    });
+};
+
+/**
+ * Finds the path that a field had when the last request was sent. Each removal of a list item moved the later items
+ * down one index, so this undoes the removals from the newest to the oldest.
+ *
+ * @param {FormSubmission} submission
+ * @param {string} name - The field's current path.
+ * @returns {string}
+ * @private
+ */
+const toSubmittedPath = (submission, name) =>
+    submission.removedItems.reduceRight((path, removed) => {
+        const item = splitItemPath(path, removed.name);
+        return item && item.index >= removed.index ? `${removed.name}[${item.index + 1}]${item.rest}` : path;
+    }, name);
+
+/**
+ * Whether a field differs from the values that the last request sent. A field in a list item compares with the values
+ * that the request sent for the same item. With no recorded request, every field counts as changed.
+ *
+ * @param {FormContextState} state
+ * @param {string} name
+ * @returns {boolean}
+ * @private
+ */
+const changedSinceSubmission = (state, name) => {
+    const submission = state.lastSubmission;
+    if (!submission) {
+        return true;
+    }
+    const submittedName = toSubmittedPath(submission, name);
+    return (
+        !isEqual(get(state.values, name), get(submission.values, submittedName)) ||
+        !!state.submittedAsNull[name] !== !!submission.submittedAsNull[submittedName]
+    );
+};
+
+/**
+ * Clears a field's server errors and messages, and those of its dependents, when the field differs from the values
+ * that the last request sent. The server's feedback describes those values, so it stays while the field holds them.
+ *
+ * @param {FormContextState} state
+ * @param {string} name
+ * @param {string[]} clearServerErrorDependents
+ * @private
+ */
+const clearChangedServerErrors = (state, name, clearServerErrorDependents = []) => {
+    validateName(name);
+    if (changedSinceSubmission(state, name)) {
+        clearServerErrors(state, name, clearServerErrorDependents);
+    }
+};
+
+/**
  *
  * @param {FormContextState} state - The form context state.
  * @param {string} name - The name of the field to blur.
@@ -529,6 +616,7 @@ const reset = (state, hasInitialized) => {
         state.anyMessage = false;
         clearAllTouched(state);
         state.focused = null;
+        state.lastSubmission = null;
     } else {
         hasInitialized.value = true;
     }
@@ -703,6 +791,11 @@ export function renderFailureAggregates(getRenderFailures) {
  *  Handle server feedback that should be ingested into form state.
  * @property {(name: string, dependants: string[]|undefined) => void} clearServerErrors - clear errors and messages for
  *  the named field and optionally dependants
+ * @property {(name: string, dependants: string[]|undefined) => void} clearChangedServerErrors - Clear server errors
+ *  and messages for the named field and its dependants when the field differs from the values that the last request
+ *  sent.
+ * @property {() => void} recordSubmission - Copy the form's values as the ones that a request sends. Call it just
+ *  before the request, so that server feedback stays on each field until the field changes.
  *
  * // *** Touch & Focus Management ***
  * @property {(name: string) => void} setTouched - Mark a field as touched.
@@ -801,6 +894,7 @@ export function renderFailureAggregates(getRenderFailures) {
  *         if (!formContext.state.anyModified) {
  *             return;
  *         }
+ *         formContext.recordSubmission();
  *         await submitToServer(formContext.state.submittingValues);
  *     } catch (e) {
  *         if (e instanceof ServerFeedbackError && !(e instanceof ConfirmationRequiredError)) {
@@ -906,6 +1000,7 @@ export function useForm(props) {
         anyTouched: false,
         focused: null,
         submitted: false,
+        lastSubmission: null,
 
         // *** Tracking & Modification ***
         modified: modifiedHookRegistry.computedAggregates,
@@ -987,6 +1082,8 @@ export function useForm(props) {
         deleteMessage: deleteMessage.bind(null, state),
         handleServerFormValidationError: handleServerFormValidationError.bind(null, state),
         clearServerErrors: clearServerErrors.bind(null, state),
+        clearChangedServerErrors: clearChangedServerErrors.bind(null, state),
+        recordSubmission: recordSubmission.bind(null, state),
 
         // *** Touch & Focus Management ***
         setTouched: setTouched.bind(null, state),

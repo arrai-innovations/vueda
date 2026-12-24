@@ -100,6 +100,7 @@ const getFormContextMock = (vue) => {
         deleteMessage: vi.fn(),
         handleServerFormValidationError: vi.fn(),
         clearServerErrors: vi.fn(),
+        clearChangedServerErrors: vi.fn(),
 
         // *** Touch & Focus Management ***
         setTouched: vi.fn(),
@@ -1757,7 +1758,7 @@ describe("lib/use/useField.js", () => {
                 });
             });
             describe("blur", () => {
-                scopedIt("should remove focus when in a form context, and clear server errors", async () => {
+                scopedIt("should remove focus when in a form context, and clear changed server errors", async () => {
                     const { fc, field } = mountFieldInContext({}, { name: "testField" });
                     // Initially no focus
                     expect(field.state.focused).toBe(false);
@@ -1775,13 +1776,13 @@ describe("lib/use/useField.js", () => {
                     await flushPromises();
                     expect(fc.blur).toBeCalledTimes(1);
                     expect(fc.blur).toBeCalledWith(field.state.name);
-                    expect(fc.clearServerErrors).toBeCalledTimes(1);
-                    expect(fc.clearServerErrors).toBeCalledWith(field.state.name, []);
+                    expect(fc.clearChangedServerErrors).toBeCalledTimes(1);
+                    expect(fc.clearChangedServerErrors).toBeCalledWith(field.state.name, []);
                     delete fc.state.focused;
                     expect(field.state.focused).toBe(false);
                 });
                 scopedIt(
-                    "should remove focus when in a form context, clear server errors for the field and it's clearServerErrorDependents",
+                    "should remove focus when in a form context, clear changed server errors for the field and it's clearServerErrorDependents",
                     async () => {
                         const { fc, field } = mountFieldInContext(
                             {
@@ -1811,8 +1812,8 @@ describe("lib/use/useField.js", () => {
                         await flushPromises();
                         expect(fc.blur).toBeCalledTimes(1);
                         expect(fc.blur).toBeCalledWith(field.state.name);
-                        expect(fc.clearServerErrors).toBeCalledTimes(1);
-                        expect(fc.clearServerErrors).toBeCalledWith(field.state.name, ["otherField"]);
+                        expect(fc.clearChangedServerErrors).toBeCalledTimes(1);
+                        expect(fc.clearChangedServerErrors).toBeCalledWith(field.state.name, ["otherField"]);
                         delete fc.state.focused;
                         expect(field.state.focused).toBe(false);
                     },

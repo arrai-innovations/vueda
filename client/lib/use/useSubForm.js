@@ -175,6 +175,8 @@ export function useSubForm({ parentPath }) {
         deleteMessage: buildFieldMethodProxy(parentFormContext.deleteMessage),
         handleServerFormValidationError: parentFormContext.handleServerFormValidationError,
         clearServerErrors: buildFieldMethodProxy(parentFormContext.clearServerErrors),
+        clearChangedServerErrors: buildFieldMethodProxy(parentFormContext.clearChangedServerErrors),
+        recordSubmission: parentFormContext.recordSubmission,
 
         // *** Touch & Focus Management ***
         setTouched: buildFieldMethodProxy(parentFormContext.setTouched),

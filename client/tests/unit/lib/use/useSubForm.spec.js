@@ -55,6 +55,8 @@ const getFormContextMock = (vue) => {
         deleteMessage: vi.fn(),
         handleServerFormValidationError: vi.fn(),
         clearServerErrors: vi.fn(),
+        clearChangedServerErrors: vi.fn(),
+        recordSubmission: vi.fn(),
         setTouched: vi.fn(),
         setAllTouched: vi.fn(),
         clearTouched: vi.fn(),

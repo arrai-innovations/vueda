@@ -243,7 +243,7 @@ export const defaultOnSubmitAnyError = async ({ state, formContext, toast }) => 
     const nonServerErrors = errors
         .map(([key, value]) => [key, omit(value, "server")])
         .filter(([, value]) => !isEmpty(value));
-    // if there are server errors, they should disappear on blur of that field.
+    // a field's server errors disappear when the user changes its value and leaves the field.
     // if there are server messages on one field related to multiple, you might resolve the issue by
     //  changing a difference field.
     // let them recheck with the server if only server validation errors exist.
@@ -925,6 +925,7 @@ export function useObjectForm({ props, formContext, instanceObject, onLookupValu
             const args = isUpdate
                 ? { object: { ...formValues, ...primaryKeyEntry }, pk }
                 : { object: { ...formValues } };
+            formContext.recordSubmission();
             await performAndHandle(createOrUpdate, args, isUpdate, generation, submittedRows);
         } catch (e) {
             // errors here are outside the normal course for expected errors

@@ -83,8 +83,8 @@ const onAdd = () => {
     if (fieldContext.state.readOnly) {
         return;
     }
-    fieldContext.blur();
     fieldContext.state.value = [...(fieldContext.state.value ?? []), undefined];
+    fieldContext.blur();
 };
 
 const onDestroy = (index) => {
@@ -92,13 +92,12 @@ const onDestroy = (index) => {
     if (fieldContext.state.readOnly || !Array.isArray(values) || index < 0 || index >= values.length) {
         return;
     }
-    fieldContext.blur();
-
     if (formContext.value) {
         formContext.value.removeArrayItem(fieldContext.state.name, index);
     } else {
         fieldContext.state.value = values.filter((_, i) => i !== index);
     }
+    fieldContext.blur();
 };
 const theme = useTheme("FieldSetMany", props);
 const icon = useIcons("FieldSetMany", props);
