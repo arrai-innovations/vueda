@@ -10,16 +10,14 @@ from django.middleware.csrf import get_token
 
 def ensure_csrf_token(view_or_class):
     """
-    Wraps a view function or class-based view to ensure a CSRF token is set on the request object
-     if the user is authenticated.
+    Wrap a view function or class-based view so that a GET request sets the CSRF cookie.
+
+    The cookie is set for anonymous visitors too. The sign-in routes check the CSRF token, so a visitor who has
+    not signed in needs the cookie before their first sign-in request.
     """
 
     def _add_csrf_token(request):
-        if (
-            "django.middleware.csrf.CsrfViewMiddleware" in settings.MIDDLEWARE
-            and request.method == "GET"
-            and request.user.is_authenticated
-        ):
+        if "django.middleware.csrf.CsrfViewMiddleware" in settings.MIDDLEWARE and request.method == "GET":
             get_token(request)
 
     if isinstance(view_or_class, type):

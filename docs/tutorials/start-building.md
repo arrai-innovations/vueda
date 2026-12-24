@@ -528,7 +528,7 @@ user.groups.add(group)
 '
 ```
 
-Then, in a new terminal, log in via curl and store the session cookie. The login endpoint sets a CSRF cookie in its response, which you will need for subsequent mutating requests.
+Then, in a new terminal, log in via curl and store the session cookie. The sign-in route checks a CSRF token, so request `who-is` first to get the CSRF cookie, then send its value with the login. Django replaces the token when you sign in, so read it again after the login for later mutating requests.
 
 ::: tip
 The CSRF cookie name is project-specific (`<project-slug>-csrf-token` by default, configured via `CSRF_COOKIE_NAME` in `local.py`). The examples below use `your-project-csrf-token` as a placeholder; substitute your actual project slug.
@@ -538,13 +538,18 @@ The CSRF cookie name is project-specific (`<project-slug>-csrf-token` by default
 COOKIE_JAR=/tmp/vueda-cookies.txt
 CSRF_COOKIE=your-project-csrf-token
 
-# Log in (uses email + password; sets CSRF cookie in the response)
-curl -c $COOKIE_JAR \
+# Get a CSRF cookie before signing in
+curl -s -c $COOKIE_JAR -o /dev/null http://localhost:8000/routes/vueda.user/who-is/
+CSRF_TOKEN=$(awk -v name="$CSRF_COOKIE" '$6 == name {print $7}' $COOKIE_JAR)
+
+# Log in (uses email + password, and the CSRF token)
+curl -b $COOKIE_JAR -c $COOKIE_JAR \
   -H "Content-Type: application/json" \
+  -H "X-CSRFToken: $CSRF_TOKEN" \
   -X POST http://localhost:8000/routes/vueda.user/login/ \
   -d '{"email":"you@example.com","password":"your-password"}'
 
-# Extract the CSRF token for subsequent requests
+# Read the CSRF token again: signing in replaces it
 CSRF_TOKEN=$(awk -v name="$CSRF_COOKIE" '$6 == name {print $7}' $COOKIE_JAR)
 ```
 

@@ -670,6 +670,18 @@ class PermissionSaveView(PermissionRequiredMixin, View):
 
 
 class VuedaAllAuthViewAdapter(APIView):
+    # This class has no docstring on purpose: drf-spectacular describes a view that has no docstring of its own,
+    # such as AllAuthLoginView, with the nearest docstring in its class hierarchy.
+
+    # DRF's APIView.as_view marks every view as exempt from Django's CSRF middleware, because DRF checks CSRF itself
+    # during authentication. This adapter skips DRF's dispatch, so DRF's check never runs. as_view therefore removes
+    # the exemption, and the CSRF middleware checks these views as it checks allauth's own browser routes.
+    @classmethod
+    def as_view(cls, **initkwargs):
+        view = super().as_view(**initkwargs)
+        view.csrf_exempt = False
+        return view
+
     def dispatch(self, request, *args, **kwargs):
         return View.dispatch(self, request, *args, **kwargs)
 
