@@ -13,6 +13,52 @@ Use this page for changes that affect server package consumers: Django apps, set
 
 <!-- towncrier release notes start -->
 
+## v3.0.0b7 (2026-12-24)
+
+### Breaking Changes
+
+#### Model metadata and data loading
+
+- **Field lists of `expandable_fields` entries on reads** ([#965](https://github.com/arrai-innovations/vueda/issues/965)):
+    - An expand whose `Meta.expandable_fields` entry passes its own `f` list returns only the fields in that list, by default and for a wildcard such as `f=owner.*`. When the list leaves out `group` and `formatted_name`, the nested expand `e=owner.group` and the field name `f=owner.formatted_name` each return a `400`. See [Multi-level Field and Expand Data](../../core-concepts/field-and-expand-semantics.md#multi-level-field-and-expand-data).
+      _Add each field and nested relation that a client reads from an expanded object to the entry's `f` list. Include `formatted_name`, which VUEDA's client shows as the label of an expanded object. Include `formatted_name` in each serializer's `Meta.fields` too, because a request that names it returns a `400` when the serializer leaves it out._
+
+#### Auth and users
+
+- **The forgot password form sends a link to a user who has no password and has never signed in** ([#953](https://github.com/arrai-innovations/vueda/issues/953)):
+    - An active user who has no usable password and has never signed in, such as a user whose welcome link expired, now gets a link. The system user no longer gets a link. The new `can_request_password_reset` method on `AbstractVUEDAUser` decides which active users get a link.
+      _If your project creates single sign-on accounts before their first sign-in, or accounts that use only API tokens, override the method to refuse them. [Choose Who Receives a Link](../../guides/build-auth-views.md#choose-who-receives-a-link) shows how._
+- **`ResendWelcomeEmailView` is removed** ([#953](https://github.com/arrai-innovations/vueda/issues/953)):
+    - `vueda.user.urls` did not include a route for this view.
+      _If your project routes it, add `SendPasswordResetActionViewSetMixin` to your user viewset and use its `send_password_reset` action. [Send Account Emails](../../guides/send-account-emails.md) gives the steps._
+- **CSRF check on the sign-in and two-factor routes (`login/`, `2fa/authenticate/`, `reauthenticate/`, `2fa/reauthenticate/`, `2fa/recovery-codes/`)** ([GHSA-3gm5-35w8-f7g5](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-3gm5-35w8-f7g5)):
+    - These routes now refuse a request without a valid CSRF token with `403`, as Django's CSRF middleware refuses any other form. Before, they accepted cross-site requests, so another site could sign a visitor in to the attacker's account. `who-is` now sets the CSRF cookie for a visitor who has not signed in, so that the first sign-in request can carry the token.
+      _A client other than VUEDA's own must read the CSRF cookie and send it in the `X-CSRFToken` header on these routes, and read it again after signing in. Over HTTPS, a client outside a browser must also send an `Origin` or `Referer` header._
+
+#### VDQ
+
+- **VDQ message content (`vueda_vdq.read_standard_content`, `vueda_vdq.read_security_content`, `vueda.vdq.registry`)** ([GHSA-7fpv-277r-27wc](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-7fpv-277r-27wc)):
+    - A user who may list or read queue items and sent items no longer sees a message's content (an email's text, HTML, and attachments, or an SMS body) without the permission that the message's new email category names. Password reset, welcome, and sign-in code messages are in the `security` category, and so is every message that was queued before the upgrade or whose email code is not registered. When the link or sign-in code in one of VUEDA's own messages expires, VDQ stops showing, sending, and resending that message, and a Celery beat task deletes its content.
+      _Run `migrate`: without it, the forgot password form answers `204` and sends no email. Register the code of each ordinary email in the `standard` category with `register_email`, and pass it to `add_email` and `add_sms` as `email_code`. Grant `vueda_vdq.read_standard_content` to the roles that read ordinary messages, together with `vueda_vdq.list_anymailqueueitem` or `vueda_vdq.list_smsqueueitem`. Grant `vueda_vdq.read_security_content` only to roles that may already change any user's password. Run Celery beat even without Twilio. [Review Authorization Changes](../../guides/upgrade-from-v2.md#review-authorization-changes) describes each step._
+
+### Features
+
+#### Auth and users
+
+- **`SendPasswordResetActionViewSetMixin` lets staff send users a password reset link by email** ([#955](https://github.com/arrai-innovations/vueda/issues/955)):
+    - The mixin adds a `send_password_reset` action for one row or several, on a viewset for the user model or for a model that links to a user. The action needs the `send_password_reset_<model>` permission, which `update_<model>` does not cover. [Send Account Emails](../../guides/send-account-emails.md) covers the methods to override and the new `password_reset` email template.
+      _To use the action, declare the permission in the model's `Meta.permissions` and migrate. If your user adapter replaces `template_prefix_mapping`, add a `password_reset` entry._
+
+### Fixes
+
+#### Auth and users
+
+- **Forgot password email address (`forgot-password/`, `validate_ascii_email_local_part`)** ([GHSA-jvw8-xj6q-r3xr](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-jvw8-xj6q-r3xr)):
+    - The forgot password email now goes to the address stored on the account, not to the address as typed. Before, some look-alike addresses matched the account, such as one with U+017F (long s) for `s` or with `ß` for `ss` in the domain, so the reset link could go to a different mailbox. VUEDA now also refuses a non-ASCII character before the `@` in the forgot password form and in `UserSerializer`, while internationalized domain names still work.
+- **Forgot password response time (`forgot-password/`, `VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS`)** ([GHSA-wxjq-pmj8-36v3](https://github.com/arrai-innovations/vueda/security/advisories/GHSA-wxjq-pmj8-36v3)):
+    - The forgot password endpoint now answers no sooner than `VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS` after a request arrives, 1 second by default. Before, building and sending the email made a request for an existing account answer later than one for an unknown address, which revealed which addresses have accounts. Without VDQ, a request whose email cannot be sent now answers `204` and logs the error, where it answered `500` before.
+      _If your mail server can take longer than the minimum, send email through VDQ, or raise the setting. If you watch for `500` responses to notice mail failures, watch the server log instead._
+
 ## v3.0.0b6 (2026-12-22)
 
 ### Breaking Changes

@@ -1,2 +1,0 @@
-- **Forgot password email address (`forgot-password/`, `validate_ascii_email_local_part`)**:
-    - The forgot password email now goes to the address stored on the account, not to the address as typed. Before, a typed address with U+017F (long s) or U+212A (Kelvin sign) in place of an ASCII letter matched the account case-insensitively, so the reset link went to a different mailbox. VUEDA now also refuses a non-ASCII character before the `@` in the forgot password form and in `UserSerializer`, while internationalized domain names still work.
