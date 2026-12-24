@@ -27,6 +27,7 @@ describe("lib/use/useActionForm.js", () => {
             submittingValues: { name: "test" },
             errors: {},
         }),
+        recordSubmission: vi.fn(),
         setAllTouched: vi.fn(),
         handleServerFormValidationError: vi.fn(),
         clearServerErrors: vi.fn(),

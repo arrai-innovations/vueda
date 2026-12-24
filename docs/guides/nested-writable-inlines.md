@@ -241,7 +241,7 @@ A nested validation error arrives under the relation and the row's index:
 
 The client keys it by the full {@term Field Path}, here `items[1].quantity`, which matches the inline field for that row. [Error and Validation Contract](../core-concepts/error-and-validation-contract.md#non-field-and-nested-path-semantics) lists the key that each body shape produces.
 
-To clear a sibling field's server error when the user leaves a row field, follow [Clear Related Server Errors on Blur](./form-validation-and-errors.md#clear-related-server-errors-on-blur). [Form State and Validation Lifecycle](../core-concepts/form-state-and-validation-lifecycle.md#object-form-submission) describes how a failed save scrolls to the first error.
+To clear a sibling field's server error when the user changes a row field and leaves it, follow [Clear Related Server Errors on Blur](./form-validation-and-errors.md#clear-related-server-errors-on-blur). [Form State and Validation Lifecycle](../core-concepts/form-state-and-validation-lifecycle.md#object-form-submission) describes how a failed save scrolls to the first error.
 
 ## Verify
 

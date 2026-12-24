@@ -116,6 +116,7 @@ describe("lib/use/useObjectForm.js", () => {
         const props = reactive({ app: "catalog", model: "category" });
         const formContext = {
             state: { anyModified: true, anyError: false, submittingValues: {} },
+            recordSubmission: vi.fn(),
             setAllTouched: vi.fn(),
             reset: vi.fn(),
         };
@@ -294,6 +295,7 @@ describe("lib/use/useObjectForm.js", () => {
                     submittingValues: { slug: savedObject.slug },
                     errors: {},
                 }),
+                recordSubmission: vi.fn(),
                 setAllTouched: vi.fn(),
                 reset: vi.fn(),
             };
@@ -637,6 +639,7 @@ describe("lib/use/useObjectForm.js", () => {
                 anyIgnored: false,
                 ignored: {},
             }),
+            recordSubmission: vi.fn(),
             setAllTouched: vi.fn(),
             handleServerFormValidationError: vi.fn(),
         };
@@ -774,6 +777,7 @@ describe("lib/use/useObjectForm.js", () => {
                     anyIgnored: false,
                     ignored: {},
                 }),
+                recordSubmission: vi.fn(),
                 setAllTouched: vi.fn(),
                 handleServerFormValidationError: vi.fn(),
             };
@@ -862,6 +866,7 @@ describe("lib/use/useObjectForm.js", () => {
                     anyIgnored: false,
                     ignored: {},
                 }),
+                recordSubmission: vi.fn(),
                 setAllTouched: vi.fn(),
                 handleServerFormValidationError: vi.fn(),
             };
@@ -1030,6 +1035,7 @@ describe("lib/use/useObjectForm.js", () => {
                 anyIgnored: false,
                 ignored: {},
             }),
+            recordSubmission: vi.fn(),
             setAllTouched: vi.fn(),
             handleServerFormValidationError: vi.fn((error) => {
                 for (const [name, message] of Object.entries(error.errors)) {
@@ -1090,6 +1096,7 @@ describe("lib/use/useObjectForm.js", () => {
                 anyIgnored: false,
                 ignored: {},
             }),
+            recordSubmission: vi.fn(),
             setAllTouched: vi.fn(),
             handleServerFormValidationError: vi.fn(),
         };
@@ -1150,6 +1157,7 @@ describe("lib/use/useObjectForm.js", () => {
                     anyIgnored: false,
                     ignored: {},
                 }),
+                recordSubmission: vi.fn(),
                 setAllTouched: vi.fn(),
                 handleServerFormValidationError: vi.fn(),
             };
@@ -1207,6 +1215,7 @@ describe("lib/use/useObjectForm.js", () => {
                 anyIgnored: false,
                 ignored: {},
             }),
+            recordSubmission: vi.fn(),
             setAllTouched: vi.fn(),
             handleServerFormValidationError: vi.fn(),
             clearServerErrors: vi.fn(),

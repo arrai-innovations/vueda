@@ -55,7 +55,7 @@ A render failure does not block a submit. An update sends the failed field's sto
 
 **Dependencies.** The [`validationDependencies`]{@api vue:component:FormField:prop:validationDependencies} prop lists other field paths that `shouldRequireFn` and `validate` read. The field registers them during setup. Their current values reach both functions as the field's `state.dependencyValues`.
 
-**Blur.** A field context's [`blur()`]{@api js:property:@arrai-innovations/vueda/use/useField#FieldContext.blur} clears focus, marks the field touched, and clears the field's server feedback. [Server Validation Ingestion and Clearing](#server-validation-ingestion-and-clearing) describes the clearing.
+**Blur.** A field context's [`blur()`]{@api js:property:@arrai-innovations/vueda/use/useField#FieldContext.blur} clears focus, marks the field touched, and clears the field's server feedback when the field's value differs from the submitted one. [Server Validation Ingestion and Clearing](#server-validation-ingestion-and-clearing) describes the clearing.
 
 ## Local Validation Semantics
 
@@ -98,7 +98,15 @@ The method does not branch on the class. The submit flows decide what reaches it
 
 A dependent may contain `$parent`, which stands for the field's path up to its last `.`. For the field `items[0].quantity`, the dependent `$parent.price` clears `items[0].price`. `$parent` resolves only when the field's path contains a `.`.
 
-A field's `blur()` calls `clearServerErrors` with the field's [`clearServerErrorDependents`]{@api vue:component:FormField:prop:clearServerErrorDependents} prop. Server feedback therefore stays until the user leaves the field. A value change without a blur, such as a programmatic write, leaves it in place.
+Server feedback describes the values that the last request sent. [`recordSubmission()`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.recordSubmission} copies those values, and `useObjectForm` and `useActionForm` call it just before each request. A custom submit flow calls it at the same point.
+
+A field's `blur()` calls [`clearChangedServerErrors`]{@api js:property:@arrai-innovations/vueda/use/useForm#FormContext.clearChangedServerErrors} with the field's [`clearServerErrorDependents`]{@api vue:component:FormField:prop:clearServerErrorDependents} prop. That method compares the field with the copy. A field in a list item compares with the values that the request sent for the same item, even after `removeArrayItem` moves the item to a lower index. A field also counts as changed when its submit-as-null mark differs from the copy.
+
+- When the field changed, the method clears the server feedback of the field and its dependents.
+- When the field still holds its submitted value, the feedback of the field and its dependents stays.
+- When the form has no copy, every blur clears the feedback. The form has no copy before the first `recordSubmission()` call and after a reset.
+
+A value change without a blur, such as a programmatic write, leaves the feedback in place.
 
 ## Ignored Fields and Submitting Values
 
@@ -216,7 +224,7 @@ Each entry takes its name from `labels`, then from the field's render failure. W
 
 ## Observable Failure Signatures
 
-**Stale server feedback after an edit without blur.** Server feedback stays until the field blurs. After a programmatic change, or while the user is still in the field, the old message stays visible. The form still submits, because `server` codes do not block it.
+**Stale server feedback after an edit without blur.** Server feedback on a changed field stays until the field blurs. After a programmatic change, or while the user is still in the field, the old message stays visible. The form still submits, because `server` codes do not block it.
 
 **No transitive clearing.** `clearServerErrors` clears the field and the dependents named in that call. It does not follow the dependents' own `clearServerErrorDependents`.
 

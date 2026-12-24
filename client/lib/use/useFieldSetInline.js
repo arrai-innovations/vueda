@@ -186,10 +186,10 @@ const doCreate = (state, fieldSetContext, _e, defaultValues) => {
     if (defaultValues) {
         defaultObject = { ...defaultObject, ...defaultValues };
     }
-    fieldSetContext.blur();
     fieldSetContext.state.value = fieldSetContext.state.value
         ? [...cloneDeep(fieldSetContext.state.value), defaultObject]
         : [defaultObject];
+    fieldSetContext.blur();
     state.focusIndex = fieldSetContext.state.value.length - 1;
 };
 
@@ -208,7 +208,6 @@ const doCreate = (state, fieldSetContext, _e, defaultValues) => {
  * @param {number} index - The index of the object to remove.
  */
 const removeObject = (state, fieldSetContext, formContext, index) => {
-    fieldSetContext.blur();
     const selected = state.selected
         .filter((rowIndex) => rowIndex !== index)
         .map((rowIndex) => (rowIndex > index ? rowIndex - 1 : rowIndex));
@@ -216,6 +215,7 @@ const removeObject = (state, fieldSetContext, formContext, index) => {
         // Shifts values, errors, messages, touched, ignored, and focus together.
         formContext.removeArrayItem(fieldSetContext.state.name, index);
         state.selected = selected;
+        fieldSetContext.blur();
         return;
     }
     for (const rowIndex of [...state.selected]) {
@@ -227,6 +227,7 @@ const removeObject = (state, fieldSetContext, formContext, index) => {
     for (const rowIndex of selected) {
         handleSelected(state, fieldSetContext, true, rowIndex);
     }
+    fieldSetContext.blur();
 };
 
 /**

@@ -41,6 +41,7 @@ import { reactive, toRef, useSlots } from "vue";
  *         // });
  *         return;
  *     }
+ *     form.recordSubmission();
  *     try {
  *         // Send data to the server
  *     } catch (e) {

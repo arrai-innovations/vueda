@@ -178,7 +178,9 @@ export function defaultIsRequiredViolation(value) {
  * @property {() => void} setTouched - Marks the field as "touched" (e.g., user clicked away).
  * @property {() => void} clearTouched - Clears the touched state of the field, making it "untouched."
  * @property {() => void} focus - Focuses on the field (usually for accessibility or validation).
- * @property {() => void} blur - Blurs (un-focuses) the field.
+ * @property {() => void} blur - Blurs (un-focuses) the field and marks it touched. When the field differs from the
+ *  values that the form's last request sent, its server errors and messages clear, with those of its
+ *  `clearServerErrorDependents`.
  *
  * // *** Field Ignoring ***
  * @property {(name?:string) => void} ignore - Marks the field as ignored, so validation does not apply.
@@ -860,7 +862,7 @@ export function useField(props, emit, options = {}) {
             const fc = unref(formContext);
             if (fc) {
                 fc.blur(state.name);
-                fc.clearServerErrors(state.name, state.clearServerErrorDependents);
+                fc.clearChangedServerErrors(state.name, state.clearServerErrorDependents);
             } else {
                 localFormContext.focused = false;
             }
