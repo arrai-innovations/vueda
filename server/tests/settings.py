@@ -119,3 +119,8 @@ TEMPLATES = [
 # This needs to be imported after any customizations to the PERMISSION_NAMES_MAPPING, so
 # all permission names can be mapped to the correct names before django starts using them.
 from vueda.core import patch_django  # noqa: E402, F401
+
+
+# The forgot password endpoint pads each answer to this many seconds. Tests that send many requests would wait for
+# each one, so the suite turns the wait off. tests/unit/users/test_views.py checks the wait with its own value.
+VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS = 0

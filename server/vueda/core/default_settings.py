@@ -325,6 +325,11 @@ def get_defaults(env: EnvLike, *, use_mailers: bool = False, use_streams: bool =
         "MFA_TOTP_TOLERANCE": 1,
         # How long a code that VUEDA sends by email or SMS works, in seconds, which gives the message time to arrive.
         "VUEDA_MFA_SENT_CODE_TIMEOUT": env.int("VUEDA_MFA_SENT_CODE_TIMEOUT", default=300),
+        # The forgot password endpoint answers no sooner than this many seconds after a request arrives, so that a
+        # request for an existing account takes as long as one for an unknown address.
+        "VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS": env.float(
+            "VUEDA_FORGOT_PASSWORD_MIN_RESPONSE_SECONDS", default=1.0
+        ),
         "REST_FRAMEWORK": {
             "DEFAULT_THROTTLE_RATES": {
                 "change_password": "5/min",
