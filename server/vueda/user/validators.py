@@ -10,10 +10,10 @@ def validate_ascii_email_local_part(value: str) -> None:
     Raise ``ValidationError`` when the part of an email address before the ``@`` holds a character outside ASCII.
 
     Django's email validator matches that part case-insensitively. It therefore accepts four non-ASCII letters that
-    fold onto ASCII letters: U+017F (long s), U+212A (Kelvin sign), U+0131 (dotless i), and U+0130 (capital I with
-    dot). An address with one of them looks like another account's address and matches it in a case-insensitive
-    lookup, yet it names a different mailbox. VUEDA does not support non-ASCII characters before the ``@`` at all, so
-    this validator refuses them. The part after the ``@`` may still be an internationalized domain name.
+    a case-insensitive match treats as ASCII letters: U+017F (long s), U+212A (Kelvin sign), U+0131 (dotless i), and
+    U+0130 (capital I with dot). An address with U+017F or U+212A also matches another account's address in VUEDA's
+    account lookup, yet names a different mailbox. VUEDA does not support non-ASCII characters before the ``@`` at
+    all, so this validator refuses them. The part after the ``@`` may still be an internationalized domain name.
     """
 
     local_part = value.rpartition("@")[0]

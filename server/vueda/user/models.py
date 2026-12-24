@@ -17,7 +17,6 @@ from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import UserManager
 from django.contrib.postgres.indexes import GinIndex
-from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F
 from django.db.models.functions import Now
@@ -31,7 +30,6 @@ from vueda.core.models import FormattedNameBaseModel
 from vueda.core.models import VuedaModel
 from vueda.core.tokens import Sha3PasswordResetTokenGenerator
 from vueda.user.mixins import VUEDAPermissionsMixin
-from vueda.user.validators import validate_ascii_email_local_part
 
 
 class VUEDAUserManager(UserManager):
@@ -41,16 +39,9 @@ class VUEDAUserManager(UserManager):
 
     def _create_user(self, email, password, **extra_fields):
         """
-        Create and save a user with the given email and password.
-
-        Raises ``ValueError`` when the address has a non-ASCII character before the ``@``, as
-        ``validate_ascii_email_local_part`` describes.
+        Create and save a user with the given username, email, and password.
         """
         email = self.normalize_email(email)
-        try:
-            validate_ascii_email_local_part(email)
-        except ValidationError as exc:
-            raise ValueError(exc.messages[0]) from exc
         # Lookup the real model class from the global app registry so this
         # manager method can be used in migrations. This is fine because
         # managers are by definition working on the real model.
