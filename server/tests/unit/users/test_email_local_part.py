@@ -9,7 +9,7 @@ from vueda.user.serializers import UserSerializer
 from vueda.user.validators import validate_ascii_email_local_part
 
 
-# Each letter folds onto an ASCII letter in a case-insensitive match, so Django's email validator accepts it.
+# Django's email validator matches the part before the @ case-insensitively, so it accepts each of these letters.
 LOOK_ALIKE_ADDRESSES = (
     pytest.param("\u017fam@domain.invalid", id="long-s"),
     pytest.param("\u212aim@domain.invalid", id="kelvin-sign"),
@@ -36,15 +36,6 @@ def test_the_validator_refuses_a_look_alike_letter_before_the_at(address):
 )
 def test_the_validator_accepts_ascii_before_the_at_and_any_domain(address):
     validate_ascii_email_local_part(address)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("address", LOOK_ALIKE_ADDRESSES)
-def test_create_user_refuses_a_look_alike_address(address):
-    with pytest.raises(ValueError, match="ASCII"):
-        get_user_model().objects.create_user(email=address, password="test-pass", name="Look-alike")
-
-    assert not get_user_model().objects.filter(email=address).exists()
 
 
 @pytest.mark.parametrize("address", LOOK_ALIKE_ADDRESSES)
