@@ -193,33 +193,44 @@ class VuedaForgotPasswordView(GenericAPIView):
             )
         cache.set(cache_key, True, timeout=60)
 
-        try:
-            with transaction.atomic():
-                _send_reset_link_if_allowed(email)
-        except Exception:
-            # A failure happens only when an account matched, so a different answer would reveal the account. Log it
-            # and answer as for every other address.
-            logger.exception("The forgot password email could not be sent.")
+        with transaction.atomic():
+            # The lookup runs for every address, so an error from it reveals nothing. It answers 500, as before.
+            active_user = _account_that_may_request_a_link(email)
+            if active_user is not None:
+                try:
+                    # The savepoint keeps a failed send from breaking the transaction.
+                    with transaction.atomic():
+                        _send_reset_link(active_user)
+                except Exception:
+                    # Building or sending the email fails only for an account that matched, so a different answer
+                    # would reveal the account. Log the error and answer as for every other address.
+                    logger.exception("The forgot password email could not be sent.")
 
         _wait_for_minimum_response_time(started)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def _send_reset_link_if_allowed(email: str) -> None:
-    """Email a reset link to the active account that ``email`` names, when that account may request one."""
+def _account_that_may_request_a_link(email: str):
+    """Return the active account that ``email`` names, when it may request a reset link. Returns ``None`` otherwise."""
     # The case-insensitive lookup can match more than one account, such as an address whose domain differs only in
     # a dotless i. Like Django's PasswordResetForm, keep only an account whose address matches under Unicode case
     # folding.
     candidates = get_user_model().objects.filter(**{"email__iexact": email, "is_active": True})
     active_user = next((user for user in candidates if _unicode_ci_compare(email, user.email)), None)
     if active_user is not None and active_user.can_request_password_reset():
-        context = {
-            "user": active_user,
-            "reset_url": active_user.generate_reset_url(),
-        }
-        # Send to the stored address, never to the typed one: a typed address that differs from the stored one can
-        # still match it case-insensitively, yet name a different mailbox.
-        get_adapter().send_mail(active_user.email, active_user.name, "forgot_password", context)
+        return active_user
+    return None
+
+
+def _send_reset_link(active_user) -> None:
+    """Email a reset link to ``active_user``."""
+    context = {
+        "user": active_user,
+        "reset_url": active_user.generate_reset_url(),
+    }
+    # Send to the stored address, never to the typed one: a typed address that differs from the stored one can still
+    # match it case-insensitively, yet name a different mailbox.
+    get_adapter().send_mail(active_user.email, active_user.name, "forgot_password", context)
 
 
 def _wait_for_minimum_response_time(started: float) -> None:

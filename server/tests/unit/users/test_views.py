@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.db import OperationalError
 from django.test import RequestFactory
 from django.urls import resolve
 from django.urls import reverse
@@ -394,6 +395,17 @@ class TestVuedaForgotPasswordView:
 
         assert response.status_code == HTTPStatus.NO_CONTENT
         assert sent == [("reset+two@domain.invalid", "forgot_password")]
+
+    def test_a_failed_account_lookup_is_not_hidden(self, sent, monkeypatch):
+        def fail_lookup(**lookup):
+            raise OperationalError("database is down")
+
+        monkeypatch.setattr(get_user_model().objects, "filter", fail_lookup)
+
+        response = self.request_reset("reset+unknown@domain.invalid")
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+        assert sent == []
 
     def test_the_routed_view_runs_outside_the_request_transaction(self):
         # With ATOMIC_REQUESTS, a transaction around the whole view would stay open while the view waits.
