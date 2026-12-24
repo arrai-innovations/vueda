@@ -8,13 +8,16 @@ content expires.
 
 VUEDA registers two categories and the emails that it sends itself, in ``VdqConfig.ready()``:
 
-- ``standard``: ordinary emails. Its content permission is ``vueda_vdq.read_standard_content``.
+- ``standard``: ordinary emails. Its content permission is ``vueda_vdq.read_standard_content``. A project registers
+  each ordinary email's code in this category, so that the permission shows it.
 - ``security``: emails that carry a secret, such as a password reset link or a sign-in code. Its content permission
   is ``vueda_vdq.read_security_content``. A user with that permission can read another user's reset link, so it
   equals the ability to take over any account. Grant it only to roles that may already change any user's password.
 
 A project registers its own categories and emails with the same functions, from its own ``AppConfig.ready()``. To
-move one of VUEDA's emails into a project category, call ``override_email_category``.
+move one of VUEDA's emails into a project category, call ``override_email_category``. A message with a code that is not
+registered, or with no code, is in the ``security`` category: a missing registration then hides an ordinary message
+instead of exposing a secret.
 """
 
 from __future__ import annotations
@@ -182,13 +185,13 @@ def email_category_name(code: str) -> str:
     Return the name of the category for the email that ``code`` names.
 
     An override wins over the registered category. An email code that is not registered, including an empty code, is
-    in the ``standard`` category.
+    in the ``security`` category, because VDQ cannot tell whether the message carries a secret.
     """
     if code in _overrides:
         return _overrides[code]
     email = _emails.get(code)
     if email is None:
-        return STANDARD_CATEGORY
+        return SECURITY_CATEGORY
     return email.category
 
 

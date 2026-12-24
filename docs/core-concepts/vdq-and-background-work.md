@@ -156,7 +156,7 @@ A queue item's content is an email's `text`, `html`, and attachments, or an SMS 
 
 Each item stores an email category, which the item's email code selects through {@api py:module:vueda.vdq.registry} when the item is queued. {@api py:function:vueda.vdq.registry.may_read_content} shows the content to a user only when all of these hold:
 
-- The item's category is registered. An item whose category is no longer registered shows its content to nobody, superusers included. An item that nothing classified is in the `security` category: one queued before VDQ had categories, because VDQ did not record which email it holds, and one inserted without `add_email` or `add_sms`, because the column's database default is `security`.
+- The item's category is registered. An item whose category is no longer registered shows its content to nobody, superusers included. An item that nothing classified is in the `security` category: one queued with a code that is not registered or with no code, one queued before VDQ had categories, and one inserted without `add_email` or `add_sms`, because the column's database default is `security`.
 - The content has not expired. `content_expires_at` is set when the item is queued, from the email's registered `content_expires_after`.
 - The user holds the category's content permission.
 - The category has no content policy, or its policy allows the user.

@@ -47,14 +47,14 @@ def _content_fields(email_code: str | None, initiated_by) -> dict:
     Return the queue item fields that decide who may read the content, for an email or SMS queued now.
 
     ``None`` counts as no code, which the user adapter passes when its caller names a template in place of a code.
-    An email code that is not registered goes in the ``standard`` category, and VDQ logs a warning for it once.
+    An email code that is not registered goes in the ``security`` category, and VDQ logs a warning for it once.
     """
     email_code = email_code or ""
     if get_registered_email(email_code) is None and email_code not in _reported_unregistered_codes:
         _reported_unregistered_codes.add(email_code)
         logger.warning(
-            "VDQ queued an email or SMS with the unregistered code %r, so its content is in the 'standard' category. "
-            "Register the code with vueda.vdq.registry.register_email().",
+            "VDQ queued an email or SMS with the unregistered code %r, so its content is in the 'security' category, "
+            "and read_standard_content does not show it. Register the code with vueda.vdq.registry.register_email().",
             email_code,
         )
     return {

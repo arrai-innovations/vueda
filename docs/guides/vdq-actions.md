@@ -62,7 +62,7 @@ DJANGO_SETTINGS_MODULE=config.settings.local uv run celery -A vueda.vdq.celery:a
 ```
 
 - The worker runs {@api py:function:vueda.vdq.tasks.send_message} for each queued item.
-- The `-B` flag runs Celery beat inside the worker. Beat schedules the periodic SMS status tasks, which [Send SMS from VDQ with Twilio](./vdq-sms-twilio.md#run-celery-beat) describes. Pass `-B` to one worker only, since each beat schedules its own copy of the tasks.
+- The `-B` flag runs Celery beat inside the worker. Beat schedules `vdq.delete_expired_content`, which deletes expired message content every 5 minutes, and the periodic SMS status tasks, which [Send SMS from VDQ with Twilio](./vdq-sms-twilio.md#run-celery-beat) describes. A project without Twilio still needs beat for the cleanup. Pass `-B` to one worker only, since each beat schedules its own copy of the tasks.
 
 Without a running worker, new items stay `queued`. Separate worker and beat processes for production are part of the deployment guide that [#246](https://github.com/arrai-innovations/vueda/issues/246) tracks.
 
@@ -191,7 +191,7 @@ VUEDA registers two categories, `standard` and `security`, and the emails that i
 | --------------------------------------------------- | ---------- | --------------------------------- | ----------------------------- |
 | `forgot_password`, `password_reset`, `welcome_user` | `security` | `vueda_vdq.read_security_content` | `PASSWORD_RESET_TIMEOUT`      |
 | `totp_code`, by email or SMS                        | `security` | `vueda_vdq.read_security_content` | `VUEDA_MFA_SENT_CODE_TIMEOUT` |
-| Any other code, or none                             | `standard` | `vueda_vdq.read_standard_content` | Never                         |
+| Any other code, or none                             | `security` | `vueda_vdq.read_security_content` | Never                         |
 
 A project cannot change these two categories. To register a category of its own, and the emails in it, call the registry functions from the project's `AppConfig.ready()`:
 
@@ -215,13 +215,13 @@ class InvoicesConfig(AppConfig):
 
 Then pass the code when you queue the message: `add_email(..., email_code="invoice_sent")`. The content permission is a Django permission that a model of yours declares in `Meta.permissions`.
 
-Use one code for each email everywhere. An email that your user adapter sends is queued under its key in `template_prefix_mapping`, so register the email under that same key. An email that you queue yourself is queued under the `email_code` that you pass, so register the same string. VDQ matches the codes exactly. A code that differs by one character is unregistered, so the email lands in the `standard` category, where users with `vueda_vdq.read_standard_content` can read it. The `vueda_vdq.W001` check below catches a mismatch for adapter codes only. For an email that you queue yourself, VDQ logs a warning when the email is first queued.
+Use one code for each email everywhere. An email that your user adapter sends is queued under its key in `template_prefix_mapping`, so register the email under that same key. An email that you queue yourself is queued under the `email_code` that you pass, so register the same string. VDQ matches the codes exactly. A code that differs by one character is unregistered, so the email lands in the `security` category, where only users with `vueda_vdq.read_security_content` can read it. The `vueda_vdq.W001` check below catches a mismatch for adapter codes only. For an email that you queue yourself, VDQ logs a warning when the email is first queued.
 
 - {@api py:function:vueda.vdq.registry.register_email_category} takes an optional `content_policy`: a function of the user and the queue item that returns whether that user may read that item. It applies on top of the permission. For example, a policy can let only the user in `initiated_by` read the content. Pass that user to `add_email` or `add_sms` as `initiated_by`.
 - {@api py:function:vueda.vdq.registry.register_email} takes `content_expires_after`, a `timedelta` or a function that returns one. Set it for every email that carries a link or a code, to the lifetime of that link or code.
 - {@api py:function:vueda.vdq.registry.override_email_category} moves a registered email, such as VUEDA's `forgot_password`, into another category. The email keeps its expiry.
 
-A message queued with a code that is not registered, or with no code, goes in the `standard` category, and VDQ logs a warning once for each such code. `manage.py check` reports these problems:
+A message queued with a code that is not registered, or with no code, goes in the `security` category, because VDQ cannot tell whether it carries a secret. VDQ logs a warning once for each such code. Register each ordinary email in the `standard` category, so that `vueda_vdq.read_standard_content` shows it. A missing registration then hides an ordinary message, instead of exposing a reset link. `manage.py check` reports these problems:
 
 | Check            | Problem                                                                                 |
 | ---------------- | --------------------------------------------------------------------------------------- |
@@ -229,7 +229,7 @@ A message queued with a code that is not registered, or with no code, goes in th
 | `vueda_vdq.E002` | An override names an email code that is not registered                                  |
 | `vueda_vdq.E003` | An override names a category that is not registered                                     |
 | `vueda_vdq.E004` | A category's content permission is not declared on any model                            |
-| `vueda_vdq.W001` | The user adapter sends an email whose code is not registered, so it is a standard email |
+| `vueda_vdq.W001` | The user adapter sends an email whose code is not registered, so it is a security email |
 
 ## Verify the Setup
 

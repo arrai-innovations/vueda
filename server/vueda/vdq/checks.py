@@ -47,7 +47,13 @@ def _adapter_email_codes() -> tuple[str, ...]:
         adapter_class = import_string(adapter_path)
     except ImportError:
         return ()
-    return tuple(getattr(adapter_class, "template_prefix_mapping", {}))
+    # Read the mapping from an instance, as get_adapter() makes one, so that codes that the adapter adds in
+    # __init__ count too. An adapter that cannot be made without arguments falls back to its class.
+    try:
+        adapter = adapter_class()
+    except Exception:
+        adapter = adapter_class
+    return tuple(getattr(adapter, "template_prefix_mapping", {}))
 
 
 def check_email_registry(app_configs, **kwargs):
@@ -59,7 +65,7 @@ def check_email_registry(app_configs, **kwargs):
     - ``vueda_vdq.E003``: an override names a category that is not registered. Nobody can read the email's content.
     - ``vueda_vdq.E004``: a category's content permission is not declared on any model, so no group can be given it.
     - ``vueda_vdq.W001``: the user adapter sends an email whose code is not registered. Its content is in the
-      ``standard`` category, so a user who may read standard emails can read it.
+      ``security`` category, so a user who may read only standard emails cannot read it.
     """
     errors = []
     categories = registered_email_categories()
@@ -114,11 +120,12 @@ def check_email_registry(app_configs, **kwargs):
             errors.append(
                 CheckWarning(
                     f"The user adapter sends the email {code!r}, which is not registered with VDQ, so its content is "
-                    "in the 'standard' category.",
+                    "in the 'security' category.",
                     hint=(
                         "Register the email with vueda.vdq.registry.register_email(). An email that carries a link "
                         "or a code belongs in a security category, with content_expires_after set to the secret's "
-                        "lifetime."
+                        "lifetime. An ordinary email belongs in the standard category, so that "
+                        "read_standard_content shows it."
                     ),
                     id="vueda_vdq.W001",
                 )

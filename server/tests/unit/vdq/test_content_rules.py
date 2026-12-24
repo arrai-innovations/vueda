@@ -9,8 +9,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from tests.conftest import response_body
+from vueda.user.adapters import DefaultUserAdapter
 from vueda.vdq import registry
 from vueda.vdq.checks import check_email_registry
+from vueda.vdq.content import SENDING_GRACE
 from vueda.vdq.content import delete_expired_queue_item_content
 from vueda.vdq.models import AnyMailQueueItem
 from vueda.vdq.models import AnyMailQueueItemAttachment
@@ -22,6 +24,12 @@ from vueda.vdq.tasks import send_message
 
 
 QUEUE_LIST_PERMISSIONS = ("vueda_vdq.list_queueitem", "vueda_vdq.list_anymailqueueitem", "vueda_vdq.list_smsqueueitem")
+
+
+class AdapterThatAddsACodeInInit(DefaultUserAdapter):
+    def __init__(self):
+        super().__init__()
+        self.template_prefix_mapping = {**self.template_prefix_mapping, "invoice_reminder": "email/invoice_reminder"}
 
 
 @pytest.fixture
@@ -64,9 +72,9 @@ class TestVuedaRegistrations:
         for code in ("forgot_password", "password_reset", "welcome_user", "totp_code"):
             assert registry.email_category_name(code) == registry.SECURITY_CATEGORY
 
-    def test_an_unregistered_email_code_is_a_standard_email(self):
-        assert registry.email_category_name("monthly_report") == registry.STANDARD_CATEGORY
-        assert registry.email_category_name("") == registry.STANDARD_CATEGORY
+    def test_an_unregistered_or_empty_email_code_is_a_security_email(self):
+        assert registry.email_category_name("monthly_report") == registry.SECURITY_CATEGORY
+        assert registry.email_category_name("") == registry.SECURITY_CATEGORY
         assert registry.content_expires_at("monthly_report") is None
 
     def test_reset_and_welcome_content_expires_with_the_reset_link(self, settings):
@@ -152,6 +160,13 @@ class TestRegistryChecks:
 
         assert self.check_ids() == ["vueda_vdq.W001"]
 
+    def test_warns_about_an_email_code_that_the_adapter_adds_in_init(self, settings):
+        settings.VUEDA_USER_ADAPTER = f"{__name__}.AdapterThatAddsACodeInInit"
+
+        messages = check_email_registry(None)
+
+        assert [(message.id, "'invoice_reminder'" in message.msg) for message in messages] == [("vueda_vdq.W001", True)]
+
 
 @pytest.mark.django_db
 class TestReadingContent:
@@ -183,13 +198,26 @@ class TestReadingContent:
         assert result["content_readable"] is False
         assert result["anymail"]["text"] is None
 
-    def test_an_email_queued_without_a_code_is_a_standard_email(self, sender, receiver):
-        [queue_item] = add_abstract_email(sender, [receiver], "Custom template", "Hello", email_code=None)
+    @pytest.mark.parametrize("email_code", [None, ""])
+    def test_a_message_queued_without_a_code_is_hidden_from_the_standard_permission(
+        self, client_with_permissions, sender, receiver, email_code
+    ):
+        # An adapter that overrides send_mail and calls add_email without email_code queues messages like this one,
+        # including the reset email from forgot-password/.
+        [queue_item] = add_abstract_email(sender, [receiver], "Reset your password", "Link", email_code=email_code)
+        client = client_with_permissions(*QUEUE_LIST_PERMISSIONS, "vueda_vdq.read_standard_content")
+
+        result = list_queue(client, "anymail")
 
         queue_item.refresh_from_db()
-        assert (queue_item.email_code, queue_item.category) == ("", "standard")
+        assert (queue_item.email_code, queue_item.category) == ("", "security")
+        assert result["anymail"]["text"] is None
 
-    def test_the_standard_content_permission_reads_a_standard_email(self, client_with_permissions, sender, receiver):
+    @pytest.mark.usefixtures("isolated_registry")
+    def test_the_standard_content_permission_reads_a_registered_standard_email(
+        self, client_with_permissions, sender, receiver
+    ):
+        registry.register_email("monthly_report", category="standard")
         queue_email(sender, receiver, "monthly_report", text="Your monthly report")
         client = client_with_permissions(*QUEUE_LIST_PERMISSIONS, "vueda_vdq.read_standard_content")
 
@@ -381,6 +409,21 @@ class TestDeletingExpiredContent:
         assert AnyMailQueueItem.objects.get(queue_item=current_email).text == "Your monthly report"
         assert QueueItem.objects.get(pk=expired_email.pk).content_deleted_at == now
         assert QueueItem.objects.get(pk=current_email.pk).content_deleted_at is None
+
+    def test_keeps_the_content_of_an_item_that_is_being_sent_until_the_grace_has_passed(self, sender, receiver):
+        sending = queue_email(sender, receiver, "forgot_password")
+        stuck = queue_email(sender, receiver, "forgot_password")
+        for queue_item in (sending, stuck):
+            queue_item.fast_transition("send")
+        now = timezone.now()
+        QueueItem.objects.filter(pk=sending.pk).update(content_expires_at=now - timedelta(seconds=1))
+        QueueItem.objects.filter(pk=stuck.pk).update(content_expires_at=now - SENDING_GRACE - timedelta(seconds=1))
+
+        deleted = delete_expired_queue_item_content(now)
+
+        assert deleted == 1
+        assert AnyMailQueueItem.objects.get(queue_item=sending).text != ""
+        assert AnyMailQueueItem.objects.get(queue_item=stuck).text == ""
 
     def test_a_second_run_finds_nothing_to_delete(self, sender, receiver):
         queue_item = queue_email(sender, receiver, "forgot_password")
